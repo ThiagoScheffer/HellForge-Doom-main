@@ -10,6 +10,8 @@
 #include "../world_frustum.h"
 #include "../region_visibility.h"
 #include "../actor_region_visibility.h"
+#include "../actor_presentation_jobs.h"
+#include <type_traits>
 #include "p_digwall.h"
 #include "../../../scene.h"
 #include "../../../map_world.h"
@@ -714,12 +716,15 @@ static float floorOverhang(const mobj_t*,int,const Image&);
     }
     // Immutable scene inputs, independent output per actor. No image-cache or
     // geometry mutation occurs in the workers.
-    struct ThingLighting
+    struct ActorPresentation
     {
         mobj_t *thing;
         int sector;
         float x, y, z;
         bool mirrored, culled = false, regionCulled = false;
+    };
+    struct ThingLighting : ActorPresentation
+    {
         std::array<float, 3> pulse{}, beam{}, baked{};
         ShadowLights shadows;
         StaticSample statics;
@@ -779,7 +784,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         }
         return a.valid ? &a : nullptr;
     }
-    static bool filterThing(const ThingLighting &item, const Uniforms &camera, float fraction,
+    static bool filterThing(const ActorPresentation &item, const Uniforms &camera, float fraction,
                             doom_sprite_frustum::Bounds *eligibleBounds=nullptr)
     {
         auto keep = [](int reason)
@@ -830,7 +835,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         ++filterStats.rejected;
         return true;
     }
-    static void filteredWoundView(const ThingLighting &v, const Uniforms &camera)
+    static bool filteredWoundView(const ActorPresentation &v, const Uniforms &camera, bool optimize)
     {
         // Preserve the original image-cache allocation order and surface semantics,
         // including off-camera cosmetic impacts; skip only lighting/drawing work.
@@ -838,6 +843,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         const auto &sf = sprites[thing->sprite].spriteframes[thing->frame & FF_FRAMEMASK];
         unsigned rotation = sf.rotate ? spriteRotation(units(thing->x) - camera.eye[0], units(thing->y) - camera.eye[1], thing->angle) : 0u;
         Image &image = lumpImage(firstspritelump + sf.lump[rotation], false);
+        // Preserve image-cache accesses even when woundView would do nothing.
+        if(optimize&&!woundViewRequired(thing))return true;
         float top = v.z + image.top, bottom = top - image.height, floor = floorZ(&sectors[v.sector]), ceiling = ceilZ(&sectors[v.sector]);
         float shift = std::max(0.f, floor - bottom);
         if (sectors[v.sector].ceilingpic != skyflatnum && ceiling - floor >= image.height)
@@ -845,6 +852,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         top += shift;
         bottom += shift;
         woundView(thing, players[displayplayer].mo, image, sf.flip[rotation], v.x, v.y, top - image.top, top, bottom, camera.right[0], camera.right[1], nullptr, (int)rotation);
+        return false;
     }
     // Things standing in a liquid sink in a little, like Heretic's
     // footclip (the floor hides their feet; small pickups only a
@@ -1382,7 +1390,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
     // M3: only ordinary, pristine, rotating living stock monster types are
     // considered. Reuse the existing artwork+shadow envelope and all its
     // eligibility checks. Never use collision radius as an artwork bound.
-    static bool regionalActorEligible(const ThingLighting &item,float fraction)
+    static bool regionalActorEligible(const ActorPresentation &item,float fraction)
     {
         auto *thing=item.thing;
         const int component=regionTopology.component(item.sector);
@@ -1429,7 +1437,21 @@ static float floorOverhang(const mobj_t*,int,const Image&);
     {
         MP_AUTO(MP_GEOMETRY);
         const bool visibilityTrace=M_CheckParm((char*)"-profileworldvisibility")!=0;
-        const bool smartEnabled=M_CheckParm((char*)"-smartvisibility")!=0;
+        // Default-on policy for the measured M2/M3/M3.1 optimizations.
+        // Positive legacy flags remain accepted; explicit opt-outs win.
+        // These are requests only: all existing per-frame eligibility guards remain.
+        static const bool smartOff=M_CheckParm((char*)"-nosmartoptimizations")!=0;
+        static const bool smartEnabled=!smartOff&&M_CheckParm((char*)"-smartvisibility")!=0&&M_CheckParm((char*)"-nosmartvisibility")==0;
+        static const bool regionEnabled=!smartOff&&M_CheckParm((char*)"-nosmartregions")==0;
+        static const bool smartActors=!smartOff&&M_CheckParm((char*)"-nosmartactors")==0;
+        static const bool smartActorJobs=!smartOff&&M_CheckParm((char*)"-nosmartactorjobs")==0;
+        static const bool smartActorPrep=!smartOff&&M_CheckParm((char*)"-nosmartactorprep")==0;
+        static bool smartPolicyReported=false;
+        if(!smartPolicyReported){
+            smartPolicyReported=true;
+            fprintf(stderr,"[SMART OPTIMIZATIONS] requested regions=%d actor_jobs=%d actors=%d actor_prep=%d hierarchy=%d master_off=%d; runtime eligibility guards retained\n",
+                regionEnabled?1:0,smartActorJobs?1:0,smartActors?1:0,smartActorPrep?1:0,smartEnabled?1:0,smartOff?1:0);
+        }
         const bool smartProfile=M_CheckParm((char*)"-profilesmartvisibility")!=0;
         const bool smartVerify=M_CheckParm((char*)"-verifysmartvisibility")!=0;
         uint64_t visibilityStart=(visibilityTrace||profile.enabled)?SDL_GetTicksNS():0;
@@ -1576,7 +1598,6 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         // M2 is independent of M1; both can be enabled together. Do not
         // reinterpret M1 verification as validating actual occlusion.
         const bool m1Applied=selected!=nullptr;
-        const bool regionEnabled=M_CheckParm((char*)"-smartregions")!=0;
         const bool regionProfile=M_CheckParm((char*)"-profilesmartregions")!=0;
         const std::vector<char> *regionWalls=nullptr;
         const char *regionReason="disabled";
@@ -1686,9 +1707,9 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         bool mirrored = glassMirrorActive && camera.effects[2] == 0;
         static std::vector<ThingLighting> lightingJobs;
         lightingJobs.clear();
-        static const bool smartActors=M_CheckParm((char*)"-smartactors")!=0;
-        static const bool smartActorJobs=M_CheckParm((char*)"-smartactorjobs")!=0;
-        static const bool actorProfile=M_CheckParm((char*)"-profilesmartactors")!=0;
+        static const bool actorDetail=M_CheckParm((char*)"-profilesmartactordetail")!=0;
+        static const bool verifyActorPrep=M_CheckParm((char*)"-verifysmartactorprep")!=0;
+        static const bool actorProfile=M_CheckParm((char*)"-profilesmartactors")!=0||actorDetail;
         const uint64_t actorStart=actorProfile?SDL_GetTicksNS():0;
         uint64_t actorCollectEnd=0,actorFilterEnd=0,actorLightEnd=0,actorDrawEnd=0;
         size_t actorSeen=0,frustumRejected=0,regionDisjoint=0,regionCandidates=0,regionRejected=0,lightingDispatched=0;
@@ -1699,156 +1720,200 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         bool actorRegionReady=std::strcmp(actorReason,"ready")==0;
         if(actorRegionReady&&!actorRegionEnvelope(actorEnvelope)){actorRegionReady=false;actorReason="region_bounds";}
 
-        const bool vileFx = vileEffectsEnabled() && camera.effects[2] == 0;
-        bool hasVileActors = false;
-        mobj_t *liveViewer = nullptr;
-        for (int i = 0; i < numsectors; ++i)
-            for (mobj_t *thing = sectors[i].thinglist; thing; thing = thing->snext)
-            {
-                if(actorProfile)++actorSeen;
-                if (vileFx && thing == players[displayplayer].mo)
-                    liveViewer = thing;
-                bool inFront = mirrored && glassMirrorPlane[0] * units(thing->x) + glassMirrorPlane[1] * units(thing->y) > glassMirrorPlane[3];
-                if ((thing == players[displayplayer].mo && !inFront && !director_view_active) || thing->sprite < 0 || thing->sprite >= numsprites ||
-                    (thing->frame & FF_FRAMEMASK) >= sprites[thing->sprite].numframes)
-                    continue;
-                ThingLighting item{};
-                item.thing = thing;
-                item.sector = i;
-                item.mirrored = inFront;
-                interpolatedPosition(*thing, fraction, item.x, item.y, item.z);
-                lightingJobs.push_back(item);
-                if (vileFx && (thing->type == MT_FIRE || thing->type == MT_VILE))
-                    hasVileActors = true;
-            }
-        if(actorProfile)actorCollectEnd=SDL_GetTicksNS();
-        filterStats = {};
-        filterStats.examined = lightingJobs.size();
-        if (!settings.spriteFiltering)
-            filterStats.fallback[SVF_DISABLED] = lightingJobs.size();
-        else if (secondary)
-            filterStats.fallback[SVF_SECONDARY] = lightingJobs.size();
-        else
-        {
-            uint64_t begin = SDL_GetTicksNS();
-            for (auto &v : lightingJobs){
-                // Invalid sentinel: only the existing eligible path fills it.
-                doom_sprite_frustum::Bounds bounds{{1,1,1},{0,0,0}};
-                v.culled=filterThing(v,camera,fraction,actorRegionReady?&bounds:nullptr);
-                if(v.culled){++frustumRejected;continue;}
-                if(actorRegionReady&&doom_actor_visibility::outsideRegion(bounds,actorEnvelope)){
-                    ++regionDisjoint;
-                    if(!regionalActorEligible(v,fraction))continue;
-                    ++regionCandidates;
-                    if(smartActors){v.culled=v.regionCulled=true;++regionRejected;++filterStats.rejected;}
+        // Preserve the original full-record path as the control. The compact
+        // path retains every actor's presentation metadata and iteration order,
+        // but does not allocate lighting results for already rejected actors.
+        static std::vector<ActorPresentation> presentationJobs;
+        auto processActors=[&](auto &records){
+            using Record=typename std::decay_t<decltype(records)>::value_type;
+            constexpr bool sparse=std::is_same_v<Record,ActorPresentation>;
+            records.clear();
+            size_t woundNoops=0,maintenanceCalls=0,activeDraws=0;
+            uint64_t maintenanceNs=0,activeDrawNs=0;
+            const bool vileFx = vileEffectsEnabled() && camera.effects[2] == 0;
+            bool hasVileActors = false;
+            mobj_t *liveViewer = nullptr;
+            for (int i = 0; i < numsectors; ++i)
+                for (mobj_t *thing = sectors[i].thinglist; thing; thing = thing->snext)
+                {
+                    if(actorProfile)++actorSeen;
+                    if (vileFx && thing == players[displayplayer].mo)
+                        liveViewer = thing;
+                    bool inFront = mirrored && glassMirrorPlane[0] * units(thing->x) + glassMirrorPlane[1] * units(thing->y) > glassMirrorPlane[3];
+                    if ((thing == players[displayplayer].mo && !inFront && !director_view_active) || thing->sprite < 0 || thing->sprite >= numsprites ||
+                        (thing->frame & FF_FRAMEMASK) >= sprites[thing->sprite].numframes)
+                        continue;
+                    Record item{};
+                    item.thing = thing;
+                    item.sector = i;
+                    item.mirrored = inFront;
+                    interpolatedPosition(*thing, fraction, item.x, item.y, item.z);
+                    records.push_back(item);
+                    if (vileFx && (thing->type == MT_FIRE || thing->type == MT_VILE))
+                        hasVileActors = true;
                 }
-            }
-            filterStats.filter_ns = SDL_GetTicksNS() - begin;
-        }
-        filterStats.retained = lightingJobs.size() - filterStats.rejected;
-        if(actorProfile)actorFilterEnd=SDL_GetTicksNS();
-        static std::vector<int> activeLighting;
-        const bool compact=smartActorJobs&&filterStats.rejected!=0;
-        if(compact)doom_actor_visibility::activeIndices(lightingJobs,activeLighting);
-        const int dispatchCount=int(compact?activeLighting.size():lightingJobs.size());
-        lightingDispatched=size_t(dispatchCount);
-        auto calculate = [&](int n)
-        { lightThing(lightingJobs[compact?activeLighting[n]:n]); };
-        if (dispatchCount >= 32)
-            frameParallelFor(dispatchCount, calculate);
-        else
-            for (int n = 0; n < dispatchCount; ++n)
-                calculate(n);
-        if (M_CheckParm((char *)"-verifylightthreads"))
-            for (const auto &item : lightingJobs)
-            {
-                if (item.culled)
-                    continue;
-                auto serial = item;
-                lightThing(serial);
-                if (serial.pulse != item.pulse || serial.beam != item.beam || serial.baked != item.baked ||
-                    memcmp(&serial.statics, &item.statics, sizeof(StaticSample)) ||
-                    memcmp(&serial.shadows, &item.shadows, sizeof(ShadowLights)))
-                    I_Error((char *)"Parallel sprite lighting differs from serial lighting");
-            }
-        if(actorProfile)actorLightEnd=SDL_GetTicksNS();
-        decorationAmbienceBegin(camera);
-        for (const auto &item : lightingJobs)
-        {
-            if (item.culled){
-                // Keep the existing image-cache and wound-surface bookkeeping.
-                if(item.regionCulled){
-                    // Preserve the original early visual callbacks in draw order.
-                    // Ordinary monsters should not use the projectile path, but
-                    // keep it for modded states rather than assuming no side effects.
-                    if(!customGunPuff(item.thing)&&!liquidProjectileHidden(item.thing)&&
-                       !monsterProjectileVisual(*item.thing,camera,fraction))
-                        filteredWoundView(item,camera);
-                    decorationAmbienceThing(item.thing,camera);
-                }else filteredWoundView(item,camera);
-            }
+            if(actorProfile)actorCollectEnd=SDL_GetTicksNS();
+            filterStats = {};
+            filterStats.examined = records.size();
+            if (!settings.spriteFiltering)
+                filterStats.fallback[SVF_DISABLED] = records.size();
+            else if (secondary)
+                filterStats.fallback[SVF_SECONDARY] = records.size();
             else
             {
-                addThing(item.thing, item.sector, camera, fraction, beam, casters, item.mirrored ? &mirror : nullptr, item);
-                if (!item.mirrored)
-                    decorationAmbienceThing(item.thing, camera);
+                uint64_t begin = SDL_GetTicksNS();
+                for (auto &v : records){
+                    // Invalid sentinel: only the existing eligible path fills it.
+                    doom_sprite_frustum::Bounds bounds{{1,1,1},{0,0,0}};
+                    v.culled=filterThing(v,camera,fraction,actorRegionReady?&bounds:nullptr);
+                    if(v.culled){++frustumRejected;continue;}
+                    if(actorRegionReady&&doom_actor_visibility::outsideRegion(bounds,actorEnvelope)){
+                        ++regionDisjoint;
+                        if(!regionalActorEligible(v,fraction))continue;
+                        ++regionCandidates;
+                        if(smartActors){v.culled=v.regionCulled=true;++regionRejected;++filterStats.rejected;}
+                    }
+                }
+                filterStats.filter_ns = SDL_GetTicksNS() - begin;
             }
-        }
-        drawDecorationCritters(camera);
-        drawWallAmbience(camera);
-        // addThing queues enhanced monster shots; draw them only after the
-        // actor pass, and after buildImpacts has cleared the FX batches.
-        drawMonsterProjectileEffects(camera);
-        if (hasVileActors)
-        {
-            // Resolve gameplay links against the current sector lists before
-            // dereferencing them. The overlays own no actor references.
-            auto live = [&](mobj_t *actor) -> mobj_t *
-            {
-                if (!actor || actor == liveViewer)
-                    return actor;
-                auto found = std::find_if(lightingJobs.begin(), lightingJobs.end(),
-                    [actor](const ThingLighting &item) { return item.thing == actor; });
-                return found == lightingJobs.end() ? nullptr : found->thing;
+            filterStats.retained = records.size() - filterStats.rejected;
+            if(actorProfile)actorFilterEnd=SDL_GetTicksNS();
+            static std::vector<int> activeLighting;
+            const bool compact=sparse||(smartActorJobs&&filterStats.rejected!=0);
+            if constexpr(sparse){
+                doom_actor_visibility::packLighting<ActorPresentation>(records,lightingJobs);
+                if(verifyActorPrep&&!doom_actor_visibility::matchesLighting(records,lightingJobs,
+                    [](const ActorPresentation &a,const ActorPresentation &b){
+                        return a.thing==b.thing&&a.sector==b.sector&&a.x==b.x&&a.y==b.y&&a.z==b.z&&
+                               a.mirrored==b.mirrored&&a.culled==b.culled&&a.regionCulled==b.regionCulled;
+                    }))I_Error((char*)"Smart actor prep lighting mapping mismatch");
+            }else if(compact)doom_actor_visibility::activeIndices(lightingJobs,activeLighting);
+            const int dispatchCount=int(sparse?lightingJobs.size():compact?activeLighting.size():lightingJobs.size());
+            lightingDispatched=size_t(dispatchCount);
+            auto calculate = [&](int n)
+            { lightThing(lightingJobs[!sparse&&compact?activeLighting[n]:n]); };
+            if (dispatchCount >= 32)
+                frameParallelFor(dispatchCount, calculate);
+            else
+                for (int n = 0; n < dispatchCount; ++n)
+                    calculate(n);
+            if (M_CheckParm((char *)"-verifylightthreads"))
+                for (const auto &item : lightingJobs)
+                {
+                    if (item.culled)
+                        continue;
+                    auto serial = item;
+                    lightThing(serial);
+                    if (serial.pulse != item.pulse || serial.beam != item.beam || serial.baked != item.baked ||
+                        memcmp(&serial.statics, &item.statics, sizeof(StaticSample)) ||
+                        memcmp(&serial.shadows, &item.shadows, sizeof(ShadowLights)))
+                        I_Error((char *)"Parallel sprite lighting differs from serial lighting");
+                }
+            if(actorProfile)actorLightEnd=SDL_GetTicksNS();
+            decorationAmbienceBegin(camera);
+            size_t drawIndex=0;
+            auto maintain=[&](const Record &item){
+                const bool skipped=filteredWoundView(item,camera,sparse);
+                if(actorProfile){++maintenanceCalls;woundNoops+=skipped;}
             };
-            int handChecks = 8, fireChecks = 8;
-            for (const auto &item : lightingJobs)
+            for (const auto &item : records)
             {
-                mobj_t &actor = *item.thing;
-                if (item.culled || (actor.type != MT_VILE && actor.type != MT_FIRE) ||
-                    !vileEffectNear(actor, camera))
-                    continue;
-                if (actor.type == MT_VILE && actor.health > 0 && actor.target && handChecks > 0)
-                {
-                    --handChecks;
-                    drawVileHands(actor, live(actor.target), camera, fraction);
+                const uint64_t detailStart=actorDetail?SDL_GetTicksNS():0;
+                if (item.culled){
+                    // Keep the existing image-cache and wound-surface bookkeeping.
+                    if(item.regionCulled){
+                        // Preserve the original early visual callbacks in draw order.
+                        // Ordinary monsters should not use the projectile path, but
+                        // keep it for modded states rather than assuming no side effects.
+                        if(!customGunPuff(item.thing)&&!liquidProjectileHidden(item.thing)&&
+                           !monsterProjectileVisual(*item.thing,camera,fraction))
+                            maintain(item);
+                        decorationAmbienceThing(item.thing,camera);
+                    }else maintain(item);
+                    if(actorDetail)maintenanceNs+=SDL_GetTicksNS()-detailStart;
                 }
-                if (actor.type == MT_FIRE && actor.target && actor.tracer && fireChecks > 0)
+                else
                 {
-                    --fireChecks;
-                    const mobj_t *vile = live(actor.target), *victim = live(actor.tracer);
-                    if (vile && victim)
-                        drawVileFire(actor, *vile, *victim, camera, fraction);
+                    // Select the lighting payload in the outer generic lambda.
+                    // Avoid a nested lambda's constexpr dependency on Record (MSVC).
+                    const ThingLighting *lit;
+                    if constexpr(std::is_same_v<Record,ActorPresentation>){
+                        if(verifyActorPrep&&(drawIndex>=lightingJobs.size()||lightingJobs[drawIndex].thing!=item.thing))
+                            I_Error((char*)"Smart actor prep draw order mismatch");
+                        lit=&lightingJobs[drawIndex++];
+                    }else lit=&item;
+                    addThing(item.thing, item.sector, camera, fraction, beam, casters, item.mirrored ? &mirror : nullptr, *lit);
+                    if (!item.mirrored)
+                        decorationAmbienceThing(item.thing, camera);
+                    if(actorProfile)++activeDraws;
+                    if(actorDetail)activeDrawNs+=SDL_GetTicksNS()-detailStart;
                 }
             }
-        }
-        if (vileFx)
-            drawVileBursts(camera, fraction);
-        if (settings.revenantSoulRelease)
-            drawRevenantSouls(camera, fraction);
-        if(actorProfile){
-            actorDrawEnd=SDL_GetTicksNS();
-            static int lastTic=-1;static unsigned lastLevel=~0u;static bool lastReady=false;
-            if(lastTic!=gametic||lastLevel!=r_levelserial||lastReady!=actorRegionReady){
-                lastTic=gametic;lastLevel=r_levelserial;lastReady=actorRegionReady;
-                fprintf(stderr,"[SMART ACTORS] tic=%d leveltic=%d requested=%d compact=%d region=%s actors_seen=%zu jobs=%zu frustum_rejected=%zu region_disjoint=%zu region_candidates=%zu region_rejected=%zu lighting_dispatched=%zu lighting_active=%zu eligible=%llu fallback_other=%llu fallback_liquid=%llu fallback_pose=%llu fallback_voxel=%llu fallback_wound=%llu fallback_art=%llu fallback_invalid=%llu collect_ms=%.3f filter_ms=%.3f lighting_ms=%.3f draw_ms=%.3f total_ms=%.3f\n",
-                    gametic,leveltime,smartActors?1:0,compact?1:0,actorReason,actorSeen,lightingJobs.size(),frustumRejected,regionDisjoint,regionCandidates,regionRejected,lightingDispatched,lightingJobs.size()-filterStats.rejected,
-                    (unsigned long long)filterStats.eligible,(unsigned long long)filterStats.fallback[SVF_OTHER],(unsigned long long)filterStats.fallback[SVF_LIQUID],
-                    (unsigned long long)filterStats.fallback[SVF_POSE],(unsigned long long)filterStats.fallback[SVF_VOXEL],(unsigned long long)filterStats.fallback[SVF_WOUND],
-                    (unsigned long long)filterStats.fallback[SVF_ARTWORK],(unsigned long long)filterStats.fallback[SVF_INVALID],
-                    (actorCollectEnd-actorStart)/1e6,(actorFilterEnd-actorCollectEnd)/1e6,(actorLightEnd-actorFilterEnd)/1e6,(actorDrawEnd-actorLightEnd)/1e6,(actorDrawEnd-actorStart)/1e6);
+            if constexpr(sparse){
+                if(verifyActorPrep&&drawIndex!=lightingJobs.size())I_Error((char*)"Smart actor prep unconsumed lighting records");
             }
-        }
+            drawDecorationCritters(camera);
+            drawWallAmbience(camera);
+            // addThing queues enhanced monster shots; draw them only after the
+            // actor pass, and after buildImpacts has cleared the FX batches.
+            drawMonsterProjectileEffects(camera);
+            if (hasVileActors)
+            {
+                // Resolve gameplay links against the current sector lists before
+                // dereferencing them. The overlays own no actor references.
+                auto live = [&](mobj_t *actor) -> mobj_t *
+                {
+                    if (!actor || actor == liveViewer)
+                        return actor;
+                    auto found = std::find_if(records.begin(), records.end(),
+                        [actor](const ActorPresentation &item) { return item.thing == actor; });
+                    return found == records.end() ? nullptr : found->thing;
+                };
+                int handChecks = 8, fireChecks = 8;
+                for (const auto &item : records)
+                {
+                    mobj_t &actor = *item.thing;
+                    if (item.culled || (actor.type != MT_VILE && actor.type != MT_FIRE) ||
+                        !vileEffectNear(actor, camera))
+                        continue;
+                    if (actor.type == MT_VILE && actor.health > 0 && actor.target && handChecks > 0)
+                    {
+                        --handChecks;
+                        drawVileHands(actor, live(actor.target), camera, fraction);
+                    }
+                    if (actor.type == MT_FIRE && actor.target && actor.tracer && fireChecks > 0)
+                    {
+                        --fireChecks;
+                        const mobj_t *vile = live(actor.target), *victim = live(actor.tracer);
+                        if (vile && victim)
+                            drawVileFire(actor, *vile, *victim, camera, fraction);
+                    }
+                }
+            }
+            if (vileFx)
+                drawVileBursts(camera, fraction);
+            if (settings.revenantSoulRelease)
+                drawRevenantSouls(camera, fraction);
+            if(actorProfile){
+                actorDrawEnd=SDL_GetTicksNS();
+                static int lastTic=-1;static unsigned lastLevel=~0u;static bool lastReady=false;
+                if(lastTic!=gametic||lastLevel!=r_levelserial||lastReady!=actorRegionReady){
+                    lastTic=gametic;lastLevel=r_levelserial;lastReady=actorRegionReady;
+                    fprintf(stderr,"[SMART ACTORS] tic=%d leveltic=%d requested=%d compact=%d region=%s actors_seen=%zu jobs=%zu frustum_rejected=%zu region_disjoint=%zu region_candidates=%zu region_rejected=%zu lighting_dispatched=%zu lighting_active=%zu eligible=%llu fallback_other=%llu fallback_liquid=%llu fallback_pose=%llu fallback_voxel=%llu fallback_wound=%llu fallback_art=%llu fallback_invalid=%llu collect_ms=%.3f filter_ms=%.3f lighting_ms=%.3f draw_ms=%.3f total_ms=%.3f\n",
+                        gametic,leveltime,smartActors?1:0,compact?1:0,actorReason,actorSeen,records.size(),frustumRejected,regionDisjoint,regionCandidates,regionRejected,lightingDispatched,records.size()-filterStats.rejected,
+                        (unsigned long long)filterStats.eligible,(unsigned long long)filterStats.fallback[SVF_OTHER],(unsigned long long)filterStats.fallback[SVF_LIQUID],
+                        (unsigned long long)filterStats.fallback[SVF_POSE],(unsigned long long)filterStats.fallback[SVF_VOXEL],(unsigned long long)filterStats.fallback[SVF_WOUND],
+                        (unsigned long long)filterStats.fallback[SVF_ARTWORK],(unsigned long long)filterStats.fallback[SVF_INVALID],
+                        (actorCollectEnd-actorStart)/1e6,(actorFilterEnd-actorCollectEnd)/1e6,(actorLightEnd-actorFilterEnd)/1e6,(actorDrawEnd-actorLightEnd)/1e6,(actorDrawEnd-actorStart)/1e6);
+                    fprintf(stderr,"[SMART ACTOR PREP] tic=%d leveltic=%d applied=%d metadata=%zu full_records=%zu metadata_bytes=%zu full_record_bytes=%zu maintenance_calls=%zu wound_noops=%zu active_draws=%zu detail=%d rejected_draw_ms=%.3f active_draw_ms=%.3f\n",
+                        gametic,leveltime,sparse?1:0,records.size(),lightingJobs.size(),sizeof(ActorPresentation),sizeof(ThingLighting),maintenanceCalls,woundNoops,activeDraws,actorDetail?1:0,
+                        actorDetail?maintenanceNs/1e6:-1.0,actorDetail?activeDrawNs/1e6:-1.0);
+                }
+            }
+        }; // processActors
+        // Avoid the extra metadata copy when the regional path is unavailable.
+        if(smartActorPrep&&smartActors&&actorRegionReady)processActors(presentationJobs);
+        else processActors(lightingJobs);
         timing(7);
         profileAdd(profile.frame.spritesMs, spritesStart);
         std::sort(casters.begin(), casters.end(), [](const Caster &a, const Caster &b)

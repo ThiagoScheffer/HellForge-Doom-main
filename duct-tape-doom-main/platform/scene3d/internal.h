@@ -813,6 +813,7 @@ void woundHit(mobj_t *target,fixed_t fx,fixed_t fy,fixed_t fz,fixed_t fdx,fixed_
 bool sawWoundHit(mobj_t *target,mobj_t *shooter,float &z);
 // Remember the main view so impacts can intersect the artwork after flinch,
 // lifting, interpolation and liquid clipping, before damage changes its frame.
+bool woundViewRequired(const mobj_t *thing);
 void woundView(const mobj_t *thing,const mobj_t *viewer,const Image &image,bool flipped,float x,float y,float feet,
                float top,float bottom,float rx,float ry,const BodyPose *pose=nullptr,int rotation=-1);
 void forgetWounds(const mobj_t *thing);

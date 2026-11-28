@@ -102,10 +102,15 @@ static std::unordered_map<const Image*,Lying> lyings;
 constexpr size_t maxWounds=10;
 constexpr float maxRadius=3.0f;
 
+// Shared with the filtered renderer path; keep the exact original gate.
+bool woundViewRequired(const mobj_t *thing) {
+    if((!settings.wounds&&!settings.criticalParts&&!settings.enhancedWeakPoints&&!settings.weaponVulnerabilities&&!settings.monsterMetalSparks&&!(advancedGoreMode(settings)&&settings.blood&&totalkills<200))||!thing||!thing->info||thing->health<=0)return false;
+    return (thing->info->flags&MF_COUNTKILL)||thing->type==MT_SKULL;
+}
+
 void woundView(const mobj_t *thing,const mobj_t *viewer,const Image &image,bool flipped,float x,float y,float feet,
                float top,float bottom,float rx,float ry,const BodyPose *pose,int rotation) {
-    if((!settings.wounds&&!settings.criticalParts&&!settings.enhancedWeakPoints&&!settings.weaponVulnerabilities&&!settings.monsterMetalSparks&&!(advancedGoreMode(settings)&&settings.blood&&totalkills<200))||!thing||!thing->info||thing->health<=0)return;
-    if(!(thing->info->flags&MF_COUNTKILL)&&thing->type!=MT_SKULL)return;
+    if(!woundViewRequired(thing))return;
     surfaces[thing]={viewer,&image,x,y,feet,top,bottom,rx,ry,
         (float)(thing->angle*(2*doomPi/4294967296.0)),pose?*pose:BodyPose{},leveltime,flipped,pose!=nullptr,thing->sprite,thing->frame,rotation};
 }
