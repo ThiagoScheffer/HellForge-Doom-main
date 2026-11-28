@@ -462,6 +462,9 @@ Worms need a lighting fit - current even on dark place they look lit.
 Logical lights only?
 
 
+visual immersion
+
+one headshot kill - monster will drop  falls, blood gushing out from the head, can stick to ceiling or walls if near.
 
 
 

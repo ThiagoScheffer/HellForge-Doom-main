@@ -785,7 +785,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         return a.valid ? &a : nullptr;
     }
     static bool filterThing(const ActorPresentation &item, const Uniforms &camera, float fraction,
-                            doom_sprite_frustum::Bounds *eligibleBounds=nullptr)
+                            doom_sprite_frustum::Bounds *eligibleBounds=nullptr, bool liquidRegionProbe=false)
     {
         auto keep = [](int reason)
         {++filterStats.fallback[reason];return false; };
@@ -802,15 +802,23 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         WoundSpot spot;
         if (woundSpots(thing, &spot, 1))
             return keep(SVF_WOUND);
-        if ((size_t)item.sector >= sectorMist.size() || sectorMist[item.sector].liquid)
+        if ((size_t)item.sector >= sectorMist.size())
+            return keep(SVF_LIQUID);
+        const bool liquid=sectorMist[item.sector].liquid;
+        // Liquid collars are emitted only within 1024 units. Keep that entire
+        // range plus a numerical margin; do not broaden ordinary frustum culling.
+        if(liquid&&(!liquidRegionProbe||!eligibleBounds||
+           !std::isfinite(item.x)||!std::isfinite(item.y)||
+           !std::isfinite(camera.eye[0])||!std::isfinite(camera.eye[1])||
+           std::hypot(item.x-camera.eye[0],item.y-camera.eye[1])<1026.f))
             return keep(SVF_LIQUID);
         if (!prepareCriticalSurface)
-            return keep(SVF_OTHER);
+            return keep(liquid?SVF_LIQUID:SVF_OTHER);
         const auto &sf = sprites[thing->sprite].spriteframes[thing->frame & FF_FRAMEMASK];
         unsigned rotation = sf.rotate ? spriteRotation(units(thing->x) - camera.eye[0], units(thing->y) - camera.eye[1], thing->angle) : 0u;
         const auto *art = filterDimensions(firstspritelump + sf.lump[rotation]);
         if (!art)
-            return keep(SVF_ARTWORK);
+            return keep(liquid?SVF_LIQUID:SVF_ARTWORK);
         using namespace doom_sprite_frustum;
         float floor = floorZ(&sectors[item.sector]), ceiling = ceilZ(&sectors[item.sector]);
         Camera view{{camera.eye[0], camera.eye[1], camera.eye[2]},
@@ -827,32 +835,16 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         double far = std::hypot(item.x - camera.eye[0], item.y - camera.eye[1]) + 2 * reach;
         include(bounds, {{item.x - reach, item.y - reach, floor - 1.}, {item.x + reach, item.y + reach, floor + 2 * (.15 + far * .0004) + 1}});
         if (!valid(bounds) || !finite(view.eye) || !std::isfinite(floor) || !std::isfinite(ceiling))
-            return keep(SVF_INVALID);
-        ++filterStats.eligible;
+            return keep(liquid?SVF_LIQUID:SVF_INVALID);
         if (eligibleBounds) *eligibleBounds=bounds;
+        // Footclip changes Z only. The region predicate uses XY, and the
+        // shadow envelope is unchanged. No new liquid frustum decisions.
+        if(liquid)return keep(SVF_LIQUID);
+        ++filterStats.eligible;
         if (!outside(bounds, view))
             return false;
         ++filterStats.rejected;
         return true;
-    }
-    static bool filteredWoundView(const ActorPresentation &v, const Uniforms &camera, bool optimize)
-    {
-        // Preserve the original image-cache allocation order and surface semantics,
-        // including off-camera cosmetic impacts; skip only lighting/drawing work.
-        const mobj_t *thing = v.thing;
-        const auto &sf = sprites[thing->sprite].spriteframes[thing->frame & FF_FRAMEMASK];
-        unsigned rotation = sf.rotate ? spriteRotation(units(thing->x) - camera.eye[0], units(thing->y) - camera.eye[1], thing->angle) : 0u;
-        Image &image = lumpImage(firstspritelump + sf.lump[rotation], false);
-        // Preserve image-cache accesses even when woundView would do nothing.
-        if(optimize&&!woundViewRequired(thing))return true;
-        float top = v.z + image.top, bottom = top - image.height, floor = floorZ(&sectors[v.sector]), ceiling = ceilZ(&sectors[v.sector]);
-        float shift = std::max(0.f, floor - bottom);
-        if (sectors[v.sector].ceilingpic != skyflatnum && ceiling - floor >= image.height)
-            shift = std::min(shift, ceiling - top);
-        top += shift;
-        bottom += shift;
-        woundView(thing, players[displayplayer].mo, image, sf.flip[rotation], v.x, v.y, top - image.top, top, bottom, camera.right[0], camera.right[1], nullptr, (int)rotation);
-        return false;
     }
     // Things standing in a liquid sink in a little, like Heretic's
     // footclip (the floor hides their feet; small pickups only a
@@ -877,6 +869,32 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             }
         }
         return std::min(8.0f, image.height * 0.35f);
+    }
+    static bool filteredWoundView(const ActorPresentation &v, const Uniforms &camera, bool optimize)
+    {
+        // Preserve the original image-cache allocation order and surface semantics,
+        // including off-camera cosmetic impacts; skip only lighting/drawing work.
+        const mobj_t *thing = v.thing;
+        const auto &sf = sprites[thing->sprite].spriteframes[thing->frame & FF_FRAMEMASK];
+        unsigned rotation = sf.rotate ? spriteRotation(units(thing->x) - camera.eye[0], units(thing->y) - camera.eye[1], thing->angle) : 0u;
+        Image &image = lumpImage(firstspritelump + sf.lump[rotation], false);
+        // Preserve image-cache accesses even when woundView would do nothing.
+        if(optimize&&!woundViewRequired(thing))return true;
+        float top = v.z + image.top, bottom = top - image.height, floor = floorZ(&sectors[v.sector]), ceiling = ceilZ(&sectors[v.sector]);
+        float shift = std::max(0.f, floor - bottom);
+        if (sectors[v.sector].ceilingpic != skyflatnum && ceiling - floor >= image.height)
+            shift = std::min(shift, ceiling - top);
+        top += shift;
+        bottom += shift;
+        const float fittedFeet=top-image.top;
+        // New regional liquid rejections must retain the same footclip as
+        // addThing's unposed living-monster emit path. No collar is generated
+        // here: eligibility retained all actors inside the collar range.
+        const float sink=v.regionCulled&&(size_t)v.sector<sectorMist.size()&&sectorMist[v.sector].liquid?
+            sinkInLiquid(thing,v.sector,image,v.x,v.y,camera,false):0.f;
+        top-=sink;bottom-=sink;
+        woundView(thing, players[displayplayer].mo, image, sf.flip[rotation], v.x, v.y, fittedFeet-sink, top, bottom, camera.right[0], camera.right[1], nullptr, (int)rotation);
+        return false;
     }
     void criticalSurface(mobj_t *thing, mobj_t *viewer)
     {
@@ -1413,6 +1431,73 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         if(deathView(*thing,fraction,death)||death.fall.active||death.ragdoll)return false;
         return true;
     }
+    // M3.1c: narrow non-monster allowlist. Keep all unknown, biological,
+    // model, liquid, and special presentation paths. Only XY is used by
+    // outsideRegion; the radial artwork envelope covers every billboard yaw.
+    enum class RegionalProp { None, Pickup, Decoration };
+    static RegionalProp regionalPropKind(const ActorPresentation &item)
+    {
+        const auto *thing=item.thing;
+        if(settings.ps2Style||!thing||!thing->info||!thing->subsector||thing->player||thing->health<=0||
+           thing->health!=thing->info->spawnhealth||thing->info->doomednum<=0||
+           ((thing->flags|thing->info->flags)&(MF_COUNTKILL|MF_CORPSE|MF_MISSILE|MF_SHOOTABLE|MF_SPAWNCEILING|MF_NOBLOCKMAP|MF_NOGRAVITY|MF_FLOAT|MF_SHADOW))||
+           Game_ThingRole(thing->type)==GAME_THING_UNCOUNTED_MONSTER)return RegionalProp::None;
+        // A stock pickup sprite family, not a monster or a special projectile
+        // temporarily using a pickup frame. Emissive pickups stay on the old path.
+        const int spawn=thing->info->spawnstate;
+        if(spawn<=0||spawn>=NUMSTATES||states[spawn].sprite!=thing->sprite)return RegionalProp::None;
+        if((thing->flags&MF_SPECIAL)&&(thing->info->flags&MF_SPECIAL)){
+            if(!glowingPickup(thing->sprite)&&thing->sprite>=SPR_BON1&&thing->sprite<=SPR_SGN2)
+                return RegionalProp::Pickup;
+            return RegionalProp::None;
+        }
+        if((thing->flags|thing->info->flags)&MF_SPECIAL)return RegionalProp::None;
+        // Only non-biological stock columns, stalagmite and tech pillar.
+        // Lamps/torches and other effect emitters await dedicated verification.
+        switch(thing->type){
+        case MT_MISC32:case MT_MISC33:case MT_MISC34:case MT_MISC35:case MT_MISC36:
+        case MT_MISC47:case MT_MISC48:break;
+        default:return RegionalProp::None;
+        }
+        switch(thing->sprite){
+        case SPR_COL1:case SPR_COL2:case SPR_COL3:case SPR_COL4:case SPR_COL6:
+        case SPR_SMIT:case SPR_ELEC:return RegionalProp::Decoration;
+        default:return RegionalProp::None;
+        }
+    }
+    static bool regionalPropCandidate(const ActorPresentation &item,const Uniforms &camera,float fraction,
+                                      const doom_region_visibility::Bounds &envelope)
+    {
+        auto *thing=item.thing;
+        const int component=regionTopology.component(item.sector);
+        if(component<0||component==regionComponent||item.sector<0||size_t(item.sector)>=sectorMist.size()||
+           sectorMist[item.sector].liquid||!std::isfinite(item.x)||!std::isfinite(item.y)||!std::isfinite(item.z)||
+           !std::isfinite(camera.eye[0])||!std::isfinite(camera.eye[1])||
+           std::hypot(item.x-camera.eye[0],item.y-camera.eye[1])<1026.f)return false;
+        const auto &sf=sprites[thing->sprite].spriteframes[thing->frame&FF_FRAMEMASK];
+        if(sf.rotate)return false;
+        const auto *art=filterDimensions(firstspritelump+sf.lump[0]);
+        if(!art)return false;
+        using namespace doom_sprite_frustum;
+        // Bound the whole billboard even with a modified left offset. Add
+        // the existing conservative shadow reach; vertical foot fit cannot
+        // change the XY extent. Never infer artwork size from collision radius.
+        const double extent=std::max(std::abs(double(art->left)),std::abs(double(art->width)-art->left));
+        const double rightScale=std::max({1.,std::abs(double(camera.right[0])),std::abs(double(camera.right[1]))});
+        if(!std::isfinite(camera.right[0])||!std::isfinite(camera.right[1]))return false;
+        const double reach=std::max(extent*rightScale, double(shadowReach()));
+        const Bounds bounds{{item.x-reach,item.y-reach,item.z},{item.x+reach,item.y+reach,item.z}};
+        if(!doom_actor_visibility::outsideRegion(bounds,envelope))return false;
+        if(voxelMonster(*thing)||corpseReaction(thing)||P_CombatCharred(thing)||P_HazardAcidCorpse(thing)||
+           P_HazardLavaCorpse(thing)||infernoTreeCharred(thing)||woundViewRequired(thing)||corpseDecayStage(thing))return false;
+        BodyPose pose{}; WoundSpot spot;
+        DeathView death={thing->sprite,thing->frame,thing->angle,false,1,0,{}};
+        if(bodyPose(*thing,fraction,pose)||deathView(*thing,fraction,death)||death.fall.active||death.ragdoll||
+           woundSpots(thing,&spot,1,true))return false;
+        float u=0,v=0;
+        if(acidCoatingPosition(thing,camera.eye[0],camera.eye[1],u,v))return false;
+        return true;
+    }
     static bool actorRegionEnvelope(doom_region_visibility::Bounds &bounds)
     {
         using namespace doom_region_visibility;
@@ -1446,11 +1531,14 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         static const bool smartActors=!smartOff&&M_CheckParm((char*)"-nosmartactors")==0;
         static const bool smartActorJobs=!smartOff&&M_CheckParm((char*)"-nosmartactorjobs")==0;
         static const bool smartActorPrep=!smartOff&&M_CheckParm((char*)"-nosmartactorprep")==0;
+        // Runtime-tested regional liquid/prop eligibility is default-on; explicit opt-outs win.
+        static const bool smartLiquidActors=!smartOff&&smartActors&&M_CheckParm((char*)"-nosmartliquidactors")==0;
+        static const bool smartProps=!smartOff&&smartActors&&M_CheckParm((char*)"-nosmartprops")==0;
         static bool smartPolicyReported=false;
         if(!smartPolicyReported){
             smartPolicyReported=true;
-            fprintf(stderr,"[SMART OPTIMIZATIONS] requested regions=%d actor_jobs=%d actors=%d actor_prep=%d hierarchy=%d master_off=%d; runtime eligibility guards retained\n",
-                regionEnabled?1:0,smartActorJobs?1:0,smartActors?1:0,smartActorPrep?1:0,smartEnabled?1:0,smartOff?1:0);
+            fprintf(stderr,"[SMART OPTIMIZATIONS] requested regions=%d actor_jobs=%d actors=%d actor_prep=%d hierarchy=%d master_off=%d liquid_actors=%d props=%d; runtime eligibility guards retained\n",
+                regionEnabled?1:0,smartActorJobs?1:0,smartActors?1:0,smartActorPrep?1:0,smartEnabled?1:0,smartOff?1:0,smartLiquidActors?1:0,smartProps?1:0);
         }
         const bool smartProfile=M_CheckParm((char*)"-profilesmartvisibility")!=0;
         const bool smartVerify=M_CheckParm((char*)"-verifysmartvisibility")!=0;
@@ -1718,6 +1806,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         const char *actorReason=!settings.spriteFiltering?"sprite_filter_off":secondary?"secondary_view":
             !regionWalls?"region_not_applied":(smartActors||actorProfile)?"ready":"disabled";
         bool actorRegionReady=std::strcmp(actorReason,"ready")==0;
+        size_t pickupSeen=0,decorSeen=0,pickupCandidates=0,decorCandidates=0,pickupRejected=0,decorRejected=0;
+        size_t liquidSeen=0,liquidDisjoint=0,liquidCandidates=0,liquidRejected=0,liquidCoated=0;
         if(actorRegionReady&&!actorRegionEnvelope(actorEnvelope)){actorRegionReady=false;actorReason="region_bounds";}
 
         // Preserve the original full-record path as the control. The compact
@@ -1765,13 +1855,48 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 for (auto &v : records){
                     // Invalid sentinel: only the existing eligible path fills it.
                     doom_sprite_frustum::Bounds bounds{{1,1,1},{0,0,0}};
-                    v.culled=filterThing(v,camera,fraction,actorRegionReady?&bounds:nullptr);
+                    const bool liquid=(size_t)v.sector<sectorMist.size()&&sectorMist[v.sector].liquid;
+                    if(actorProfile&&liquid)++liquidSeen;
+                    v.culled=filterThing(v,camera,fraction,actorRegionReady?&bounds:nullptr,
+                                        actorRegionReady&&(smartLiquidActors||actorProfile));
                     if(v.culled){++frustumRejected;continue;}
+                    // Original filter has already recorded SVF_OTHER for
+                    // these non-monsters. Profile candidates in both A and B.
+                    if(actorRegionReady&&(smartProps||actorProfile)&&!(v.thing->flags&MF_COUNTKILL)){
+                        const auto kind=regionalPropKind(v);
+                        if(kind!=RegionalProp::None){
+                            const bool pickup=kind==RegionalProp::Pickup;
+                            if(pickup)++pickupSeen;else ++decorSeen;
+                            if(regionalPropCandidate(v,camera,fraction,actorEnvelope)){
+                                if(pickup)++pickupCandidates;else ++decorCandidates;
+                                if(smartProps){
+                                    v.culled=v.regionCulled=true;++filterStats.rejected;
+                                    --filterStats.fallback[SVF_OTHER];++filterStats.eligible;
+                                    if(pickup)++pickupRejected;else ++decorRejected;
+                                    continue;
+                                }
+                            }
+                        }
+                    }
                     if(actorRegionReady&&doom_actor_visibility::outsideRegion(bounds,actorEnvelope)){
-                        ++regionDisjoint;
+                        if(liquid)++liquidDisjoint;else ++regionDisjoint;
                         if(!regionalActorEligible(v,fraction))continue;
-                        ++regionCandidates;
-                        if(smartActors){v.culled=v.regionCulled=true;++regionRejected;++filterStats.rejected;}
+                        if(liquid){
+                            // Preserve the original image-variant path for coated
+                            // or charred artwork (including bounded cache admission).
+                            float u=0,vcoord=0;
+                            if(acidCoatingPosition(v.thing,camera.eye[0],camera.eye[1],u,vcoord)||infernoTreeCharred(v.thing)){
+                                ++liquidCoated;continue;
+                            }
+                            ++liquidCandidates;
+                            if(smartLiquidActors){
+                                v.culled=v.regionCulled=true;++liquidRejected;++filterStats.rejected;
+                                --filterStats.fallback[SVF_LIQUID];++filterStats.eligible;
+                            }
+                        }else{
+                            ++regionCandidates;
+                            if(smartActors){v.culled=v.regionCulled=true;++regionRejected;++filterStats.rejected;}
+                        }
                     }
                 }
                 filterStats.filter_ns = SDL_GetTicksNS() - begin;
@@ -1905,6 +2030,10 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                         (unsigned long long)filterStats.fallback[SVF_POSE],(unsigned long long)filterStats.fallback[SVF_VOXEL],(unsigned long long)filterStats.fallback[SVF_WOUND],
                         (unsigned long long)filterStats.fallback[SVF_ARTWORK],(unsigned long long)filterStats.fallback[SVF_INVALID],
                         (actorCollectEnd-actorStart)/1e6,(actorFilterEnd-actorCollectEnd)/1e6,(actorLightEnd-actorFilterEnd)/1e6,(actorDrawEnd-actorLightEnd)/1e6,(actorDrawEnd-actorStart)/1e6);
+                    fprintf(stderr,"[SMART LIQUID ACTORS] tic=%d leveltic=%d requested=%d region_ready=%d liquid_seen=%zu disjoint=%zu candidates=%zu rejected=%zu coated_or_charred=%zu\n",
+                        gametic,leveltime,smartLiquidActors?1:0,actorRegionReady?1:0,liquidSeen,liquidDisjoint,liquidCandidates,liquidRejected,liquidCoated);
+                    fprintf(stderr,"[SMART PROPS] tic=%d leveltic=%d requested=%d region_ready=%d pickups_seen=%zu decorations_seen=%zu pickup_candidates=%zu decoration_candidates=%zu pickup_rejected=%zu decoration_rejected=%zu\n",
+                        gametic,leveltime,smartProps?1:0,actorRegionReady?1:0,pickupSeen,decorSeen,pickupCandidates,decorCandidates,pickupRejected,decorRejected);
                     fprintf(stderr,"[SMART ACTOR PREP] tic=%d leveltic=%d applied=%d metadata=%zu full_records=%zu metadata_bytes=%zu full_record_bytes=%zu maintenance_calls=%zu wound_noops=%zu active_draws=%zu detail=%d rejected_draw_ms=%.3f active_draw_ms=%.3f\n",
                         gametic,leveltime,sparse?1:0,records.size(),lightingJobs.size(),sizeof(ActorPresentation),sizeof(ThingLighting),maintenanceCalls,woundNoops,activeDraws,actorDetail?1:0,
                         actorDetail?maintenanceNs/1e6:-1.0,actorDetail?activeDrawNs/1e6:-1.0);

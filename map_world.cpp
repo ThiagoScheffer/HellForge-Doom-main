@@ -19,7 +19,7 @@ static constexpr float extent=MapSource::tileCells*MapSource::step;
 TileKey MapWorld::key(Vec p){return {int(std::floor(p.x/extent)),int(std::floor(p.y/extent)),int(std::floor(p.z/extent))};}
 void MapWorld::reset(MapSource next){
  clearRayMeshes();rayHits=rayMisses=rayEvictions=0;reconstruction={};
- clearReplayShapes();source=std::move(next);cuts.clear();resetCutIndex();planes.clear();cache.clear();columns.clear();
+ clearReplayShapes();source=std::move(next);cuts.clear();resetCutIndex();planes.clear();cache.clear();volumeIndex.clear();volumeStats={};columns.clear();
  for(const auto& r:source.topology())planes[r.sector]={r.floor,r.ceiling};
 }
 Vec MapWorld::center(const MapCut& cut)const{
@@ -219,6 +219,12 @@ bool MapWorld::mayBeAffected(Vec p,float radius,float height)const{
  return false;
 }
 void MapWorld::update(TileKey k,WorldTile& tile,bool incremental,size_t firstCut){
+ // Mutation may change edited status, including on early return from updateTile.
+ if(volumeIndexEnabled&&!tile.edited)volumeIndex.forget(k,tile.used);
+ updateTile(k,tile,incremental,firstCut);
+ if(volumeIndexEnabled&&!tile.edited)volumeIndex.remember(k,tile.used);
+}
+void MapWorld::updateTile(TileKey k,WorldTile& tile,bool incremental,size_t firstCut){
  ReconstructionTimer timer(profileReconstruction?&reconstruction.updateNs:nullptr);
  // A resident incremental tile can prove its density is unchanged. A fresh
  // incremental tile still invalidates conservatively if a compact mesh exists.
@@ -313,18 +319,66 @@ void MapWorld::update(TileKey k,WorldTile& tile,bool incremental,size_t firstCut
  }
  tile.edited=tile.edited||changed;
 }
-const WorldTile& MapWorld::tile(TileKey k){
- // Keep room for collision/support columns as well as excavated tiles.
- // The 512-tile cap thrashed on ordinary maps with accumulated damage.
- if(cache.size()>=2048&&!cache.count(k)){
+void MapWorld::setVolumeEvictionIndex(bool enabled,bool verify,bool profile){
+ volumeIndexEnabled=enabled&&!volumeIndexFailed;volumeIndexVerify=verify;volumeIndexProfile=profile;
+ volumeIndex.clear();
+ if(volumeIndexEnabled)for(const auto& entry:cache)
+  if(!entry.second.edited)volumeIndex.remember(entry.first,entry.second.used);
+}
+std::map<TileKey,WorldTile>::iterator MapWorld::volumeVictim(){
+ auto linear=[&](){
   auto oldest=cache.end();
-  for(auto it=cache.begin();it!=cache.end();++it)
+  for(auto it=cache.begin();it!=cache.end();++it){
+   if(volumeIndexProfile)++volumeStats.scanVisits;
    if(!it->second.edited&&(oldest==cache.end()||it->second.used<oldest->second.used))oldest=it;
-  if(oldest!=cache.end())cache.erase(oldest);
+  }
+  return oldest;
+ };
+ if(!volumeIndexEnabled)return linear();
+ TileKey key{};
+ const bool found=volumeIndex.oldest(key);
+ auto victim=found?cache.find(key):cache.end();
+ // Structural inconsistency must never evict an edited tile.
+ bool mismatch=found&&(victim==cache.end()||victim->second.edited);
+ if(volumeIndexVerify){
+  ++volumeStats.verified;
+  auto expected=linear();
+  if(mismatch||victim!=expected){
+   ++volumeStats.mismatches;volumeIndexFailed=true;volumeIndexEnabled=false;volumeIndex.clear();
+   std::fprintf(stderr,"SOLID volume eviction index mismatch; using original scan for this process\n");
+   return expected;
+  }
+ }else if(mismatch){
+  ++volumeStats.mismatches;volumeIndexFailed=true;volumeIndexEnabled=false;volumeIndex.clear();
+  std::fprintf(stderr,"SOLID volume eviction index invalid entry; using original scan for this process\n");
+  return linear();
  }
- auto pair=cache.try_emplace(k);if(pair.second)update(k,pair.first->second);
- pair.first->second.used=++clock;
- return pair.first->second;
+ if(volumeIndexProfile)++volumeStats.indexedSelections;
+ return victim;
+}
+const WorldTile& MapWorld::tile(TileKey k){
+ if(volumeIndexProfile)++volumeStats.requests;
+ auto existing=cache.find(k);
+ if(existing==cache.end()){
+  if(volumeIndexProfile)++volumeStats.misses;
+  // Keep the original threshold and single-victim policy (including edited tiles).
+  if(cache.size()>=2048){
+   if(volumeIndexProfile)++volumeStats.attempts;
+   auto oldest=volumeVictim();
+   if(oldest!=cache.end()){
+    if(volumeIndexEnabled)volumeIndex.forget(oldest->first,oldest->second.used);
+    cache.erase(oldest);
+    if(volumeIndexProfile)++volumeStats.evictions;
+   }
+  }
+  existing=cache.try_emplace(k).first;
+  update(k,existing->second);
+ }
+ auto& value=existing->second;
+ const uint64_t previous=value.used;
+ value.used=++clock;
+ if(volumeIndexEnabled&&!value.edited)volumeIndex.touch(k,previous,value.used);
+ return value;
 }
 bool MapWorld::blast(Vec c,float r,int sector,int plane,float anchor,Vec capOrigin,Vec capNormal,float capDepth,float maxDepth,float stretch){
  if(!std::isfinite(c.x)||!std::isfinite(c.y)||!std::isfinite(c.z)||!std::isfinite(r)||
@@ -408,7 +462,10 @@ bool MapWorld::heights(int sector,float floor,float ceiling){
   // Undamaged collision tiles have no rendered crater to keep up to date.
   // Invalidate them lazily instead of remeshing the whole lift footprint.
   // A later support/ray query samples the new sector heights on demand.
-  if(!entry.second.edited){cache.erase(current);continue;}
+  if(!entry.second.edited){
+   if(volumeIndexEnabled)volumeIndex.forget(k,entry.second.used);
+   cache.erase(current);continue;
+  }
   update(k,entry.second);
  }
  for(const auto& cut:cuts)if(cut.sector==sector&&previous[cut.plane]!=planes[sector][cut.plane]){
@@ -594,7 +651,7 @@ bool MapWorld::load(std::istream& in){
  }
  // Old saves retain their format; discard only cuts now owned by shielded floors.
  next.erase(std::remove_if(next.begin(),next.end(),[&](const MapCut& c){return c.sector>=0&&c.plane==0&&source.floorShielded(c.sector);}),next.end());
- clearReplayShapes();cuts=std::move(next);resetCutIndex();appendCutIndex(0);cache.clear();clearRayMeshes();
+ clearReplayShapes();cuts=std::move(next);resetCutIndex();appendCutIndex(0);cache.clear();volumeIndex.clear();clearRayMeshes();
  for(const auto& cut:cuts){
   Vec c=center(cut);float reach=cut.radius*std::max(1.f,cut.stretch)*1.06f+MapSource::step*2;
   auto lo=key(c-Vec{reach,reach,reach}),hi=key(c+Vec{reach,reach,reach});

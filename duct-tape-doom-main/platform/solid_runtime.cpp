@@ -33,6 +33,13 @@ static bool profileSolidReconstruction(){
  static const bool enabled=M_CheckParm((char*)"-profilesolidreconstruction")!=0;return enabled;
 }
 static void configureSolidReconstruction(){
+ // Runtime-verified indexed eviction is default-on in solid map mode.
+ // Explicit opt-outs override the historical positive flag.
+ const bool volumeIndexRequested=!M_CheckParm((char*)"-nosmartoptimizations")&&!M_CheckParm((char*)"-nosolidvolumeindex");
+ mapWorld.setVolumeEvictionIndex(volumeIndexRequested,
+  M_CheckParm((char*)"-verifysolidvolumeindex")!=0,M_CheckParm((char*)"-profilesolidvolumeindex")!=0);
+ fprintf(stderr,"[SOLID OPTIMIZATIONS] volume_index_requested=%d active=%d; existing cache budgets and fallback retained\n",
+  int(volumeIndexRequested),int(mapWorld.volumeEvictionIndexed()));
  mapWorld.setCutReconstruction(M_CheckParm((char*)"-solidcutreconstruction")!=0,profileSolidReconstruction());
  mapWorld.setReplayXYReuse(M_CheckParm((char*)"-solidreplayxy")!=0);
  mapWorld.setSliceReuse(M_CheckParm((char*)"-solidslicereuse")!=0);
@@ -619,6 +626,18 @@ int SV_Sight(mobj_t *a,mobj_t *b){
    auto s=mapWorld.rayMeshStats();lastTic=leveltime;lastLevel=r_levelserial;
    fprintf(stderr,"SOLID sight meshes tic %d: hits %llu misses %llu evictions %llu tiles %zu bytes %zu budget %zu\n",
     leveltime,(unsigned long long)s.hits,(unsigned long long)s.misses,(unsigned long long)s.evictions,s.tiles,s.bytes,mapWorld.rayMeshBudget());
+  }
+ }
+ static const bool volumeReport=M_CheckParm((char*)"-profilesolidvolumeindex")!=0;
+ if(volumeReport&&SV_MapMode()){
+  static int lastTic=-1;static unsigned lastLevel=~0u;
+  if(lastLevel!=r_levelserial||leveltime<lastTic||(leveltime<10&&leveltime!=lastTic)||leveltime-lastTic>=TICRATE){
+   lastTic=leveltime;lastLevel=r_levelserial;
+   const auto v=mapWorld.volumeCacheStats();
+   fprintf(stderr,"SOLID volume cache tic %d: indexed %d failed %d entries %zu resident %zu requests %llu misses %llu attempts %llu evictions %llu scan_visits %llu indexed_selections %llu verified %llu mismatches %llu\n",
+    leveltime,int(mapWorld.volumeEvictionIndexed()),int(mapWorld.volumeEvictionFailed()),mapWorld.volumeEvictionEntries(),mapWorld.tiles().size(),
+    (unsigned long long)v.requests,(unsigned long long)v.misses,(unsigned long long)v.attempts,(unsigned long long)v.evictions,
+    (unsigned long long)v.scanVisits,(unsigned long long)v.indexedSelections,(unsigned long long)v.verified,(unsigned long long)v.mismatches);
   }
  }
  static const bool requested=M_CheckParm((char*)"-solidsightresultcache")!=0;

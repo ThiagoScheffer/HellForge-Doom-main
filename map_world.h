@@ -1,5 +1,6 @@
 #pragma once
 #include "map_source.h"
+#include "volume_eviction_index.h"
 #include <map>
 #include <array>
 #include <iosfwd>
@@ -26,6 +27,14 @@ public:
  RayMeshStats rayMeshStats()const;
  void setRayMeshBudget(size_t bytes);
  size_t rayMeshBudget()const{return rayByteLimit;}
+ struct VolumeCacheStats {
+  uint64_t requests=0,misses=0,attempts=0,evictions=0,scanVisits=0,indexedSelections=0,verified=0,mismatches=0;
+ };
+ void setVolumeEvictionIndex(bool enabled,bool verify=false,bool profile=false);
+ VolumeCacheStats volumeCacheStats()const{return volumeStats;}
+ bool volumeEvictionIndexed()const{return volumeIndexEnabled;}
+ bool volumeEvictionFailed()const{return volumeIndexFailed;}
+ size_t volumeEvictionEntries()const{return volumeIndex.size();}
  bool fits(Vec feet,float radius,float height);
  bool edited(Vec p)const;
  float removal(Vec p)const;
@@ -67,6 +76,11 @@ private:
  std::vector<MapCut> cuts;
  std::map<int,std::array<float,2>> planes;
  std::map<TileKey,WorldTile> cache;
+ VolumeEvictionIndex volumeIndex;
+ VolumeCacheStats volumeStats;
+ bool volumeIndexEnabled=false,volumeIndexVerify=false,volumeIndexProfile=false,volumeIndexFailed=false;
+ std::map<TileKey,WorldTile>::iterator volumeVictim();
+ void updateTile(TileKey,WorldTile&,bool incremental,size_t firstCut);
  std::map<std::array<int,2>,unsigned> columns;
  unsigned nextRevision=0;
  uint64_t clock=0;
