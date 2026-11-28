@@ -8,6 +8,8 @@
 #include "../sprite_frustum.h"
 #include "../sprite_visibility.h"
 #include "../world_frustum.h"
+#include "../region_visibility.h"
+#include "../actor_region_visibility.h"
 #include "p_digwall.h"
 #include "../../../scene.h"
 #include "../../../map_world.h"
@@ -23,6 +25,22 @@ static float floorOverhang(const mobj_t*,int,const Image&);
     void reportStaticSamples();
     static doom_world_frustum::Frustum worldFrustum;
     static bool cullWorld=false;
+    static doom_world_frustum::OrderedBoundsTree smartFloorTree;
+    static std::vector<int> smartFloorCandidates;
+    static doom_region_visibility::Topology regionTopology;
+    static doom_region_visibility::Selection regionSelection;
+    static std::vector<doom_region_visibility::Edge> regionEdges;
+    static std::vector<int> regionOwners, regionFlatCandidates;
+    static unsigned regionLevel=~0u;
+    static int regionComponent=-1;
+    static bool regionValid=false,regionSelected=false;
+    static const char *regionInitReason="topology_unavailable";
+    void worldVisibilityShutdown() {
+        regionTopology.clear();regionSelection={};regionEdges.clear();regionOwners.clear();regionFlatCandidates.clear();
+        regionLevel=~0u;regionComponent=-1;regionValid=regionSelected=false;regionInitReason="topology_unavailable";
+        smartFloorTree.clear();
+        smartFloorCandidates.clear();
+    }
     static performance::Visibility *traceVisibility=nullptr;
     static unsigned processedLeaves=0,rejectedLeaves=0,processedLines=0,rejectedLines=0;
 
@@ -147,7 +165,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         bool full() const { return spans.size() == 1 && spans[0].first <= -doomPi && spans[0].second >= doomPi; }
     };
     // Which of the candidate leaves the eye can see (visible[leaf] set).
-    static void visibleLeaves(const Uniforms &camera, const std::vector<char> &candidate, std::vector<char> &visible, bool mapLines = false)
+    struct BspVisibilityStats { unsigned nodes=0,leaves=0; };
+    static void visibleLeaves(const Uniforms &camera, const std::vector<char> &candidate, std::vector<char> &visible, bool mapLines = false, BspVisibilityStats *stats = nullptr)
     {
         float ex = camera.eye[0], ey = camera.eye[1];
         float yaw = std::atan2(camera.right[0], -camera.right[1]);
@@ -196,6 +215,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 unsigned leaf = node & ~NF_SUBSECTOR;
                 if (leaf >= (unsigned)numsubsectors)
                     return;
+                if(stats)++stats->leaves;
                 const auto &poly = floors[leaf];
                 if (!candidate.empty() && candidate[leaf] && poly.size() >= 3 && seen(poly.data(), poly.size()))
                     visible[leaf] = 1;
@@ -220,6 +240,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             }
             if (node >= (unsigned)numnodes)
                 return;
+            if(stats)++stats->nodes;
             const node_t &n = nodes[node];
             float px = ex - units(n.x), py = ey - units(n.y);
             int side = units(n.dy) * px - units(n.dx) * py > 0 ? 0 : 1;
@@ -308,6 +329,86 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         }
         return skyTop;
     }
+    // Experimental regional rejection: no dependence on the angular BSP mask.
+    // Every two-sided line remains open in the graph, even closed doors.
+    // Retain the whole connected component and all overlapping XY geometry.
+    static const char *selectRegion(const Uniforms &camera, const std::vector<float> &skyTop)
+    {
+        if (regionLevel!=r_levelserial) {
+            regionLevel=r_levelserial;regionComponent=-1;regionValid=regionSelected=false;regionInitReason="topology_unavailable";
+            regionEdges.clear();regionOwners.clear();regionTopology.clear();regionSelection={};
+            regionEdges.reserve(numlines);regionOwners.reserve(numsubsectors);
+            // A Boom height transfer can change the effective visual enclosure.
+#ifdef DOOM_BOOM_SECTORS
+            for(int i=0;i<numsectors;++i)if(sectors[i].heightsec>=0)return regionInitReason="height_transfer";
+#endif
+            for(int i=0;i<numlines;++i) {
+                const auto &line=lines[i];
+                if(!line.frontsector||line.sidenum[0]<0||sides[line.sidenum[0]].sector!=line.frontsector||
+                    (line.backsector!=nullptr)!=(line.sidenum[1]>=0)||
+                    (line.backsector&&sides[line.sidenum[1]].sector!=line.backsector))return regionInitReason="line_topology";
+                regionEdges.push_back({int(line.frontsector-sectors),line.backsector?int(line.backsector-sectors):-1});
+            }
+            for(int i=0;i<numsubsectors;++i) {
+                if(!subsectors[i].sector)return regionInitReason="leaf_owner";
+                regionOwners.push_back(int(subsectors[i].sector-sectors));
+            }
+            regionValid=regionTopology.build(numsectors,regionEdges);
+        }
+        if(!regionValid)return regionInitReason;
+        const float x=camera.eye[0],y=camera.eye[1],z=camera.eye[2];
+        if(!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(z)||std::abs(x)>=32760||std::abs(y)>=32760)
+            return "camera_invalid";
+        const auto *leaf=R_PointInSubsector(fixed_t(x*FRACUNIT),fixed_t(y*FRACUNIT));
+        if(!leaf||!leaf->sector)return "camera_leaf";
+        const int owner=int(leaf->sector-sectors),index=int(leaf-subsectors);
+        if(index<0||index>=numsubsectors||owner<0||owner>=numsectors||floors[index].size()<3)return "camera_leaf";
+        // BSP point queries can return a leaf even when the camera is in void.
+        // Check the actual generated convex floor polygon; fail on ambiguity.
+        const auto &poly=floors[index];bool positive=false,negative=false;
+        for(size_t i=0;i<poly.size();++i){
+            const auto &a=poly[i],&b=poly[(i+1)%poly.size()];
+            double side=double(b.x-a.x)*(y-a.y)-double(b.y-a.y)*(x-a.x);
+            positive|=side>0.01;negative|=side< -0.01;
+        }
+        if(positive==negative)return "camera_outside";
+        const float slack=std::max(2.0f,camera.projection[2]+1.0f);
+        if(z<=floorZ(leaf->sector)+slack||z>=skyTop[owner]-slack)return "camera_height";
+        const int component=regionTopology.component(owner);
+        if(component!=regionComponent){
+            regionComponent=component;
+            regionSelected=doom_region_visibility::select(regionTopology,owner,numsectors,regionEdges,regionOwners,
+                floorBounds,wallBounds,regionSelection);
+        }
+        if(!regionSelected)return "region_unavailable";
+        if(regionSelection.leaves.size()>=size_t(numsubsectors)&&regionSelection.retainedLines>=numlines)return "whole_map";
+        // Bound per-frame boundary validation overhead; large connected maps
+        // remain on the existing culling path.
+        if(regionSelection.boundary.size()>2048)return "boundary_budget";
+        // Require a closed, oriented one-sided boundary and opaque current
+        // textures. Do not load textures merely to make culling possible.
+        // Validate heights/materials every frame (switches and moving sectors).
+        std::map<std::pair<fixed_t,fixed_t>,int> endpoints;
+        for(int i:regionSelection.boundary){
+            const auto &line=lines[i];const auto *front=line.frontsector;
+            int tex=sides[line.sidenum[0]].midtexture;
+            if(tex<=0||tex>=numtextures||floorZ(front)>=ceilZ(front))return "boundary_span";
+            const auto image=images.find(texturetranslation[tex]);
+            if(image==images.end()||!image->second.opaque)return "boundary_material";
+            if(front->floorpic==skyflatnum)return "sky_floor";
+            const auto *a=line.v1,*b=line.v2;
+            ++endpoints[{a->x,a->y}];--endpoints[{b->x,b->y}];
+            const double ax=units(a->x),ay=units(a->y),dx=units(b->x)-ax,dy=units(b->y)-ay;
+            const double length2=dx*dx+dy*dy;
+            if(length2<=0)return "boundary_degenerate";
+            const double t=std::clamp(((x-ax)*dx+(y-ay)*dy)/length2,0.,1.);
+            if(std::hypot(x-ax-t*dx,y-ay-t*dy)<=slack)return "camera_boundary";
+        }
+        for(const auto &e:endpoints)if(e.second)return "boundary_open";
+        regionFlatCandidates.clear();
+        for(int i:regionSelection.leaves)if(!worldFrustum.outside(floorBounds[i]))regionFlatCandidates.push_back(i);
+        return "ready";
+    }
     static std::vector<Vertex> &skyOutput(const sector_t *sector)
     {
 #ifdef DOOM_BOOM_SECTORS
@@ -322,12 +423,20 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         return skyVertices;
     }
     // Floors and ceilings, batched per flat; sky flats go into skyVertices.
-    static void flatGeometry(const std::vector<float> &skyTop)
+    static void flatGeometry(const std::vector<float> &skyTop, const std::vector<int> *selected = nullptr)
     {
-        for (int i = 0; i < numsubsectors; ++i)
+        // The ordered candidate list is exactly the original XY frustum result.
+        // Preserve diagnostic definitions and all downstream geometry ordering.
+        const int count=selected?int(selected->size()):numsubsectors;
+        if(selected) {
+            processedLeaves+=unsigned(numsubsectors-count);
+            rejectedLeaves+=unsigned(numsubsectors-count);
+        }
+        for (int item = 0; item < count; ++item)
         {
+            const int i=selected?(*selected)[item]:item;
             ++processedLeaves;
-            if(cullWorld&&worldFrustum.outside(floorBounds[i])) {++rejectedLeaves;continue;}
+            if(!selected&&cullWorld&&worldFrustum.outside(floorBounds[i])) {++rejectedLeaves;continue;}
             const auto &poly = floors[i];
             if (poly.size() < 3)
                 continue;
@@ -485,7 +594,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
     // and sky walls along the edges of sky ceilings.
     // allSides: also wall sides facing away from the eye, for frames that
     // capture glass probes from elsewhere.
-    static void wallGeometry(const Uniforms &camera, const std::vector<float> &skyTop, bool allSides)
+    static void wallGeometry(const Uniforms &camera, const std::vector<float> &skyTop, bool allSides, const std::vector<char> *regionWalls=nullptr)
     {
         auto skyWall = [](const sector_t *sector, Point a, Point b, float bottom, float top)
         {
@@ -498,7 +607,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         for (int i = 0; i < numlines; ++i)
         {
             ++processedLines;
-            bool rejected=cullWorld&&worldFrustum.outside(wallBounds[i]);
+            bool rejected=(regionWalls&&!(*regionWalls)[i])||(cullWorld&&worldFrustum.outside(wallBounds[i]));
             if(rejected)++rejectedLines;
             const line_t &line = lines[i];
             if (digMeshEnabled() && ((line.frontsector && line.frontsector->tag == 19001) || (line.backsector && line.backsector->tag == 19001)))
@@ -610,7 +719,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         mobj_t *thing;
         int sector;
         float x, y, z;
-        bool mirrored, culled = false;
+        bool mirrored, culled = false, regionCulled = false;
         std::array<float, 3> pulse{}, beam{}, baked{};
         ShadowLights shadows;
         StaticSample statics;
@@ -670,7 +779,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         }
         return a.valid ? &a : nullptr;
     }
-    static bool filterThing(const ThingLighting &item, const Uniforms &camera, float fraction)
+    static bool filterThing(const ThingLighting &item, const Uniforms &camera, float fraction,
+                            doom_sprite_frustum::Bounds *eligibleBounds=nullptr)
     {
         auto keep = [](int reason)
         {++filterStats.fallback[reason];return false; };
@@ -714,6 +824,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         if (!valid(bounds) || !finite(view.eye) || !std::isfinite(floor) || !std::isfinite(ceiling))
             return keep(SVF_INVALID);
         ++filterStats.eligible;
+        if (eligibleBounds) *eligibleBounds=bounds;
         if (!outside(bounds, view))
             return false;
         ++filterStats.rejected;
@@ -1268,10 +1379,59 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                     addEnemyShadow(*self, lumpImage(lump, false), lump, sf.flip[rotation], x, y, z, camera, &light, true);
                 }
     }
+    // M3: only ordinary, pristine, rotating living stock monster types are
+    // considered. Reuse the existing artwork+shadow envelope and all its
+    // eligibility checks. Never use collision radius as an artwork bound.
+    static bool regionalActorEligible(const ThingLighting &item,float fraction)
+    {
+        auto *thing=item.thing;
+        const int component=regionTopology.component(item.sector);
+        if(component<0||component==regionComponent)return false;
+        if(!thing->info||!(thing->info->flags&MF_COUNTKILL)||thing->health!=thing->info->spawnhealth||
+           (thing->flags&(MF_SPECIAL|MF_NOBLOCKMAP|MF_SPAWNCEILING))||
+           P_CombatCharred(thing)||P_HazardAcidCorpse(thing)||P_HazardLavaCorpse(thing)||visibleEyeInjuryActive(thing))return false;
+        switch(thing->type){
+        case MT_POSSESSED:case MT_SHOTGUY:case MT_CHAINGUY:case MT_TROOP:
+        case MT_SERGEANT:case MT_SHADOWS:case MT_BRUISER:case MT_KNIGHT:
+        case MT_HEAD:case MT_CYBORG:case MT_SPIDER:case MT_BABY:
+        case MT_UNDEAD:case MT_PAIN:case MT_FATSO:break;
+        default:return false; // Includes Arch-vile: retain its overlay path.
+        }
+        const auto &sf=sprites[thing->sprite].spriteframes[thing->frame&FF_FRAMEMASK];
+        if(!sf.rotate)return false; // No decorative/nonrotating artwork path.
+        WoundSpot spot;
+        if(woundSpots(thing,&spot,1,true))return false;
+        DeathView death={thing->sprite,thing->frame,thing->angle,false,1,0,{}};
+        if(deathView(*thing,fraction,death)||death.fall.active||death.ragdoll)return false;
+        return true;
+    }
+    static bool actorRegionEnvelope(doom_region_visibility::Bounds &bounds)
+    {
+        using namespace doom_region_visibility;
+        bounds=regionSelection.envelope;
+        if(!valid(bounds))return false;
+        // Include the actual retained overlapping polygons and wall bounds,
+        // not just the original connected component's envelope.
+        for(int i:regionSelection.leaves){
+            if(i<0||i>=numsubsectors)return false;
+            if(floors[i].size()<3)continue;
+            if(!valid(floorBounds[i]))return false;
+            include(bounds,floorBounds[i]);
+        }
+        if(regionSelection.walls.size()!=size_t(numlines))return false;
+        for(int i=0;i<numlines;++i)if(regionSelection.walls[i]){
+            if(!valid(wallBounds[i]))return false;
+            include(bounds,wallBounds[i]);
+        }
+        return valid(bounds);
+    }
     void geometry(const Uniforms &camera, float fraction, performance::Frame *trace)
     {
         MP_AUTO(MP_GEOMETRY);
         const bool visibilityTrace=M_CheckParm((char*)"-profileworldvisibility")!=0;
+        const bool smartEnabled=M_CheckParm((char*)"-smartvisibility")!=0;
+        const bool smartProfile=M_CheckParm((char*)"-profilesmartvisibility")!=0;
+        const bool smartVerify=M_CheckParm((char*)"-verifysmartvisibility")!=0;
         uint64_t visibilityStart=(visibilityTrace||profile.enabled)?SDL_GetTicksNS():0;
         processedLeaves=rejectedLeaves=processedLines=rejectedLines=0;
         prepareVoxelModels();
@@ -1328,7 +1488,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         auto allows=[&](bool blocked,CullReason reason) {
             if(blocked)disable|=reason;
             // The normal renderer retains its short-circuit evaluation.
-            return trace||!blocked;
+            return trace||smartProfile||!blocked;
         };
         cullWorld=allows(M_CheckParm((char*)"-noworldculling")!=0,CullForcedOff)&&
             allows(reflectionActive,CullLiquid)&&allows(settings.glassReflections,CullGlassSetting)&&
@@ -1349,14 +1509,119 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             v.shared=reflectionActive||captures||settings.glassReflections;
         }
         traceVisibility=trace?&trace->visibility:nullptr;
+        // M1: exact ordered XY broad-phase acceleration. The legacy angular
+        // BSP mask is diagnostic only: not a proof for displaced/3D surfaces.
+        const std::vector<int> *selected=nullptr;
+        doom_world_frustum::OrderedBoundsTree::Stats smartStats{};
+        double smartBuildMs=0,smartSelectMs=0,bspMs=0;
+        bool smartMismatch=false;
+        int bspVisible=-1,bspFrustumOverlap=-1,bspLines=-1,bspSectors=-1;
+        BspVisibilityStats bspStats{};
+        if(!solid&&cullWorld&&worldFrustum.valid()&&(smartEnabled||smartVerify)) {
+            if(!smartFloorTree.ready(numsubsectors)) {
+                const auto start=SDL_GetTicksNS();
+                smartFloorTree.build(floorBounds);
+                smartBuildMs=(SDL_GetTicksNS()-start)/1e6;
+            }
+            const auto start=SDL_GetTicksNS();
+            smartStats=smartFloorTree.select(floorBounds,worldFrustum,smartFloorCandidates);
+            smartSelectMs=(SDL_GetTicksNS()-start)/1e6;
+            if(smartVerify) {
+                size_t at=0;
+                for(int i=0;i<numsubsectors;++i)if(!worldFrustum.outside(floorBounds[i])) {
+                    if(at>=smartFloorCandidates.size()||smartFloorCandidates[at]!=i) {smartMismatch=true;break;}
+                    ++at;
+                }
+                if(at!=smartFloorCandidates.size())smartMismatch=true;
+                if(smartMismatch)fprintf(stderr,"[SMART VISIBILITY] VERIFY_MISMATCH tic=%d; using original floor path\n",gametic);
+            }
+            if(smartEnabled&&!smartMismatch)selected=&smartFloorCandidates;
+        }
+        // Once per game tic (or new level): read-only estimate using exactly the
+        // existing reflection/automap traversal. Never uses this mask to draw.
+        static int lastSmartTic=-1;static unsigned lastSmartLevel=~0u,lastSmartReasons=~0u;
+        static int lastSmartMode=-1;
+        const int smartMode=(solid?1:0)|(cullWorld?2:0)|(selected?4:0)|(worldFrustum.valid()?8:0);
+        const bool smartSample=smartProfile&&(lastSmartTic!=gametic||lastSmartLevel!=r_levelserial||
+            lastSmartReasons!=disable||lastSmartMode!=smartMode);
+        if(smartSample) {
+            lastSmartTic=gametic;lastSmartLevel=r_levelserial;
+            lastSmartReasons=disable;lastSmartMode=smartMode;
+            if(!solid&&cullWorld&&worldFrustum.valid()&&floors.size()==size_t(numsubsectors)) {
+                const auto start=SDL_GetTicksNS();
+                static std::vector<char> candidate,visible,lineMask,sectorMask;
+                candidate.assign(numsubsectors,1);visible.assign(numsubsectors,0);
+                lineMask.assign(numlines,0);sectorMask.assign(numsectors,0);
+                visibleLeaves(camera,candidate,visible,false,&bspStats);
+                bspVisible=bspFrustumOverlap=bspLines=bspSectors=0;
+                for(int i=0;i<numsubsectors;++i)if(visible[i]) {
+                    ++bspVisible;
+                    if(worldFrustum.outside(floorBounds[i]))continue;
+                    ++bspFrustumOverlap;
+                    const auto &sub=subsectors[i];
+                    if(sub.sector) {
+                        const int sector=int(sub.sector-sectors);
+                        if(sector>=0&&sector<numsectors&&!sectorMask[sector]) {sectorMask[sector]=1;++bspSectors;}
+                    }
+                    for(int j=0;j<sub.numlines;++j) {
+                        const auto *line=segs[sub.firstline+j].linedef;
+                        if(!line)continue;
+                        const int index=int(line-lines);
+                        if(index>=0&&index<numlines&&!lineMask[index]) {lineMask[index]=1;++bspLines;}
+                    }
+                }
+                bspMs=(SDL_GetTicksNS()-start)/1e6;
+            }
+        }
+        // M2 is independent of M1; both can be enabled together. Do not
+        // reinterpret M1 verification as validating actual occlusion.
+        const bool m1Applied=selected!=nullptr;
+        const bool regionEnabled=M_CheckParm((char*)"-smartregions")!=0;
+        const bool regionProfile=M_CheckParm((char*)"-profilesmartregions")!=0;
+        const std::vector<char> *regionWalls=nullptr;
+        const char *regionReason="disabled";
+        double regionMs=0;
+        int originalXY=-1;
+        if(regionEnabled||regionProfile){
+            auto start=SDL_GetTicksNS();
+            regionReason=solid?"solid":!cullWorld?"world_fallback":!worldFrustum.valid()?"projection":
+                director_view_active?"director":selectRegion(camera,skyTop);
+            regionMs=(SDL_GetTicksNS()-start)/1e6;
+            if(regionEnabled&&std::strcmp(regionReason,"ready")==0){
+                if(smartSample){originalXY=0;for(int i=0;i<numsubsectors;++i)originalXY+=!worldFrustum.outside(floorBounds[i]);}
+                selected=&regionFlatCandidates;regionWalls=&regionSelection.walls;
+            }
+        }
+        const auto smartFlatStart=smartSample?SDL_GetTicksNS():0;
         if (!solid)
         {
             const bool traceDamage=solidDrawTrace&&world&&world->cutCount();
             uint64_t drawStart=traceDamage?SDL_GetTicksNS():0;
-            flatGeometry(skyTop);
+            flatGeometry(skyTop,selected);
+            if(smartSample)fprintf(stderr,
+                "[SMART VISIBILITY] tic=%d leveltic=%d requested=%d applied=%d verify=%s cull=%d reasons=0x%x solid=%d "
+                "leaves_total=%d xy_survivors=%u node_tests=%u leaf_tests=%u bulk_rejected=%u build_ms=%.3f select_ms=%.3f flat_ms=%.3f "
+                "bsp_nodes=%u bsp_visited=%u bsp_visible=%d bsp_xy_overlap=%d bsp_lines_touched=%d bsp_sectors=%d bsp_ms=%.3f (BSP diagnostic only)\n",
+                gametic,leveltime,smartEnabled?1:0,(m1Applied&&!regionWalls)?1:0,smartVerify?(smartMismatch?"FAIL":(cullWorld&&worldFrustum.valid()?"PASS":"SKIP")):"OFF",
+                cullWorld?1:0,disable,solid?1:0,numsubsectors,originalXY>=0?unsigned(originalXY):processedLeaves-rejectedLeaves,
+                smartStats.nodeTests,smartStats.leafTests,smartStats.bulkRejected,smartBuildMs,smartSelectMs,(SDL_GetTicksNS()-smartFlatStart)/1e6,
+                bspStats.nodes,bspStats.leaves,bspVisible,bspFrustumOverlap,bspLines,bspSectors,bspMs);
             uint64_t flatEnd=traceDamage?SDL_GetTicksNS():0;
             timing(3);
-            wallGeometry(camera, skyTop, captures);
+            wallGeometry(camera, skyTop, captures, regionWalls);
+            if(regionProfile){
+                static int lastTic=-1;static unsigned lastLevel=~0u;
+                static std::string lastReason;static int lastComponent=-2;
+                if(lastTic!=gametic||lastLevel!=r_levelserial||lastReason!=regionReason||lastComponent!=regionComponent){
+                    lastTic=gametic;lastLevel=r_levelserial;lastReason=regionReason;lastComponent=regionComponent;
+                    bool ready=std::strcmp(regionReason,"ready")==0;
+                    fprintf(stderr,"[SMART REGIONS] tic=%d leveltic=%d requested=%d applied=%d reason=%s world_reasons=0x%x component=%d sectors=%d component_leaves=%d component_lines=%d boundary=%zu retained_leaves=%zu retained_lines=%d selected_flats=%zu select_ms=%.3f\n",
+                        gametic,leveltime,regionEnabled?1:0,regionWalls?1:0,regionReason,disable,ready?regionComponent:-1,
+                        ready?regionSelection.sectors:-1,ready?regionSelection.componentLeaves:-1,ready?regionSelection.componentLines:-1,
+                        ready?regionSelection.boundary.size():size_t(0),ready?regionSelection.leaves.size():size_t(0),
+                        ready?regionSelection.retainedLines:-1,ready?regionFlatCandidates.size():size_t(0),regionMs);
+                }
+            }
             std::stable_sort(translucentWorld.begin(), translucentWorld.end(), [](const auto &a, const auto &b)
                              { return a.distance > b.distance; });
             uint64_t wallEnd=traceDamage?SDL_GetTicksNS():0;
@@ -1375,6 +1640,9 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 }
             }
         }
+        if(smartSample&&solid)fprintf(stderr,"[SMART VISIBILITY] tic=%d leveltic=%d requested=%d applied=0 verify=SKIP cull=%d reasons=0x%x solid=1 BSP diagnostic unavailable\n",
+            gametic,leveltime,smartEnabled?1:0,cullWorld?1:0,disable);
+        if(regionProfile&&solid)fprintf(stderr,"[SMART REGIONS] tic=%d leveltic=%d requested=%d applied=0 reason=solid world_reasons=0x%x\n",gametic,leveltime,regionEnabled?1:0,disable);
         traceVisibility=nullptr;
         timing(4);
         if(visibilityTrace||profile.enabled||trace) {
@@ -1418,12 +1686,26 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         bool mirrored = glassMirrorActive && camera.effects[2] == 0;
         static std::vector<ThingLighting> lightingJobs;
         lightingJobs.clear();
+        static const bool smartActors=M_CheckParm((char*)"-smartactors")!=0;
+        static const bool smartActorJobs=M_CheckParm((char*)"-smartactorjobs")!=0;
+        static const bool actorProfile=M_CheckParm((char*)"-profilesmartactors")!=0;
+        const uint64_t actorStart=actorProfile?SDL_GetTicksNS():0;
+        uint64_t actorCollectEnd=0,actorFilterEnd=0,actorLightEnd=0,actorDrawEnd=0;
+        size_t actorSeen=0,frustumRejected=0,regionDisjoint=0,regionCandidates=0,regionRejected=0,lightingDispatched=0;
+        const bool secondary=mirrored||reflectionActive||beam||director_view_active||camera.effects[2]!=0;
+        doom_region_visibility::Bounds actorEnvelope{};
+        const char *actorReason=!settings.spriteFiltering?"sprite_filter_off":secondary?"secondary_view":
+            !regionWalls?"region_not_applied":(smartActors||actorProfile)?"ready":"disabled";
+        bool actorRegionReady=std::strcmp(actorReason,"ready")==0;
+        if(actorRegionReady&&!actorRegionEnvelope(actorEnvelope)){actorRegionReady=false;actorReason="region_bounds";}
+
         const bool vileFx = vileEffectsEnabled() && camera.effects[2] == 0;
         bool hasVileActors = false;
         mobj_t *liveViewer = nullptr;
         for (int i = 0; i < numsectors; ++i)
             for (mobj_t *thing = sectors[i].thinglist; thing; thing = thing->snext)
             {
+                if(actorProfile)++actorSeen;
                 if (vileFx && thing == players[displayplayer].mo)
                     liveViewer = thing;
                 bool inFront = mirrored && glassMirrorPlane[0] * units(thing->x) + glassMirrorPlane[1] * units(thing->y) > glassMirrorPlane[3];
@@ -1439,26 +1721,43 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 if (vileFx && (thing->type == MT_FIRE || thing->type == MT_VILE))
                     hasVileActors = true;
             }
+        if(actorProfile)actorCollectEnd=SDL_GetTicksNS();
         filterStats = {};
         filterStats.examined = lightingJobs.size();
         if (!settings.spriteFiltering)
             filterStats.fallback[SVF_DISABLED] = lightingJobs.size();
-        else if (mirrored || reflectionActive || beam || director_view_active || camera.effects[2] != 0)
+        else if (secondary)
             filterStats.fallback[SVF_SECONDARY] = lightingJobs.size();
         else
         {
             uint64_t begin = SDL_GetTicksNS();
-            for (auto &v : lightingJobs)
-                v.culled = filterThing(v, camera, fraction);
+            for (auto &v : lightingJobs){
+                // Invalid sentinel: only the existing eligible path fills it.
+                doom_sprite_frustum::Bounds bounds{{1,1,1},{0,0,0}};
+                v.culled=filterThing(v,camera,fraction,actorRegionReady?&bounds:nullptr);
+                if(v.culled){++frustumRejected;continue;}
+                if(actorRegionReady&&doom_actor_visibility::outsideRegion(bounds,actorEnvelope)){
+                    ++regionDisjoint;
+                    if(!regionalActorEligible(v,fraction))continue;
+                    ++regionCandidates;
+                    if(smartActors){v.culled=v.regionCulled=true;++regionRejected;++filterStats.rejected;}
+                }
+            }
             filterStats.filter_ns = SDL_GetTicksNS() - begin;
         }
         filterStats.retained = lightingJobs.size() - filterStats.rejected;
+        if(actorProfile)actorFilterEnd=SDL_GetTicksNS();
+        static std::vector<int> activeLighting;
+        const bool compact=smartActorJobs&&filterStats.rejected!=0;
+        if(compact)doom_actor_visibility::activeIndices(lightingJobs,activeLighting);
+        const int dispatchCount=int(compact?activeLighting.size():lightingJobs.size());
+        lightingDispatched=size_t(dispatchCount);
         auto calculate = [&](int n)
-        { lightThing(lightingJobs[n]); };
-        if (lightingJobs.size() >= 32)
-            frameParallelFor((int)lightingJobs.size(), calculate);
+        { lightThing(lightingJobs[compact?activeLighting[n]:n]); };
+        if (dispatchCount >= 32)
+            frameParallelFor(dispatchCount, calculate);
         else
-            for (int n = 0; n < (int)lightingJobs.size(); ++n)
+            for (int n = 0; n < dispatchCount; ++n)
                 calculate(n);
         if (M_CheckParm((char *)"-verifylightthreads"))
             for (const auto &item : lightingJobs)
@@ -1472,11 +1771,22 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                     memcmp(&serial.shadows, &item.shadows, sizeof(ShadowLights)))
                     I_Error((char *)"Parallel sprite lighting differs from serial lighting");
             }
+        if(actorProfile)actorLightEnd=SDL_GetTicksNS();
         decorationAmbienceBegin(camera);
         for (const auto &item : lightingJobs)
         {
-            if (item.culled)
-                filteredWoundView(item, camera);
+            if (item.culled){
+                // Keep the existing image-cache and wound-surface bookkeeping.
+                if(item.regionCulled){
+                    // Preserve the original early visual callbacks in draw order.
+                    // Ordinary monsters should not use the projectile path, but
+                    // keep it for modded states rather than assuming no side effects.
+                    if(!customGunPuff(item.thing)&&!liquidProjectileHidden(item.thing)&&
+                       !monsterProjectileVisual(*item.thing,camera,fraction))
+                        filteredWoundView(item,camera);
+                    decorationAmbienceThing(item.thing,camera);
+                }else filteredWoundView(item,camera);
+            }
             else
             {
                 addThing(item.thing, item.sector, camera, fraction, beam, casters, item.mirrored ? &mirror : nullptr, item);
@@ -1526,6 +1836,19 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             drawVileBursts(camera, fraction);
         if (settings.revenantSoulRelease)
             drawRevenantSouls(camera, fraction);
+        if(actorProfile){
+            actorDrawEnd=SDL_GetTicksNS();
+            static int lastTic=-1;static unsigned lastLevel=~0u;static bool lastReady=false;
+            if(lastTic!=gametic||lastLevel!=r_levelserial||lastReady!=actorRegionReady){
+                lastTic=gametic;lastLevel=r_levelserial;lastReady=actorRegionReady;
+                fprintf(stderr,"[SMART ACTORS] tic=%d leveltic=%d requested=%d compact=%d region=%s actors_seen=%zu jobs=%zu frustum_rejected=%zu region_disjoint=%zu region_candidates=%zu region_rejected=%zu lighting_dispatched=%zu lighting_active=%zu eligible=%llu fallback_other=%llu fallback_liquid=%llu fallback_pose=%llu fallback_voxel=%llu fallback_wound=%llu fallback_art=%llu fallback_invalid=%llu collect_ms=%.3f filter_ms=%.3f lighting_ms=%.3f draw_ms=%.3f total_ms=%.3f\n",
+                    gametic,leveltime,smartActors?1:0,compact?1:0,actorReason,actorSeen,lightingJobs.size(),frustumRejected,regionDisjoint,regionCandidates,regionRejected,lightingDispatched,lightingJobs.size()-filterStats.rejected,
+                    (unsigned long long)filterStats.eligible,(unsigned long long)filterStats.fallback[SVF_OTHER],(unsigned long long)filterStats.fallback[SVF_LIQUID],
+                    (unsigned long long)filterStats.fallback[SVF_POSE],(unsigned long long)filterStats.fallback[SVF_VOXEL],(unsigned long long)filterStats.fallback[SVF_WOUND],
+                    (unsigned long long)filterStats.fallback[SVF_ARTWORK],(unsigned long long)filterStats.fallback[SVF_INVALID],
+                    (actorCollectEnd-actorStart)/1e6,(actorFilterEnd-actorCollectEnd)/1e6,(actorLightEnd-actorFilterEnd)/1e6,(actorDrawEnd-actorLightEnd)/1e6,(actorDrawEnd-actorStart)/1e6);
+            }
+        }
         timing(7);
         profileAdd(profile.frame.spritesMs, spritesStart);
         std::sort(casters.begin(), casters.end(), [](const Caster &a, const Caster &b)

@@ -512,6 +512,7 @@ void sceneInit(SDL_Window *window) {
 }
 static void clearLevelGeometry() {
     spriteFilteringShutdown();
+    worldVisibilityShutdown();
     vertexSections.clear();batches.clear();shadowBatches.clear();mirrorBatches.clear();
     decalBatches.clear();effectBatches.clear();effectAddBatches.clear();particleVertices.clear();
     mistVertices.clear();skyVertices.clear();shaftVertices.clear();heatVertices.clear();
