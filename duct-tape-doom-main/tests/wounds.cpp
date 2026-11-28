@@ -51,6 +51,11 @@ GoreBurstReport goreBurst(const mobj_t&,float,float,float,float,float,GoreOutcom
     goreBursts.push_back(outcome);lastGoreTier=emission.tier;return {};
 }
 int bloodSourceTint=0;
+BloodSourceScope::BloodSourceScope(int tint,CorpseLifetime)
+    :previousTint(bloodSourceTint),previousActor(nullptr),previousLifetime(0) {
+    bloodSourceTint=tint;
+}
+BloodSourceScope::~BloodSourceScope() {bloodSourceTint=previousTint;}
 byte bloodTintIndex(byte index,int tint) {return byte(index+tint);}
 const std::vector<byte> &bloodPalette() {
     static const std::vector<byte> shades={16,32,48,64,80,96,112,128,144};

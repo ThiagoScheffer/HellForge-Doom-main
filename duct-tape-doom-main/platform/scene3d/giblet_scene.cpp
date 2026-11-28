@@ -32,6 +32,7 @@ struct MarkBudget {
     uint64_t id=0;
     int walls=0,floors=0,extra=0;
     unsigned floorContacts=0,wallContacts=0,rested=0,draws=0,floorMarks=0,wallMarks=0;
+    CorpseLifetime lifetime=0;
 };
 std::array<MarkBudget,System::MaxPieces> markBudgets;
 struct Metrics {
@@ -304,7 +305,7 @@ void gibletImpact(void*,const Impact &impact) {
     const auto p=impact.contact;
     const float now=leveltime/float(TICRATE);
     // The host invokes impacts synchronously on the spray tick's thread.
-    const BloodSourceScope tint(tintBand(impact.tint));
+    const BloodSourceScope tint(tintBand(impact.tint),it->lifetime);
     if(ref.type==Surface::Wall) {
         WallSpan span;
         if(!settings.goreWallBlood||!it->walls||ref.line<0||ref.line>=numlines||ref.side<0||ref.side>1||
@@ -534,6 +535,7 @@ int emitGiblets(const Burst &request,int wallBudget,GoreBurstReport &report) {
         if(budget==markBudgets.end()) {report.path="textured";return count;}
         reportImpactSummary(*budget);
         *budget={request.eventId,std::clamp(wallBudget,0,3),std::min<int>(9,request.floorMarks),std::min<int>(3,request.extraFloorMarks)};
+        budget->lifetime=bloodSourceLifetime();
         if(settings.goreWallBlood) {
             budget->wallMarks=unsigned(3-budget->walls);
             metrics.maxEventWall=std::max(metrics.maxEventWall,int(budget->wallMarks));
@@ -541,6 +543,12 @@ int emitGiblets(const Burst &request,int wallBudget,GoreBurstReport &report) {
     }
     report.path=count?"textured":"piece_budget";
     return count;
+}
+void forgetGibletBlood(CorpseLifetime lifetime) {
+    for(auto &budget:markBudgets)if(budget.lifetime==lifetime) {
+        reportImpactSummary(budget);
+        budget={};
+    }
 }
 void tickGiblets(size_t bloodDrops,int proceduralFragments) {
     if(!enabled()||!images.count(atlasKey)) {if(activeGiblets())clearGiblets();return;}

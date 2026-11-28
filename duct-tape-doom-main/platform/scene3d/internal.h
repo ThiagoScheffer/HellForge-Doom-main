@@ -440,9 +440,12 @@ void flashlightSilhouette(const mobj_t &thing,const Image &image,int lump,bool f
 using CorpseLifetime = std::uint64_t;
 CorpseLifetime corpseLifetime(const mobj_t *thing);
 CorpseLifetime ensureCorpseLifetime(const mobj_t *thing);
-void corpseLifecycleEvent(const mobj_t *thing,int death);
+CorpseLifetime ensureBloodLifetime(const mobj_t *thing);
+void corpseLifecycleEvent(const mobj_t *thing,int event);
 void resetCorpseLifetimes();
 void forgetCorpseBlood(const mobj_t *thing,CorpseLifetime lifetime);
+void removeCorpseBlood(const mobj_t *thing,CorpseLifetime lifetime);
+void forgetBloodSpray(const mobj_t *thing,CorpseLifetime lifetime);
 void dryCorpseBlood(const mobj_t *thing,CorpseLifetime lifetime);
 void forgetCorpseAmbience(const mobj_t *thing);
 #ifdef DOOM_TEST_DRIVER
@@ -455,6 +458,7 @@ bool testSetCorpseAge(const mobj_t *thing,int ageTics);
 bool testCorpseEmitter(const mobj_t *thing,CorpseRestLocation &position);
 void testUpdateCorpsePools();
 int testCorpsePools(const mobj_t *owner,CorpseRestLocation *position=nullptr);
+int testOwnedBloodMarks(CorpseLifetime lifetime);
 #endif
 void corpseDecayReset();
 void corpseDecayTick();
@@ -584,11 +588,16 @@ enum class LiquidMaterial : uint8_t { Blood, Acid };
 enum LiquidTint : int { LIQUID_TINT_NORMAL=0, LIQUID_TINT_BLUE=1, LIQUID_TINT_GREEN=2, LIQUID_TINT_ACID=3 };
 bool acidLiquidOn();
 struct BloodSourceScope {
-    int previous;
-    explicit BloodSourceScope(int tint):previous(bloodSourceTint){bloodSourceTint=tint;}
-    explicit BloodSourceScope(const mobj_t *thing):BloodSourceScope(monsterBloodTint(thing)){}
-    ~BloodSourceScope(){bloodSourceTint=previous;}
+    explicit BloodSourceScope(int tint,CorpseLifetime lifetime=0);
+    explicit BloodSourceScope(const mobj_t *thing);
+    BloodSourceScope(const mobj_t *thing,int tint);
+    ~BloodSourceScope();
+private:
+    int previousTint;
+    const mobj_t *previousActor;
+    CorpseLifetime previousLifetime;
 };
+CorpseLifetime bloodSourceLifetime();
 std::array<float,3> bloodColor(float shade);
 void bloodHit(mobj_t *target,mobj_t *shooter,fixed_t fx,fixed_t fy,fixed_t fz,fixed_t fdx,fixed_t fdy,fixed_t slope,int damage);
 void buildBlood(const Uniforms &camera);
@@ -611,11 +620,11 @@ void sprayKill(const mobj_t &thing,float dx,float dy,float speed,float hitZ,bool
 // A hit that didn't kill, by a missile or blast, at hitZ above the feet.
 void sprayHurt(const mobj_t &thing,float dx,float dy,float hitZ,int damage);
 // A ragdoll's torso coming down at (x,y) on the floor z, at speed (units a tic): the harder, the more.
-void sprayLanding(float x,float y,float z,float speed);
+void sprayLanding(const mobj_t &thing,float x,float y,float z,float speed);
 // A ragdoll's torso slamming into the wall along (dx,dy) from (x,y,z) at speed (units a tic).
-void sprayWallHit(float x,float y,float z,float dx,float dy,float speed);
+void sprayWallHit(const mobj_t &thing,float x,float y,float z,float dx,float dy,float speed);
 // A body sliding on the floor: a smear at (x,y), thick end forward along angle.
-void spraySmear(float x,float y,float angle,float size);
+void spraySmear(const mobj_t &thing,float x,float y,float angle,float size);
 // Each tic: wounds drip, sliding bodies smear, bodies thrown into walls splash them.
 void emitAcidBurst(fixed_t x,fixed_t y,fixed_t z,fixed_t height);
 void coatAcidActor(mobj_t *actor,fixed_t x,fixed_t y);
@@ -732,6 +741,9 @@ bool traceBloodDrop(hellforge::giblets::Vec3 from,hellforge::giblets::Vec3 to,he
 int testFatalHeadDrops(std::array<float,3> *lastOrigin=nullptr);
 bool testRagdollHeadFall(const mobj_t*);
 void testFatalCeilingLifecycle(float x,float y);
+std::array<int,3> testOwnedBloodSpray(CorpseLifetime lifetime);
+bool testAddOwnedCeilingSpray(CorpseLifetime lifetime,float x,float y);
+void testFillBloodParticles();
 #endif
 enum class CorpseRestState : uint8_t { NoRagdoll, Moving, Resting, Invalid };
 struct CorpseRestLocation { float x=0,y=0,floor=0;int sector=-1; };
@@ -783,6 +795,7 @@ struct GoreEmission {
     GoreTier tier=GoreTier::Major;
     int limit=12;
     bool radial=false;
+    CorpseLifetime lifetime=0;
 };
 void goreCapture(mobj_t *target,mobj_t *source,fixed_t x,fixed_t y,fixed_t z,
                  fixed_t dx,fixed_t dy,fixed_t slope);
@@ -797,6 +810,7 @@ struct GoreBurstReport {
 };
 GoreBurstReport goreBurst(const mobj_t &target,float x,float y,float z,float dx,float dy,GoreOutcome outcome,uint64_t discharge,GoreEmission emission={});
 int emitGiblets(const hellforge::giblets::Burst &request,int wallBudget,GoreBurstReport &report);
+void forgetGibletBlood(CorpseLifetime lifetime);
 void prepareGiblets();
 void clearGiblets();
 void tickGiblets(size_t bloodDrops,int proceduralFragments);

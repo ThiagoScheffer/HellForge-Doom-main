@@ -210,23 +210,36 @@ CorpseLifetime corpseLifetime(const mobj_t *thing) {
     const auto found=corpseLifetimes.find(thing);
     return found==corpseLifetimes.end()?0:found->second;
 }
-CorpseLifetime ensureCorpseLifetime(const mobj_t *thing) {
-    if(!thing||thing->health>0||!(thing->flags&MF_CORPSE)||levelSerial!=r_levelserial)return 0;
+static CorpseLifetime ensureActorLifetime(const mobj_t *thing) {
+    if(levelSerial!=r_levelserial)return 0;
     if(const auto lifetime=corpseLifetime(thing))return lifetime;
     if(++nextCorpseLifetime==0)++nextCorpseLifetime;
     return corpseLifetimes.emplace(thing,nextCorpseLifetime).first->second;
 }
-static void invalidateCorpseLifetime(const mobj_t *thing) {
+CorpseLifetime ensureCorpseLifetime(const mobj_t *thing) {
+    if(!thing||thing->health>0||!(thing->flags&MF_CORPSE))return 0;
+    return ensureActorLifetime(thing);
+}
+CorpseLifetime ensureBloodLifetime(const mobj_t *thing) {
+    if(!thing||!thing->info||(!(thing->info->flags&MF_COUNTKILL)&&
+       Game_ThingRole(thing->type)!=GAME_THING_UNCOUNTED_MONSTER))return 0;
+    return ensureActorLifetime(thing);
+}
+static void invalidateCorpseLifetime(const mobj_t *thing,bool renewed=false) {
     environmentalCorpses.erase(thing);
-    if(const auto lifetime=corpseLifetime(thing)) {
-        if(settings.fatalHeadshotEffects) {
-            for(auto &pending:pendingFatalHeadshots)if(pending.lifetime==lifetime)pending={};
-            forgetFatalHeadSpray(lifetime);
+    const auto found=corpseLifetimes.find(thing);
+    const auto lifetime=found==corpseLifetimes.end()?0:found->second;
+    if(lifetime) {
+        for(auto &pending:pendingFatalHeadshots)if(pending.lifetime==lifetime)pending={};
+        forgetFatalHeadSpray(lifetime);
+        if(renewed)removeCorpseBlood(thing,lifetime);
+        else {
+            if(P_HazardAcidCorpse(thing))dryCorpseBlood(thing,lifetime);
+            forgetCorpseBlood(thing,lifetime);
         }
-        if(P_HazardAcidCorpse(thing))dryCorpseBlood(thing,lifetime);
-        forgetCorpseBlood(thing,lifetime);
-        corpseLifetimes.erase(thing);
+        corpseLifetimes.erase(found);
     }
+    forgetBloodSpray(thing,renewed?lifetime:0);
     forgetCorpseAmbience(thing);
 }
 void resetCorpseLifetimes() {
@@ -238,18 +251,28 @@ void resetCorpseLifetimes() {
     reactionEffectCount=0;
     reactionEffectTic=-1;
     nextAcidSoundTic=0;
-    nextCorpseLifetime=0;
 }
-void corpseLifecycleEvent(const mobj_t *thing,int death) {
-    forgetGore(thing,death);
-    invalidateCorpseLifetime(thing);
+void corpseLifecycleEvent(const mobj_t *thing,int event) {
+    const bool death=event==GORE_ACTOR_DIED;
+    // A lethal hit can already own blood. Carry that ID into the corpse.
+    if(death)forgetGore(thing,1);
+    else {
+        forgetWounds(thing);
+        invalidateCorpseLifetime(thing,event==GORE_ACTOR_RENEWED);
+        impulses.erase(thing);
+    }
     forgetDeath(thing);
     // A resurrection and second kill can both occur between body watches.
     // Keep the recorded hit for the new death and let the watch register it.
     const auto found=watched.find(thing);
-    if(death&&found!=watched.end()) {
+    if(found==watched.end())return;
+    if(death) {
         found->second.alive=true;
         found->second.pendingDeath=true;
+    } else if(event==GORE_ACTOR_RENEWED&&thing->health>0) {
+        found->second={thing->health,units(thing->momx),units(thing->momy),true,found->second.seen};
+    } else {
+        watched.erase(found);
     }
 }
 

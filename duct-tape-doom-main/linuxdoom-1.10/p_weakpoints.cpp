@@ -36,6 +36,7 @@ int (*P_WeakpointLocate)(mobj_t*,mobj_t*,wp_impact_t*)=nullptr;
 int (*P_SevereBloodTint)(const mobj_t*)=nullptr;
 void (*P_FatalHeadshotVisual)(const mobj_t*,const wp_fatal_headshot_t*)=nullptr;
 void (*P_SevereBloodBurst)(const wp_severe_burst_t*)=nullptr;
+uint64_t (*P_SevereBloodOwner)(const mobj_t*)=nullptr;
 namespace {
 struct LocalThingsQuery {
     void (*process)(mobj_t*, void*);
@@ -155,9 +156,9 @@ bool severeMonster(int type) {
     default:return false;
     }
 }
-void emitSevereHit(const wp_severe_burst_t &burst) {
+void emitSevereHit(const wp_severe_burst_t &burst,bool visual=true) {
     P_HudNotify(HUD_SEVERE_CRITICAL,"SEVERE CRITICAL",0xFFFF4444u,3,88,burst.seed);
-    if(P_SevereBloodBurst)P_SevereBloodBurst(&burst);
+    if(visual&&P_SevereBloodBurst)P_SevereBloodBurst(&burst);
 }
 struct DamageContext {const wp_damage_event_t *event;bool consumed;DamageContext *previous;};
 DamageContext *damageContext=nullptr;
@@ -217,6 +218,7 @@ void P_WeakpointRecordHealthLoss(const mobj_t *target,const mobj_t *source,int b
     burst.tint=P_SevereBloodTint?P_SevereBloodTint(target):0;
     burst.targetType=target->type;
     burst.seed=++severeSerial;
+    if(P_SevereBloodOwner)burst.bloodLifetime=P_SevereBloodOwner(target);
     if(!shotId)emitSevereHit(burst);
     else if(severeCount<severeHits.size())severeHits[severeCount++]={id,after,burst};
 }
@@ -431,7 +433,7 @@ void P_WeakpointEndShot(void) {
         }
     }
     if(totalkills<200)for(size_t i=0;i<severeCount;++i)
-        if(severeHits[i].remaining>0)emitSevereHit(severeHits[i].burst);
+        if(severeHits[i].remaining>0)emitSevereHit(severeHits[i].burst,severeHits[i].targetId!=0);
     severeCount=0;pellets.clear();shotSource=nullptr;shotId=0;
 }
 void P_WeakpointProjectileSpawn(mobj_t *projectile,mobj_t *source,wp_damage_kind_t kind) {
@@ -485,6 +487,10 @@ angle_t P_WeakpointAttackOffset(mobj_t *actor){if(!p_wp_injuries||!P_WeakpointAc
 void P_WeakpointAttackEnd(mobj_t *actor){auto it=runtime.find(actor);if(it!=runtime.end())it->second.offset=0;}
 void P_WeakpointForget(mobj_t *actor){
     runtime.erase(actor);pellets.erase(actor);
+    if(deathCleanup!=actor) {
+        const auto id=reinterpret_cast<uintptr_t>(actor);
+        for(size_t i=0;i<severeCount;++i)if(severeHits[i].targetId==id)severeHits[i].targetId=0;
+    }
     for(auto &entry:runtime){if(entry.second.dotSource==actor&&deathCleanup!=actor)entry.second.dotSource=nullptr;if(entry.second.bleedSource==actor)entry.second.bleedSource=nullptr;
         if(entry.second.retaliationTarget==actor){entry.second.retaliationTarget=nullptr;if(entry.first->target==actor){entry.first->target=nullptr;entry.first->threshold=0;}}
         if(entry.second.retaliationVictim==actor)entry.second.retaliationVictim=nullptr;

@@ -470,6 +470,8 @@ void P_ZMovement (mobj_t* mo)
 //
 // P_NightmareRespawn
 //
+static void P_RemoveMobjWithGoreEvent(mobj_t *mobj, int event);
+
 void
 P_NightmareRespawn (mobj_t* mobj)
 {
@@ -523,7 +525,7 @@ P_NightmareRespawn (mobj_t* mobj)
     ED_Respawn(mobj,mo);
 	
     // remove the old monster,
-    P_RemoveMobj (mobj);
+    P_RemoveMobjWithGoreEvent(mobj,GORE_ACTOR_RENEWED);
 }
 
 
@@ -687,6 +689,11 @@ int		iquetail;
 
 void P_RemoveMobj (mobj_t* mobj)
 {
+    P_RemoveMobjWithGoreEvent(mobj,GORE_ACTOR_REMOVED);
+}
+
+static void P_RemoveMobjWithGoreEvent(mobj_t *mobj, int event)
+{
 	AM_UnregisterKeyMobj(mobj);
     ED_Forget(mobj);
     WA_Remove(mobj);
@@ -696,7 +703,7 @@ void P_RemoveMobj (mobj_t* mobj)
 #endif
     P_AcidForget(mobj);
     P_IncendiaryForget(mobj);
-    if (R_GoreForget) R_GoreForget(mobj,0);
+    if (R_GoreForget) R_GoreForget(mobj,event);
     if(P_GoreBlast&&mobj->type==MT_ROCKET)P_GoreBlast(GORE_BLAST_FORGET,mobj,NULL,0);
     P_WeakpointForget(mobj);
     P_ArenaForgetMonster(mobj);

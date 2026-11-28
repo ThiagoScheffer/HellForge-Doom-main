@@ -16,6 +16,7 @@ extern "C" {
 #include "m_argv.h"
 extern int p_player_surface_damage,p_monster_surface_damage;
 void P_ExplodeMissile(mobj_t*);
+void P_NightmareRespawn(mobj_t*);
 extern int prndindex;
 }
 #include <SDL3/SDL_main.h>
@@ -781,6 +782,103 @@ static void impAvoidanceIntegration() {
     std::printf("PASS imp avoidance integration (%d checks)\n",checks);
 }
 static int fatalNotifications;
+static void bloodCleanupIntegration() {
+    bloodShutdown();
+    settings.deathRagdoll=0;
+    constexpr float x=40,y=128;
+    auto *sector=R_PointInSubsector(fx(x),fx(y))->sector;
+    const int index=int(sector-sectors);
+    const fixed_t ceiling=sector->ceilingheight;
+    sector->ceilingheight=sector->floorheight+64*FRACUNIT;
+    const float z=units(sector->floorheight)+32.f;
+    WallHit wall;
+    check(firstSolidWall(x,y,z,0,1,0,60,wall,true),"blood cleanup fixture has a nearby wall");
+    auto floorMark=[&] {
+        return bloodFloorSplat(x,y,index,4,0,1,false,gameSeconds(),BLOOD_SPECK,nullptr,false);
+    };
+    auto wallMark=[&] {
+        return bloodWallSplat(wall,x,y+wall.t,z,8,1,gameSeconds(),BLOOD_SPLAT,false,false);
+    };
+    auto spawn=[x,y] {return P_SpawnMobj(fx(x),fx(y),ONFLOORZ,MT_POSSESSED);};
+    auto kill=[](mobj_t *actor) {
+        P_DamageMobj(actor,nullptr,nullptr,actor->health+1);
+        P_SetMobjState(actor,S_POSS_DIE3); // Run A_Fall before skipping to the terminal frame.
+        P_SetMobjState(actor,S_POSS_DIE5);
+        actor->momx=actor->momy=actor->momz=0;
+    };
+    auto seed=[&](mobj_t *actor,float ceilingX) {
+        const BloodSourceScope source(actor);
+        check(floorMark()&&wallMark(),"floor and wall accept owned marks while the monster lives");
+        const auto lifetime=corpseLifetime(actor);
+        check(lifetime&&testAddOwnedCeilingSpray(lifetime,ceilingX,y),"ceiling accepts owned spray");
+        check(testOwnedBloodSpray(lifetime)==std::array<int,3>{1,0,1},"droplet and pending drip retain ownership");
+        kill(actor);
+        check(corpseLifetime(actor)==lifetime,"ordinary death keeps the preceding blood ownership");
+        testUpdateCorpsePools();
+        check(testOwnedBloodMarks(lifetime)==4&&testCorpsePools(actor)==1,"floor, wall, ceiling and pool share an owner");
+        return lifetime;
+    };
+    const std::array<int,3> noSpray{};
+    auto *actor=spawn(),*neighbor=spawn();
+    const auto neighborLife=seed(neighbor,x+12);
+    const auto first=seed(actor,x);
+    check(floorMark()&&wallMark(),"unrelated blood can overlap the owned marks");
+    const int unowned=testOwnedBloodMarks(0);
+    auto *vile=P_SpawnMobj(fx(x),fx(y-40),ONFLOORZ,MT_VILE);
+    auto *blocker=spawn();
+    auto raise=[&] {vile->movedir=2;A_VileChase(vile);};
+    raise();
+    check(actor->health<=0&&neighbor->health<=0&&
+          testOwnedBloodMarks(first)==4&&testOwnedBloodSpray(first)==std::array<int,3>{1,0,1},
+          "blocked Arch-vile resurrection leaves the corpse and its blood intact");
+    P_RemoveMobj(blocker);
+    // Keep the overlapping corpse in place, but make only the intended one eligible.
+    neighbor->tics=1;
+
+    raise();
+    check(actor->health==actor->info->spawnhealth&&!corpseLifetime(actor)&&
+          testOwnedBloodMarks(first)==0&&testOwnedBloodSpray(first)==noSpray,
+          "successful Arch-vile raise reclaims all of the old lifetime's blood");
+    check(testOwnedBloodMarks(neighborLife)==4&&testOwnedBloodSpray(neighborLife)==std::array<int,3>{1,0,1}&&
+          testOwnedBloodMarks(0)==unowned,"overlapping neighbor and unowned blood survive");
+
+    const auto second=seed(actor,x);
+    check(second!=first,"the same actor address receives a fresh lifetime");
+    while(floorMark()) {}
+    while(wallMark()) {}
+    const int fullUnowned=testOwnedBloodMarks(0);
+    testFillBloodParticles();
+    check(!testAddOwnedCeilingSpray(second,x,y),"full particle budget rejects an extra drop");
+    raise();
+    check(actor->health==actor->info->spawnhealth&&!corpseLifetime(actor)&&
+          testOwnedBloodMarks(second)==0&&testOwnedBloodSpray(second)==noSpray,
+          "a second resurrection independently reclaims its effects");
+    check(testOwnedBloodMarks(neighborLife)==4&&testOwnedBloodSpray(neighborLife)==std::array<int,3>{1,0,1}&&
+          testOwnedBloodMarks(0)==fullUnowned,"cleanup makes room without evicting other deposits");
+    check(floorMark()&&wallMark()&&testAddOwnedCeilingSpray(0,x,y),
+          "floor, wall, particle and ceiling drip slots can immediately be reused");
+    bloodShutdown();
+    P_RemoveMobj(vile);
+
+    const auto respawnLife=seed(actor,x);
+    actor->spawnpoint.x=100;actor->spawnpoint.y=128;
+    blocker=P_SpawnMobj(fx(100),fx(y),ONFLOORZ,MT_POSSESSED);
+    P_NightmareRespawn(actor);
+    check(corpseLifetime(actor)==respawnLife&&testOwnedBloodMarks(respawnLife)==4&&
+          testOwnedBloodSpray(respawnLife)==std::array<int,3>{1,0,1},"blocked Nightmare respawn preserves owned effects");
+    P_RemoveMobj(blocker);
+    P_NightmareRespawn(actor);
+    mobj_t *replacement=nullptr;
+    for(mobj_t *thing=sector->thinglist;thing;thing=thing->snext)
+        if(thing->type==MT_POSSESSED&&thing->x==fx(100)&&thing->health>0)replacement=thing;
+    check(replacement&&!corpseLifetime(actor)&&!corpseLifetime(replacement)&&
+          testOwnedBloodMarks(respawnLife)==0&&testOwnedBloodSpray(respawnLife)==noSpray,
+          "successful Nightmare respawn reclaims the old corpse's effects without inheriting its identity");
+    P_RemoveMobj(replacement);
+    P_RemoveMobj(neighbor);
+    sector->ceilingheight=ceiling;
+    bloodShutdown();
+}
 static void fatalHeadshotIntegration() {
     settings.accelerated=settings.deathRagdoll=settings.blood=settings.bloodSpray=1;
     settings.deathBlast=settings.goreLevel=settings.voxelModels=0;
@@ -867,14 +965,17 @@ static void fatalHeadshotIntegration() {
     watchBodies();
     check(testFatalHeadDrops()==12,"six Horror deaths share the twelve-drop tic budget");
     for(auto *victim:victims) {
-        corpseLifecycleEvent(victim,0);
+        const auto lifetime=corpseLifetime(victim);
         victim->flags=(victim->flags&~MF_CORPSE)|MF_SHOOTABLE;
         victim->health=1;P_SetMobjState(victim,S_POSS_STND);
+        corpseLifecycleEvent(victim,GORE_ACTOR_RENEWED);
+        check(testOwnedBloodSpray(lifetime)==std::array<int,3>{},"renewal clears fatal emitter and existing droplets");
     }
     ++leveltime;watchBodies();
-    check(testFatalHeadDrops()==12&&std::none_of(victims.begin(),victims.end(),hasRagdoll),"raising corpses clears their emitters");
+    check(testFatalHeadDrops()==0&&std::none_of(victims.begin(),victims.end(),hasRagdoll),"renewed corpses cannot emit again");
     for(auto *victim:victims)P_RemoveMobj(victim);
     testFatalCeilingLifecycle(40,128);
+    bloodCleanupIntegration();
     P_FatalHeadshotVisual=nullptr;
     std::printf("PASS fatal headshot integration (%d checks and ceiling lifecycle fixture)\n",checks);
 }

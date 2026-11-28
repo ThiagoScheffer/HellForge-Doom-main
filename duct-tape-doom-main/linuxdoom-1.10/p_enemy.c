@@ -1565,6 +1565,7 @@ void A_VileChase (mobj_t* actor)
 
     mobjinfo_t*		info;
     mobj_t*		temp;
+    boolean		raised;
 	
     if (actor->movedir != DI_NODIR)
     {
@@ -1599,14 +1600,14 @@ void A_VileChase (mobj_t* actor)
 		    S_StartSound (corpsehit, sfx_slop);
 		    info = corpsehit->info;
 		    
-		    P_SetMobjState (corpsehit,info->raisestate);
+		    raised = P_SetMobjState (corpsehit,info->raisestate);
 		    corpsehit->height <<= 2;
 		    corpsehit->flags = info->flags;
-		    if (R_GoreForget) R_GoreForget(corpsehit,0);
 		    P_WeakpointForget(corpsehit);
 		    corpsehit->health = info->spawnhealth;
             ED_OriginalRevived(corpsehit);
 		    corpsehit->target = NULL;
+		    if (raised && R_GoreForget) R_GoreForget(corpsehit,GORE_ACTOR_RENEWED);
 
 		    return;
 		}

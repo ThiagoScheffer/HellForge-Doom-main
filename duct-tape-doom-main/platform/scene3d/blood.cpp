@@ -17,6 +17,31 @@ extern "C" int P_IsSawLineAttack(void);
 // indices, ordered dark to bright by how often each is used: one pool shape,
 // four splat shapes, three specks, a drip run and a smear.
 int bloodSourceTint=0;
+static const mobj_t *bloodSourceActor=nullptr;
+static CorpseLifetime sourceLifetime=0;
+BloodSourceScope::BloodSourceScope(int tint,CorpseLifetime lifetime)
+    :previousTint(bloodSourceTint),previousActor(bloodSourceActor),previousLifetime(sourceLifetime) {
+    bloodSourceTint=tint;
+    bloodSourceActor=nullptr;
+    sourceLifetime=lifetime;
+}
+BloodSourceScope::BloodSourceScope(const mobj_t *thing):BloodSourceScope(thing,monsterBloodTint(thing)) {}
+BloodSourceScope::BloodSourceScope(const mobj_t *thing,int tint):BloodSourceScope(tint) {
+    bloodSourceActor=thing;
+}
+BloodSourceScope::~BloodSourceScope() {
+    bloodSourceTint=previousTint;
+    bloodSourceActor=previousActor;
+    sourceLifetime=previousLifetime;
+}
+CorpseLifetime bloodSourceLifetime() {
+    if(bloodSourceActor) {
+        sourceLifetime=ensureBloodLifetime(bloodSourceActor);
+        bloodSourceActor=nullptr;
+    }
+    return sourceLifetime;
+}
+
 int monsterBloodTint(const mobj_t *thing) {
     if(!thing)return 0;
     return thing->type==MT_HEAD?1:(thing->type==MT_BRUISER||thing->type==MT_KNIGHT)?2:0;
@@ -223,9 +248,9 @@ static int variantOf(int kind,const uint32_t *seed=nullptr) {
     int pick=seed?int(hash32(*seed)&3u):int(randomRange(0,4));
     return kind==BLOOD_SPECK?bloodSpeckFirst+pick%bloodSpecks:kind==BLOOD_SMEAR?bloodSmear:1+pick%bloodSplats;
 }
-struct BloodFloor { float x,y,born,size,angle,stretch;int sector,variant;bool flip,ceiling;bool decoration=false;uint64_t markId=0; };
+struct BloodFloor { float x,y,born,size,angle,stretch;int sector,variant;bool flip,ceiling;bool decoration=false;uint64_t markId=0;CorpseLifetime lifetime=0; };
 static uint64_t nextBloodMarkId;
-struct BloodWall { int line,side,section;float along,dz,born,size,stretch;int variant;bool flip;int drips;float dripU[2],dripLength[2]; int texture=0; fixed_t offset=0; bool thickDeposit=false; };
+struct BloodWall { int line,side,section;float along,dz,born,size,stretch;int variant;bool flip;int drips;float dripU[2],dripLength[2]; int texture=0; fixed_t offset=0; bool thickDeposit=false;CorpseLifetime lifetime=0; };
 struct BloodPool { float x,y,born,size,angle;int sector,tint;const mobj_t *owner=nullptr;CorpseLifetime lifetime=0; };
 static std::vector<BloodFloor> environmentFloors;
 static std::vector<BloodWall> environmentWalls;
@@ -354,7 +379,7 @@ void collectSevereFall(const SevereBurst &burst,const SevereFragment &drop) {
     const auto p=drop.position(drop.end);
     if(std::abs(p[2]-floorZ(&sectors[sector]))>3.f)return;
     for(auto &pool:severePools) {
-        if(pool.sector!=drop.sector||pool.tint!=burst.event.tint||
+        if(pool.sector!=drop.sector||pool.tint!=burst.event.tint||pool.lifetime!=burst.event.bloodLifetime||
            std::hypot(pool.x-p[0],pool.y-p[1])>14.f)continue;
         pool.size=std::min(25.f,pool.size+2.5f);
         return;
@@ -362,7 +387,7 @@ void collectSevereFall(const SevereBurst &burst,const SevereFragment &drop) {
     constexpr size_t poolLimit=32;
     if(severePools.size()>=poolLimit)severePools.erase(severePools.begin());
     severePools.push_back({p[0],p[1],burst.born+drop.release+drop.end,
-                           7.f+drop.size*2.f,burst.heading,drop.sector,burst.event.tint});
+                           7.f+drop.size*2.f,burst.heading,drop.sector,burst.event.tint,nullptr,burst.event.bloodLifetime});
 }
 void markSevereWall(const SevereBurst &burst,const SevereFragment &drop,int index) {
     const auto &hit=drop.wall;
@@ -380,6 +405,7 @@ void markSevereWall(const SevereBurst &burst,const SevereFragment &drop,int inde
     severeWallMarks.push_back({hit.line,hit.side,hit.section,along,p[2]-span.anchor,
         burst.born+drop.release+drop.end,mancubus?14.f+10.f*hashUnit(index,26,burst.seed):9.f+5.f*hashUnit(index,26,burst.seed),1.f,
         1+int(hash%bloodSplats)+32*burst.event.tint,(hash&4u)!=0,0,{},{}});
+    severeWallMarks.back().lifetime=burst.event.bloodLifetime;
 }
 void finishSevereDrop(SevereBurst &burst,SevereFragment &drop,int index) {
     if(drop.deposited)return;
@@ -552,6 +578,21 @@ void forgetCorpseBlood(const mobj_t *thing,CorpseLifetime lifetime) {
         pool.lifetime=0;
     }
 }
+void removeCorpseBlood(const mobj_t *thing,CorpseLifetime lifetime) {
+    const auto marker=pooledCorpses.find(thing);
+    if(marker!=pooledCorpses.end()&&marker->second.lifetime==lifetime)pooledCorpses.erase(marker);
+    const auto owned=[lifetime](const auto &mark){return mark.lifetime==lifetime;};
+    bloodPools.erase(std::remove_if(bloodPools.begin(),bloodPools.end(),owned),bloodPools.end());
+    bloodWalls.erase(std::remove_if(bloodWalls.begin(),bloodWalls.end(),owned),bloodWalls.end());
+    severePools.erase(std::remove_if(severePools.begin(),severePools.end(),owned),severePools.end());
+    severeWallMarks.erase(std::remove_if(severeWallMarks.begin(),severeWallMarks.end(),owned),severeWallMarks.end());
+    for(auto &burst:severeBursts)if(burst.event.bloodLifetime==lifetime)burst={};
+    bloodFloors.erase(std::remove_if(bloodFloors.begin(),bloodFloors.end(),[&](const BloodFloor &mark) {
+        if(!owned(mark))return false;
+        if(mark.markId)forgetFatalCeilingDrip(mark.markId);
+        return true;
+    }),bloodFloors.end());
+}
 bool bloodFloorSplat(float x,float y,int sector,float size,float angle,float stretch,bool ceiling,float born,int kind,const uint32_t *decorationSeed,bool replaceOld,LiquidMaterial material,LiquidSource source,uint64_t *markId) {
     if(!(material==LiquidMaterial::Acid?acidLiquidOn():bloodOn())||sector<0||sector>=numsectors)return false;
     checkBloodLevel();
@@ -567,6 +608,7 @@ bool bloodFloorSplat(float x,float y,int sector,float size,float angle,float str
     const int variant=variantOf(kind,decorationSeed)+32*(material==LiquidMaterial::Acid?LIQUID_TINT_ACID:bloodSourceTint);
     const bool flip=kind!=BLOOD_SMEAR&&(decorationSeed?((hash32(*decorationSeed)&4u)!=0):randomRange(0,1)<.5f);
     marks.push_back({x,y,born,size,angle,std::max(1.0f,stretch),sector,variant,flip,ceiling,decorationSeed!=nullptr&&!environment});
+    if(!environment&&!decorationSeed&&material==LiquidMaterial::Blood)marks.back().lifetime=bloodSourceLifetime();
     if(markId)*markId=marks.back().markId=++nextBloodMarkId;
     return true;
 }
@@ -597,6 +639,7 @@ bool bloodWallSplat(const WallHit &hit,float x,float y,float z,float size,float 
     const int variant=variantOf(kind,environmentSeed)+32*(material==LiquidMaterial::Acid?LIQUID_TINT_ACID:bloodSourceTint);
     const bool flip=environmentSeed?(hash32(*environmentSeed)&4u)!=0:randomRange(0,1)<.5f;
     BloodWall wall={hit.line,hit.side,hit.section,along,z-span.anchor,born,size,std::max(1.0f,stretch),variant,flip,0,{},{}};
+    if(!environmentSeed&&material==LiquidMaterial::Blood)wall.lifetime=bloodSourceLifetime();
     wall.thickDeposit=thickDeposit&&material==LiquidMaterial::Blood&&!environmentSeed;
     if(wall.thickDeposit)wall.texture=span.texture;
     // Runs from a heavy splat: one or two, down from its lower half.
@@ -943,6 +986,12 @@ int testCorpsePools(const mobj_t *owner,CorpseRestLocation *position) {
         if(position)*position={pool.x,pool.y,units(sectors[pool.sector].floorheight),pool.sector};
     }
     return count;
+}
+int testOwnedBloodMarks(CorpseLifetime lifetime) {
+    const auto owned=[lifetime](const auto &mark){return mark.lifetime==lifetime;};
+    return int(std::count_if(bloodFloors.begin(),bloodFloors.end(),owned)+
+               std::count_if(bloodWalls.begin(),bloodWalls.end(),owned)+
+               std::count_if(bloodPools.begin(),bloodPools.end(),owned));
 }
 #endif
 

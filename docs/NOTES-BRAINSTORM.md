@@ -467,7 +467,18 @@ visual immersion
 one headshot kill - monster will drop  falls, blood gushing out from the head, can stick to ceiling or walls if near.
 
 
+acid bubbles and lava bubbles not visually working - cannot be visible enought to improve immersion
+bubbles from this optin are much better visually
+check("splashes","Splashes",&s.splashes,"Ripple rings where things land, wade or are shot in liquids, and spouts where shots and projectiles hit them. "
+"Things standing in liquids sink in; nukage, slime, blood and lava splash thick and bubble.")}}}},
+					
+					we could link it to create a nice bubble out and a better ripples effect that matches it, also move options
+like bubble acid and lava to the correct liquid settings, since it affect liquids.
+					
+					
 
+optimization:
+whem monster respawn or ressurect - clean blood to free memory
 
 
 

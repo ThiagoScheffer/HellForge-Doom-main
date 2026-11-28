@@ -153,7 +153,7 @@ static void corpseIntegrationFrame() {
         check(stage==0&&uploads==4&&images.at(cardKey).pixels==fresh,"disabling decay restores exact pixels on same card");
         check(corpseDecayBytesUsed()==baseline&&testCorpsePools(actor)==0,"restoration releases the snapshot and preserves the marker");
         const auto oldNeighbor=corpseLifetime(neighbor);
-        corpseLifecycleEvent(neighbor,0);
+        corpseLifecycleEvent(neighbor,GORE_ACTOR_REMOVED);
         testUpdateCorpsePools();
         check(corpseLifetime(neighbor)!=oldNeighbor&&testCorpsePools(neighbor)==1&&testCorpsePools(nullptr)==1,
               "retained historical deposit has no owner");
@@ -165,9 +165,9 @@ static void corpseIntegrationFrame() {
         P_SetMobjState(actor,static_cast<statenum_t>(actor->info->raisestate));
         actor->height=actor->info->height;
         actor->flags=actor->info->flags;
-        R_GoreForget(actor,0);
-        check(!corpseLifetime(actor)&&images.count(cardKey)==0,"resurrection immediately forgets the decor and card");
         actor->health=actor->info->spawnhealth;
+        R_GoreForget(actor,GORE_ACTOR_RENEWED);
+        check(!corpseLifetime(actor)&&images.count(cardKey)==0,"resurrection immediately forgets the decor and card");
         kill();
         watchBodies();
         settle();

@@ -1309,7 +1309,7 @@ static void advanceRagdoll(const mobj_t &thing,Ragdoll &doll,int target) {
                !ragdollCorpseSurface(thing,contact)||
                enabledCorpseMedium(contact.sector)==corpse_environment::Medium::None)
                 bodySplash(wx,wy,hit,(float)thing.info->mass,units(thing.radius));
-            if(!(thing.flags&MF_NOBLOOD))sprayLanding(wx,wy,doll.gz+doll.floorAt(doll.p[P_SPINE]),hit);
+            if(!(thing.flags&MF_NOBLOOD))sprayLanding(thing,wx,wy,doll.gz+doll.floorAt(doll.p[P_SPINE]),hit);
         }
         doll.drop=drop;
         // A torso slamming into a wall splashes it where it hit, once (the corpse's own slam watch in
@@ -1317,7 +1317,7 @@ static void advanceRagdoll(const mobj_t &thing,Ragdoll &doll,int target) {
         if(!doll.splashed&&doll.hitPoint>=0&&doll.hitWall*dollSubsteps>slamSpeed&&!(thing.flags&MF_NOBLOOD)) {
             doll.splashed=true;
             float wx,wy,dx,dy;world(doll.p[doll.hitPoint],wx,wy);worldWay(doll.hitWay*-1,dx,dy);
-            sprayWallHit(wx,wy,doll.gz+doll.p[doll.hitPoint].z,dx,dy,doll.hitWall*dollSubsteps);
+            sprayWallHit(thing,wx,wy,doll.gz+doll.p[doll.hitPoint].z,dx,dy,doll.hitWall*dollSubsteps);
         }
         // Down and sliding: a smear every so far behind its middle, thick end forward.
         if(doll.lyingAt>=0&&slid>1.2f&&!(thing.flags&MF_NOBLOOD)) {
@@ -1326,7 +1326,7 @@ static void advanceRagdoll(const mobj_t &thing,Ragdoll &doll,int target) {
                 doll.smearing=0;
                 float wx,wy,dx,dy;world(doll.p[P_SPINE],wx,wy);
                 worldWay(V3{doll.centre[0]-doll.centreWas[0],doll.centre[1]-doll.centreWas[1],0}*(1/slid),dx,dy);
-                spraySmear(wx-dx*size*0.6f,wy-dy*size*0.6f,std::atan2(dy,dx)+doomPi,size);
+                spraySmear(thing,wx-dx*size*0.6f,wy-dy*size*0.6f,std::atan2(dy,dx)+doomPi,size);
             }
         } else doll.smearing=0;
         // Still for 8 tics, or 40 after the torso came down if it no longer slides, 60 at the latest:

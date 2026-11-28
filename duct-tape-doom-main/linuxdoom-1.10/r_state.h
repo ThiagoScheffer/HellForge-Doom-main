@@ -133,7 +133,8 @@ extern void (*R_BloodHit)(mobj_t *target, mobj_t *shooter, fixed_t x, fixed_t y,
 extern void (*R_GoreHit)(mobj_t *target,mobj_t *source,int kind,int healthAfter,int extreme,int healthLoss);
 extern void (*R_GoreShotEnd)(mobj_t *shooter,uint64_t discharge);
 // Death clears actor presentation while the current pellet still resolves.
-extern void (*R_GoreForget)(const mobj_t *actor,int death);
+enum { GORE_ACTOR_REMOVED, GORE_ACTOR_DIED, GORE_ACTOR_RENEWED };
+extern void (*R_GoreForget)(const mobj_t *actor,int event);
 // Confirmed loss of player health for the display effect.
 extern void (*R_PlayerTerrorDamage)(player_t *player, int healthLost);
 // Every damage event, before it is applied (renderer only: who hit what, with what).

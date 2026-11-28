@@ -28,6 +28,7 @@ struct Drop {
     LiquidSource source=LiquidSource::Normal;
     int reactionSector=-1;
     corpse_environment::Reaction reaction{};
+    CorpseLifetime lifetime=0;
 };
 static std::vector<Drop> drops;
 void clearWallBloodDrops() {
@@ -61,6 +62,7 @@ struct FatalCeilingDrip {
     uint32_t seed=0;
     int sector=-1,tint=0,next=0,end=0,drops=0;
     float x=0,y=0;
+    CorpseLifetime lifetime=0;
 };
 static std::array<FatalHeadEmitter,16> fatalHeadEmitters;
 static std::array<FatalCeilingDrip,24> fatalCeilingDrips;
@@ -296,6 +298,7 @@ static bool throwDrop(float x,float y,float z,float vx,float vy,float vz,float s
                       visual==DropVisual::BlueGut?randomRange(.68f,.95f):randomRange(.35f,.7f);
     const auto color=visual==DropVisual::Bone?paletteColor({shade+.25f,shade+.20f,shade+.12f}):bloodColor(shade);
     drops.push_back({x,y,z,vx,vy,vz,now,now+t+(restBone?.42f:0),size,gravity,t,color,decorationSeed!=nullptr&&!environment,visual,material,source});
+    if(!environment&&!decorationSeed&&material==LiquidMaterial::Blood)drops.back().lifetime=bloodSourceLifetime();
     if(fragmentContact&&endSector&&enabledCorpseMedium(endSector)!=corpse_environment::Medium::None&&
        std::abs(lz-units(endSector->floorheight))<.75f&&
        (!SV_Active()||!SV_Edited(lx,ly,lz)))
@@ -329,7 +332,7 @@ static void scheduleFatalCeilingDrip(const FatalDropResult &hit,int mode,int tin
         const int arrival=int(std::ceil(hit.arrival*TICRATE));
         source={hit.ceilingMark,sprayLevelSerial,seed,hit.sector,tint,
                 arrival+(horror?11:18)+int(seed%(horror?24:35)),arrival+(horror?7:4)*TICRATE,
-                horror?4:2,hit.x,hit.y};
+                horror?4:2,hit.x,hit.y,bloodSourceLifetime()};
         return;
     }
 }
@@ -353,7 +356,7 @@ void tickFatalHeadSpray(const mobj_t &thing) {
         if(count<=0)return;
         const auto saved=impactRandom;
         impactRandom.seed(hash32(emitter.seed^uint32_t(age)));
-        BloodSourceScope tint(emitter.tint);
+        BloodSourceScope tint(emitter.tint,lifetime);
         for(int i=0;i<count;++i) {
             if(!fatalDropRoom())break;
             const bool horror=emitter.mode==2;
@@ -389,7 +392,7 @@ static void tickFatalCeilingDrips() {
         if(leveltime<source.next||budget==0||!fatalDropRoom())continue;
         const auto saved=impactRandom;
         impactRandom.seed(source.seed);
-        BloodSourceScope tint(source.tint);
+        BloodSourceScope tint(source.tint,source.lifetime);
         int noWallMarks=0,flatMarks=1;
         FatalDropResult hit;
         hit.secondary=true;
@@ -405,6 +408,24 @@ static void tickFatalCeilingDrips() {
 }
 
 #ifdef DOOM_TEST_DRIVER
+std::array<int,3> testOwnedBloodSpray(CorpseLifetime lifetime) {
+    const auto owned=[lifetime](const auto &entry){return entry.lifetime==lifetime;};
+    return {int(std::count_if(drops.begin(),drops.end(),owned)),
+            int(std::count_if(fatalHeadEmitters.begin(),fatalHeadEmitters.end(),owned)),
+            int(std::count_if(fatalCeilingDrips.begin(),fatalCeilingDrips.end(),owned))};
+}
+bool testAddOwnedCeilingSpray(CorpseLifetime lifetime,float x,float y) {
+    checkSprayLevel();
+    const BloodSourceScope source(0,lifetime);
+    const float floor=units(sectorAt(x,y)->floorheight);
+    FatalDropResult hit;
+    int walls=1,flats=1;
+    throwDrop(x,y,floor+32,0,0,330,1,8,BLOOD_SPLAT,&walls,nullptr,DropVisual::Blood,
+              sprayGravity,&flats,LiquidMaterial::Blood,LiquidSource::Normal,&hit);
+    scheduleFatalCeilingDrip(hit,2,0,123u);
+    return hit.ceilingMark!=0;
+}
+void testFillBloodParticles() {drops.resize(maxDrops);}
 int testFatalHeadDrops(std::array<float,3> *lastOrigin) {
     if(lastOrigin&&!drops.empty())*lastOrigin={drops.back().x,drops.back().y,drops.back().z};
     return int(drops.size());
@@ -577,14 +598,14 @@ GoreBurstReport goreBurst(const mobj_t &target,float x,float y,float z,float dx,
     if(!settings.accelerated||!advancedGoreMode(settings)||totalkills>=200||!bloodOn()||
        (!settings.goreWallBlood&&!settings.goreFragments))return report;
     checkSprayLevel();
-    BloodSourceScope tint(&target);
+    const int species=monsterBloodTint(&target);
+    BloodSourceScope tint(species,emission.radial?emission.lifetime:ensureBloodLifetime(&target));
     const auto &style=goreStyle(target.type);
     const bool medium=emission.tier==GoreTier::Medium,routine=emission.tier==GoreTier::Routine;
     const bool fatal=!medium&&!routine&&target.health<=0,bone=style.visual==DropVisual::Bone;
     const bool m1head=goreHuman(target.type)&&outcome==GoreOutcome::HeadBurst;
     const auto kind=m1head?Kind::BrainLike:bone?Kind::Bone:target.type==MT_FATSO?(fatal&&!emission.radial?Kind::Viscera:Kind::HeavyTissue):
         target.type==MT_SERGEANT||target.type==MT_HEAD?Kind::Viscera:Kind::Flesh;
-    const int species=monsterBloodTint(&target);
     const auto materialTint=bone?Tint::PaleBone:species==1?Tint::Blue:species==2?Tint::Green:Tint::Red;
     static constexpr const char *names[]={"flesh","heavy_tissue","viscera","bone","brain_like"};
     static constexpr const char *tints[]={"red","blue","green","pale_bone"};
@@ -671,6 +692,7 @@ struct BlastVictim {
     int before=0,after=0;
     int64_t damage=0;
     bool extreme=false,direct=false,splash=false;
+    CorpseLifetime lifetime=0;
 };
 struct Blast {
     const mobj_t *spot=nullptr;
@@ -697,12 +719,15 @@ BlastVictim snapshot(const mobj_t &victim,int before,bool direct) {
     return {reinterpret_cast<uintptr_t>(&victim),victim.type,units(victim.x),units(victim.y),
             units(victim.z)+units(victim.info->height)*.52f,units(victim.radius),
             before,victim.health,int64_t(before)-victim.health,
-            victim.info->xdeathstate!=S_NULL&&victim.state==&states[victim.info->xdeathstate],direct,!direct};
+            victim.info->xdeathstate!=S_NULL&&victim.state==&states[victim.info->xdeathstate],direct,!direct,
+            before>victim.health?ensureBloodLifetime(&victim):0};
 }
 void addBlastVictim(Blast &blast,const BlastVictim &victim) {
     if(!victim.token||victim.damage<=0)return;
     const auto end=blast.victims.begin()+blast.count;
-    const auto it=std::find_if(blast.victims.begin(),end,[&](const BlastVictim &value){return value.token==victim.token;});
+    const auto it=std::find_if(blast.victims.begin(),end,[&](const BlastVictim &value) {
+        return value.token==victim.token&&value.lifetime==victim.lifetime;
+    });
     if(it==end) {
         if(blast.count<blast.victims.size())blast.victims[blast.count++]=victim;
         return;
@@ -712,7 +737,9 @@ void addBlastVictim(Blast &blast,const BlastVictim &victim) {
 }
 void finishBlast(Blast &blast,const mobj_t &spot) {
     auto end=blast.victims.begin()+blast.count;
-    end=std::remove_if(blast.victims.begin(),end,[](const BlastVictim &v){return v.after>0&&v.damage<15;});
+    end=std::remove_if(blast.victims.begin(),end,[](const BlastVictim &v) {
+        return (v.after>0&&v.damage<15)||(v.lifetime&&corpseLifetime(reinterpret_cast<const mobj_t*>(v.token))!=v.lifetime);
+    });
     const float x=units(spot.x),y=units(spot.y);
     const auto distance=[&](const BlastVictim &v){return std::hypot(v.x-x,v.y-y);};
     const auto tier=[](const BlastVictim &v){return v.extreme?GoreTier::Extreme:v.after<=0?GoreTier::Fatal:GoreTier::Major;};
@@ -745,7 +772,7 @@ void finishBlast(Blast &blast,const mobj_t &spot) {
         const int share=std::max(1,remaining/int(selected-i));
         const auto origin=gibletBlastOrigin({v.x,v.y,v.z},dx,dy,v.radius*.42f);
         const auto result=goreBurst(visual,origin.x,origin.y,origin.z,dx,dy,
-                                    GoreOutcome::None,blast.id,{tier(v),share,true});
+                                    GoreOutcome::None,blast.id,{tier(v),share,true,v.lifetime});
         remaining-=result.admitted;requested+=result.requested;deduped+=v.direct&&v.splash;
         if(debug)std::fprintf(stderr,"GORE G1.2 id=%llu exp=%llu cause=%s type=%d dmg=%lld hp=%d->%d tier=%u requested=%d admitted=%d dropped=%d path=%s tint=%s origin=%.1f,%.1f,%.1f\n",
             (unsigned long long)result.eventId,(unsigned long long)blast.id,spot.type==MT_BARREL?"barrel":v.direct?"rocket_direct":"rocket_splash",
@@ -790,6 +817,15 @@ void goreBlast(gore_blast_op_t op,const mobj_t *spot,const mobj_t *victim,int be
         return;
     }
     if(blastDepth--<=blasts.size()&&blasts[blastDepth].spot==spot)finishBlast(blasts[blastDepth],*spot);
+}
+
+void forgetBloodSpray(const mobj_t *thing,CorpseLifetime lifetime) {
+    slides.erase(thing);
+    if(!lifetime)return;
+    drops.erase(std::remove_if(drops.begin(),drops.end(),[lifetime](const Drop &drop) {
+        return drop.lifetime==lifetime;
+    }),drops.end());
+    forgetGibletBlood(lifetime);
 }
 
 void combatHeadBlood(const wp_damage_event_t &event) {
@@ -959,11 +995,12 @@ static bool onLiquid(float x,float y) {
     return index<sectorMist.size()&&sectorMist[index].liquid;
 }
 // The slap is heard with or without blood spray (it went quiet with the spray switch).
-void sprayLanding(float x,float y,float z,float speed) {
+void sprayLanding(const mobj_t &thing,float x,float y,float z,float speed) {
     const auto *sector=sectorAt(x,y);
     if(onLiquid(x,y)||(std::abs(z-units(sector->floorheight))<=.75f&&suppressHazardFloorBlood(int(sector-sectors))))return;
     if(speed>1.5f)I_MadeSound(IMPACT_GORE_SLAP,x,y,z);
     if(!sprayOn())return;
+    BloodSourceScope source(&thing,bloodSourceTint);
     checkSprayLevel();
     size_t index=sectorAt(x,y)-sectors;
     bloodFloorSplat(x,y,(int)index,std::clamp(16+speed*4,18.0f,32.0f),randomRange(0,2*doomPi),1,false,gameSeconds(),BLOOD_SPLAT);
@@ -980,12 +1017,14 @@ static bool wallSlam(float x,float y,float z,float dx,float dy,float reach,float
     burst(x,y,z,-dx,-dy,{specks,0,0.9f,{30,100},{0,90},{0,0},0.7f});
     return true;
 }
-void sprayWallHit(float x,float y,float z,float dx,float dy,float speed) {
+void sprayWallHit(const mobj_t &thing,float x,float y,float z,float dx,float dy,float speed) {
+    BloodSourceScope source(&thing,bloodSourceTint);
     if(sprayOn())checkSprayLevel();
     wallSlam(x,y,z,dx,dy,16,std::clamp(18+speed*4,20.0f,34.0f),std::clamp((int)(2+speed*1.5f),3,8));
 }
-void spraySmear(float x,float y,float angle,float size) {
+void spraySmear(const mobj_t &thing,float x,float y,float angle,float size) {
     if(!sprayOn()||onLiquid(x,y))return;
+    BloodSourceScope source(&thing,bloodSourceTint);
     checkSprayLevel();
     bloodFloorSplat(x,y,(int)(sectorAt(x,y)-sectors),size,angle,1,false,gameSeconds(),BLOOD_SMEAR);
 }
