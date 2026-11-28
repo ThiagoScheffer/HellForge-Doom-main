@@ -14,12 +14,15 @@ static void retainSolidAssembly(){
 }
 // Replace only edited world tiles. Original map faces outside these boxes
 // retain their texture coordinates, lighting and material.
+static bool solidMeshDefaultOn(const char* disableFlag){
+ return !M_CheckParm((char*)"-nosmartoptimizations")&&!M_CheckParm((char*)disableFlag);
+}
 static void buildSolidMapMesh(){
  const auto* world=SV_MapWorld();if(!world||!world->cutCount())return;
  static const bool profileMesh=M_CheckParm((char*)"-profileskins")!=0;
- static const bool fastPartition=M_CheckParm((char*)"-solidpartitionfast")!=0;
- static const bool fastVertices=M_CheckParm((char*)"-solidvertexreuse")!=0;
- static const bool parallelTiles=M_CheckParm((char*)"-solidtilethreads")!=0;
+ static const bool fastPartition=solidMeshDefaultOn("-nosolidpartitionfast");
+ static const bool fastVertices=solidMeshDefaultOn("-nosolidvertexreuse");
+ static const bool parallelTiles=solidMeshDefaultOn("-nosolidtilethreads");
  static const bool verifyTiles=M_CheckParm((char*)"-verifysolidtilethreads")!=0;
  auto meshStart=profileMesh?SDL_GetPerformanceCounter():0;
  static int lastReportTic=-1,lastReportLevel=-1;

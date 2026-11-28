@@ -49,7 +49,7 @@ public:
  const std::map<TileKey,WorldTile>& tiles()const{return cache;}
  bool floorShielded(int sector)const{return source.floorShielded(sector);}
  size_t cutCount()const{return cuts.size();}
- // Opt-in reconstruction fast path; the Stage 4 support index is independent.
+ // Reconstruction fast path; the Stage 4 support index is independent.
  void setCutReconstruction(bool enabled,bool profile=false){cutReconstruction=enabled;profileReconstruction=profile;}
  bool cutReconstructionEnabled()const{return cutReconstruction;}
  void setReplayXYReuse(bool enabled){replayXYReuse=enabled;}

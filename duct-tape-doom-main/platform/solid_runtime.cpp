@@ -29,25 +29,56 @@ extern "C" {int sv_chain_collapses=1,sv_hanging_fragments=1,sv_collapse_size=12;
 extern "C" int SV_Edited(float x,float y,float z);
 static lab::Scene scene;
 static lab::MapWorld mapWorld;
+static bool solidMasterOff(){
+ static const bool disabled=M_CheckParm((char*)"-nosmartoptimizations")!=0;return disabled;
+}
+static bool solidDefaultOn(const char* disableFlag){
+ return !solidMasterOff()&&!M_CheckParm((char*)disableFlag);
+}
+static bool solidOptIn(const char* enableFlag,const char* disableFlag){
+ return !solidMasterOff()&&M_CheckParm((char*)enableFlag)&&!M_CheckParm((char*)disableFlag);
+}
+static size_t solidRayCacheBudgetMiB(){
+ if(solidMasterOff())return 64;
+ // Conflicting explicit capacities resolve conservatively to the smallest.
+ if(M_CheckParm((char*)"-solidraycache64"))return 64;
+ if(M_CheckParm((char*)"-solidraycache128"))return 128;
+ if(M_CheckParm((char*)"-solidraycache256"))return 256;
+ return 128;
+}
 static bool profileSolidReconstruction(){
  static const bool enabled=M_CheckParm((char*)"-profilesolidreconstruction")!=0;return enabled;
 }
 static void configureSolidReconstruction(){
  // Runtime-verified indexed eviction is default-on in solid map mode.
  // Explicit opt-outs override the historical positive flag.
- const bool volumeIndexRequested=!M_CheckParm((char*)"-nosmartoptimizations")&&!M_CheckParm((char*)"-nosolidvolumeindex");
+ const bool volumeIndexRequested=!M_CheckParm((char*)"-nosolidvolumeindex");
  mapWorld.setVolumeEvictionIndex(volumeIndexRequested,
   M_CheckParm((char*)"-verifysolidvolumeindex")!=0,M_CheckParm((char*)"-profilesolidvolumeindex")!=0);
- fprintf(stderr,"[SOLID OPTIMIZATIONS] volume_index_requested=%d active=%d; existing cache budgets and fallback retained\n",
-  int(volumeIndexRequested),int(mapWorld.volumeEvictionIndexed()));
- mapWorld.setCutReconstruction(M_CheckParm((char*)"-solidcutreconstruction")!=0,profileSolidReconstruction());
- mapWorld.setReplayXYReuse(M_CheckParm((char*)"-solidreplayxy")!=0);
- mapWorld.setSliceReuse(M_CheckParm((char*)"-solidslicereuse")!=0);
- mapWorld.setCellMask(M_CheckParm((char*)"-solidcellmask")!=0);
- mapWorld.setReplayShapeReuse(M_CheckParm((char*)"-solidreplayshape")!=0,M_CheckParm((char*)"-verifysolidreplayshape")!=0);
+ const bool cut=solidDefaultOn("-nosolidcutreconstruction");
+ const bool xy=solidDefaultOn("-nosolidreplayxy");
+ const bool slices=solidDefaultOn("-nosolidslicereuse");
+ const bool mask=solidDefaultOn("-nosolidcellmask");
+ const bool shape=solidDefaultOn("-nosolidreplayshape");
+ mapWorld.setCutReconstruction(cut,profileSolidReconstruction());
+ mapWorld.setReplayXYReuse(xy);
+ mapWorld.setSliceReuse(slices);
+ mapWorld.setCellMask(mask);
+ mapWorld.setReplayShapeReuse(shape,M_CheckParm((char*)"-verifysolidreplayshape")!=0);
+ static bool reported=false;
+ if(!reported){
+  reported=true;
+  const bool sight=solidOptIn("-solidsightresultcache","-nosolidsightresultcache")&&!M_CheckParm((char*)"-nosolidsightcache");
+  const bool support=solidDefaultOn("-nosolidsupportspatial")&&!M_CheckParm((char*)"-nosolidsupportfast");
+  const bool partition=solidDefaultOn("-nosolidpartitionfast");
+  const bool vertices=solidDefaultOn("-nosolidvertexreuse");
+  const bool threads=solidDefaultOn("-nosolidtilethreads");
+  fprintf(stderr,"[SOLID OPTIMIZATIONS] sight_result_cache=%d ray_cache_mib=%zu support_spatial=%d cut_reconstruction=%d partition_fast=%d vertex_reuse=%d replay_xy=%d slice_reuse=%d cell_mask=%d tile_threads=%d replay_shape=%d volume_index=%d master_off=%d; replay_shape_requested=%d replay_shape_effective=%d support_spatial_requested=%d support_spatial_effective=%d volume_index_requested=%d volume_index_effective=%d\n",
+   int(sight),solidRayCacheBudgetMiB(),int(support),int(cut),int(partition),int(vertices),int(xy),int(slices),int(mask),int(threads),int(shape&&cut),int(mapWorld.volumeEvictionIndexed()),int(solidMasterOff()),int(shape),int(shape&&cut),int(solidDefaultOn("-nosolidsupportspatial")),int(support),int(volumeIndexRequested),int(mapWorld.volumeEvictionIndexed()));
+ }
 }
-// Deliberately opt-in until real-map equivalence and mutation coverage have
-// been validated. The existing ray-mesh cache and its flags stay independent.
+// Cache only exact negative sight results; existing mode guards and mutation
+// invalidation remain in force when the default-on policy requests reuse.
 using SolidSightResults=doom_solid_sight::NegativeCache<fixed_t>;
 static SolidSightResults solidSightResults;
 static bool solidSightResultFailed=false;
@@ -58,7 +89,7 @@ static uint64_t supportEmptyBypasses=0;
 static uint64_t supportSpatialChecks=0,supportSpatialBypasses=0,supportSpatialVerified=0,supportSpatialMismatches=0;
 static bool supportSpatialFailed=false;
 static bool solidSupportSpatialEnabled(){
- static const bool requested=M_CheckParm((char*)"-solidsupportspatial")!=0;
+ static const bool requested=solidDefaultOn("-nosolidsupportspatial");
  return requested&&!supportSpatialFailed;
 }
 static bool solidSupportSpatialVerify(){
@@ -183,9 +214,7 @@ int SV_Active(){
   if(serial!=r_levelserial){
    resetSolidSightResults();
    mapWorld.reset(readMapSource());configureSolidReconstruction();mapHeights.clear();directImpact=nullptr;actorMissile=nullptr;
-   // Preserve 64 MiB default; opt in to a larger bounded geometry cache.
-   mapWorld.setRayMeshBudget(size_t(M_CheckParm((char*)"-solidraycache256")?256:
-    M_CheckParm((char*)"-solidraycache128")?128:64)*1024*1024);
+   mapWorld.setRayMeshBudget(solidRayCacheBudgetMiB()*1024*1024);
    for(int i=0;i<numsectors;++i)mapHeights.push_back({sectors[i].floorheight,sectors[i].ceilingheight});
    serial=r_levelserial;
   }
@@ -640,7 +669,7 @@ int SV_Sight(mobj_t *a,mobj_t *b){
     (unsigned long long)v.scanVisits,(unsigned long long)v.indexedSelections,(unsigned long long)v.verified,(unsigned long long)v.mismatches);
   }
  }
- static const bool requested=M_CheckParm((char*)"-solidsightresultcache")!=0;
+ static const bool requested=solidOptIn("-solidsightresultcache","-nosolidsightresultcache");
  static const bool verify=M_CheckParm((char*)"-verifysolidsightresultcache")!=0;
  static const bool report=M_CheckParm((char*)"-profilesolidsightresults")!=0;
  const bool useResults=requested&&reuseMesh&&SV_MapMode()&&!solidSightResultFailed;

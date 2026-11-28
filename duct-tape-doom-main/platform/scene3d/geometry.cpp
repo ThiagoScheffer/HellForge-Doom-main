@@ -1527,13 +1527,13 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         // These are requests only: all existing per-frame eligibility guards remain.
         static const bool smartOff=M_CheckParm((char*)"-nosmartoptimizations")!=0;
         static const bool smartEnabled=!smartOff&&M_CheckParm((char*)"-smartvisibility")!=0&&M_CheckParm((char*)"-nosmartvisibility")==0;
-        static const bool regionEnabled=!smartOff&&M_CheckParm((char*)"-nosmartregions")==0;
-        static const bool smartActors=!smartOff&&M_CheckParm((char*)"-nosmartactors")==0;
-        static const bool smartActorJobs=!smartOff&&M_CheckParm((char*)"-nosmartactorjobs")==0;
-        static const bool smartActorPrep=!smartOff&&M_CheckParm((char*)"-nosmartactorprep")==0;
+        static const bool regionEnabled=M_CheckParm((char*)"-nosmartregions")==0;
+        static const bool smartActors=M_CheckParm((char*)"-nosmartactors")==0;
+        static const bool smartActorJobs=M_CheckParm((char*)"-nosmartactorjobs")==0;
+        static const bool smartActorPrep=M_CheckParm((char*)"-nosmartactorprep")==0;
         // Runtime-tested regional liquid/prop eligibility is default-on; explicit opt-outs win.
-        static const bool smartLiquidActors=!smartOff&&smartActors&&M_CheckParm((char*)"-nosmartliquidactors")==0;
-        static const bool smartProps=!smartOff&&smartActors&&M_CheckParm((char*)"-nosmartprops")==0;
+        static const bool smartLiquidActors=smartActors&&M_CheckParm((char*)"-nosmartliquidactors")==0;
+        static const bool smartProps=smartActors&&M_CheckParm((char*)"-nosmartprops")==0;
         static bool smartPolicyReported=false;
         if(!smartPolicyReported){
             smartPolicyReported=true;

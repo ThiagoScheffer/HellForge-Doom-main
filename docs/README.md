@@ -25,6 +25,10 @@ statements that main was untouched describe their original investigation dates.
 
 - [Exact solid-world sight acceleration for large monster maps](changes/SOLID-SIGHT-MESH-CACHE.md)
 
+- [Solid-world optimization defaults and rollback controls](changes/SOLID-WORLD-DEFAULTS.md)
+
+- [Performance optimization record and acceptance status](changes/PERFORMANCE-OPTIMIZATION.md)
+
 - [Speedrun X/Y controls and column/row layouts](changes/SPEEDRUN-LAYOUT.md)
 
 - [HUD and Speedrun background opacity](changes/HUD-BACKGROUND-OPACITY.md)

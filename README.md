@@ -961,6 +961,36 @@ file alone does not prove its changes are present in a running binary.
 
 ## Developer resources
 
+### Solid-world performance defaults
+
+Solid-map gameplay enables spatial support rejection, indexed cut reconstruction, reconstruction reuse paths,
+fast skin partitioning, per-tile vertex reuse, and parallel tile processing by
+default. The ray-mesh cache defaults to 128 MiB; its existing 16,384-tile
+maximum and allocation fallbacks remain in force. Replay-shape reuse is effective
+only with indexed cut reconstruction. Parallel tile work still requires at least
+four dirty tiles and 4,096 triangles.
+
+The negative sight-result cache remains opt-in pending real-map result-equivalence
+and mutation-coverage validation; enable it explicitly with
+`-solidsightresultcache`.
+
+Use `-nosolidsightresultcache`, `-nosolidsupportspatial`,
+`-nosolidcutreconstruction`, `-nosolidpartitionfast`, `-nosolidvertexreuse`,
+`-nosolidreplayxy`, `-nosolidslicereuse`, `-nosolidcellmask`,
+`-nosolidtilethreads`, and `-nosolidreplayshape` for individual rollback.
+`-solidraycache64`, `-solidraycache128`, and `-solidraycache256` select the
+bounded ray-cache budget; the smallest explicitly supplied capacity wins.
+`-nosmartoptimizations` disables these newly consolidated paths and restores
+the 64 MiB ray-cache budget. Existing positive switches remain accepted.
+
+`-profilesolidsightresults`, `-profilesolidreconstruction`, `-profilesoliddraw`,
+`-profileskins`, `-profilemonsters`, `-profilesolidraycache`, and
+`-verifysolidreplayshape` remain opt-in. Existing compatibility restrictions,
+verification fallbacks, mutation invalidation, and memory limits remain active.
+Smart Visibility M2/M3 remain enabled under their existing policy; hierarchical
+M1 selection remains optional. See [solid-world optimization defaults](docs/changes/SOLID-WORLD-DEFAULTS.md)
+for source-level behavior and validation status.
+
 | Area | Entry point |
 | :--- | :--- |
 | Native engine / renderer | [`duct-tape-doom-main/`](duct-tape-doom-main) |
