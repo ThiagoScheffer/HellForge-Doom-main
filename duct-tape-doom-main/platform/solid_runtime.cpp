@@ -29,6 +29,16 @@ extern "C" {int sv_chain_collapses=1,sv_hanging_fragments=1,sv_collapse_size=12;
 extern "C" int SV_Edited(float x,float y,float z);
 static lab::Scene scene;
 static lab::MapWorld mapWorld;
+static bool profileSolidReconstruction(){
+ static const bool enabled=M_CheckParm((char*)"-profilesolidreconstruction")!=0;return enabled;
+}
+static void configureSolidReconstruction(){
+ mapWorld.setCutReconstruction(M_CheckParm((char*)"-solidcutreconstruction")!=0,profileSolidReconstruction());
+ mapWorld.setReplayXYReuse(M_CheckParm((char*)"-solidreplayxy")!=0);
+ mapWorld.setSliceReuse(M_CheckParm((char*)"-solidslicereuse")!=0);
+ mapWorld.setCellMask(M_CheckParm((char*)"-solidcellmask")!=0);
+ mapWorld.setReplayShapeReuse(M_CheckParm((char*)"-solidreplayshape")!=0,M_CheckParm((char*)"-verifysolidreplayshape")!=0);
+}
 // Deliberately opt-in until real-map equivalence and mutation coverage have
 // been validated. The existing ray-mesh cache and its flags stay independent.
 using SolidSightResults=doom_solid_sight::NegativeCache<fixed_t>;
@@ -165,7 +175,7 @@ int SV_Active(){
   if(!numsectors||!sectors)return 0;
   if(serial!=r_levelserial){
    resetSolidSightResults();
-   mapWorld.reset(readMapSource());mapHeights.clear();directImpact=nullptr;actorMissile=nullptr;
+   mapWorld.reset(readMapSource());configureSolidReconstruction();mapHeights.clear();directImpact=nullptr;actorMissile=nullptr;
    // Preserve 64 MiB default; opt in to a larger bounded geometry cache.
    mapWorld.setRayMeshBudget(size_t(M_CheckParm((char*)"-solidraycache256")?256:
     M_CheckParm((char*)"-solidraycache128")?128:64)*1024*1024);
@@ -189,10 +199,20 @@ void SV_SectorChanged(sector_t *s){
  int i=int(s-sectors);if(i<0||i>=numsectors)return;
  if(mapHeights[i][0]==s->floorheight&&mapHeights[i][1]==s->ceilingheight)return;
  mapHeights[i]={s->floorheight,s->ceilingheight};
+ const bool reconstructionProfile=profileSolidReconstruction();
+ const auto before=reconstructionProfile?mapWorld.reconstructionStats():lab::MapWorld::ReconstructionStats{};
  auto begin=std::chrono::steady_clock::now();
  if(mapWorld.heights(i,unit(s->floorheight),unit(s->ceilingheight))){
   ++sightSectorChanges;invalidateSolidSightResults();
  }else ++sightSectorNoops;
+ if(reconstructionProfile){
+  auto after=mapWorld.reconstructionStats();
+  double ms=(after.heightNs-before.heightNs)/1e6;
+  if(ms>=2.)fprintf(stderr,"SOLID reconstruction sector tic %d leveltic %d sector %d cuts %zu height_ms %.3f updates %llu base_ms %.3f replay_ms %.3f mesh_ms %.3f candidates %llu full %llu\n",
+   gametic,leveltime,i,mapWorld.cutCount(),ms,(unsigned long long)(after.updates-before.updates),
+   (after.baseNs-before.baseNs)/1e6,(after.replayNs-before.replayNs)/1e6,(after.meshNs-before.meshNs)/1e6,
+   (unsigned long long)(after.updateCandidates-before.updateCandidates),(unsigned long long)(after.updateFull-before.updateFull));
+ }
  if(M_CheckParm((char*)"-profilesolid"))printf("SOLID sector %d tic %d %.3f ms\n",i,gametic,std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count());
 }
 int SV_Slide(mobj_t* m){
@@ -364,6 +384,23 @@ static void tickCollapses(){
   break;
  }
 }
+// Reconstruction diagnostics must work even when there are no sight queries.
+static void reportSolidReconstruction(){
+ if(!profileSolidReconstruction())return;
+ static int lastTic=-1;static unsigned lastLevel=~0u;
+ if(lastLevel==r_levelserial&&leveltime>=lastTic&&leveltime-lastTic<TICRATE)return;
+ lastTic=leveltime;lastLevel=r_levelserial;
+ auto r=mapWorld.reconstructionStats();
+ fprintf(stderr,"SOLID reconstruction tic %d: enabled %d samples %llu sample_candidates %llu sample_full %llu updates %llu update_candidates %llu update_full %llu heights %llu height_ms %.3f update_ms %.3f base_ms %.3f replay_ms %.3f mesh_ms %.3f\n",
+  leveltime,int(mapWorld.cutReconstructionEnabled()),(unsigned long long)r.samples,(unsigned long long)r.sampleCandidates,(unsigned long long)r.sampleFull,
+  (unsigned long long)r.updates,(unsigned long long)r.updateCandidates,(unsigned long long)r.updateFull,(unsigned long long)r.heightChanges,
+  r.heightNs/1e6,r.updateNs/1e6,r.baseNs/1e6,r.replayNs/1e6,r.meshNs/1e6);
+ fprintf(stderr,"SOLID slice reuse tic %d: enabled %d cell_mask %d eligible_tiles %llu reused_slices %llu total_slices %llu\n",leveltime,int(mapWorld.sliceReuseEnabled()),int(mapWorld.cellMaskEnabled()),(unsigned long long)r.sliceEligible,(unsigned long long)r.slicesReused,(unsigned long long)r.sliceEligible*16);
+ auto shape=mapWorld.replayShapeStats();
+ fprintf(stderr,"SOLID replay shape tic %d: enabled %d verify %d failed %d hits %llu misses %llu replacements %llu verified %llu mismatches %llu bytes %zu\n",leveltime,int(shape.enabled),int(shape.verify),int(shape.failed),(unsigned long long)shape.hits,(unsigned long long)shape.misses,(unsigned long long)shape.replacements,(unsigned long long)shape.verified,(unsigned long long)shape.mismatches,shape.bytes);
+ auto xy=mapWorld.replayXYStats();
+ fprintf(stderr,"SOLID replay xy tic %d: enabled %d hits %llu misses %llu bytes %zu\n",leveltime,int(mapWorld.replayXYReuseEnabled()),(unsigned long long)xy.hits,(unsigned long long)xy.misses,xy.bytes);
+}
 void SV_Tick(){
  if(!SV_Active()||!players[consoleplayer].mo)return;
  if(SV_MapMode()){
@@ -371,6 +408,7 @@ void SV_Tick(){
   for(int i=0;i<numsectors;++i)if(mapHeights[i][0]!=sectors[i].floorheight||mapHeights[i][1]!=sectors[i].ceilingheight){
    SV_SectorChanged(&sectors[i]);
   }
+  reportSolidReconstruction();
   return;
  }
  auto *p=players[consoleplayer].mo;float previous=scene.doorZ;previousDoorZ=previous;
@@ -606,6 +644,7 @@ int SV_Sight(mobj_t *a,mobj_t *b){
     leveltime,int(solidSupportFastEnabled()&&solidSupportSpatialEnabled()),int(solidSupportSpatialVerify()),int(supportSpatialFailed),
     (unsigned long long)supportSpatialChecks,(unsigned long long)supportSpatialBypasses,(unsigned long long)supportSpatialVerified,
     (unsigned long long)supportSpatialMismatches,int(index.complete),index.cells,index.references,index.indexedCuts);
+
   }
  }
  if(!useResults)return solidSightUncached(a,b,reuseMesh);
@@ -645,7 +684,7 @@ void SV_Load(const unsigned char *data,int length){
  if(SV_MapMode()){
   // The native save has already restored the sector heights. Rebuild the
   // source from those heights before applying anchored damage records.
-  mapWorld.reset(readMapSource());mapHeights.clear();
+  mapWorld.reset(readMapSource());configureSolidReconstruction();mapHeights.clear();
   for(int i=0;i<numsectors;++i)mapHeights.push_back({sectors[i].floorheight,sectors[i].ceilingheight});
   if(!mapWorld.load(stream))printf("Solid map damage record was rejected; no geometry edits restored.\n");
   else if(sv_chain_collapses){

@@ -40,6 +40,21 @@ public:
  const std::map<TileKey,WorldTile>& tiles()const{return cache;}
  bool floorShielded(int sector)const{return source.floorShielded(sector);}
  size_t cutCount()const{return cuts.size();}
+ // Opt-in reconstruction fast path; the Stage 4 support index is independent.
+ void setCutReconstruction(bool enabled,bool profile=false){cutReconstruction=enabled;profileReconstruction=profile;}
+ bool cutReconstructionEnabled()const{return cutReconstruction;}
+ void setReplayXYReuse(bool enabled){replayXYReuse=enabled;}
+ bool replayXYReuseEnabled()const{return replayXYReuse;}
+ void setSliceReuse(bool enabled){sliceReuse=enabled;}
+ bool sliceReuseEnabled()const{return sliceReuse;}
+ void setCellMask(bool enabled){cellMask=enabled;}
+ bool cellMaskEnabled()const{return cellMask;}
+ void setReplayShapeReuse(bool enabled,bool verify=false){replayShapeReuse=enabled;replayShapeVerify=verify;}
+ struct ReplayShapeStats {uint64_t hits=0,misses=0,replacements=0,verified=0,mismatches=0;size_t bytes=0;bool enabled=false,verify=false,failed=false;};
+ ReplayShapeStats replayShapeStats()const;
+ MapSource::ReplayXYStats replayXYStats()const{return source.replayXYStats();}
+ struct ReconstructionStats {uint64_t samples=0,sampleCandidates=0,sampleFull=0,updates=0,updateCandidates=0,updateFull=0,heightChanges=0,heightNs=0,updateNs=0,baseNs=0,replayNs=0,meshNs=0,sliceEligible=0,slicesReused=0;};
+ ReconstructionStats reconstructionStats()const{return reconstruction;}
  bool staticCut(size_t i)const{return i<cuts.size()&&cuts[i].sector<0;}
  bool cutNear(size_t i,Vec p,float radius)const{return i<cuts.size()&&length(center(cuts[i])-p)<radius;}
  unsigned revision()const{return nextRevision;}
@@ -64,6 +79,19 @@ private:
  std::unordered_map<TileKey,std::vector<uint32_t>,RayKeyHash> cutCells;
  size_t cutReferences=0,indexedCuts=0;
  bool cutIndexComplete=true;
+ bool cutReconstruction=false,profileReconstruction=false,replayXYReuse=false,sliceReuse=false,cellMask=false;
+ mutable ReconstructionStats reconstruction;
+ struct ReplayShapePlane {
+  uint32_t cut=~0u,zBits=0;int x=0,y=0;
+  std::array<uint32_t,17> known{};
+  std::array<float,17*17> values{};
+ };
+ std::vector<ReplayShapePlane> replayShapePlanes;
+ bool replayShapeReuse=false,replayShapeVerify=false,replayShapeFailed=false;
+ ReplayShapeStats shapeStats;
+ void clearReplayShapes();
+ ReplayShapePlane* replayShapePlane(uint32_t cut,TileKey key,float dz);
+ bool cutCandidates(float x0,float y0,float x1,float y1,size_t first,std::vector<uint32_t>&)const;
  void resetCutIndex();
  void appendCutIndex(size_t first);
  std::unordered_map<TileKey,RayTile,RayKeyHash> rayTiles;

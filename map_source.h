@@ -22,12 +22,14 @@ public:
  void reset(std::vector<MapRegion> regions);
  bool heights(int sector,float floor,float ceiling);
  float sample(Vec point)const;
- float depth(Vec point)const;
+ float depth(Vec point,bool reuseReplayXY=false)const;
  Volume tile(int x,int y,int z,bool mesh=true)const;
  size_t regionCount()const{return regions.size();}
  std::vector<MapRegion> topology()const;
  bool solidOwner(Vec point,int& sector,int& plane,float& anchor)const;
- bool damageAllowed(Vec point,int sector=-1,int plane=0)const;
+ bool damageAllowed(Vec point,int sector=-1,int plane=0,bool reuseReplayXY=false)const;
+ struct ReplayXYStats {uint64_t hits=0,misses=0;size_t bytes=0;};
+ ReplayXYStats replayXYStats()const{return {replayXYHits,replayXYMisses,replayColumns.capacity()*sizeof(ReplayColumn)+replayDistances.capacity()*sizeof(float)+replayKnown.capacity()*sizeof(unsigned char)};}
  bool floorShielded(int sector)const;
  bool bounds(int sector,Vec& lo,Vec& hi)const;
 private:
@@ -43,6 +45,15 @@ private:
  mutable std::map<uint64_t,std::array<int,2>> horizontalUse;
  mutable uint64_t horizontalClock=0;
  mutable size_t horizontalBytes=0;
+ // Exact region/XY distance only; no current heights or permission result cached.
+ // Used synchronously by cut replay, never by renderer workers.
+ struct ReplayColumn {uint32_t x=0,y=0;bool used=false;};
+ mutable std::vector<ReplayColumn> replayColumns;
+ mutable std::vector<float> replayDistances;
+ mutable std::vector<unsigned char> replayKnown;
+ mutable uint64_t replayXYHits=0,replayXYMisses=0;
+ size_t replayColumn(float x,float y,bool reuse)const;
+ float replayHorizontal(const Region&,float x,float y,size_t column)const;
  static float horizontal(const Region&,float x,float y);
 };
 }

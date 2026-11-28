@@ -1275,6 +1275,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         uint64_t visibilityStart=(visibilityTrace||profile.enabled)?SDL_GetTicksNS():0;
         processedLeaves=rejectedLeaves=processedLines=rejectedLines=0;
         prepareVoxelModels();
+        static const bool solidDrawTrace=M_CheckParm((char*)"-profilesoliddraw")!=0;
         const bool spike = M_CheckParm((char *)"-profilespikes") != 0;
         const bool lightingTrace=M_CheckParm((char*)"-profilelighting")!=0;
         const bool detailed = spike || lightingTrace || M_CheckParm((char *)"-profilegeometry") != 0;
@@ -1350,13 +1351,29 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         traceVisibility=trace?&trace->visibility:nullptr;
         if (!solid)
         {
+            const bool traceDamage=solidDrawTrace&&world&&world->cutCount();
+            uint64_t drawStart=traceDamage?SDL_GetTicksNS():0;
             flatGeometry(skyTop);
+            uint64_t flatEnd=traceDamage?SDL_GetTicksNS():0;
             timing(3);
             wallGeometry(camera, skyTop, captures);
             std::stable_sort(translucentWorld.begin(), translucentWorld.end(), [](const auto &a, const auto &b)
                              { return a.distance > b.distance; });
+            uint64_t wallEnd=traceDamage?SDL_GetTicksNS():0;
             buildDigMesh();
+            uint64_t digEnd=traceDamage?SDL_GetTicksNS():0;
             buildSolidMapMesh();
+            if(traceDamage){
+                const auto end=SDL_GetTicksNS();
+                static int lastTic=-1;static unsigned lastLevel=~0u;
+                // One diagnostic line per slow game tic, or periodic sample.
+                if(lastLevel!=r_levelserial||gametic<lastTic||
+                   (gametic!=lastTic&&(end-drawStart>=8000000||gametic-lastTic>=TICRATE))){
+                    lastTic=gametic;lastLevel=r_levelserial;
+                    fprintf(stderr,"SOLID draw tic %d leveltic %d cuts %zu revision %u flats_ms %.3f walls_sort_ms %.3f dig_ms %.3f solid_ms %.3f\n",
+                        gametic,leveltime,world->cutCount(),world->revision(),(flatEnd-drawStart)/1e6,(wallEnd-flatEnd)/1e6,(digEnd-wallEnd)/1e6,(end-digEnd)/1e6);
+                }
+            }
         }
         traceVisibility=nullptr;
         timing(4);

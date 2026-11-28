@@ -4,13 +4,22 @@
 #include <ostream>
 #include <cstring>
 #include <set>
+#include <chrono>
+#include <new>
+#include <cstdio>
 
 namespace lab {
+// Clock reads only when explicitly profiling. Update time is nested in heights.
+struct ReconstructionTimer {
+ uint64_t* total;std::chrono::steady_clock::time_point start;
+ explicit ReconstructionTimer(uint64_t* p):total(p){if(total)start=std::chrono::steady_clock::now();}
+ ~ReconstructionTimer(){if(total)*total+=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-start).count();}
+};
 static constexpr float extent=MapSource::tileCells*MapSource::step;
 TileKey MapWorld::key(Vec p){return {int(std::floor(p.x/extent)),int(std::floor(p.y/extent)),int(std::floor(p.z/extent))};}
 void MapWorld::reset(MapSource next){
- clearRayMeshes();rayHits=rayMisses=rayEvictions=0;
- source=std::move(next);cuts.clear();resetCutIndex();planes.clear();cache.clear();columns.clear();
+ clearRayMeshes();rayHits=rayMisses=rayEvictions=0;reconstruction={};
+ clearReplayShapes();source=std::move(next);cuts.clear();resetCutIndex();planes.clear();cache.clear();columns.clear();
  for(const auto& r:source.topology())planes[r.sector]={r.floor,r.ceiling};
 }
 Vec MapWorld::center(const MapCut& cut)const{
@@ -36,11 +45,42 @@ static float cutValue(Vec p,Vec c,float radius,float phase){
  float fractured=radius*(1.f+rough*(-.05f+.06f*broad+.04f*fine));
  return length(d)-fractured;
 }
+static float localCutShape(Vec d,const MapCut& c){
+ d=d-c.capNormal*(dot(d,c.capNormal)*(1-1/c.stretch));
+ return lab::cutValue(d,{},c.radius,c.center.x*.037f+c.center.y*.053f+c.center.z*.071f);
+}
+static float shiftedCutValue(Vec p,const MapCut& c,Vec shifted,Vec origin){
+ return std::max(localCutShape(p-shifted,c),dot(p-origin,c.capNormal)-c.capDepth);
+}
+void MapWorld::clearReplayShapes(){
+ replayShapePlanes.clear();shapeStats={};
+}
+MapWorld::ReplayShapeStats MapWorld::replayShapeStats()const{
+ auto s=shapeStats;s.bytes=replayShapePlanes.capacity()*sizeof(ReplayShapePlane);
+ s.enabled=replayShapeReuse&&cutReconstruction&&!replayShapeFailed;
+ s.verify=s.enabled&&replayShapeVerify;s.failed=replayShapeFailed;return s;
+}
+MapWorld::ReplayShapePlane* MapWorld::replayShapePlane(uint32_t cut,TileKey k,float dz){
+ // Pending journal entries can be rolled back and their IDs reused. Never cache them.
+ if(!replayShapeReuse||replayShapeFailed||!cutIndexComplete||cut>=indexedCuts||!std::isfinite(dz))return nullptr;
+ constexpr size_t count=8192;
+ if(replayShapePlanes.empty()){
+  try{replayShapePlanes.resize(count);}catch(const std::bad_alloc&){replayShapeFailed=true;return nullptr;}
+ }
+ uint32_t zBits;std::memcpy(&zBits,&dz,4);
+ uint64_t h=1469598103934665603ULL;
+ for(uint32_t v:{cut,uint32_t(k[0]),uint32_t(k[1]),zBits})h=(h^v)*1099511628211ULL;
+ h^=h>>33;h*=0xff51afd7ed558ccdULL;h^=h>>33;
+ auto& e=replayShapePlanes[size_t(h)&(count-1)];
+ if(e.cut!=cut||e.x!=k[0]||e.y!=k[1]||e.zBits!=zBits){
+  if(e.cut!=~0u&&profileReconstruction)++shapeStats.replacements;
+  e.cut=cut;e.x=k[0];e.y=k[1];e.zBits=zBits;e.known.fill(0);
+ }
+ return &e;
+}
 float MapWorld::cutValue(Vec p,const MapCut& c)const{
  Vec shifted=center(c),origin=c.capOrigin+(shifted-c.center);
- Vec d=p-shifted;
- d=d-c.capNormal*(dot(d,c.capNormal)*(1-1/c.stretch));
- return std::max(lab::cutValue(d,{},c.radius,c.center.x*.037f+c.center.y*.053f+c.center.z*.071f),dot(p-origin,c.capNormal)-c.capDepth);
+ return shiftedCutValue(p,c,shifted,origin);
 }
 // Blend only existing excavations, never the original solid boundary.
 // A compact two-unit join removes the ridges between overlapping bowls.
@@ -52,8 +92,21 @@ static float joinedCut(float previous,float next,float base){
 }
 float MapWorld::sample(Vec p)const{
  float value=source.sample(p);
- for(const auto& c:cuts)if(length(p-center(c))<c.radius*std::max(1.f,c.stretch)*1.06f+MapSource::step*2&&source.damageAllowed(p,c.sector,c.plane)&&source.depth(p)<=c.maxDepth)
-  value=joinedCut(value,cutValue(p,c),source.sample(p));
+ if(profileReconstruction){++reconstruction.samples;reconstruction.sampleFull+=cuts.size();}
+ // The distance test uses rounded subtraction and sqrt, not an AABB.
+ // Expand the query by a full unit for float rounding within normal map bounds.
+ // Outside those bounds keep the original complete traversal.
+ std::vector<uint32_t> candidates;
+ bool indexed=cutReconstruction&&cuts.size()>=32&&std::abs(p.x)<=1000000.f&&std::abs(p.y)<=1000000.f&&
+  cutCandidates(p.x-1,p.y-1,p.x+1,p.y+1,0,candidates);
+ if(profileReconstruction)reconstruction.sampleCandidates+=indexed?candidates.size():cuts.size();
+ const float base=value;
+ auto apply=[&](const MapCut& c){
+  if(length(p-center(c))<c.radius*std::max(1.f,c.stretch)*1.06f+MapSource::step*2&&source.damageAllowed(p,c.sector,c.plane)&&source.depth(p)<=c.maxDepth)
+   value=joinedCut(value,cutValue(p,c),cutReconstruction?base:source.sample(p));
+ };
+ if(indexed){for(auto i:candidates)apply(cuts[i]);}
+ else for(const auto& c:cuts)apply(c);
  return value;
 }
 bool MapWorld::edited(Vec p)const{
@@ -135,6 +188,20 @@ void MapWorld::appendCutIndex(size_t first){
   ++indexedCuts;
  }
 }
+// Collect in journal order, including any uncommitted tail (blast/crumble).
+// Tile and sample replay must never omit pending cuts or reorder overlapping joins.
+bool MapWorld::cutCandidates(float x0,float y0,float x1,float y1,size_t first,std::vector<uint32_t>& result)const{
+ if(!cutIndexComplete||indexedCuts>cuts.size()||first>cuts.size())return false;
+ TileKey lo,hi;if(!cutCellRange(x0,y0,x1,y1,lo,hi,64))return false;
+ for(int y=lo[1];y<=hi[1];++y)for(int x=lo[0];x<=hi[0];++x){
+  auto it=cutCells.find({x,y,0});if(it==cutCells.end())continue;
+  auto begin=std::lower_bound(it->second.begin(),it->second.end(),uint32_t(first));
+  result.insert(result.end(),begin,it->second.end());
+ }
+ std::sort(result.begin(),result.end());result.erase(std::unique(result.begin(),result.end()),result.end());
+ for(size_t i=std::max(first,indexedCuts);i<cuts.size();++i)result.push_back(uint32_t(i));
+ return true;
+}
 bool MapWorld::mayBeAffected(Vec p,float radius,float height)const{
  if(cuts.empty())return false;
  if(!cutIndexComplete||indexedCuts!=cuts.size()||!std::isfinite(radius)||!std::isfinite(height)||
@@ -152,6 +219,7 @@ bool MapWorld::mayBeAffected(Vec p,float radius,float height)const{
  return false;
 }
 void MapWorld::update(TileKey k,WorldTile& tile,bool incremental,size_t firstCut){
+ ReconstructionTimer timer(profileReconstruction?&reconstruction.updateNs:nullptr);
  // A resident incremental tile can prove its density is unchanged. A fresh
  // incremental tile still invalidates conservatively if a compact mesh exists.
  // An unchanged base does not need sampling or meshing again on each hit.
@@ -162,14 +230,25 @@ void MapWorld::update(TileKey k,WorldTile& tile,bool incremental,size_t firstCut
   oldBase=tile.volume.base;oldDensity=tile.volume.density;
   oldChunks=std::move(tile.volume.chunks);
  }
- if(fresh){tile.volume=source.tile(k[0],k[1],k[2],false);tile.edited=false;}
+ if(fresh){ReconstructionTimer baseTimer(profileReconstruction?&reconstruction.baseNs:nullptr);tile.volume=source.tile(k[0],k[1],k[2],false);tile.edited=false;}
  Volume& next=tile.volume;bool changed=false;
+ {ReconstructionTimer replayTimer(profileReconstruction?&reconstruction.replayNs:nullptr);
  std::map<std::pair<int,int>,std::vector<signed char>> permissions;
  size_t first=(!fresh&&!cuts.empty())?(firstCut==size_t(-1)?cuts.size()-1:std::min(firstCut,cuts.size())):0;
- for(size_t cutIndex=first;cutIndex<cuts.size();++cutIndex){
-  const auto& cut=cuts[cutIndex];
+ std::vector<uint32_t> candidates;
+ bool indexed=cutReconstruction&&cuts.size()-first>=32&&cutCandidates(k[0]*extent,k[1]*extent,(k[0]+1)*extent,(k[1]+1)*extent,first,candidates);
+ size_t count=indexed?candidates.size():cuts.size()-first;
+ if(profileReconstruction){++reconstruction.updates;reconstruction.updateFull+=cuts.size()-first;reconstruction.updateCandidates+=count;}
+ // Source depth depends only on this node and current original sector heights.
+ // It is independent of cut order, owner and previously applied density edits.
+ std::vector<float> depths;
+ std::vector<unsigned char> depthKnown;
+ for(size_t n=0;n<count;++n){
+  size_t cutId=indexed?candidates[n]:first+n;
+  const auto& cut=cuts[cutId];
   Vec c=center(cut);if(!intersects(k,c,cut.radius*std::max(1.f,cut.stretch)*1.06f+MapSource::step*2))continue;
-  bool checkDepth=source.depth(c)+cut.radius*std::max(1.f,cut.stretch)*1.1f+MapSource::step*2>cut.maxDepth;
+  Vec origin=cut.capOrigin+(c-cut.center);
+  bool checkDepth=source.depth(c,replayXYReuse)+cut.radius*std::max(1.f,cut.stretch)*1.1f+MapSource::step*2>cut.maxDepth;
   auto& allowed=permissions[{cut.sector,cut.plane}];
   if(allowed.empty())allowed.assign(next.density.size(),-1);
   // Only nodes inside the ellipsoid's narrow band can lower this field.
@@ -182,24 +261,55 @@ void MapWorld::update(TileKey k,WorldTile& tile,bool incremental,size_t firstCut
   int x0=low(c.x,next.origin.x,r.x),x1=high(c.x,next.origin.x,r.x,next.nx);
   int y0=low(c.y,next.origin.y,r.y),y1=high(c.y,next.origin.y,r.y,next.ny);
   int z0=low(c.z,next.origin.z,r.z),z1=high(c.z,next.origin.z,r.z,next.nz);
-  for(int z=z0;z<=z1;++z)for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){
+  const bool reuseShape=cutReconstruction&&replayShapeReuse&&!replayShapeFailed&&next.nx==17&&next.ny==17&&next.nz==17&&next.spacing==MapSource::step;
+  for(int z=z0;z<=z1;++z){
+   // Key on the actual rounded subtraction, including non-integral anchors.
+   auto* shape=reuseShape?replayShapePlane(uint32_t(cutId),k,next.point(0,0,z).z-c.z):nullptr;
+   for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){
    size_t i=next.index(x,y,z);
-   Vec p=next.point(x,y,z);
-   float value=joinedCut(next.density[i],cutValue(p,cut),next.base[i]);
+   Vec p=next.point(x,y,z);float raw;
+   if(shape&&!replayShapeFailed){
+    const uint32_t bit=uint32_t(1)<<x;float& v=shape->values[y*17+x];
+    bool hit=(shape->known[y]&bit)!=0;
+    if(hit){if(profileReconstruction)++shapeStats.hits;}
+    else{if(profileReconstruction)++shapeStats.misses;v=localCutShape(p-c,cut);shape->known[y]|=bit;}
+    if(hit&&replayShapeVerify){
+     ++shapeStats.verified;float expected=localCutShape(p-c,cut);
+     if(std::memcmp(&v,&expected,sizeof(float))!=0){
+      ++shapeStats.mismatches;replayShapeFailed=true;v=expected;
+      std::fprintf(stderr,"SOLID replay shape mismatch: cut %zu tile %d %d %d node %d %d %d; reuse disabled\n",cutId,k[0],k[1],k[2],x,y,z);
+     }
+    }
+    raw=std::max(v,dot(p-origin,cut.capNormal)-cut.capDepth);
+   }else raw=cutReconstruction?shiftedCutValue(p,cut,c,origin):cutValue(p,cut);
+   float value=joinedCut(next.density[i],raw,next.base[i]);
    if(value>=next.density[i])continue;
-   if(allowed[i]<0)allowed[i]=source.damageAllowed(p,cut.sector,cut.plane)?1:0;
+   if(allowed[i]<0)allowed[i]=source.damageAllowed(p,cut.sector,cut.plane,replayXYReuse)?1:0;
    if(!allowed[i])continue;
-   if(checkDepth&&source.depth(p)>cut.maxDepth)continue;
+   if(checkDepth){
+    float depth;
+    if(cutReconstruction){
+     if(depths.empty()){depths.resize(next.density.size());depthKnown.resize(next.density.size());}
+     if(!depthKnown[i]){depths[i]=source.depth(p,replayXYReuse);depthKnown[i]=1;}
+     depth=depths[i];
+    }else depth=source.depth(p,replayXYReuse);
+    if(depth>cut.maxDepth)continue;
+   }
    if(value<next.density[i]){next.density[i]=value;changed=true;}
+   }
   }
  }
+ } // cut replay
  if(fresh||changed){
   if(incremental)eraseRayMesh(k);
   if(fresh&&oldBase==next.base&&oldDensity==next.density){
    next.chunks=std::move(oldChunks);tile.edited=changed;return;
   }
   for(auto& c:next.chunks)c.dirty=true;
-  next.rebuild();tile.revision=++nextRevision;columns[{k[0],k[1]}]=nextRevision;
+  {ReconstructionTimer meshTimer(profileReconstruction?&reconstruction.meshNs:nullptr);if(sliceReuse&&fresh&&!oldChunks.empty()){
+   unsigned reused=next.rebuildTileSlices(oldBase,oldDensity,oldChunks,cellMask);
+   if(profileReconstruction){++reconstruction.sliceEligible;reconstruction.slicesReused+=reused;}
+  }else next.rebuildMapTile(cellMask);}tile.revision=++nextRevision;columns[{k[0],k[1]}]=nextRevision;
  }
  tile.edited=tile.edited||changed;
 }
@@ -245,6 +355,8 @@ bool MapWorld::heights(int sector,float floor,float ceiling){
  if(found!=planes.end()&&found->second[0]==floor&&found->second[1]==ceiling)return false;
  const auto previous=found!=planes.end()?found->second:std::array<float,2>{floor,ceiling};
  if(!source.heights(sector,floor,ceiling))return false;
+ ReconstructionTimer timer(profileReconstruction?&reconstruction.heightNs:nullptr);
+ if(profileReconstruction)++reconstruction.heightChanges;
  planes[sector]={floor,ceiling};
  Vec lo,hi;source.bounds(sector,lo,hi);
  // Keep distant sight geometry warm while a door/lift moves. Include the full
@@ -253,9 +365,12 @@ bool MapWorld::heights(int sector,float floor,float ceiling){
  // Precompute exactly the existing affected footprints once per mover,
  // rather than scanning the entire journal for every cached mesh tile.
  std::vector<std::array<float,4>> movingCutBounds;
+ struct MovingCut {Vec now,old;float radius;};
+ std::vector<MovingCut> movingCuts;
  for(const auto& cut:cuts)if(cut.sector==sector&&previous[cut.plane]!=planes[sector][cut.plane]){
   Vec c=center(cut);float r=cut.radius*std::max(1.f,cut.stretch)*1.06f+8;
   movingCutBounds.push_back({c.x-r,c.x+r,c.y-r,c.y+r});
+  if(cutReconstruction){Vec old=c;old.z+=previous[cut.plane]-planes[sector][cut.plane];movingCuts.push_back({c,old,r});}
  }
  for(auto it=rayTiles.begin();it!=rayTiles.end();){
   auto k=it->first;
@@ -282,7 +397,9 @@ bool MapWorld::heights(int sector,float floor,float ceiling){
    float now=plane?ceiling:floor,old=previous[plane];
    if(now!=old&&k[2]*extent<=std::max(now,old)+8&&(k[2]+1)*extent>=std::min(now,old)-8)affected=true;
   }
-  for(const auto& cut:cuts)if(!affected&&cut.sector==sector&&previous[cut.plane]!=planes[sector][cut.plane]){
+  if(cutReconstruction){
+   if(!affected)for(const auto& cut:movingCuts)if(intersects(k,cut.now,cut.radius)||intersects(k,cut.old,cut.radius)){affected=true;break;}
+  }else for(const auto& cut:cuts)if(!affected&&cut.sector==sector&&previous[cut.plane]!=planes[sector][cut.plane]){
    Vec now=center(cut),old=now;old.z+=previous[cut.plane]-planes[sector][cut.plane];
    float radius=cut.radius*std::max(1.f,cut.stretch)*1.06f+8;
    if(intersects(k,now,radius)||intersects(k,old,radius))affected=true;
@@ -477,7 +594,7 @@ bool MapWorld::load(std::istream& in){
  }
  // Old saves retain their format; discard only cuts now owned by shielded floors.
  next.erase(std::remove_if(next.begin(),next.end(),[&](const MapCut& c){return c.sector>=0&&c.plane==0&&source.floorShielded(c.sector);}),next.end());
- cuts=std::move(next);resetCutIndex();appendCutIndex(0);cache.clear();clearRayMeshes();
+ clearReplayShapes();cuts=std::move(next);resetCutIndex();appendCutIndex(0);cache.clear();clearRayMeshes();
  for(const auto& cut:cuts){
   Vec c=center(cut);float reach=cut.radius*std::max(1.f,cut.stretch)*1.06f+MapSource::step*2;
   auto lo=key(c-Vec{reach,reach,reach}),hi=key(c+Vec{reach,reach,reach});

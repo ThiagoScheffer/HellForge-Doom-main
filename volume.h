@@ -19,7 +19,7 @@ inline Vec cross(Vec a,Vec b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.
 inline float length(Vec a){return std::sqrt(dot(a,a));}
 inline Vec normalized(Vec a){float l=length(a);return l>1e-8f?a*(1/l):Vec{};}
 struct Triangle {Vec a,b,c,normal;bool damaged=false;};
-struct Chunk {Vec lo,hi;std::vector<Triangle> triangles;bool dirty=true;unsigned revision=0;};
+struct Chunk {Vec lo,hi;std::vector<Triangle> triangles;bool dirty=true;unsigned revision=0;std::array<uint32_t,17> sliceOffsets{};};
 struct Hit {float distance;Vec point,normal;};
 class Volume {
 public:
@@ -37,6 +37,10 @@ public:
  size_t index(int x,int y,int z)const{return (size_t(z)*ny+y)*nx+x;}
  Vec point(int x,int y,int z)const{return origin+Vec{float(x),float(y),float(z)}*spacing;}
  void rebuild();
+ // Exact reuse of triangle ranges for unchanged adjacent sample planes.
+ // Only fixed 16-cell map tiles are eligible; all other volumes rebuild normally.
+ unsigned rebuildTileSlices(const std::vector<float>& oldBase,const std::vector<float>& oldDensity,const std::vector<Chunk>& oldChunks,bool cellMask=false);
+ void rebuildMapTile(bool cellMask);
  float field(Vec point,bool original=false)const;
  bool blast(Vec center,float radius);
  int removeSmallFragments(int maxSamples=4);
@@ -47,6 +51,7 @@ public:
 private:
  int cx=0,cy=0,cz=0;
  void setupChunks();
+ unsigned rebuildImpl(const std::vector<float>* oldBase,const std::vector<float>* oldDensity,const Chunk* oldChunk,bool cellMask);
 };
 // Lossless indexed copy for repeated sight queries. Values are deduplicated by
 // their float bits; no quantization, triangle merging or visibility answers.

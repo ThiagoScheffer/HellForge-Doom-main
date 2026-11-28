@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <limits>
+#include <cstring>
 
 namespace lab {
 std::vector<MapRegion> MapSource::topology()const{
@@ -22,13 +23,14 @@ bool MapSource::floorShielded(int sector)const{
  for(const auto& r:regions)if(r.map.sector==sector)return r.map.shieldFloor;
  return false;
 }
-bool MapSource::damageAllowed(Vec p,int sector,int plane)const{
- bool owned=sector<0;
+bool MapSource::damageAllowed(Vec p,int sector,int plane,bool reuseReplayXY)const{
+ bool owned=sector<0;size_t column=size_t(-1);bool columnReady=false;
  for(const auto& r:regions){
   if(!r.map.shieldFloor&&r.map.sector!=sector&&r.map.breakFloor&&r.map.breakCeiling&&
      (sector>=0||(!r.map.movingFloor&&!r.map.movingCeiling)))continue;
   if(p.x<r.lo.x||p.x>r.hi.x||p.y<r.lo.y||p.y>r.hi.y)continue;
-  if(horizontal(r,p.x,p.y)>.001f)continue;
+  if(!columnReady){column=replayColumn(p.x,p.y,reuseReplayXY);columnReady=true;}
+  if(replayHorizontal(r,p.x,p.y,column)>.001f)continue;
   if(r.map.shieldFloor&&p.z<=r.map.floor+.02f)return false;
   if(sector<0&&((r.map.movingFloor&&p.z<=r.map.floor)||(r.map.movingCeiling&&p.z>=r.map.ceiling)))return false;
   if(r.map.sector==sector){
@@ -57,6 +59,9 @@ void MapSource::reset(std::vector<MapRegion> input){
   r.map=std::move(map);next.push_back(std::move(r));
  }
  regions=std::move(next);horizontalTiles.clear();horizontalUse.clear();horizontalClock=0;horizontalBytes=0;
+ decltype(replayColumns){}.swap(replayColumns);
+ decltype(replayDistances){}.swap(replayDistances);
+ decltype(replayKnown){}.swap(replayKnown);replayXYHits=replayXYMisses=0;
 }
 bool MapSource::heights(int sector,float floor,float ceiling){
  if(!std::isfinite(floor)||!std::isfinite(ceiling))return false;
@@ -93,10 +98,35 @@ float MapSource::sample(Vec p)const{
  // An exact shared sector boundary belongs to air, not a spurious wall.
  return std::abs(value)<.001f?-.001f:std::clamp(value,-step*2,step*2);
 }
-float MapSource::depth(Vec p)const{
- float value=1e9f;
+size_t MapSource::replayColumn(float x,float y,bool reuse)const{
+ constexpr size_t none=size_t(-1),budget=8*1024*1024;
+ if(!reuse||regions.empty())return none;
+ if(replayColumns.empty()){
+  // Power-of-two slots, bounded even for maps with thousands of regions.
+  if(regions.size()>(budget/16-sizeof(ReplayColumn))/(sizeof(float)+1))return none;
+  size_t limit=budget/(sizeof(ReplayColumn)+regions.size()*(sizeof(float)+1));
+  size_t count=4096;while(count>limit)count/=2;
+  replayColumns.resize(count);replayDistances.resize(count*regions.size());
+  replayKnown.resize(count*regions.size());
+ }
+ uint32_t xb,yb;std::memcpy(&xb,&x,4);std::memcpy(&yb,&y,4);
+ uint64_t h=(uint64_t(xb)<<32)|yb;
+ h^=h>>33;h*=0xff51afd7ed558ccdULL;h^=h>>33;h*=0xc4ceb9fe1a85ec53ULL;h^=h>>33;
+ size_t slot=size_t(h)&(replayColumns.size()-1);auto& e=replayColumns[slot];
+ size_t first=slot*regions.size();
+ if(!e.used||e.x!=xb||e.y!=yb){e={xb,yb,true};std::fill_n(replayKnown.data()+first,regions.size(),0);}
+ return first;
+}
+float MapSource::replayHorizontal(const Region& r,float x,float y,size_t column)const{
+ if(column==size_t(-1))return horizontal(r,x,y);
+ size_t i=column+size_t(&r-regions.data());
+ if(replayKnown[i]){++replayXYHits;return replayDistances[i];}
+ ++replayXYMisses;float d=horizontal(r,x,y);replayDistances[i]=d;replayKnown[i]=1;return d;
+}
+float MapSource::depth(Vec p,bool reuseReplayXY)const{
+ float value=1e9f;size_t column=replayColumn(p.x,p.y,reuseReplayXY);
  for(const auto& r:regions)if(r.map.ceiling>r.map.floor)
-  value=std::min(value,std::max(horizontal(r,p.x,p.y),std::max(r.map.floor-p.z,p.z-r.map.ceiling)));
+  value=std::min(value,std::max(replayHorizontal(r,p.x,p.y,column),std::max(r.map.floor-p.z,p.z-r.map.ceiling)));
  return value;
 }
 Volume MapSource::tile(int x,int y,int z,bool mesh)const{

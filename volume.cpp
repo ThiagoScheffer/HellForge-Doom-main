@@ -55,14 +55,69 @@ float Volume::field(Vec p,bool original)const{
  ++cell[axis[1]];result+=at()*(f[axis[1]]-f[axis[2]]);
  ++cell[axis[2]];return result+at()*f[axis[2]];
 }
-void Volume::rebuild(){
- lastRebuilt=0;
+void Volume::rebuild(){rebuildImpl(nullptr,nullptr,nullptr,false);}
+void Volume::rebuildMapTile(bool cellMask){rebuildImpl(nullptr,nullptr,nullptr,cellMask);}
+unsigned Volume::rebuildTileSlices(const std::vector<float>& oldBase,const std::vector<float>& oldDensity,const std::vector<Chunk>& oldChunks,bool cellMask){
+ // MapWorld replaces the tile at the same origin and spacing. Check the
+ // stored bounds and metadata too; never reuse an incomplete triangle range.
+ if(nx!=17||ny!=17||nz!=17||spacing!=4||chunks.size()!=1||oldChunks.size()!=1||
+    oldBase.size()!=base.size()||oldDensity.size()!=density.size()) {rebuildMapTile(cellMask);return 0;}
+ const auto& old=oldChunks.front();const auto& current=chunks.front();
+ auto same=[](Vec a,Vec b){return a.x==b.x&&a.y==b.y&&a.z==b.z;};
+ if(old.dirty||!same(old.lo,current.lo)||!same(old.hi,current.hi)||
+    old.sliceOffsets.front()!=0||old.sliceOffsets.back()!=old.triangles.size()||
+    !std::is_sorted(old.sliceOffsets.begin(),old.sliceOffsets.end())) {rebuildMapTile(cellMask);return 0;}
+ return rebuildImpl(&oldBase,&oldDensity,&old,cellMask);
+}
+unsigned Volume::rebuildImpl(const std::vector<float>* oldBase,const std::vector<float>* oldDensity,const Chunk* oldChunk,bool cellMask){
+ lastRebuilt=0;unsigned reused=0;
+ // Adjacent cells depend on both inclusive node planes. Exact bytes preserve
+ // signed zero as well as the original interpolation and damage flags.
+ bool samePlane[17]={};
+ if(oldChunk){
+  constexpr size_t plane=17*17;
+  for(size_t z=0;z<17;++z){size_t i=z*plane;
+   samePlane[z]=std::memcmp(base.data()+i,oldBase->data()+i,plane*sizeof(float))==0&&
+    std::memcmp(density.data()+i,oldDensity->data()+i,plane*sizeof(float))==0;
+  }
+ }
+ // The mask is only used on the fixed map-tile layout. Each bit represents
+ // the original sign comparisons at a node; NaN is neither air nor solid.
+ // Combine four rows and two adjacent X bits to identify mixed cells exactly.
+ cellMask=cellMask&&nx==17&&ny==17&&nz==17&&chunks.size()==1;
+ uint32_t airRows[17][17],solidRows[17][17];
+ if(cellMask)for(int z=0;z<17;++z){
+  if(oldChunk&&(z==0|| (samePlane[z-1]&&samePlane[z]))&&
+      (z==16||(samePlane[z]&&samePlane[z+1])))continue;
+  for(int y=0;y<17;++y){uint32_t air=0,solid=0;
+   for(int x=0;x<17;++x){float d=density[index(x,y,z)];air|=uint32_t(d<0)<<x;solid|=uint32_t(d>=0)<<x;}
+   airRows[z][y]=air;solidRows[z][y]=solid;
+  }
+ }
  const int corners[8][3]={{0,0,0},{1,0,0},{1,1,0},{0,1,0},{0,0,1},{1,0,1},{1,1,1},{0,1,1}};
  // A single consistent tetrahedralization across every cell and chunk.
  const int tetra[6][4]={{0,5,1,6},{0,1,2,6},{0,2,3,6},{0,3,7,6},{0,7,4,6},{0,4,5,6}};
  for(int iz=0;iz<cz;++iz)for(int iy=0;iy<cy;++iy)for(int ix=0;ix<cx;++ix){
   Chunk &chunk=chunks[(iz*cy+iy)*cx+ix];if(!chunk.dirty)continue;chunk.dirty=false;chunk.triangles.clear();++chunk.revision;++lastRebuilt;
-  for(int z=iz*cells;z<std::min(nz-1,(iz+1)*cells);++z)for(int y=iy*cells;y<std::min(ny-1,(iy+1)*cells);++y)for(int x=ix*cells;x<std::min(nx-1,(ix+1)*cells);++x){
+  chunk.sliceOffsets.fill(0);
+  if(oldChunk)chunk.triangles.reserve(oldChunk->triangles.size());
+  for(int z=iz*cells;z<std::min(nz-1,(iz+1)*cells);++z){
+   const int slice=z-iz*cells;
+   chunk.sliceOffsets[slice]=uint32_t(chunk.triangles.size());
+   if(oldChunk&&samePlane[z]&&samePlane[z+1]){
+    chunk.triangles.insert(chunk.triangles.end(),oldChunk->triangles.begin()+oldChunk->sliceOffsets[slice],oldChunk->triangles.begin()+oldChunk->sliceOffsets[slice+1]);
+    chunk.sliceOffsets[slice+1]=uint32_t(chunk.triangles.size());++reused;continue;
+   }
+   for(int y=iy*cells;y<std::min(ny-1,(iy+1)*cells);++y){
+    uint32_t mixed=0xffffu;
+    if(cellMask){
+     uint32_t a=airRows[z][y]|airRows[z][y+1]|airRows[z+1][y]|airRows[z+1][y+1];
+     uint32_t b=solidRows[z][y]|solidRows[z][y+1]|solidRows[z+1][y]|solidRows[z+1][y+1];
+     mixed=(a|(a>>1))&(b|(b>>1))&0xffffu;
+     if(!mixed)continue;
+    }
+    for(int x=ix*cells;x<std::min(nx-1,(ix+1)*cells);++x){
+     if(cellMask&&!(mixed&(1u<<x)))continue;
    Vec p[8];float v[8];size_t ids[8];bool damage=false,hasAir=false,hasSolid=false;
    for(int i=0;i<8;++i){int xx=x+corners[i][0],yy=y+corners[i][1],zz=z+corners[i][2];size_t k=index(xx,yy,zz);ids[i]=k;v[i]=density[k];hasAir|=v[i]<0;hasSolid|=v[i]>=0;}
    if(!hasAir||!hasSolid)continue;
@@ -78,8 +133,12 @@ void Volume::rebuild(){
     else if(ni==3)emit(edge(out[0],in[0]),edge(out[0],in[2]),edge(out[0],in[1]));
     else {Vec a=edge(in[0],out[0]),b=edge(in[0],out[1]),c=edge(in[1],out[0]),d=edge(in[1],out[1]);emit(a,b,c);emit(b,d,c);}
    }
+   }
+   }
+   chunk.sliceOffsets[slice+1]=uint32_t(chunk.triangles.size());
   }
  }
+ return reused;
 }
 int Volume::removeSmallFragments(int maxSamples){
  if(maxSamples<=0)return 0;
