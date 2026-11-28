@@ -1142,45 +1142,58 @@ void buildSpray(const Uniforms &camera) {
         const float t=std::clamp(smooth?elapsed:std::floor(elapsed*TICRATE)/TICRATE,0.f,d.flight);
         const auto height=[&](float at){return d.z+d.vz*at-.5f*d.gravity*at*at;};
         const float x=d.x+d.vx*t,y=d.y+d.vy*t,z=height(t);
-        const float light=lighting(sectorAt(x,y)),tall=std::abs(d.vz-d.gravity*t)>250?2.0f:1.0f;
-        std::array<float,3> lit;for(int c=0;c<3;++c)lit[c]=std::min(1.0f,d.color[c]*light);
+        const float tall=std::abs(d.vz-d.gravity*t)>250?2.0f:1.0f;
         if(d.reaction.medium!=corpse_environment::Medium::None) {
             const auto &sector=sectors[d.reactionSector];
             const bool lava=d.reaction.medium==corpse_environment::Medium::Lava;
             const auto color=lava?std::array<float,3>{.18f,.10f,.07f}:
                 std::array<float,3>{.30f,.39f,.15f};
-            pixelBlock(particleVertices,camera,d.x+d.vx*d.flight,d.y+d.vy*d.flight,
-                units(sector.floorheight)+.5f,d.size*(1.f-d.reaction.progress),.75f,color,true);
-        } else if(d.visual==DropVisual::BlueGut) {
+            const float rx=d.x+d.vx*d.flight,ry=d.y+d.vy*d.flight,rz=units(sector.floorheight)+.5f;
+            const auto illumination=spriteIllumination(spriteLightingAt(rx,ry,rz,&sector),camera);
+            pixelBlock(particleVertices,camera,rx,ry,rz,d.size*(1.f-d.reaction.progress),.75f,
+                       color,true,&color,true,nullptr,1.f,&illumination);
+            continue;
+        }
+        const auto *sector=sectorAt(x,y);
+        if(d.visual<DropVisual::Flesh) {
+            const float light=lighting(sector);
+            std::array<float,3> lit;
+            for(int c=0;c<3;++c)lit[c]=std::min(1.f,d.color[c]*light);
+            pixelBlock(particleVertices,camera,x,y,z,d.size,tall,lit,false,&d.color);
+            continue;
+        }
+        const auto illumination=spriteIllumination(spriteLightingAt(x,y,z,sector),camera);
+        auto fragment=[&](float px,float py,float pz,float size,float height,bool resting=false,bool palette=true) {
+            pixelBlock(particleVertices,camera,px,py,pz,size,height,d.color,resting,&d.color,palette,nullptr,1.f,&illumination);
+        };
+        if(d.visual==DropVisual::BlueGut) {
             const float speed=std::hypot(d.vx,d.vy);
             const float sideX=-d.vy/speed*d.size*.42f,sideY=d.vx/speed*d.size*.42f;
-            pixelBlock(particleVertices,camera,x,y,z,d.size,1.03f,lit,false,&d.color,false);
-            pixelBlock(particleVertices,camera,x+sideX,y+sideY,z+d.size*.21f,d.size*.67f,.86f,lit,false,&d.color,false);
+            fragment(x,y,z,d.size,1.03f,false,false);
+            fragment(x+sideX,y+sideY,z+d.size*.21f,d.size*.67f,.86f,false,false);
             const float shoulder=std::max(0.f,t-.035f);
-            pixelBlock(particleVertices,camera,d.x+d.vx*shoulder-sideX*.5f,d.y+d.vy*shoulder-sideY*.5f,
-                       height(shoulder)-d.size*.15f,d.size*.61f,.86f,lit,false,&d.color,false);
+            fragment(d.x+d.vx*shoulder-sideX*.5f,d.y+d.vy*shoulder-sideY*.5f,
+                     height(shoulder)-d.size*.15f,d.size*.61f,.86f,false,false);
             for(int i=1;i<=2;++i) {
                 const float lag=.06f+i*.035f;
                 if(t<lag)break;
                 const float at=t-lag;
-                pixelBlock(particleVertices,camera,d.x+d.vx*at,d.y+d.vy*at,height(at),
-                           d.size*(.42f-.07f*i),.9f,lit,false,&d.color,false);
+                fragment(d.x+d.vx*at,d.y+d.vy*at,height(at),d.size*(.42f-.07f*i),.9f,false,false);
             }
         } else if(d.visual==DropVisual::Bone) {
             const bool resting=elapsed>=d.flight;
-            pixelBlock(particleVertices,camera,x,y,z,d.size*.72f,resting?.75f:2.3f,lit,resting,&d.color);
-            pixelBlock(particleVertices,camera,x+d.size*.3f,y,z+(resting?0:-d.size*.4f),d.size*.5f,.85f,lit,resting,&d.color);
+            fragment(x,y,z,d.size*.72f,resting?.75f:2.3f,resting);
+            fragment(x+d.size*.3f,y,z+(resting?0:-d.size*.4f),d.size*.5f,.85f,resting);
         } else if(d.visual==DropVisual::Organ) {
-            pixelBlock(particleVertices,camera,x,y,z,d.size,1.25f,lit,false,&d.color);
-            pixelBlock(particleVertices,camera,x+d.size*.42f,y,z+d.size*.28f,d.size*.8f,.9f,lit,false,&d.color);
-            pixelBlock(particleVertices,camera,x-d.size*.27f,y+d.size*.25f,z-d.size*.3f,d.size*.58f,1.1f,lit,false,&d.color);
-        } else if(d.visual>=DropVisual::Flesh) {
+            fragment(x,y,z,d.size,1.25f);
+            fragment(x+d.size*.42f,y,z+d.size*.28f,d.size*.8f,.9f);
+            fragment(x-d.size*.27f,y+d.size*.25f,z-d.size*.3f,d.size*.58f,1.1f);
+        } else {
             // A tiny uneven two-lobe cluster reads as tissue rather than a
             // perfectly spherical drop, without art or additional textures.
-            pixelBlock(particleVertices,camera,x,y,z,d.size*1.15f,d.visual==DropVisual::Tissue?1.3f:tall,lit,false,&d.color);
-            pixelBlock(particleVertices,camera,x+d.size*.4f,y-d.size*.25f,z+d.size*.25f,
-                       d.size*.63f,tall,lit,false,&d.color);
-        } else pixelBlock(particleVertices,camera,x,y,z,d.size,tall,lit,false,&d.color);
+            fragment(x,y,z,d.size*1.15f,d.visual==DropVisual::Tissue?1.3f:tall);
+            fragment(x+d.size*.4f,y-d.size*.25f,z+d.size*.25f,d.size*.63f,tall);
+        }
     }
 }
 void sprayShutdown() {clearFatalHeadSpray();clearAcidVisuals();drops.clear();slides.clear();clearGiblets();resetBlastCapture();}

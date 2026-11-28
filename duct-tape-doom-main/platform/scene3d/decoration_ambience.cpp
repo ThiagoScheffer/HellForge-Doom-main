@@ -80,7 +80,7 @@ constexpr DecorationArt artwork[]={
 };
 struct ArtCheck { int lump=-1;bool valid=false; };
 std::array<ArtCheck,std::size(artwork)> checkedArt;
-struct DecorationCritter { float x,y,z,reach,age,light;bool spider,detaches; };
+struct DecorationCritter { float x,y,z,reach,age;const sector_t *sector;bool spider,detaches; };
 std::array<DecorationCritter,doom_decor::emitterLimit> decorationCritters;
 size_t decorationCritterCount=0;
 
@@ -105,24 +105,35 @@ bool reserveCritter(unsigned blocks) {
     ++wormsDrawn;critterBlocksDrawn+=blocks;return true;
 }
 
+constexpr std::array<float,3> flyAlbedo={.17f,.15f,.13f};
+
+std::array<float,3> scavengerLightAt(const Uniforms &camera,float x,float y,float z,const sector_t *fallback) {
+    const auto *sub=R_PointInSubsector(fixed_t(x*FRACUNIT),fixed_t(y*FRACUNIT));
+    return spriteIllumination(spriteLightingAt(x,y,z,sub&&sub->sector?sub->sector:fallback),camera);
+}
+
+void scavengerBlock(const Uniforms &camera,float x,float y,float z,float size,float tall,
+                    const std::array<float,3> &albedo,const std::array<float,3> &illumination,float alpha) {
+    pixelBlock(particleVertices,camera,x,y,z,size,tall,albedo,false,&albedo,true,nullptr,alpha,&illumination);
+}
+
 // Two overlapping screen-facing blocks approximate a rounded cross section:
 // the wide, shallow midsection and narrower, full-height cap remove the
 // square corners of a single billboard. Every block is charged to the
 // existing critter geometry budget; no new shaders or textures.
 constexpr unsigned wormBlocksPerSegment=2;
 void roundedWormSegment(const Uniforms &camera,float x,float y,float z,
-                        float width,float tall,const std::array<float,3> &color,float alpha) {
-    pixelBlock(particleVertices,camera,x,y,z,width,tall*.66f,
-               color,false,nullptr,true,nullptr,alpha);
+                        float width,float tall,const std::array<float,3> &albedo,
+                        const std::array<float,3> &illumination,float alpha) {
+    scavengerBlock(camera,x,y,z,width,tall*.66f,albedo,illumination,alpha);
     // Small lighting shift gives the center a rounder cross-section.
-    const std::array<float,3> center={color[0]*1.035f,color[1]*1.035f,color[2]*1.035f};
+    const std::array<float,3> center={albedo[0]*1.035f,albedo[1]*1.035f,albedo[2]*1.035f};
     // Nudge the cap toward the camera to prevent coplanar depth rejection.
     float dx=camera.eye[0]-x,dy=camera.eye[1]-y,dz=camera.eye[2]-z;
     float inv=1.f/std::sqrt(dx*dx+dy*dy+dz*dz+1e-4f);
     constexpr float capOffset=.055f;
-    pixelBlock(particleVertices,camera,x+dx*inv*capOffset,y+dy*inv*capOffset,
-               z+dz*inv*capOffset,width*.70f,tall,
-               center,false,nullptr,true,nullptr,alpha);
+    scavengerBlock(camera,x+dx*inv*capOffset,y+dy*inv*capOffset,
+                   z+dz*inv*capOffset,width*.70f,tall,center,illumination,alpha);
 }
 
 // Explicit vanilla biological types from info.c. Nonorganic, unknown and
@@ -790,15 +801,15 @@ void queueDecorationCritter(const mobj_t &thing,const DecorationArt &art,const I
     const float z=top-down;
     const float reach=std::min(spider?13.f:23.f,z-units(thing.floorz)-1.f);
     if(reach<2||z>units(thing.ceilingz))return;
-    const float light=std::clamp(lighting(thing.subsector->sector),.12f,1.f);
-    decorationCritters[decorationCritterCount++]={x+rx*across+ry*.6f,y+ry*across-rx*.6f,z,reach,age,light,spider,detaches};
+    decorationCritters[decorationCritterCount++]={x+rx*across+ry*.6f,y+ry*across-rx*.6f,z,reach,age,
+                                                 thing.subsector->sector,spider,detaches};
 }
 
 // The hanging decorations and wall panels draw the same spider and larva
 // silhouettes. The callback supplies their movement plane.
 template<class Block>
-static void decorationSpider(float age,float light,const Block &block) {
-    const std::array<float,3> body={.08f+.10f*light,.047f+.06f*light,.035f+.046f*light};
+static void decorationSpider(float age,const Block &block) {
+    constexpr std::array<float,3> body={.18f,.107f,.081f};
     block(0,0,1.1f,.85f,body,.95f);
     for(int side:{-1,1})for(int leg=0;leg<3;++leg) {
         const float offset=side*(.66f+.2f*leg);
@@ -809,8 +820,8 @@ static void decorationSpider(float age,float light,const Block &block) {
 }
 
 template<class Segment>
-static void decorationLarva(float age,float light,float alpha,const Segment &draw) {
-    const std::array<float,3> pale={.53f+.31f*light,.44f+.28f*light,.28f+.22f*light};
+static void decorationLarva(float age,float alpha,const Segment &draw) {
+    constexpr std::array<float,3> pale={.84f,.72f,.50f};
     for(int segment=0;segment<3;++segment) {
         const float phase=age*4.f-segment*.9f;
         const float offset=.42f*std::sin(phase)+.28f*std::sin(age*1.15f);
@@ -820,9 +831,6 @@ static void decorationLarva(float age,float light,float alpha,const Segment &dra
 
 void drawDecorationCritters(const Uniforms &camera) {
     unsigned larvae=0,spiders=0;
-    auto block=[&](float x,float y,float z,float w,float h,const std::array<float,3> &color,float alpha) {
-        pixelBlock(particleVertices,camera,x,y,z,w,h/w,color,false,nullptr,true,nullptr,alpha);
-    };
     for(size_t i=0;i<decorationCritterCount;++i) {
         const auto &c=decorationCritters[i];
         if(c.spider) {
@@ -830,16 +838,17 @@ void drawDecorationCritters(const Uniforms &camera) {
             ++spiders;
             const float descent=c.reach*std::clamp(std::min(c.age/2.f,(5.4f-c.age)/2.4f),0.f,1.f);
             const float z=c.z-descent;
+            const auto illumination=scavengerLightAt(camera,c.x,c.y,z,c.sector);
             if(descent>.15f) {
                 const float sx=camera.right[0]*.13f,sy=camera.right[1]*.13f;
                 Vertex a={c.x-sx,c.y-sy,c.z,0,0,.62f,0};
-                a.red=.32f*c.light;a.green=.28f*c.light;a.blue=.24f*c.light;
+                a.red=.32f*illumination[0];a.green=.28f*illumination[1];a.blue=.24f*illumination[2];
                 Vertex b=a,d=a,e=a;
                 b.x+=2*sx;b.y+=2*sy;d=b;d.z=z;e.z=z;
                 quad(particleVertices,a,b,d,e);
             }
-            decorationSpider(c.age,c.light,[&](float u,float v,float w,float h,const auto &color,float alpha) {
-                block(c.x+camera.right[0]*u,c.y+camera.right[1]*u,z+v,w,h,color,alpha);
+            decorationSpider(c.age,[&](float u,float v,float w,float h,const auto &albedo,float alpha) {
+                scavengerBlock(camera,c.x+camera.right[0]*u,c.y+camera.right[1]*u,z+v,w,h/w,albedo,illumination,alpha);
             });
         } else {
             const float fall=c.detaches?std::max(0.f,c.age-3.f):0.f;
@@ -847,9 +856,10 @@ void drawDecorationCritters(const Uniforms &camera) {
             if(drop>=c.reach||larvae>=doom_decor::maxLarvae||!reserveCritter(3*wormBlocksPerSegment))continue;
             ++larvae;
             const float alpha=.92f*std::clamp(std::min(c.age*5.f,(3.4f-c.age)*5.f),0.f,1.f);
-            decorationLarva(c.age,c.light,alpha,[&](float u,float v,float w,float h,const auto &color,float opacity) {
+            const auto illumination=scavengerLightAt(camera,c.x,c.y,c.z-drop,c.sector);
+            decorationLarva(c.age,alpha,[&](float u,float v,float w,float h,const auto &albedo,float opacity) {
                 roundedWormSegment(camera,c.x+camera.right[0]*u,c.y+camera.right[1]*u,
-                                   c.z-drop+v,w,h,color,opacity);
+                                   c.z-drop+v,w,h,albedo,illumination,opacity);
             });
         }
     }
@@ -866,18 +876,16 @@ void drawWallAmbience(const Uniforms &camera) {
         if(!placePanel(panel,p,false)||
            (camera.eye[0]-p.span.a.x)*p.ty-(camera.eye[1]-p.span.a.y)*p.tx<=0.f)continue;
         --slots;
-        const float light=std::clamp(lighting(p.sector),.12f,1.f);
         const float fade=std::clamp((wallDeactivate-std::sqrt(panel.distance2))/(wallDeactivate-wallActivate),0.f,1.f);
         const float u=(p.loU+p.hiU)*.5f,z=(p.loZ+p.hiZ)*.5f;
         const float du=(p.hiU-p.loU)*.5f-2.5f,dz=(p.hiZ-p.loZ)*.5f-2.5f;
-        const std::array<float,3> flyColor={.10f+.07f*light,.09f+.06f*light,.075f+.055f*light};
         const unsigned flyCount=3+doom_decor::hash(panel.seed^0x732ac9u)%3u;
         for(unsigned n=0;n<flyCount&&flies<32&&fliesDrawn<doom_decor::flyLimit;++n,++flies,++fliesDrawn) {
             const float phase=float(2*doomPi)*doom_decor::unit(panel.seed+n*971u);
             const float a=phase+t*(1.1f+doom_decor::unit(panel.seed+n*13u)*1.5f);
             const auto pos=p.point(u+du*std::cos(a),z+dz*std::sin(t*3.3f+phase),2.6f+1.4f*std::sin(a));
-            pixelBlock(particleVertices,camera,pos[0],pos[1],pos[2],.62f,1.1f,
-                       flyColor,false,nullptr,true,nullptr,.78f*fade);
+            const auto illumination=scavengerLightAt(camera,pos[0],pos[1],pos[2],p.sector);
+            scavengerBlock(camera,pos[0],pos[1],pos[2],.62f,1.1f,flyAlbedo,illumination,.78f*fade);
         }
 
         Uniforms wallCamera=camera;
@@ -898,15 +906,17 @@ void drawWallAmbience(const Uniforms &camera) {
                 const float uc=u+du*std::sin(a),zc=z+dz*std::sin(b);
                 const float heading=std::atan2(dz*.61f*std::cos(b),du*.84f*std::cos(a))+float(doomPi*.5);
                 const float cosine=std::cos(heading),sine=std::sin(heading);
-                auto draw=[&](float across,float up,float w,float h,const auto &color,float alpha) {
+                const auto center=p.point(uc,zc,.8f);
+                const auto illumination=spriteIllumination(spriteLightingAt(center[0],center[1],center[2],p.sector),camera);
+                auto draw=[&](float across,float up,float w,float h,const auto &albedo,float alpha) {
                     const auto pos=p.point(uc+across*cosine-up*sine,zc+across*sine+up*cosine,.8f);
                     if(spider)
-                        pixelBlock(particleVertices,wallCamera,pos[0],pos[1],pos[2],w,h/w,color,false,nullptr,true,nullptr,alpha*fade);
+                        scavengerBlock(wallCamera,pos[0],pos[1],pos[2],w,h/w,albedo,illumination,alpha*fade);
                     else
-                        roundedWormSegment(wallCamera,pos[0],pos[1],pos[2],w,h,color,alpha*fade);
+                        roundedWormSegment(wallCamera,pos[0],pos[1],pos[2],w,h,albedo,illumination,alpha*fade);
                 };
-                if(spider)decorationSpider(age,light,draw);
-                else decorationLarva(age,light,.92f,draw);
+                if(spider)decorationSpider(age,draw);
+                else decorationLarva(age,.92f,draw);
             }
         }
     }
@@ -933,13 +943,6 @@ void decorationAmbienceThing(const mobj_t *thing,const Uniforms &camera) {
     float height=std::clamp(units(thing->height),8.f,96.f);
     float radius=std::clamp(units(thing->radius),8.f,40.f);
     float t=(leveltime+renderFraction)/float(TICRATE);
-    float light=pos.sector?lighting(pos.sector):0.5f;
-    light=std::clamp(light,0.12f,1.f);
-    const std::array<float,3> flyColor={.10f+.07f*light,.09f+.06f*light,.075f+.055f*light};
-    // A nearly black head and a warm flesh-colored body, both shaded by
-    // sector light. Keep these cosmetic colors independent of gameplay RNG.
-    const std::array<float,3> wormHeadColor={.025f+.045f*light,.023f+.035f*light,.023f+.030f*light};
-    const std::array<float,3> wormSkinColor={.48f+.35f*light,.30f+.28f*light,.25f+.23f*light};
     if(fly) {
         int count=3+int(doom_decor::hash(e.seed^0x732ac9u)%3u);
         for(int n=0;n<count&&fliesDrawn<doom_decor::flyLimit;++n,++fliesDrawn) {
@@ -951,13 +954,16 @@ void decorationAmbienceThing(const mobj_t *thing,const Uniforms &camera) {
             float center=e.kind==BodyKind::Hanging?z+height*0.46f:
                          e.kind==BodyKind::Impaled?z+height*0.68f:floor+std::min(16.f,height*.5f);
             float fz=center+4.f*std::sin(t*3.3f+phase)+4.f*doom_decor::unit(e.seed+uint32_t(n)*7u);
-            pixelBlock(particleVertices,camera,fx,fy,fz,.62f,1.1f,flyColor,false,nullptr,true,nullptr,.78f);
+            const auto illumination=scavengerLightAt(camera,fx,fy,fz,pos.sector);
+            scavengerBlock(camera,fx,fy,fz,.62f,1.1f,flyAlbedo,illumination,.78f);
         }
     }
     if(worm && z<=floor+4.f) {
         const auto profile=corpseProfile(e);
         using doom_decor::CorpseProfile;
         if(profile==CorpseProfile::Generic) {
+        constexpr std::array<float,3> wormHeadAlbedo={.070f,.058f,.053f};
+        constexpr std::array<float,3> wormAlbedo={.83f,.58f,.48f};
         // Distinct worms must be visible above the depth-tested floor and
         // outside the centre of a collapsed sprite. The old 0.48-unit-tall,
         // floor-hugging resting quads were effectively sub-pixel at typical
@@ -970,6 +976,7 @@ void decorationAmbienceThing(const mobj_t *thing,const Uniforms &camera) {
             float orbit=radius*.7f;
             float sx=x+std::cos(phase)*orbit+2.2f*std::sin(t*.43f+phase);
             float sy=y+std::sin(phase)*orbit+2.2f*std::cos(t*.39f+phase);
+            const auto illumination=scavengerLightAt(camera,sx,sy,floor+1.8f,pos.sector);
             // Five connected, slightly tapering segments form one worm.
             // The leading (part 0) segment is a small black head, followed
             // by alternating pink/beige skin tones. Every variation is stable
@@ -983,9 +990,9 @@ void decorationAmbienceThing(const mobj_t *thing,const Uniforms &camera) {
                 float pz=floor+1.8f+.20f*std::sin(t*1.3f+part*.8f+phase);
                 float taper=part==0?.78f:part==4?.73f:part==3?.89f:1.f;
                 float band=skinVariation*(part%2==0?.92f:1.06f);
-                std::array<float,3> color=part==0?wormHeadColor:
-                    std::array<float,3>{wormSkinColor[0]*band,wormSkinColor[1]*band,wormSkinColor[2]*band};
-                roundedWormSegment(camera,px,py,pz,2.4f*taper,1.5f*taper,color,.94f);
+                const std::array<float,3> albedo=part==0?wormHeadAlbedo:
+                    std::array<float,3>{wormAlbedo[0]*band,wormAlbedo[1]*band,wormAlbedo[2]*band};
+                roundedWormSegment(camera,px,py,pz,2.4f*taper,1.5f*taper,albedo,illumination,.94f);
             }
         }
         } else if(profile==CorpseProfile::LargeRedWorms) {
@@ -1002,6 +1009,7 @@ void decorationAmbienceThing(const mobj_t *thing,const Uniforms &camera) {
                 float orbit=radius*.74f;
                 float sx=x+std::cos(phase)*orbit+2.3f*std::sin(t*.35f+phase);
                 float sy=y+std::sin(phase)*orbit+2.3f*std::cos(t*.31f+phase);
+                const auto illumination=scavengerLightAt(camera,sx,sy,floor+2.25f,pos.sector);
                 float tint=.90f+.16f*doom_decor::unit(e.seed+uint32_t(n)*1511u+0x491d17u);
                 for(int part=0;part<segments;++part) {
                     float along=(part-2.5f)*2.25f;
@@ -1012,11 +1020,8 @@ void decorationAmbienceThing(const mobj_t *thing,const Uniforms &camera) {
                     float taper=part==0?.72f:part==segments-1?.64f:
                                 part==1?.89f:part==segments-2?.85f:1.f;
                     float band=tint*(part%2?.92f:1.05f);
-                    const std::array<float,3> tone={
-                        (.30f+.22f*light)*band,
-                        (.040f+.061f*light)*band,
-                        (.032f+.049f*light)*band};
-                    roundedWormSegment(camera,px,py,pz,3.85f*taper,2.4f*taper,tone,.94f);
+                    const std::array<float,3> albedo={.52f*band,.101f*band,.081f*band};
+                    roundedWormSegment(camera,px,py,pz,3.85f*taper,2.4f*taper,albedo,illumination,.94f);
                 }
             }
         } else if(profile==CorpseProfile::BoneSpiders) {
@@ -1030,20 +1035,18 @@ void decorationAmbienceThing(const mobj_t *thing,const Uniforms &camera) {
                 float sx=x+std::cos(phase)*radius*.72f+3.0f*std::sin(t*1.55f+phase);
                 float sy=y+std::sin(phase)*radius*.72f+3.0f*std::cos(t*1.40f+phase);
                 float dx=std::cos(a),dy=std::sin(a),sideX=-dy,sideY=dx;
-                const std::array<float,3> bone={.53f+.32f*light,.49f+.29f*light,.40f+.22f*light};
-                const std::array<float,3> leg={.045f+.045f*light,.034f+.039f*light,.032f+.027f*light};
-                pixelBlock(particleVertices,camera,sx-dx*.6f,sy-dy*.6f,floor+2.3f,
-                           2.6f,1.7f,bone,false,nullptr,true,nullptr,.96f);
-                pixelBlock(particleVertices,camera,sx+dx*1.3f,sy+dy*1.3f,floor+2.1f,
-                           1.6f,1.4f,bone,false,nullptr,true,nullptr,.96f);
+                const auto illumination=scavengerLightAt(camera,sx,sy,floor+2.3f,pos.sector);
+                constexpr std::array<float,3> bone={.85f,.78f,.62f};
+                constexpr std::array<float,3> leg={.09f,.073f,.059f};
+                scavengerBlock(camera,sx-dx*.6f,sy-dy*.6f,floor+2.3f,2.6f,1.7f,bone,illumination,.96f);
+                scavengerBlock(camera,sx+dx*1.3f,sy+dy*1.3f,floor+2.1f,1.6f,1.4f,bone,illumination,.96f);
                 for(int legIndex=0;legIndex<8;++legIndex) {
                     int pair=legIndex/2,side=(legIndex%2)?1:-1;
                     float back=(float(pair)-1.5f)*1.55f;
                     float step=.45f*std::sin(t*5.5f+pair*1.1f+phase+side);
                     float px=sx+dx*back+sideX*(side*(2.6f+.5f*pair));
                     float py=sy+dy*back+sideY*(side*(2.6f+.5f*pair));
-                    pixelBlock(particleVertices,camera,px,py,floor+1.55f+step,
-                               .92f,.95f,leg,false,nullptr,true,nullptr,.97f);
+                    scavengerBlock(camera,px,py,floor+1.55f+step,.92f,.95f,leg,illumination,.97f);
                 }
             }
         } else if(profile==CorpseProfile::FireSlug) {
@@ -1057,6 +1060,7 @@ void decorationAmbienceThing(const mobj_t *thing,const Uniforms &camera) {
                 float sx=x+std::cos(phase)*radius*.66f+1.6f*std::sin(t*.42f+phase);
                 float sy=y+std::sin(phase)*radius*.66f+1.6f*std::cos(t*.38f+phase);
                 float dx=std::cos(a),dy=std::sin(a),sideX=-dy,sideY=dx;
+                const auto illumination=scavengerLightAt(camera,sx,sy,floor+2.f,pos.sector);
                 for(int part=0;part<6;++part) {
                     float u=float(part)-2.5f;
                     float wave=.65f*std::sin(t*1.75f+part*.9f+phase);
@@ -1064,10 +1068,9 @@ void decorationAmbienceThing(const mobj_t *thing,const Uniforms &camera) {
                     float py=sy+dy*(u*1.8f)+sideY*wave;
                     float taper=part==0?.68f:part==5?.66f:1.f;
                     const std::array<float,3> fire=part%2?
-                        std::array<float,3>{.89f,.31f+.20f*light,.045f}:
-                        std::array<float,3>{.64f+.20f*light,.105f+.12f*light,.028f};
-                    pixelBlock(particleVertices,camera,px,py,floor+2.0f+.14f*wave,
-                               3.5f*taper,1.7f*taper,fire,false,nullptr,true,nullptr,.94f);
+                        std::array<float,3>{.89f,.51f,.045f}:
+                        std::array<float,3>{.84f,.225f,.028f};
+                    scavengerBlock(camera,px,py,floor+2.0f+.14f*wave,3.5f*taper,1.7f*taper,fire,illumination,.94f);
                 }
                 for(int fringe=0;fringe<8;++fringe) {
                     int part=fringe/2+1,side=fringe%2?1:-1;
@@ -1075,9 +1078,8 @@ void decorationAmbienceThing(const mobj_t *thing,const Uniforms &camera) {
                     float sway=.8f*std::sin(t*2.35f+fringe*1.35f+phase);
                     float px=sx+dx*(u*1.8f)+sideX*(side*(2.4f+sway));
                     float py=sy+dy*(u*1.8f)+sideY*(side*(2.4f+sway));
-                    const std::array<float,3> tip={.98f,.53f+.23f*light,.065f};
-                    pixelBlock(particleVertices,camera,px,py,floor+2.6f+.25f*sway,
-                               1.25f,1.7f,tip,false,nullptr,true,nullptr,.88f);
+                    constexpr std::array<float,3> tip={.98f,.76f,.065f};
+                    scavengerBlock(camera,px,py,floor+2.6f+.25f*sway,1.25f,1.7f,tip,illumination,.88f);
                 }
             }
         } else if(profile==CorpseProfile::BlueJelly) {
@@ -1089,13 +1091,12 @@ void decorationAmbienceThing(const mobj_t *thing,const Uniforms &camera) {
                 float phase=6.2831853f*doom_decor::unit(e.seed+uint32_t(n)*421u);
                 float sx=x+std::cos(phase)*radius*.68f+1.4f*std::sin(t*.31f+phase);
                 float sy=y+std::sin(phase)*radius*.68f+1.4f*std::cos(t*.33f+phase);
+                const auto illumination=scavengerLightAt(camera,sx,sy,floor+3.f,pos.sector);
                 float pulse=.91f+.09f*std::sin(t*2.0f+phase);
                 const std::array<float,3> rim={.034f,.19f*pulse,.49f*pulse};
                 const std::array<float,3> core={.052f,.32f*pulse,.68f*pulse};
-                pixelBlock(particleVertices,camera,sx,sy,floor+3.0f,
-                           4.7f,2.8f,rim,false,nullptr,true,nullptr,.77f);
-                pixelBlock(particleVertices,camera,sx,sy,floor+3.6f,
-                           2.9f,2.1f,core,false,nullptr,true,nullptr,.82f);
+                scavengerBlock(camera,sx,sy,floor+3.0f,4.7f,2.8f,rim,illumination,.77f);
+                scavengerBlock(camera,sx,sy,floor+3.6f,2.9f,2.1f,core,illumination,.82f);
                 for(int tail=0;tail<8;++tail) {
                     float a=phase+6.2831853f*float(tail)/8.f;
                     float sway=.7f*std::sin(t*2.3f+tail*.85f+phase);
@@ -1104,8 +1105,7 @@ void decorationAmbienceThing(const mobj_t *thing,const Uniforms &camera) {
                     const std::array<float,3> tassel=tail%2?
                         std::array<float,3>{.030f,.22f*pulse,.51f*pulse}:
                         std::array<float,3>{.042f,.31f*pulse,.62f*pulse};
-                    pixelBlock(particleVertices,camera,px,py,floor+1.6f+.25f*sway,
-                               1.15f,1.6f,tassel,false,nullptr,true,nullptr,.76f);
+                    scavengerBlock(camera,px,py,floor+1.6f+.25f*sway,1.15f,1.6f,tassel,illumination,.76f);
                 }
             }
         }

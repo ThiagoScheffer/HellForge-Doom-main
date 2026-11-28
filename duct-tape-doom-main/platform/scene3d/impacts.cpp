@@ -46,10 +46,11 @@ void dropOldLevelImpacts() {
 // With taken, a block whose Doom-pixel corner is already in it is skipped.
 // A resting block stands on the point instead of centering on it, so a floor
 // does not swallow half of it. Given its unlit color, the flashlight beam
-// lights it too.
+// lights it too. A shared creature sample already includes its flashlight.
 std::unordered_set<uint64_t> crestCells;
 void pixelBlock(std::vector<Vertex> &out,const Uniforms &camera,float x,float y,float z,float size,float tall,const std::array<float,3> &color,bool resting,
-                const std::array<float,3> *albedo,bool palette,std::unordered_set<uint64_t> *taken,float alpha) {
+                const std::array<float,3> *albedo,bool palette,std::unordered_set<uint64_t> *taken,float alpha,
+                const std::array<float,3> *illumination) {
     float d[3]={x-camera.eye[0],y-camera.eye[1],z-camera.eye[2]};
     float depth=d[0]*camera.forward[0]+d[1]*camera.forward[1]+d[2]*camera.forward[2];
     if(depth<4)return;
@@ -60,7 +61,9 @@ void pixelBlock(std::vector<Vertex> &out,const Uniforms &camera,float x,float y,
     float left=std::round(px+across-w*0.5f)-across,bottom=std::round(py+100-(resting?0:h*0.5f))-100;
     if(taken&&!taken->insert((uint64_t)(uint32_t)(int32_t)std::lround(left)<<32|(uint32_t)(int32_t)std::lround(bottom)).second)return;
     std::array<float,3> shade=color;
-    if(albedo&&flashlightOn&&flashes.count&&flashes.lights[0].direction[3]>0&&camera.effects[2]==0) {
+    if(illumination&&albedo) {
+        for(int c=0;c<3;++c)shade[c]=std::min(1.f,(*albedo)[c]*(*illumination)[c]);
+    } else if(albedo&&flashlightOn&&flashes.count&&flashes.lights[0].direction[3]>0&&camera.effects[2]==0) {
         const Flash &beam=flashes.lights[0];
         float amount=flashAt(x,y,z,beam);
         if(amount>0)for(int c=0;c<3;++c)shade[c]=std::min(1.0f,shade[c]+(*albedo)[c]*amount*beam.color[c]);

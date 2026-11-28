@@ -420,8 +420,18 @@ const giblet_art::Frame &frameFor(const Visual &v) {
     const unsigned kind=unsigned(v.kind);
     return giblet_art::frames[pairs[kind][v.variant%sizes[kind]]*2+int(v.resting)];
 }
+Vertex gibletVertex(Vec3 p,float u,float v,const SpriteLighting &light,float materialDarkening) {
+    Vertex vertex{p.x,p.y,p.z,u,v,light.ambient*materialDarkening,MODE_SPRITE};
+    vertex.red=light.pulse[0]*materialDarkening;
+    vertex.green=light.pulse[1]*materialDarkening;
+    vertex.blue=light.pulse[2]*materialDarkening;
+    vertex.lampTint=light.lampTint;
+    return vertex;
+}
 void drawVisual(void *context,const Visual &v) {
     const auto &camera=*static_cast<const Uniforms*>(context);
+    const float charAmount=v.reaction.medium==corpse_environment::Medium::Lava?v.reaction.progress*2.f:0.f;
+    const float materialDarkening=1.f-.76f*std::clamp(charAmount,0.f,1.f);
     if(v.attachment==Attachment::Wall) {
         WallSpan span;
         Vec3 contact{},normal{};
@@ -440,12 +450,12 @@ void drawVisual(void *context,const Visual &v) {
         const WallHit wall={ref.line,ref.side,ref.section};
         for(float u:{u0,u1})for(float z:{z0,z1})if(!goreWallSupport(wall,span,u,z))return;
         const auto *front=sides[lines[ref.line].sidenum[ref.side]].sector;
-        float light=lighting(front);
+        const auto light=spriteLightingAt(contact.x+normal.x*.5f,contact.y+normal.y*.5f,contact.z,front);
         int band=tintBand(v.tint)*giblet_art::height;
         const float lift=decalLift(contact.x,contact.y,camera)+.5f;
         auto vertex=[&](float u,float z) {
-            return Vertex{span.a.x-normal.y*u+normal.x*lift,span.a.y+normal.x*u+normal.y*lift,z,
-                          frame.x+frame.w*(u-left)/w,band+frame.y+frame.h*(top-z)/h,light,MODE_SPRITE};
+            return gibletVertex({span.a.x-normal.y*u+normal.x*lift,span.a.y+normal.x*u+normal.y*lift,z},
+                                frame.x+frame.w*(u-left)/w,band+frame.y+frame.h*(top-z)/h,light,materialDarkening);
         };
         quad(batches[atlasKey],vertex(u0,z1),vertex(u1,z1),vertex(u1,z0),vertex(u0,z0));
         ++metrics.quads;
@@ -471,9 +481,8 @@ void drawVisual(void *context,const Visual &v) {
     // Use the low B silhouette as an upright cutout, anchored just above
     // the blood decals. A flat quad below their lift vanishes under stains.
     const float base=floor.z+decalLift(floor.x,floor.y,camera)+.12f;
-    const float charAmount=v.reaction.medium==corpse_environment::Medium::Lava?
-        std::min(1.f,v.reaction.progress*2.f):0.f;
-    const float light=lighting(sector)*(1.f-.76f*charAmount);
+    const Vec3 sample=v.resting?Vec3{floor.x,floor.y,floor.z+h*.5f}:v.center;
+    const auto light=spriteLightingAt(sample.x,sample.y,sample.z,sector);
     const int band=tintBand(v.tint)*giblet_art::height;
     const auto vertex=[&](float u,float t) {
         const float a=(u-frame.pivotX)*w,b=(frame.pivotY-t)*h;
@@ -481,7 +490,7 @@ void drawVisual(void *context,const Visual &v) {
         const Vec3 p=v.resting?Vec3{floor.x+a*rx,floor.y+a*ry,base+(1.f-t)*h}:
             Vec3{v.center.x+x*camera.right[0]+y*camera.up[0],v.center.y+x*camera.right[1]+y*camera.up[1],
                  v.center.z+x*camera.right[2]+y*camera.up[2]};
-        return Vertex{p.x,p.y,p.z,frame.x+u*frame.w,band+frame.y+t*frame.h,light,MODE_SPRITE};
+        return gibletVertex(p,frame.x+u*frame.w,band+frame.y+t*frame.h,light,materialDarkening);
     };
     // Both sprite poses use the same transparent, depth-tested texture batch.
     quad(batches[atlasKey],vertex(0,0),vertex(1,0),vertex(1,1),vertex(0,1));

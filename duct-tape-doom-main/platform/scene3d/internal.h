@@ -341,6 +341,13 @@ void bakeStaticGrid();
 void invalidateStaticSamples();
 std::array<float,3> bakedLightAt(float x,float y,float z,const sector_t *sector,StaticSample *sample=nullptr);
 unsigned packedLampTint(const StaticSample &statics,float light);
+struct SpriteLighting {
+    float ambient;
+    std::array<float,3> pulse;
+    unsigned lampTint;
+};
+SpriteLighting spriteLightingAt(float x,float y,float z,const sector_t *sector);
+std::array<float,3> spriteIllumination(const SpriteLighting &light,const Uniforms &camera);
 void staticShadows(const StaticSample &sample,float z,ShadowLights &lights);
 
 // lights.cpp
@@ -496,7 +503,8 @@ extern std::vector<FlatDecal> flatDecals;
 extern std::vector<Debris> debris;
 extern std::minstd_rand impactRandom;
 void pixelBlock(std::vector<Vertex> &out,const Uniforms &camera,float x,float y,float z,float size,float tall,const std::array<float,3> &color,bool resting=false,
-                const std::array<float,3> *albedo=nullptr,bool palette=true,std::unordered_set<uint64_t> *taken=nullptr,float alpha=1);
+                const std::array<float,3> *albedo=nullptr,bool palette=true,std::unordered_set<uint64_t> *taken=nullptr,float alpha=1,
+                const std::array<float,3> *illumination=nullptr);
 // Doom-pixel cells on screen already holding a liquid crest this frame:
 // crests brighten what is under them, so overlapping ones would compound.
 extern std::unordered_set<uint64_t> crestCells;

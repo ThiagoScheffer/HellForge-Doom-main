@@ -683,16 +683,16 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         angle_t angle = (angle_t)(int64_t)(atan2(dy, dx) * (4294967296.0 / (2 * doomPi)));
         return (angle - facing + (unsigned)(ANG45 / 2) * 9) >> 29;
     }
-    // The dynamic light on a thing (pulse, rgb) and the strongest light above it
-    // that can cast its shadow; returns that light's strength. The classic
-    // flashlight goes to beam instead, in the shaders' 1/8 steps (beamSteps).
-    static void dynamicThingLight(const mobj_t *thing, float x, float y, float z, std::array<float, 3> &pulse, std::array<float, 3> &beam, ShadowLights &shadowLights)
+    // The classic flashlight goes to beam in the shaders' 1/8 steps.
+    // Actors can also collect the lights above their feet that cast shadows.
+    static void dynamicThingLight(float x, float y, float z, std::array<float, 3> &pulse, std::array<float, 3> &beam,
+                                  ShadowLights *shadowLights = nullptr, const mobj_t *thing = nullptr, float feet = 0)
     {
         for (unsigned n = 0; n < flashes.count; ++n)
         {
             if (fogOnly[n])
                 continue;
-            float contribution = flashAt(x, y, z + units(thing->height) * 0.5f, flashes.lights[n]);
+            float contribution = flashAt(x, y, z, flashes.lights[n]);
             if (settings.classicFlashlight && flashes.lights[n].direction[3] > 0)
             {
                 float stepped = std::floor(std::min(contribution, 1.0f) * 8 + 0.5f) / 8;
@@ -706,13 +706,48 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 for (int c = 0; c < 3; ++c)
                     pulse[c] += dynamic * flashes.lights[n].color[c];
             }
-            bool bounce = lightKinds[n] == I_RENDER3D_LIGHT_FLASHLIGHT && flashes.lights[n].direction[3] <= 0;
-            if (!bounce && lightSources[n] != thing && flashes.lights[n].position[2] > z + 8)
+            const bool bounce = lightKinds[n] == I_RENDER3D_LIGHT_FLASHLIGHT && flashes.lights[n].direction[3] <= 0;
+            if (shadowLights && !bounce && lightSources[n] != thing && flashes.lights[n].position[2] > feet + 8)
             {
                 const Flash &f = flashes.lights[n];
-                shadowLights.add({f.position[0], f.position[1], f.position[2], contribution});
+                shadowLights->add({f.position[0], f.position[1], f.position[2], contribution});
             }
         }
+    }
+    static float spriteAmbientAt(float x, float y, const sector_t *sector, float light)
+    {
+        return sunLightAt(x, y, sector, flowLightAt(x, y, sector, seamLightAt(x, y, sector, light)));
+    }
+    static void addSpriteLight(std::array<float, 3> &pulse, const std::array<float, 3> &baked,
+                               const std::array<float, 3> &beam, float ambient)
+    {
+        for (int c = 0; c < 3; ++c)
+        {
+            pulse[c] += baked[c];
+            pulse[c] += beam[c] * std::max(0.0f, 1.2f - ambient - pulse[c]);
+        }
+    }
+    SpriteLighting spriteLightingAt(float x, float y, float z, const sector_t *sector)
+    {
+        const float ambient = sector ? spriteAmbientAt(x, y, sector, lighting(sector)) : 0.5f;
+        StaticSample statics;
+        const auto baked = sector ? bakedLightAt(x, y, z, sector, &statics) : std::array<float, 3>{};
+        std::array<float, 3> pulse{}, beam{};
+        dynamicThingLight(x, y, z, pulse, beam);
+        addSpriteLight(pulse, baked, beam, ambient);
+        return {ambient, pulse, packedLampTint(statics, ambient)};
+    }
+    std::array<float, 3> spriteIllumination(const SpriteLighting &light, const Uniforms &camera)
+    {
+        std::array<float, 3> result;
+        for (int c = 0; c < 3; ++c)
+        {
+            const float tint = ((light.lampTint >> (8 * c)) & 255u) / 255.f;
+            result[c] = camera.effects[2] == 0
+                ? std::clamp(light.ambient * tint + light.pulse[c] + camera.flashlightTint[c], 0.f, 2.2f)
+                : 1.f;
+        }
+        return result;
     }
     // Immutable scene inputs, independent output per actor. No image-cache or
     // geometry mutation occurs in the workers.
@@ -738,8 +773,9 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         v.beam = {};
         v.shadows = {};
         v.statics = {};
-        dynamicThingLight(v.thing, v.x, v.y, v.z, v.pulse, v.beam, v.shadows);
-        v.baked = bakedLightAt(v.x, v.y, v.z + units(v.thing->height) * 0.5f, &sectors[v.sector], &v.statics);
+        const float centerZ = v.z + units(v.thing->height) * 0.5f;
+        dynamicThingLight(v.x, v.y, centerZ, v.pulse, v.beam, &v.shadows, v.thing, v.z);
+        v.baked = bakedLightAt(v.x, v.y, centerZ, &sectors[v.sector], &v.statics);
         staticShadows(v.statics, v.z, v.shadows);
     }
     struct FilterArtwork
@@ -1046,7 +1082,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         if (settings.glowingEyes && (thing->flags & MF_COUNTKILL) && thing->health > 0 && !eyeInjured)
             mode |= MODE_GLOWING_EYES;
         if (!(death.frame & FF_FULLBRIGHT))
-            light = sunLightAt(x, y, &sectors[i], flowLightAt(x, y, &sectors[i], seamLightAt(x, y, &sectors[i], light)));
+            light = spriteAmbientAt(x, y, &sectors[i], light);
         // MODE_SOFT: effect sprites (shots, puffs, fogs) dither out at floors
         // and ceilings and draw in front of walls within half their width.
         bool soft = settings.softSprites && ((thing->flags & MF_MISSILE) || ((thing->flags & MF_NOBLOCKMAP) && (thing->flags & MF_NOGRAVITY)));
@@ -1069,11 +1105,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         if (mode & MODE_RELIT)
             pulse = baked;
         else
-            for (int c = 0; c < 3; ++c)
-            {
-                pulse[c] += baked[c];
-                pulse[c] += beamLight[c] * std::max(0.0f, 1.2f - light - pulse[c]);
-            }
+            addSpriteLight(pulse, baked, beamLight, light);
         unsigned packedStatics = 0;
         float towards = std::sqrt(statics.towards[0] * statics.towards[0] + statics.towards[1] * statics.towards[1] + statics.towards[2] * statics.towards[2]);
         if (bakeOnlyActive && (mode & MODE_RELIT) && statics.amount > 0 && towards > 1e-6f)
