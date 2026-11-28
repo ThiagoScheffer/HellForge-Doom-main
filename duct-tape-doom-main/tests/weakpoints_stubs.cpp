@@ -38,4 +38,7 @@ void P_DamageMobj(mobj_t *target,mobj_t* inflictor,mobj_t *source,int damage){
     if(target->health<=0)P_WeakpointDied(target);
     P_CombatConfirmed(target,source,kind,damage,target->health<=0?burn:-1);
 }
+void P_DamageMobjWeakpoint(const wp_damage_event_t *event) {
+    P_DamageMobj(event->target,event->inflictor,event->source,event->finalDamage);
+}
 }

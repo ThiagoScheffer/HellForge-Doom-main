@@ -347,7 +347,7 @@ void applySettings() {
     if(!settings.accelerated||!settings.blood||!advancedGoreMode(settings)||!settings.goreFragments)clearGiblets();
     if(!settings.accelerated||!settings.greenImpactFire)resetGreenImpactFire();
     if(!settings.accelerated||!settings.fireballWallMelt||settings.fireballWallMeltIntensity<=0.f)clearThermalWallMelts();
-    R_BeforeLevelReset=+[]{clearMistTopology();resetTerror();stopRelight();resetHellfire();resetVileEffects();resetRevenantSouls();resetWallAmbience();sprayShutdown();resetFootprints();};
+    R_BeforeLevelReset=+[]{clearMistTopology();resetTerror();stopRelight();resetHellfire();resetVileEffects();resetRevenantSouls();resetWallAmbience();clearPendingFatalHeadshots();sprayShutdown();resetFootprints();};
     if(!settings.accelerated||!settings.episodeAtmosphere)resetHellfire();
     if(!settings.accelerated)stopRelight();
     fitGame(settings);
@@ -356,6 +356,8 @@ void applySettings() {
     R_PlayerTeleported=settings.accelerated&&settings.environmentalFootprints?cancelEnvironmentalFootstep:nullptr;
 #endif
     if(!ragdollDeathsEnabled(settings))ragdollsShutdown();
+    if(!settings.fatalHeadshotEffects||!ragdollDeathsEnabled(settings))clearPendingFatalHeadshots();
+    if(!settings.fatalHeadshotEffects||!ragdollDeathsEnabled(settings)||!settings.blood||!settings.bloodSpray)clearFatalHeadSpray();
     ED_ValidateConfig(&settings.encounter);ED_Configure(&settings.encounter);
     P_AcidConfigure(settings.corrosiveBarrels);
     P_HazardConfigure(settings.monsterEnvironmentDamage,settings.monsterHazardAvoidance,settings.acidCorpseDissolution);
@@ -442,6 +444,7 @@ void applySettings() {
     P_CombatConfigureDot(settings.accelerated&&settings.elementalDot);
     P_HudConfigure(settings.accelerated&&settings.combatMessages&&!speedrunOnlyHud(settings));
     P_SevereBloodTint=settings.accelerated?monsterBloodTint:nullptr;
+    P_FatalHeadshotVisual=settings.fatalHeadshotEffects&&ragdollDeathsEnabled(settings)?captureFatalHeadshot:nullptr;
     P_SevereBloodBurst=settings.accelerated?severeBloodBurst:nullptr;
     P_CombatConfigure(settings.accelerated&&settings.elementalCombatFX,settings.accelerated&&settings.advancedMonsterReactions);
     P_CombatVisual=settings.accelerated?combatElemental:nullptr;
@@ -526,7 +529,7 @@ void sceneShutdown() {
     P_WeakpointConfigureFeeding(0);
     P_WeakpointConfigureEyes(0);
     P_CombatConfigureDot(0);P_HudConfigure(0);P_CombatConfigure(0,0);P_CombatVisual=nullptr;
-    P_SevereBloodTint=nullptr;P_SevereBloodBurst=nullptr;
+    P_SevereBloodTint=nullptr;P_SevereBloodBurst=nullptr;P_FatalHeadshotVisual=nullptr;
     P_WeakpointLocate=nullptr;P_WeakpointTargetAllowed=nullptr;P_WeakpointConfigure(0,0,0);
     P_CriticalBegin=nullptr;P_CriticalThing=nullptr;p_critical_trace=0;
     prepareCriticalSurface=nullptr;criticalVoxelModel=nullptr;

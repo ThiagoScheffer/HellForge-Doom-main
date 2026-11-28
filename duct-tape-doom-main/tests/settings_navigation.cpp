@@ -118,6 +118,15 @@ static void run(){
  check(!selectedOption().isEnabled(physical)&&!physical.deathRagdoll,"Physical Bodies never enables ragdoll deaths");
  readOption(physical,"ragdoll_deaths",1);fitGame(physical);
  check(selectedOption().isEnabled(physical)&&physicalBodiesEnabled(physical)&&physical.physicalBodies==2,"Physical Bodies enables with explicit ragdoll deaths");
+ choose("fatal_headshot_effects");
+ check(!strcmp(currentPage().title,"Deaths")&&selectedOption().isEnabled(physical)&&!physical.fatalHeadshotEffects,
+       "Find locates Fatal Headshot Effects alongside Ragdoll deaths, defaulting to Off");
+ readOption(physical,"fatal_headshot_effects",1);
+ check(physical.fatalHeadshotEffects==1,"Natural headshot mode deserializes");
+ readOption(physical,"fatal_headshot_effects",2);
+ check(physical.fatalHeadshotEffects==2,"Horror headshot mode deserializes");
+ physical.deathRagdoll=0;
+ check(!selectedOption().isEnabled(physical)&&physical.fatalHeadshotEffects==2,"Ragdoll toggle preserves the headshot mode preference");
  choose("physical_body_stable_cards");physical.accelerated=0;
  check(!selectedOption().isEnabled(physical)&&physical.physicalBodyStableCards,"software renderer preserves the stable sprite preference");
  Settings environment;

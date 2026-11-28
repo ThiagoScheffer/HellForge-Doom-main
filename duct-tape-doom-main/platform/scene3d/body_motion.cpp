@@ -29,6 +29,23 @@ static std::unordered_map<const mobj_t*,Hit> hits;
 static unsigned bodyLevelSerial;
 static std::unordered_map<const mobj_t*,CorpseLifetime> corpseLifetimes;
 static CorpseLifetime nextCorpseLifetime=0;
+struct PendingFatalHeadshot {CorpseLifetime lifetime=0;wp_fatal_headshot_t event{};bool consumed=false;};
+static std::array<PendingFatalHeadshot,16> pendingFatalHeadshots;
+
+void clearPendingFatalHeadshots() {pendingFatalHeadshots={};}
+void captureFatalHeadshot(const mobj_t *thing,const wp_fatal_headshot_t *event) {
+    if(!settings.fatalHeadshotEffects||!ragdollDeathsEnabled(settings)||
+       levelSerial!=r_levelserial||gamestate!=GS_LEVEL)return;
+    if(bodyLevelSerial!=r_levelserial) {bodyMotionShutdown();bodyLevelSerial=r_levelserial;}
+    const auto existing=corpseLifetime(thing);
+    if(existing)for(const auto &pending:pendingFatalHeadshots)
+        if(pending.lifetime==existing)return;
+    for(auto &pending:pendingFatalHeadshots) {
+        if(pending.lifetime&&leveltime-pending.event.deathTic<=2)continue;
+        if(const auto lifetime=ensureCorpseLifetime(thing))pending={lifetime,*event};
+        return;
+    }
+}
 
 struct EnvironmentalCorpse {
     corpse_environment::Reaction reaction;
@@ -202,6 +219,10 @@ CorpseLifetime ensureCorpseLifetime(const mobj_t *thing) {
 static void invalidateCorpseLifetime(const mobj_t *thing) {
     environmentalCorpses.erase(thing);
     if(const auto lifetime=corpseLifetime(thing)) {
+        if(settings.fatalHeadshotEffects) {
+            for(auto &pending:pendingFatalHeadshots)if(pending.lifetime==lifetime)pending={};
+            forgetFatalHeadSpray(lifetime);
+        }
         if(P_HazardAcidCorpse(thing))dryCorpseBlood(thing,lifetime);
         forgetCorpseBlood(thing,lifetime);
         corpseLifetimes.erase(thing);
@@ -209,6 +230,7 @@ static void invalidateCorpseLifetime(const mobj_t *thing) {
     forgetCorpseAmbience(thing);
 }
 void resetCorpseLifetimes() {
+    clearPendingFatalHeadshots();clearFatalHeadSpray();
     corpseLifetimes.clear();
     environmentalCorpses.clear();
     reactionSplashTic=-1;
@@ -238,7 +260,12 @@ constexpr float slide=(float)0xe800/FRACUNIT;
 static bool monster(const mobj_t &thing) {return thing.info&&(thing.info->flags&MF_COUNTKILL);}
 bool ragdollDeathPending(const mobj_t *thing) {
     const auto found=watched.find(thing);
-    return found!=watched.end()&&found->second.pendingDeath;
+    if(found!=watched.end()&&found->second.pendingDeath)return true;
+    if(!settings.fatalHeadshotEffects)return false;
+    const auto lifetime=corpseLifetime(thing);
+    return lifetime&&std::any_of(pendingFatalHeadshots.begin(),pendingFatalHeadshots.end(),[&](const auto &pending){
+        return pending.lifetime==lifetime&&!pending.consumed&&leveltime-pending.event.deathTic<=2;
+    });
 }
 
 // Tics from a death state to its resting frame (or removal).
@@ -370,14 +397,27 @@ void watchBodies() {
         if(monster(*thing))bodies.push_back(thing);
     for(mobj_t *thing:bodies) {
         bool alive=thing->health>0&&!(thing->flags&MF_CORPSE);
+        const wp_fatal_headshot_t *fatalHeadshot=nullptr;
+        if(!alive&&ragdolls&&settings.fatalHeadshotEffects) {
+            const auto lifetime=corpseLifetime(thing);
+            for(auto &pending:pendingFatalHeadshots) {
+                if(!pending.lifetime||pending.lifetime!=lifetime||pending.consumed)continue;
+                if(leveltime>=pending.event.deathTic&&leveltime-pending.event.deathTic<=2&&
+                   thing->type==pending.event.targetType&&!hasRagdoll(thing))fatalHeadshot=&pending.event;
+                pending.consumed=true;break;
+            }
+        }
         auto found=watched.find(thing);
         if(found==watched.end()) {
-            watched[thing]={thing->health,units(thing->momx),units(thing->momy),alive,true};
-            if(!alive&&(thing->flags&MF_CORPSE))tickCorpseReaction(*thing);
-            continue;
+            found=watched.emplace(thing,Body{thing->health,units(thing->momx),units(thing->momy),alive,true}).first;
+            if(!fatalHeadshot) {
+                if(!alive&&(thing->flags&MF_CORPSE))tickCorpseReaction(*thing);
+                continue;
+            }
+            found->second.health=fatalHeadshot->healthBefore;
         }
         Body &body=found->second;body.seen=true;
-        bool died=body.alive&&!alive,hurt=alive&&thing->health<body.health;
+        bool died=(body.alive||fatalHeadshot)&&!alive,hurt=alive&&thing->health<body.health;
         if(alive&&!body.alive) {invalidateCorpseLifetime(thing);hits.erase(thing);impulses.erase(thing);forgetDeath(thing);forgetWounds(thing);} // Raised again.
         if(died||(hurt&&(settings.hitFlinch||spray))) {
             float z=0,hdx=0,hdy=0,side=0;bool known=false;const mobj_t *attack=nullptr;
@@ -390,11 +430,16 @@ void watchBodies() {
                 else if(h.missile) {z=h.missileZ;side=h.missileSide;known=true;missile=true;}
             }
             if(died)impulses.erase(thing);
+            const auto deathSpray=[&] {
+                float dx,dy,speed;pushOf(*thing,body,hdx,hdy,dx,dy,speed);
+                sprayKill(*thing,dx,dy,speed,known?z:-1,gibbed(*thing),std::max(0,-thing->health));
+            };
             // Blood thrown by the blow (hitscan hits already sprayed their own).
             if(spray&&(died||missile)) {
-                float dx,dy,speed;pushOf(*thing,body,hdx,hdy,dx,dy,speed);
-                if(died)sprayKill(*thing,dx,dy,speed,known?z:-1,gibbed(*thing),std::max(0,-thing->health));
-                else sprayHurt(*thing,dx,dy,z,body.health-thing->health);
+                if(!died) {
+                    float dx,dy,speed;pushOf(*thing,body,hdx,hdy,dx,dy,speed);
+                    sprayHurt(*thing,dx,dy,z,body.health-thing->health);
+                } else if(!fatalHeadshot)deathSpray();
             }
             if(died?settings.deathMotion:settings.hitFlinch)addImpulse(*thing,body,z,known,hdx,hdy,died,kinetic);
             if(died&&(settings.deathDirector||ragdolls)) {
@@ -408,8 +453,9 @@ void watchBodies() {
                 const bool gib=gibbed(*thing);
                 const bool useDoll=ragdolls&&!P_HazardAcidCorpse(thing)&&!hasGoreCorpseAppearance(*thing)&&
                     (!gib||(blast&&settings.deathBlast))&&
-                    startRagdoll(*thing,dx,dy,speed,side,high,shot?z:-1,hitU,blast);
+                    startRagdoll(*thing,dx,dy,speed,side,high,shot?z:-1,hitU,blast,fatalHeadshot&&!gib);
                 if(!useDoll)startDeath(*thing,dx,dy,speed,side,high,gib,attack,shot?z:-1,hitU);
+                if(spray&&fatalHeadshot&&(!useDoll||gib||!startFatalHeadSpray(*thing,*fatalHeadshot)))deathSpray();
             }
         }
         body.pendingDeath=false;
@@ -434,7 +480,7 @@ void watchBodies() {
     }
     for(auto it=hits.begin();it!=hits.end();) it=leveltime-it->second.tic>2?hits.erase(it):std::next(it);
 }
-void bodyMotionShutdown() {environmentalCorpses.clear();watched.clear();impulses.clear();hits.clear();deathsShutdown();woundsShutdown();}
+void bodyMotionShutdown() {clearPendingFatalHeadshots();clearFatalHeadSpray();environmentalCorpses.clear();watched.clear();impulses.clear();hits.clear();deathsShutdown();woundsShutdown();}
 
 // A rise to its peak at tic peak, then a slow fall.
 static float pulse(float t,float peak) {return t<=0?0:t/peak*std::exp(1-t/peak);}

@@ -890,7 +890,8 @@ P_TouchSpecialThing
 void
 P_KillMobj
 ( mobj_t*	source,
-  mobj_t*	target )
+  mobj_t*	target,
+  const wp_fatal_headshot_t *fatalHeadshot )
 {
     mobj_t*	mo;
 
@@ -908,6 +909,8 @@ P_KillMobj
 
     target->flags |= MF_CORPSE|MF_DROPOFF;
     target->height >>= 2;
+    if (fatalHeadshot && P_FatalHeadshotVisual)
+        P_FatalHeadshotVisual(target,fatalHeadshot);
 
     if (source && source->player)
     {
@@ -994,7 +997,8 @@ damageMobj
   mobj_t*	source,
   int 		damage,
   boolean acid,
-  boolean oilFire, boolean lava )
+  boolean oilFire, boolean lava,
+  const wp_damage_event_t *anatomicalHit )
 {
     unsigned	ang;
     int		saved;
@@ -1135,8 +1139,10 @@ damageMobj
     P_SessionDamage(target,source,healthBefore,damage);
     if (target->health <= 0)
     {
+	wp_fatal_headshot_t fatalHeadshot;
+	const int confirmed=P_WeakpointCaptureFatalHeadshot(anatomicalHit,target,healthBefore,target->health,&fatalHeadshot);
 	P_NoticeKill(source,target,inflictor);
-	P_KillMobj (source, target);
+	P_KillMobj (source, target, confirmed?&fatalHeadshot:NULL);
         if(acid && target->thinker.function.acv!=(actionf_v)(-1) &&
            !target->player && P_HazardSupportedType(target->type)) {
             if(lava)P_HazardRecordDeath(target,HAZARD_LAVA);
@@ -1180,23 +1186,29 @@ damageMobj
 
 void P_DamageMobj(mobj_t *target,mobj_t *inflictor,mobj_t *source,int damage)
 {
-    damageMobj(target,inflictor,source,damage,false,false,false);
+    damageMobj(target,inflictor,source,damage,false,false,false,NULL);
+}
+
+void P_DamageMobjWeakpoint(const wp_damage_event_t *event)
+{
+    /* The payload belongs to this exact call. Nested ordinary damage passes NULL. */
+    damageMobj(event->target,event->inflictor,event->source,event->finalDamage,false,false,false,event);
 }
 
 void P_DamageMobjAcid(mobj_t *target,mobj_t *source,int damage)
 {
-    damageMobj(target,NULL,source,damage,true,false,false);
+    damageMobj(target,NULL,source,damage,true,false,false,NULL);
 }
 
 void P_DamageMobjLava(mobj_t *target,int damage)
 {
-    damageMobj(target,NULL,NULL,damage,true,false,true);
+    damageMobj(target,NULL,NULL,damage,true,false,true,NULL);
 }
 
 void P_DamageMobjFire(mobj_t *target,mobj_t *inflictor,mobj_t *source,int damage)
 {
     int previousDot=p_wp_dot_damage;
     if(!inflictor)p_wp_dot_damage=5; /* Periodic oil damage suppresses pain and weakpoint reactions. */
-    damageMobj(target,inflictor,source,damage,false,true,false);
+    damageMobj(target,inflictor,source,damage,false,true,false,NULL);
     p_wp_dot_damage=previousDot;
 }

@@ -231,6 +231,7 @@ struct Ragdoll {
     mutable bool decayUnsupported=false;
 #ifdef DOOM_TEST_DRIVER
     mutable unsigned decayUploads=0;
+    int fallKind=-1;
 #endif
 
     float rest(int a,int b) const {return length(body->rest[a]-body->rest[b]);}
@@ -764,6 +765,17 @@ bool hasRagdoll(const mobj_t *thing) {
     return found!=dolls.end()&&eligibleDoll(*thing,found->second);
 }
 
+bool sampleFatalHeadPose(const mobj_t &thing,float &x,float &y,float &z) {
+    if(!hasRagdoll(&thing))return false;
+    const auto &doll=dolls.find(&thing)->second;
+    if(!doll.body||!doll.body->hasHead||doll.resting)return false;
+    const auto &head=doll.p[P_HEAD];
+    doll.worldPoint(head,x,y);
+    z=doll.gz+head.z;
+    constexpr float limit=32768.f;
+    return std::abs(x)<limit&&std::abs(y)<limit&&std::abs(z)<limit;
+}
+
 CorpseRestState ragdollRestLocation(const mobj_t *thing,CorpseRestLocation &out) {
     out={};
     if(!thing||thing->health>0||!sectors||numsectors<=0||levelSerial!=r_levelserial)
@@ -788,6 +800,7 @@ bool ragdollSettled(const mobj_t *thing) {auto found=dolls.find(thing);return fo
 void forgetRagdoll(const mobj_t *thing) {
     auto found=dolls.find(thing);
     if(found==dolls.end())return;
+    if(settings.fatalHeadshotEffects)forgetFatalHeadSpray(corpseLifetime(thing));
     if(nextDeferred==&found->second)nextDeferred=nullptr;
     dropCard(found->second);dolls.erase(found);
 }
@@ -1038,7 +1051,7 @@ static std::vector<Wall> wallsHere(const Ragdoll &doll) {
 // (units per tic: across the body, away from the shooter, up) and each muscle group's hold
 // and let-go (tics).
 enum { FALL_CHEST,FALL_LEGS,FALL_SIDE,FALL_HEAD,FALL_SWEEP };
-bool startRagdoll(const mobj_t &thing,float dx,float dy,float speed,float side,float high,float hitZ,float hitU,bool blast) {
+bool startRagdoll(const mobj_t &thing,float dx,float dy,float speed,float side,float high,float hitZ,float hitU,bool blast,bool confirmedFatalHeadshot) {
     const bool punch=settings.deathBlast&&!blast;    // F4 Flying enemies: shots punch harder, blasts fly
     blast=blast&&settings.deathBlast;
     if(punch)speed*=hitPunch;
@@ -1090,13 +1103,17 @@ bool startRagdoll(const mobj_t &thing,float dx,float dy,float speed,float side,f
     // body's -x only when it faces the shooter.
     float acrossShot=sgn*(dy*doll.ax[0]-dx*doll.ax[1]);
     side*=acrossShot;hitU*=acrossShot;
-    bool headshot=body->hasHead&&hitZ>=body->neck&&std::abs(hitU-body->headMiddle)<=body->headWidth/2+1;
+    bool headshot=body->hasHead&&(confirmedFatalHeadshot||
+        (hitZ>=body->neck&&std::abs(hitU-body->headMiddle)<=body->headWidth/2+1));
     // Weak hits buckle the legs. A bullet pushes a 100-mass monster at most 1.9 units a tic: under
     // the old cut at 2 every pistol and chaingun kill buckled, never thrown.
     // A heavy blast low on the legs sweeps them out from under it instead: the feet kicked away along the
     // shot, and the body, its support gone, falls by its own weight (buckled, it sank in place and
     // toppled over 10 tics, a collapse).
     int kind=headshot?FALL_HEAD:high<-0.2f&&speed>=sweepFrom?FALL_SWEEP:high<-0.2f||speed<1.0f?FALL_LEGS:std::abs(side)>0.5f?FALL_SIDE:FALL_CHEST;
+#ifdef DOOM_TEST_DRIVER
+    doll.fallKind=kind;
+#endif
     float force=std::clamp(speed/6,0.6f,1.4f),blow=std::clamp(speed/3.5f,0.8f,1.6f);   // blow: 1 at a shotgun kill
     if(M_CheckParm((char*)"-ragdolllog"))fprintf(stderr,"ragdollstart tic %d speed %.2f kind %d punch %d blast %d slide %.2f\n",leveltime,speed,kind,punch,blast,std::hypot(units(thing.momx),units(thing.momy)));
     bool leftHit=side>0;                         // side: positive on the shooter's left, the body's -x
@@ -1389,6 +1406,7 @@ void tickRagdoll(const mobj_t &thing) {
     doll.lastAdvanceTic=leveltime;
     // Normally one step. Limit catch-up after a renderer or setting pause.
     advanceRagdoll(thing,doll,std::min(leveltime-doll.start,doll.tics+4));
+    if(settings.fatalHeadshotEffects)tickFatalHeadSpray(thing);
 }
 
 // An existing doll owns support even when airborne. Read its major-body
@@ -1773,10 +1791,22 @@ void testRagdollRestFixture() {
     doll.ox=100;doll.oy=200;
     doll.ax[0]=0;doll.ax[1]=1;doll.ay[0]=-1;doll.ay[1]=0;
     doll.p[P_SPINE]={12,8,4};
+    Relief relief{};
+    relief.hasHead=true;doll.body=&relief;
+    doll.p[P_HEAD]={6,3,20};doll.gz=8;
+    float headX,headY,headZ;
+    require(sampleFatalHeadPose(corpse,headX,headY,headZ)&&headX==97&&headY==206&&headZ==28,
+            "solved head uses body axes, origin and vertical support");
+    doll.mirror=true;
+    require(sampleFatalHeadPose(corpse,headX,headY,headZ)&&headY==194&&headZ==28,"head sampling mirrors the body");
+    relief.hasHead=false;
+    require(!sampleFatalHeadPose(corpse,headX,headY,headZ),"headless rig cannot emit");
+    relief.hasHead=true;doll.mirror=false;
     require(ragdollRestLocation(&corpse,out)==CorpseRestState::Moving,"airborne");
     doll.landed=true;
     require(ragdollRestLocation(&corpse,out)==CorpseRestState::Moving,"landed and moving");
     doll.resting=true;
+    require(!sampleFatalHeadPose(corpse,headX,headY,headZ),"resting rig cannot emit");
     require(ragdollRestLocation(&corpse,out)==CorpseRestState::Invalid,"invalid support");
     doll.supportSector=1;
     const fixed_t height=sectors[1].floorheight;
@@ -1839,6 +1869,10 @@ bool testRagdollLanded(const mobj_t *thing) {
 int testRagdollTics(const mobj_t *thing) {
     const auto found=dolls.find(thing);
     return found==dolls.end()?-1:found->second.tics;
+}
+bool testRagdollHeadFall(const mobj_t *thing) {
+    const auto found=dolls.find(thing);
+    return found!=dolls.end()&&found->second.fallKind==FALL_HEAD;
 }
 #endif
 

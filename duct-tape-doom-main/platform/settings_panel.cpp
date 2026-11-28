@@ -372,6 +372,8 @@ std::vector<OptionTab> optionTabs(Settings &s) {
                     [](const Settings &d){return d.deathDirector!=0;}),
                 check("ragdoll_deaths","Ragdoll deaths",&s.deathRagdoll,
                     "Use the rigged sprite physics for supported monsters.",[](const Settings &d){return d.accelerated!=0;}),
+                choice("fatal_headshot_effects","Fatal Headshot Effects",&s.fatalHeadshotEffects,{"Off","Natural","Horror"},{0,1,2},
+                    "Confirmed lethal headshots use a head-first collapse on supported ragdolls. With Blood and Blood spray enabled, droplets follow the head and may leave temporary ceiling drips.",ragdollDeathsEnabled),
                 check("ragdoll_flying","Flying ragdolls",&s.deathBlast,
                     "Allow the existing blast throws and wall rebounds for ragdoll deaths.",ragdollDeathsEnabled),
                 choice("physical_bodies","Physical Bodies",&s.physicalBodies,{"Legacy","Natural","Cinematic"},{0,1,2},

@@ -596,7 +596,7 @@ void buildBlood(const Uniforms &camera);
 // (thick end forward along angle). size across, stretched along angle.
 enum { BLOOD_SPLAT,BLOOD_SPECK,BLOOD_SMEAR };
 enum class LiquidSource : uint8_t { Normal, Environment };
-bool bloodFloorSplat(float x,float y,int sector,float size,float angle,float stretch,bool ceiling,float born,int kind,const uint32_t *decorationSeed=nullptr,bool replaceOld=true,LiquidMaterial material=LiquidMaterial::Blood,LiquidSource source=LiquidSource::Normal);
+bool bloodFloorSplat(float x,float y,int sector,float size,float angle,float stretch,bool ceiling,float born,int kind,const uint32_t *decorationSeed=nullptr,bool replaceOld=true,LiquidMaterial material=LiquidMaterial::Blood,LiquidSource source=LiquidSource::Normal,uint64_t *markId=nullptr);
 // On the wall hit at (x,y,z), stretched along it; drips: one or two run down from it.
 bool goreWallSupport(const WallHit &hit,const WallSpan &span,float along,float z);
 bool bloodWallSplat(const WallHit &hit,float x,float y,float z,float size,float stretch,float born,int kind,bool drips,bool replaceOld=true,LiquidMaterial material=LiquidMaterial::Blood,const uint32_t *environmentSeed=nullptr,bool thickDeposit=false);
@@ -717,7 +717,22 @@ bool rigJoints(int lump,RigJoints &out);
 // A rigged monster's body thrown down as a ragdoll: its pain drawing raised into a relief
 // (ragdoll_body.cpp) on a small 3D skeleton the hit knocks over. hitZ, hitU as startFall; blast: an
 // explosion killed it (thrown flying).
-bool startRagdoll(const mobj_t &thing,float dx,float dy,float speed,float side,float high,float hitZ,float hitU,bool blast);
+bool startRagdoll(const mobj_t &thing,float dx,float dy,float speed,float side,float high,float hitZ,float hitU,bool blast,bool confirmedFatalHeadshot=false);
+void captureFatalHeadshot(const mobj_t*,const wp_fatal_headshot_t*);
+void clearPendingFatalHeadshots();
+bool startFatalHeadSpray(const mobj_t&,const wp_fatal_headshot_t&);
+bool sampleFatalHeadPose(const mobj_t&,float &x,float &y,float &z);
+void tickFatalHeadSpray(const mobj_t&);
+void forgetFatalHeadSpray(CorpseLifetime);
+void clearFatalHeadSpray();
+void clearFatalCeilingDrips();
+void forgetFatalCeilingDrip(uint64_t markId);
+bool traceBloodDrop(hellforge::giblets::Vec3 from,hellforge::giblets::Vec3 to,hellforge::giblets::TraceHit&);
+#ifdef DOOM_TEST_DRIVER
+int testFatalHeadDrops(std::array<float,3> *lastOrigin=nullptr);
+bool testRagdollHeadFall(const mobj_t*);
+void testFatalCeilingLifecycle(float x,float y);
+#endif
 enum class CorpseRestState : uint8_t { NoRagdoll, Moving, Resting, Invalid };
 struct CorpseRestLocation { float x=0,y=0,floor=0;int sector=-1; };
 CorpseRestState ragdollRestLocation(const mobj_t *thing,CorpseRestLocation &location);

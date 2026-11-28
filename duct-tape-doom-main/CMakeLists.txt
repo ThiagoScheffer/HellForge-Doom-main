@@ -630,6 +630,11 @@ if(DOOM_BUILD_SDL)
                         "${DOOM_COMPAT_TEST_IWAD}" "${corpse_test_dir}/arena.wad" "${corpse_test_dir}" --environmental-corpses)
                     set_tests_properties(environmental-corpse-contact PROPERTIES
                         FIXTURES_REQUIRED EnvironmentalCorpseArena WORKING_DIRECTORY "${corpse_test_dir}")
+                    file(MAKE_DIRECTORY "${corpse_test_dir}/fatal-headshots")
+                    add_test(NAME fatal-headshot-reactions COMMAND doom-critical-smoke
+                        "${DOOM_COMPAT_TEST_IWAD}" "${corpse_test_dir}/arena.wad" "${corpse_test_dir}/fatal-headshots" --fatal-headshots)
+                    set_tests_properties(fatal-headshot-reactions PROPERTIES
+                        FIXTURES_REQUIRED EnvironmentalCorpseArena WORKING_DIRECTORY "${corpse_test_dir}/fatal-headshots" TIMEOUT 30)
                 endif()
             endif()
             add_executable(doom-settings-navigation-tests tests/settings_navigation.cpp ${DOOM_SETTINGS_PANEL_SOURCES})

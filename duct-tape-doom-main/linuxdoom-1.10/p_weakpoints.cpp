@@ -34,6 +34,7 @@ int (*P_WeakpointBulletLocate)(mobj_t*,mobj_t*,fixed_t,fixed_t,fixed_t,fixed_t,f
 int (*P_WeakpointTargetAllowed)(const mobj_t*)=nullptr;
 int (*P_WeakpointLocate)(mobj_t*,mobj_t*,wp_impact_t*)=nullptr;
 int (*P_SevereBloodTint)(const mobj_t*)=nullptr;
+void (*P_FatalHeadshotVisual)(const mobj_t*,const wp_fatal_headshot_t*)=nullptr;
 void (*P_SevereBloodBurst)(const wp_severe_burst_t*)=nullptr;
 namespace {
 struct LocalThingsQuery {
@@ -161,6 +162,25 @@ void emitSevereHit(const wp_severe_burst_t &burst) {
 struct DamageContext {const wp_damage_event_t *event;bool consumed;DamageContext *previous;};
 DamageContext *damageContext=nullptr;
 }
+int P_WeakpointCaptureFatalHeadshot(const wp_damage_event_t *event,const mobj_t *target,
+                                  int before,int after,wp_fatal_headshot_t *out) {
+    if(!P_FatalHeadshotVisual||!event||event->target!=target||!event->resolved||!event->eligible||
+       !event->eventId||before<=0||after>0||!target||!target->info||target->player||
+       !(target->info->flags&MF_COUNTKILL)||(target->flags&(MF_NOBLOOD|MF_CORPSE))||
+       (target->info->flags&MF_FLOAT)||mechanical(target->type)||
+       (!P_WeakpointHuman(target->type)&&!P_WeakpointProfile(target->type))||
+       !event->source||!event->source->player||event->inflictor!=event->source||
+       !P_WeakpointActive()||p_wp_dot_damage||p_wp_bleed_damage||
+       (event->kind!=WP_BULLET&&event->kind!=WP_SHOTGUN_PELLET))return 0;
+    const auto &hit=event->impact;
+    if(hit.region!=WP_HEAD||hit.confidence!=100||!std::isfinite(hit.x)||
+       !std::isfinite(hit.y)||!std::isfinite(hit.z))return 0;
+    *out={hit,event->eventId,event->dischargeId,target->type,before,after,
+          P_SevereBloodTint?P_SevereBloodTint(target):0,leveltime,
+          target->x/float(FRACUNIT),target->y/float(FRACUNIT),target->z/float(FRACUNIT),
+          target->height/float(FRACUNIT)};
+    return 1;
+}
 void P_WeakpointRecordHealthLoss(const mobj_t *target,const mobj_t *source,int before,int after) {
     if(!source||!source->player)return;
     if(!P_WeakpointActive()||totalkills>=200||!target->info||target->player||
@@ -240,7 +260,7 @@ int P_WeakpointAdjustDamage(mobj_t *target,mobj_t *inflictor,mobj_t *source,int 
 }
 void P_WeakpointDealDamage(wp_damage_event_t *e) {
     DamageContext context{e,false,damageContext};damageContext=&context;
-    P_DamageMobj(e->target,e->inflictor,e->source,e->finalDamage);damageContext=context.previous;
+    P_DamageMobjWeakpoint(e);damageContext=context.previous;
 }
 int P_WeakpointActive(void){return !netgame&&!demoplayback&&!demorecording;}
 int P_WeakpointHuman(int type){return type==MT_POSSESSED||type==MT_SHOTGUY||type==MT_CHAINGUY||type==MT_WOLFSS;}

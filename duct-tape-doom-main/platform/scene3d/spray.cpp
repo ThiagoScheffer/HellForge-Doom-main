@@ -17,6 +17,7 @@ namespace doom3d {
 // when. Its splat is laid then, shown from that moment, and the speck flies
 // until it gets there, moving at the tic rate like the debris.
 constexpr float sprayGravity=1225; // Doom's: a unit a tic, each tic.
+constexpr float headBloodCoverageScale=1.41421356f; // Double the area of a spray speck or splat.
 enum class DropVisual : uint8_t { Blood, GoreBlood, GoreDrip, Flesh, Tissue, Organ, BlueGut, Bone };
 struct Drop {
     float x,y,z,vx,vy,vz,born,end,size,gravity,flight;
@@ -41,7 +42,42 @@ static std::unordered_map<const mobj_t*,Slide> slides;
 static unsigned sprayLevelSerial;
 static unsigned goreEventOrdinal;
 
-static bool throwDrop(float,float,float,float,float,float,float,float,int,int*,const uint32_t*,DropVisual,float,int*,LiquidMaterial,LiquidSource=LiquidSource::Normal);
+struct FatalDropResult {
+    uint64_t ceilingMark=0;
+    float x=0,y=0,arrival=0;
+    int sector=-1;
+    bool secondary=false;
+};
+struct FatalHeadPreset {int duration,drops,walls,flats,perTic;};
+constexpr FatalHeadPreset fatalHeadPresets[]={{14,18,3,5,2},{24,36,5,8,3}};
+struct FatalHeadEmitter {
+    CorpseLifetime lifetime=0;
+    uint32_t seed=0;
+    int born=0,mode=0,tint=0,drops=0,walls=0,flats=0;
+};
+struct FatalCeilingDrip {
+    uint64_t mark=0;
+    unsigned serial=0;
+    uint32_t seed=0;
+    int sector=-1,tint=0,next=0,end=0,drops=0;
+    float x=0,y=0;
+};
+static std::array<FatalHeadEmitter,16> fatalHeadEmitters;
+static std::array<FatalCeilingDrip,24> fatalCeilingDrips;
+static int fatalHeadTic=-1,fatalHeadDrops=0,fatalCeilingTic=-1;
+
+void forgetFatalHeadSpray(CorpseLifetime lifetime) {
+    if(lifetime)for(auto &emitter:fatalHeadEmitters)if(emitter.lifetime==lifetime)emitter={};
+}
+void clearFatalCeilingDrips() {fatalCeilingDrips={};fatalCeilingTic=-1;}
+void forgetFatalCeilingDrip(uint64_t markId) {
+    for(auto &source:fatalCeilingDrips)if(source.mark==markId)source={};
+}
+void clearFatalHeadSpray() {
+    fatalHeadEmitters={};fatalHeadTic=-1;fatalHeadDrops=0;clearFatalCeilingDrips();
+}
+
+static bool throwDrop(float,float,float,float,float,float,float,float,int,int*,const uint32_t*,DropVisual,float,int*,LiquidMaterial,LiquidSource=LiquidSource::Normal,FatalDropResult *fatal=nullptr);
 struct AcidCoating {float localYaw;int born,next;uint32_t seed;};
 static std::unordered_map<const mobj_t*,AcidCoating> acidCoatings;
 void forgetAcidActor(const mobj_t *actor) {acidCoatings.erase(actor);}
@@ -88,7 +124,7 @@ static void tickAcidCoatings() {
 }
 static void checkSprayLevel() {
     if(sprayLevelSerial==r_levelserial)return;
-    clearAcidVisuals();drops.clear();slides.clear();clearGiblets();goreEventOrdinal=0;sprayLevelSerial=r_levelserial;
+    clearFatalHeadSpray();clearAcidVisuals();drops.clear();slides.clear();clearGiblets();goreEventOrdinal=0;sprayLevelSerial=r_levelserial;
 }
 static const sector_t *sectorAt(float x,float y) {return R_PointInSubsector((fixed_t)(x*FRACUNIT),(fixed_t)(y*FRACUNIT))->sector;}
 static bool bleeds(const mobj_t &thing) {
@@ -96,65 +132,112 @@ static bool bleeds(const mobj_t &thing) {
     return (thing.info->flags&MF_COUNTKILL)||Game_ThingRole(thing.type)==GAME_THING_UNCOUNTED_MONSTER;
 }
 static bool sprayOn() {return settings.bloodSpray&&bloodOn();}
+static bool fatalHeadSprayOn() {
+    return settings.fatalHeadshotEffects&&ragdollDeathsEnabled(settings)&&sprayOn()&&
+        P_WeakpointActive()&&levelSerial==r_levelserial;
+}
+static bool fatalDropRoom() {
+    return drops.size()<maxDrops||std::count_if(drops.begin(),drops.end(),[](const Drop &d){
+        return d.material==LiquidMaterial::Blood&&d.source==LiquidSource::Normal;
+    })<maxDrops;
+}
+static bool validBloodPoint(float x,float y) {return std::abs(x)<32768.f&&std::abs(y)<32768.f;}
+static bool validCeiling(float x,float y,int index) {
+    if(!validBloodPoint(x,y)||index<0||index>=numsectors)return false;
+    const sector_t *sector=&sectors[index];
+    const float z=units(sector->ceilingheight);
+    if(sectorAt(x,y)!=sector||sector->ceilingpic<0||sector->ceilingpic>=numflats||
+       sector->ceilingpic==skyflatnum||z-units(sector->floorheight)<2.f)return false;
+    return !SV_Active()||(!SV_Edited(x,y,z)&&!SV_Edited(x,y,z-1.f)&&!SV_Edited(x,y,z+1.f));
+}
 
 // Throws a drop of size (its speck, units) from (x,y,z) at (vx,vy,vz) units
 // a second; splat: the size of what it leaves (0 none).
 static bool throwDrop(float x,float y,float z,float vx,float vy,float vz,float size,float splat,int kind,int *wallBudget=nullptr,
                       const uint32_t *decorationSeed=nullptr,DropVisual visual=DropVisual::Blood,float gravity=sprayGravity,
-                      int *flatBudget=nullptr,LiquidMaterial material=LiquidMaterial::Blood,LiquidSource source) {
+                      int *flatBudget=nullptr,LiquidMaterial material=LiquidMaterial::Blood,LiquidSource source,FatalDropResult *fatal) {
     const bool environment=source==LiquidSource::Environment;
     if(environment&&std::count_if(drops.begin(),drops.end(),[](const Drop &d){
         return d.source==LiquidSource::Environment;
     })>=32)return false;
-    float now=decorationSeed?leveltime/float(TICRATE):gameSeconds();
+    if(fatal&&(!validBloodPoint(x,y)||!fatalDropRoom()))return false;
+    float now=decorationSeed||fatal?leveltime/float(TICRATE):gameSeconds();
+    const auto floor=[&](const sector_t *s){return fatal?units(s->floorheight):floorZ(s);};
+    const auto ceiling=[&](const sector_t *s){return fatal?units(s->ceilingheight):ceilZ(s);};
     const sector_t *start=sectorAt(x,y);
-    if(ceilZ(start)-floorZ(start)<1.f)return false;
-    z=std::clamp(z,floorZ(start)+0.5f,ceilZ(start)-0.5f);
+    if(ceiling(start)-floor(start)<1.f)return false;
+    z=std::clamp(z,floor(start)+0.5f,ceiling(start)-0.5f);
     auto fallTime=[&](float floor) {
         float d=z-floor;
         return d<0?-1.0f:(vz+std::sqrt(vz*vz+2*gravity*d))/gravity;
     };
-    // The floor: the start's, then the landing point's (a step's face in
-    // between is found as a wall below).
-    float t=fallTime(floorZ(start));
+    float t=0,lx=0,ly=0,lz=0;
+    const float h=std::hypot(vx,vy);
     const sector_t *landing=start;
-    for(int pass=0;pass<2;++pass) {
-        const sector_t *s=sectorAt(x+vx*t,y+vy*t);
-        if(s==landing)break;
-        float again=fallTime(floorZ(s));
-        if(again<0)break;
-        landing=s;t=again;
-    }
-    t=std::max(t,0.03f);
     enum { FLOOR,WALL,CEILING } where=FLOOR;
-    // The ceiling, when it rises that high first.
-    if(vz>0&&start->ceilingpic!=skyflatnum) {
-        float rise=ceilZ(start)-0.5f-z;
-        if(rise>0&&vz*vz>2*gravity*rise) {
-            float up=(vz-std::sqrt(vz*vz-2*gravity*rise))/gravity;
-            const sector_t *above=sectorAt(x+vx*up,y+vy*up);
-            if(up<t&&std::abs(ceilZ(above)-ceilZ(start))<1) {t=up;where=CEILING;landing=above;}
+    WallHit hit;
+    const auto height=[&](float at){return z+vz*at-.5f*gravity*at*at;};
+    if(fatal) {
+        using namespace hellforge::giblets;
+        constexpr float step=.08f;
+        bool landed=false;
+        // Reuse the bounded giblet geometry sweep on short chords of the blood arc.
+        for(int i=0;i<32;++i) {
+            const float from=i*step,to=from+step;
+            const Vec3 a={x+vx*from,y+vy*from,height(from)},b={x+vx*to,y+vy*to,height(to)};
+            TraceHit contact;
+            const bool collided=traceBloodDrop(a,b,contact);
+            const float fraction=collided?contact.fraction:1.f;
+            if(SV_Active()&&SV_Trace(a.x,a.y,a.z,b.x-a.x,b.y-a.y,b.z-a.z,nullptr,nullptr)+.02f<fraction)return false;
+            if(!collided)continue;
+            if(contact.surface.type==Surface::Void)return false;
+            t=std::max(.01f,from+fraction*step);
+            lx=contact.contact.x;ly=contact.contact.y;lz=contact.contact.z;
+            const auto &ref=contact.surface;
+            if(ref.type==Surface::Wall) {where=WALL;hit={ref.line,ref.side,ref.section,0};}
+            if(ref.type==Surface::Ceiling)where=CEILING;
+            if(ref.sector>=0&&ref.sector<numsectors)landing=&sectors[ref.sector];
+            if(!contact.canMark)splat=0;
+            landed=true;break;
         }
-    }
-    // A wall in the way, along the chord of its arc.
-    float h=std::hypot(vx,vy);WallHit hit;
-    if(h>1) {
-        const int segments=visual>=DropVisual::Tissue?4:1;
-        const float step=t/segments;
-        const auto height=[&](float at){return z+vz*at-.5f*gravity*at*at;};
-        for(int i=0;i<segments;++i) {
-            const float a=step*i,reach=h*step,za=height(a),zb=height(a+step);
-            if(firstSolidWall(x+vx*a,y+vy*a,za,vx/h,vy/h,(zb-za)/reach,reach,hit)) {
-                t=a+hit.t/h;where=WALL;break;
+        if(!landed)return false;
+    } else {
+        // Preserve the ordinary spray's floor estimate, ceiling check and wall chord.
+        t=fallTime(floor(start));
+        for(int pass=0;pass<2;++pass) {
+            const sector_t *s=sectorAt(x+vx*t,y+vy*t);
+            if(s==landing)break;
+            float again=fallTime(floor(s));
+            if(again<0)break;
+            landing=s;t=again;
+        }
+        t=std::max(t,.03f);
+        if(vz>0&&start->ceilingpic!=skyflatnum) {
+            float rise=ceiling(start)-0.5f-z;
+            if(rise>0&&vz*vz>2*gravity*rise) {
+                float up=(vz-std::sqrt(vz*vz-2*gravity*rise))/gravity;
+                const sector_t *above=sectorAt(x+vx*up,y+vy*up);
+                if(up<t&&std::abs(ceiling(above)-ceiling(start))<1) {t=up;where=CEILING;landing=above;}
             }
         }
+        if(h>1) {
+            const int segments=visual>=DropVisual::Tissue?4:1;
+            const float step=t/segments;
+            for(int i=0;i<segments;++i) {
+                const float a=step*i,reach=h*step,za=height(a),zb=height(a+step);
+                if(firstSolidWall(x+vx*a,y+vy*a,za,vx/h,vy/h,(zb-za)/reach,reach,hit)) {
+                    t=a+hit.t/h;where=WALL;break;
+                }
+            }
+        }
+        lx=x+vx*t;ly=y+vy*t;lz=height(t);
     }
     if(t>2.5f)splat=0; // Down a pit.
-    float lx=x+vx*t,ly=y+vy*t,lz=z+vz*t-0.5f*gravity*t*t,fall=vz-gravity*t;
+    const float fall=vz-gravity*t;
     const bool canRest=visual==DropVisual::Bone&&size>=3.f&&where==FLOOR;
     const bool fragmentContact=visual>=DropVisual::Flesh&&where==FLOOR&&
         settings.environmentalGibletReactions&&environmentalCorpseReactionsEnabled();
-    const sector_t *endSector=where==CEILING?landing:
+    const sector_t *endSector=(where==CEILING||(fatal&&where==FLOOR&&splat>0))?landing:
         (where==FLOOR&&(splat>0||canRest||fragmentContact))?sectorAt(lx,ly):nullptr;
     const size_t endIndex=endSector?endSector-sectors:size_t(numsectors);
     const bool liquid=(endIndex<sectorMist.size()&&sectorMist[endIndex].liquid)||
@@ -168,21 +251,32 @@ static bool throwDrop(float x,float y,float z,float vx,float vy,float vz,float s
             const line_t &line=lines[hit.line];
             float ex=units(line.v2->x-line.v1->x),ey=units(line.v2->y-line.v1->y),el=std::max(1e-3f,std::hypot(ex,ey));
             float facing=std::abs((vx*ey-vy*ex)/(h*el));
-            WallSpan span;bool valid=!wallBudget||(*wallBudget>0&&wallSpan(line,hit.side,hit.section,span)&&span.texture>0&&span.texture!=skytexture&&lz>=span.bottom&&lz<=span.top);
-            if(valid&&wallBudget&&SV_Active()&&SV_Trace(x,y,z,lx-x,ly-y,lz-z,nullptr,nullptr)<.98f)valid=false;
+            WallSpan span;bool valid=!wallBudget||(*wallBudget>0&&wallSpan(line,hit.side,hit.section,span,fatal!=nullptr)&&span.texture>0&&span.texture!=skytexture&&lz>=span.bottom&&lz<=span.top);
+            if(valid&&fatal) {
+                const float along=((lx-span.a.x)*(span.b.x-span.a.x)+(ly-span.a.y)*(span.b.y-span.a.y))/
+                    std::hypot(span.b.x-span.a.x,span.b.y-span.a.y);
+                valid=goreWallSupport(hit,span,along,lz);
+            }
+            if(valid&&!fatal&&wallBudget&&SV_Active()&&SV_Trace(x,y,z,lx-x,ly-y,lz-z,nullptr,nullptr)<.98f)valid=false;
             if(valid&&bloodWallSplat(hit,lx,ly,lz,splat,std::clamp(1/std::max(facing,0.35f),1.0f,2.4f),now+t,
-                                    kind,kind==BLOOD_SPLAT&&splat>=18,!wallBudget,material)&&wallBudget) {
+                                    kind,kind==BLOOD_SPLAT&&splat>=18,!wallBudget,material,nullptr,fatal!=nullptr)&&wallBudget) {
                 --*wallBudget;if(material==LiquidMaterial::Blood)++combatFeedbackStats.wallSplats;
             }
         } else if(endSector) {
             const bool sky=(where==CEILING?endSector->ceilingpic:endSector->floorpic)==skyflatnum;
             const bool edited=(environment||wallBudget||material==LiquidMaterial::Acid)&&(SV_Edited(lx,ly,lz)||SV_Edited(lx,ly,lz+(where==CEILING?2.f:-2.f)));
-            if((where==CEILING||!liquid)&&(!(environment||wallBudget||material==LiquidMaterial::Acid)||!sky)&&!edited&&(!flatBudget||*flatBudget>0)) {
+            const bool supported=!fatal||(where==CEILING?!fatal->secondary&&validCeiling(lx,ly,int(endIndex)):
+                endIndex<size_t(numsectors)&&ceiling(endSector)>floor(endSector)&&std::abs(lz-floor(endSector))<=1.f);
+            if(supported&&(where==CEILING||!liquid)&&(!(environment||wallBudget||material==LiquidMaterial::Acid)||!sky)&&!edited&&(!flatBudget||*flatBudget>0)) {
                 // Drops coming in low stretch along their way.
                 float stretch=where==CEILING?1:1+std::clamp(h/std::max(60.0f,std::abs(fall))*0.6f,0.0f,1.2f);
                 const float angle=decorationSeed?doom_decor::unit(*decorationSeed)*float(2*doomPi):std::atan2(vy,vx);
                 const bool admitted=bloodFloorSplat(lx,ly,(int)endIndex,splat,angle,stretch,where==CEILING,now+t,
-                                                    kind,decorationSeed,!wallBudget,material,source);
+                                                    kind,decorationSeed,!wallBudget,material,source,
+                                                    fatal&&where==CEILING?&fatal->ceilingMark:nullptr);
+                if(admitted&&fatal&&where==CEILING) {
+                    fatal->x=lx;fatal->y=ly;fatal->arrival=now+t;fatal->sector=int(endIndex);
+                }
                 if(admitted&&flatBudget)--*flatBudget;
                 floorSplat=admitted&&where==FLOOR&&!sky;
             }
@@ -191,7 +285,7 @@ static bool throwDrop(float x,float y,float z,float vx,float vy,float vz,float s
     if(decorationSeed&&!environment&&!settings.bloodSpray)return floorSplat;
     if(material==LiquidMaterial::Acid) {
         if(std::count_if(drops.begin(),drops.end(),[](const Drop &d){return d.material==LiquidMaterial::Acid;})>=128)return floorSplat;
-    } else if(!environment) {
+    } else if(!environment&&!fatal) {
         const auto ordinary=[](const Drop &d){return d.material==LiquidMaterial::Blood&&d.source==LiquidSource::Normal;};
         if(std::count_if(drops.begin(),drops.end(),ordinary)>=maxDrops) {
             const auto oldest=std::find_if(drops.begin(),drops.end(),ordinary);
@@ -208,6 +302,182 @@ static bool throwDrop(float x,float y,float z,float vx,float vy,float vz,float s
         drops.back().reactionSector=int(endIndex);
     return floorSplat;
 }
+
+bool startFatalHeadSpray(const mobj_t &thing,const wp_fatal_headshot_t &event) {
+    if(!fatalHeadSprayOn()||suppressHazardCorpseBlood(thing))return false;
+    const auto lifetime=corpseLifetime(&thing);
+    float x,y,z;
+    if(!lifetime||!sampleFatalHeadPose(thing,x,y,z))return false;
+    checkSprayLevel();
+    for(const auto &emitter:fatalHeadEmitters)if(emitter.lifetime==lifetime)return true;
+    for(auto &emitter:fatalHeadEmitters)if(!emitter.lifetime) {
+        const int mode=std::clamp(settings.fatalHeadshotEffects,1,2);
+        const auto &preset=fatalHeadPresets[mode-1];
+        const uint32_t seed=hash32(uint32_t(event.eventId)^uint32_t(event.eventId>>32)^uint32_t(event.deathTic));
+        emitter={lifetime,seed,leveltime,mode,event.tint,preset.drops,preset.walls,preset.flats};
+        return true;
+    }
+    return false;
+}
+
+static void scheduleFatalCeilingDrip(const FatalDropResult &hit,int mode,int tint,uint32_t seed) {
+    if(!hit.ceilingMark||!validCeiling(hit.x,hit.y,hit.sector))return;
+    for(const auto &source:fatalCeilingDrips)
+        if(source.mark&&source.sector==hit.sector&&std::hypot(source.x-hit.x,source.y-hit.y)<8.f)return;
+    for(auto &source:fatalCeilingDrips)if(!source.mark) {
+        const bool horror=mode==2;
+        const int arrival=int(std::ceil(hit.arrival*TICRATE));
+        source={hit.ceilingMark,sprayLevelSerial,seed,hit.sector,tint,
+                arrival+(horror?11:18)+int(seed%(horror?24:35)),arrival+(horror?7:4)*TICRATE,
+                horror?4:2,hit.x,hit.y};
+        return;
+    }
+}
+
+void tickFatalHeadSpray(const mobj_t &thing) {
+    const auto lifetime=corpseLifetime(&thing);
+    if(!lifetime)return;
+    for(auto &emitter:fatalHeadEmitters) {
+        if(emitter.lifetime!=lifetime)continue;
+        const auto &preset=fatalHeadPresets[emitter.mode-1];
+        const int age=leveltime-emitter.born;
+        float x,y,z;
+        if(!fatalHeadSprayOn()||suppressHazardCorpseBlood(thing)||age<0||age>=preset.duration||
+           !sampleFatalHeadPose(thing,x,y,z)) {
+            emitter={};return;
+        }
+        if(paused||menuactive)return;
+        if(fatalHeadTic!=leveltime) {fatalHeadTic=leveltime;fatalHeadDrops=0;}
+        const int rate=age<4?preset.perTic:(emitter.mode==2&&age<8?2:1);
+        const int count=std::min({rate,emitter.drops,12-fatalHeadDrops});
+        if(count<=0)return;
+        const auto saved=impactRandom;
+        impactRandom.seed(hash32(emitter.seed^uint32_t(age)));
+        BloodSourceScope tint(emitter.tint);
+        for(int i=0;i<count;++i) {
+            if(!fatalDropRoom())break;
+            const bool horror=emitter.mode==2;
+            const float angle=randomRange(0,2*doomPi),speed=randomRange(12,horror?97.f:65.f);
+            const float rise=randomRange(-30,horror?325.f:250.f)*(1.f-.45f*age/preset.duration);
+            int noWallMarks=0;
+            FatalDropResult hit;
+            throwDrop(x,y,z,std::cos(angle)*speed,std::sin(angle)*speed,rise,(horror?1.2f:.85f)*headBloodCoverageScale,
+                      randomRange(horror?9.f:5.f,horror?19.f:13.f)*headBloodCoverageScale,BLOOD_SPLAT,
+                      settings.goreWallBlood?&emitter.walls:&noWallMarks,nullptr,DropVisual::Blood,sprayGravity,
+                      &emitter.flats,LiquidMaterial::Blood,LiquidSource::Normal,&hit);
+            scheduleFatalCeilingDrip(hit,emitter.mode,emitter.tint,hash32(emitter.seed+uint32_t(age*4+i)));
+            --emitter.drops;++fatalHeadDrops;
+        }
+        impactRandom=saved;
+        if(!emitter.drops)emitter={};
+        return;
+    }
+}
+
+static void tickFatalCeilingDrips() {
+    if(!fatalHeadSprayOn()) {clearFatalHeadSpray();return;}
+    if(paused||menuactive||fatalCeilingTic==leveltime)return;
+    fatalCeilingTic=leveltime;
+    for(auto &emitter:fatalHeadEmitters)
+        if(emitter.lifetime&&leveltime-emitter.born>=fatalHeadPresets[emitter.mode-1].duration)emitter={};
+    int budget=3;
+    for(auto &source:fatalCeilingDrips) {
+        if(!source.mark)continue;
+        if(source.serial!=r_levelserial||leveltime>=source.end||!validCeiling(source.x,source.y,source.sector)) {
+            source={};continue;
+        }
+        if(leveltime<source.next||budget==0||!fatalDropRoom())continue;
+        const auto saved=impactRandom;
+        impactRandom.seed(source.seed);
+        BloodSourceScope tint(source.tint);
+        int noWallMarks=0,flatMarks=1;
+        FatalDropResult hit;
+        hit.secondary=true;
+        throwDrop(source.x,source.y,units(sectors[source.sector].ceilingheight)-.75f,0,0,-10,.7f,
+                  randomRange(3,6),BLOOD_SPECK,&noWallMarks,nullptr,DropVisual::Blood,sprayGravity,
+                  &flatMarks,LiquidMaterial::Blood,LiquidSource::Normal,&hit);
+        impactRandom=saved;
+        --budget;
+        source.seed=hash32(source.seed+1);
+        source.next=leveltime+25+int(source.seed%31);
+        if(!--source.drops)source={};
+    }
+}
+
+#ifdef DOOM_TEST_DRIVER
+int testFatalHeadDrops(std::array<float,3> *lastOrigin) {
+    if(lastOrigin&&!drops.empty())*lastOrigin={drops.back().x,drops.back().y,drops.back().z};
+    return int(drops.size());
+}
+void testFatalCeilingLifecycle(float x,float y) {
+    auto require=[](bool ok,const char *why){if(!ok)I_Error((char*)"Fatal ceiling fixture: %s",why);};
+    sprayShutdown();
+    checkSprayLevel();
+    const int startTic=leveltime;
+    auto *sector=const_cast<sector_t*>(sectorAt(x,y));
+    const int index=int(sector-sectors),flat=sector->ceilingpic;
+    const fixed_t height=sector->ceilingheight;
+    const float floor=units(sector->floorheight);
+    sector->ceilingheight=sector->floorheight+64*FRACUNIT;
+    auto wallShot=[&] {
+        FatalDropResult hit;
+        int walls=1,flats=1;
+        throwDrop(x,y,floor+32,0,250,0,1,8,BLOOD_SPLAT,&walls,nullptr,DropVisual::Blood,
+                  sprayGravity,&flats,LiquidMaterial::Blood,LiquidSource::Normal,&hit);
+        return walls==0;
+    };
+    require(wallShot(),"particle admits a supported wall mark");
+    WallHit wall;
+    require(firstSolidWall(x,y,floor+20,0,1,0,60,wall,true),"find the fixture wall");
+    auto &middle=sides[lines[wall.line].sidenum[wall.side]].midtexture;
+    const auto texture=middle;
+    middle=0;
+    require(!wallShot(),"invalid wall texture rejects the mark");
+    middle=texture;
+    auto launch=[&](float px) {
+        FatalDropResult hit;
+        int walls=1,flats=1;
+        throwDrop(px,y,floor+32,0,0,330,1,8,BLOOD_SPLAT,&walls,nullptr,DropVisual::Blood,
+                  sprayGravity,&flats,LiquidMaterial::Blood,LiquidSource::Normal,&hit);
+        scheduleFatalCeilingDrip(hit,2,LIQUID_TINT_GREEN,123u);
+        return hit;
+    };
+    sector->ceilingpic=skyflatnum;
+    require(!launch(x).ceilingMark&&!fatalCeilingDrips.front().mark,"sky has neither a mark nor a source");
+    sector->ceilingpic=flat;
+    const auto hit=launch(x);
+    require(hit.ceilingMark&&hit.sector==index&&fatalCeilingDrips.front().mark==hit.ceilingMark,"admitted mark owns a source");
+    const int dropsBefore=int(drops.size()),due=fatalCeilingDrips.front().next;
+    leveltime=due-1;tickFatalCeilingDrips();
+    require(int(drops.size())==dropsBefore&&hit.arrival<due/float(TICRATE),"source waits for the visible mark and first delay");
+    sector->ceilingheight+=8*FRACUNIT;
+    leveltime=due;tickFatalCeilingDrips();tickFatalCeilingDrips();
+    require(int(drops.size())==dropsBefore+1&&std::abs(drops.back().z-(floor+71.25f))<.01f,"one drip from current moving ceiling");
+    require(drops.back().color[1]>drops.back().color[0]&&fatalCeilingDrips.front().drops==3,"drip retains green tint and consumes one slot");
+    sector->ceilingpic=skyflatnum;
+    ++leveltime;tickFatalCeilingDrips();
+    require(!fatalCeilingDrips.front().mark,"invalidated ceiling cancels source");
+    sector->ceilingpic=flat;
+    for(int i=0;i<5;++i)require(launch(x+i*10.f).ceilingMark!=0,"queue additional separated sources");
+    const int beforeBudget=int(drops.size());
+    leveltime=fatalCeilingDrips.front().next;
+    tickFatalCeilingDrips();tickFatalCeilingDrips();
+    require(int(drops.size())==beforeBudget+3,"global drip budget is three per tic");
+    const int expired=fatalCeilingDrips.front().end;
+    leveltime=expired;tickFatalCeilingDrips();
+    require(!fatalCeilingDrips.front().mark,"sources expire by their deadline");
+    drops.resize(maxDrops);
+    require(!launch(x).ceilingMark&&drops.size()==maxDrops,"full particle capacity leaves existing effects in place");
+    drops.clear();
+    require(launch(x).ceilingMark!=0,"queue a new mark before disabling the feature");
+    const auto mode=settings.fatalHeadshotEffects;
+    settings.fatalHeadshotEffects=0;tickFatalCeilingDrips();
+    require(std::none_of(fatalCeilingDrips.begin(),fatalCeilingDrips.end(),[](const auto &s){return s.mark!=0;}),"disable clears every source");
+    settings.fatalHeadshotEffects=mode;
+    sector->ceilingheight=height;leveltime=startTic;
+    sprayShutdown();
+}
+#endif
 
 void wallBloodDrop(float x,float y,float z,float nx,float ny,uint32_t seed) {
     checkSprayLevel();
@@ -531,7 +801,8 @@ void combatHeadBlood(const wp_damage_event_t &event) {
     int wallBudget=p_wp_balance.headWallMarks;
     float scale=p_wp_balance.headBloodScale/100.f;
     if(settings.bloodSpray) {
-        for(int i=0;i<(int)std::ceil(6*scale);++i) {
+        wallBudget*=2;
+        for(int i=0;i<2*(int)std::ceil(6*scale);++i) {
             bool fast=i%6==5;
             float spread=fast?0.42f:1.45f;
             float a=std::atan2(dy,dx)+randomRange(-spread,spread)+(i%3==0?doomPi:0);
@@ -548,7 +819,7 @@ void combatHeadBlood(const wp_damage_event_t &event) {
         if(!firstSolidWall(x,y,z,ux,uy,0,(float)p_wp_balance.headWallReach,hit))continue;
         WallSpan span;if(!wallSpan(lines[hit.line],hit.side,hit.section,span)||span.texture<=0||span.texture==skytexture||z<span.bottom||z>span.top)continue;
         if(SV_Active()&&SV_Trace(x,y,z,ux*hit.t,uy*hit.t,0,nullptr,nullptr)<.98f)continue;
-        bloodWallSplat(hit,x+ux*hit.t,y+uy*hit.t,z,randomRange(12,19)*scale,1,gameSeconds(),BLOOD_SPLAT,true);
+        bloodWallSplat(hit,x+ux*hit.t,y+uy*hit.t,z,randomRange(12,19)*scale*headBloodCoverageScale,1,gameSeconds(),BLOOD_SPLAT,true);
         --wallBudget;++combatFeedbackStats.wallSplats;
     }
 }
@@ -759,6 +1030,7 @@ static void tickProceduralGibletReactions() {
 }
 void watchSpray() {
     checkSprayLevel();
+    if(settings.fatalHeadshotEffects)tickFatalCeilingDrips();
     if(!acidLiquidOn())clearAcidVisuals();
     tickAcidCoatings();
     const bool goreOnly=settings.accelerated&&advancedGoreMode(settings)&&settings.blood&&totalkills<200;
@@ -872,7 +1144,7 @@ void buildSpray(const Uniforms &camera) {
         } else pixelBlock(particleVertices,camera,x,y,z,d.size,tall,lit,false,&d.color);
     }
 }
-void sprayShutdown() {clearAcidVisuals();drops.clear();slides.clear();clearGiblets();resetBlastCapture();}
+void sprayShutdown() {clearFatalHeadSpray();clearAcidVisuals();drops.clear();slides.clear();clearGiblets();resetBlastCapture();}
 } // namespace doom3d
 
 #ifdef DOOM_TEST_DRIVER

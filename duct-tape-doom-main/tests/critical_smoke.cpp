@@ -16,6 +16,7 @@ extern "C" {
 #include "m_argv.h"
 extern int p_player_surface_damage,p_monster_surface_damage;
 void P_ExplodeMissile(mobj_t*);
+extern int prndindex;
 }
 #include <SDL3/SDL_main.h>
 #include <cstdlib>
@@ -33,6 +34,7 @@ static bool visualSevere=false;
 static bool visualSawCut=false;
 static bool acidMode=false,visualAcid=false;
 static bool environmentalCorpseMode=false;
+static bool fatalHeadshotMode=false,visualFatalHeadshots=false;
 static bool incendiaryMode=false,visualIncendiary=false,incendiaryLargeMode=false;
 static bool visualFeedback=false;
 static bool vileMode=false,visualVile=false;
@@ -778,6 +780,149 @@ static void impAvoidanceIntegration() {
     P_RemoveMobj(blocker);P_RemoveMobj(source);
     std::printf("PASS imp avoidance integration (%d checks)\n",checks);
 }
+static int fatalNotifications;
+static void fatalHeadshotIntegration() {
+    settings.accelerated=settings.deathRagdoll=settings.blood=settings.bloodSpray=1;
+    settings.deathBlast=settings.goreLevel=settings.voxelModels=0;
+    levelSerial=r_levelserial;
+    floors.resize(1);
+    const auto &blood=sprites[Game_Sprite(GAME_SPRITE_BLOOD)];
+    for(int frame=0;frame<blood.numframes;++frame)patch(firstspritelump+blood.spriteframes[frame].lump[0]);
+    const auto &pain=states[mobjinfo[MT_POSSESSED].painstate];
+    const auto &painSprite=sprites[pain.sprite].spriteframes[pain.frame&FF_FRAMEMASK];
+    for(int rotation:{0,2,4})patch(firstspritelump+painSprite.lump[rotation]);
+    R_GoreForget=corpseLifecycleEvent;
+    P_WeakpointTargetAllowed=nullptr;
+    P_WeakpointConfigure(0,0,0);
+    auto *player=players[consoleplayer].mo;
+    auto spawn=[] {
+        auto *actor=P_SpawnMobj(fx(40),fx(128),ONFLOORZ,MT_POSSESSED);
+        actor->angle=ANG270;
+        return actor;
+    };
+    const auto strike=[&](mobj_t *actor,wp_region_t region,int confidence,int damage,wp_damage_kind_t kind=WP_BULLET) {
+        wp_damage_event_t event{};
+        event.target=actor;event.source=event.inflictor=player;event.kind=kind;event.baseDamage=damage;
+        event.impact={region,confidence,units(actor->x),units(actor->y),units(actor->z)+46.f};
+        P_WeakpointResolve(&event);P_WeakpointDealDamage(&event);
+    };
+    auto install=[] {
+        P_FatalHeadshotVisual=+[](const mobj_t *actor,const wp_fatal_headshot_t *event) {
+            check((actor->flags&MF_CORPSE)&&actor->height*4==fx(event->originalHeight)&&event->healthBefore>0&&
+                  event->healthAfter<=0&&event->impact.region==WP_HEAD,"death callback retains the original geometry after cleanup");
+            ++fatalNotifications;captureFatalHeadshot(actor,event);captureFatalHeadshot(actor,event);
+        };
+    };
+    settings.fatalHeadshotEffects=1;install();
+    for(auto region:{WP_BODY,WP_UNKNOWN,WP_FACE,WP_BRAIN}) {
+        auto *actor=spawn();strike(actor,region,100,actor->health);P_RemoveMobj(actor);
+    }
+    auto *actor=spawn();strike(actor,WP_HEAD,99,actor->health);P_RemoveMobj(actor);
+    actor=spawn();strike(actor,WP_HEAD,100,actor->health,WP_ROCKET_SPLASH);P_RemoveMobj(actor);
+    actor=spawn();strike(actor,WP_HEAD,100,1,WP_SHOTGUN_PELLET);
+    strike(actor,WP_BODY,100,actor->health,WP_SHOTGUN_PELLET);P_RemoveMobj(actor);
+    check(fatalNotifications==0,"body, low-confidence, splash and earlier nonlethal head pellets are rejected");
+    auto oldDamageHit=R_DamageHit;
+    R_DamageHit=+[](mobj_t *target,mobj_t *inflictor,mobj_t *source,int) {
+        R_DamageHit=nullptr;P_DamageMobj(target,inflictor,source,target->health);
+    };
+    actor=spawn();strike(actor,WP_HEAD,100,actor->health);P_RemoveMobj(actor);R_DamageHit=oldDamageHit;
+    check(fatalNotifications==0,"nested ordinary damage cannot claim the outer anatomical hit");
+
+    std::array<int,7> baseline{};
+    for(int mode=0;mode<=2;++mode) {
+        bodyMotionShutdown();sprayShutdown();settings.fatalHeadshotEffects=mode;
+        if(mode)install();else P_FatalHeadshotVisual=nullptr;
+        actor=spawn();watchBodies();
+        const int initialKills=player->player->killcount;
+        rndindex=prndindex=37;
+        strike(actor,WP_HEAD,100,actor->health);
+        const int gameRng=prndindex,uiRng=rndindex;
+        const int nativeState=int(actor->state-states);
+        watchBodies();
+        check(prndindex==gameRng&&rndindex==uiRng&&actor->state==&states[nativeState],"cosmetic tick preserves RNG and native state");
+        std::array<int,7> actual{actor->health,player->player->killcount-initialKills,actor->momx,actor->momy,actor->momz,nativeState,gameRng};
+        if(!mode) {
+            baseline=actual;
+            check(!testRagdollHeadFall(actor),"Off uses the existing geometric fall selection");
+        } else check(actual==baseline,"Off, Natural and Horror have identical gameplay results");
+        if(mode) {
+            std::array<float,3> first{},next{};
+            const int count=testFatalHeadDrops(&first);
+            check(testRagdollHeadFall(actor)&&count==(mode==1?2:3),"head fall admits only the mode's initial spray; duplicate callback adds none");
+            watchBodies();check(testFatalHeadDrops()==count,"repeated watches create no droplets");
+            ++leveltime;watchBodies();
+            check(testFatalHeadDrops(&next)>count&&first!=next,"droplets follow changing solved head coordinates");
+            P_RemoveMobj(actor);++leveltime;watchBodies();watchSpray();
+            check(testFatalHeadDrops()==(mode==1?4:6),"removed corpse cannot emit new droplets");
+        } else {P_RemoveMobj(actor);++leveltime;}
+    }
+    check(fatalNotifications==2,"one visual event per enabled fatal health transition");
+
+    bodyMotionShutdown();sprayShutdown();
+    std::array<mobj_t*,6> victims{};
+    for(auto &victim:victims)victim=spawn();
+    watchBodies();
+    for(auto *victim:victims)strike(victim,WP_HEAD,100,victim->health);
+    watchBodies();
+    check(testFatalHeadDrops()==12,"six Horror deaths share the twelve-drop tic budget");
+    for(auto *victim:victims) {
+        corpseLifecycleEvent(victim,0);
+        victim->flags=(victim->flags&~MF_CORPSE)|MF_SHOOTABLE;
+        victim->health=1;P_SetMobjState(victim,S_POSS_STND);
+    }
+    ++leveltime;watchBodies();
+    check(testFatalHeadDrops()==12&&std::none_of(victims.begin(),victims.end(),hasRagdoll),"raising corpses clears their emitters");
+    for(auto *victim:victims)P_RemoveMobj(victim);
+    testFatalCeilingLifecycle(40,128);
+    P_FatalHeadshotVisual=nullptr;
+    std::printf("PASS fatal headshot integration (%d checks and ceiling lifecycle fixture)\n",checks);
+}
+
+static void fatalHeadshotVisualFrame() {
+    if(floors.empty()||levelSerial!=r_levelserial)return;
+    static mobj_t *actor=nullptr;
+    static int born=-1,last=-1;
+    if(last==leveltime)return;
+    last=leveltime;
+    auto capture=[](const char *name) {
+        visualCapture=output+"/"+name+".png";
+        I_Render3DScreenshotTo(visualCapture.c_str());
+    };
+    if(!actor) {
+        auto *player=players[consoleplayer].mo;
+        check(P_TeleportMove(player,fx(40),fx(32)),"place visual fixture camera");
+        player->z=player->floorz;player->angle=ANG90;
+        player->player->viewz=player->z+41*FRACUNIT;
+        actor=P_SpawnMobj(fx(40),fx(96),ONFLOORZ,MT_POSSESSED);
+        actor->angle=ANG270;actor->health=1;
+        const auto &sprite=sprites[actor->sprite].spriteframes[actor->frame&FF_FRAMEMASK];
+        auto &image=patch(firstspritelump+sprite.lump[0]);
+        doom_joints::Head head{};
+        check(doom_joints::findHead(image.pixels.data(),image.width,image.height,image.left,image.top,head),"locate stock head artwork");
+        const int column=int(std::floor(head.middle+image.left));
+        int row=0;while(row<image.height&&!solid(image,column,row))++row;
+        const float z=units(actor->z);
+        woundView(actor,player,image,false,40,96,z,z+image.top,z+image.top-image.height,1,0);
+        watchBodies();
+        P_WeakpointBeginShot(player,wp_pistol);
+        shoot(player,40+column+.5f-image.left,96,z+image.top-row-.5f);
+        P_WeakpointEndShot();
+        check(actor->health<=0,"real P_BulletAttack kills the visual fixture actor");
+        born=leveltime;
+        return;
+    }
+    const int age=leveltime-born;
+    if(age==3) {
+        check(testRagdollHeadFall(actor),"real hitscan selected anatomical head fall");
+        capture("headshot-collapse");
+    }
+    if(age==9)capture("headshot-spray");
+    if(age==38)capture("headshot-deposits");
+    if(age==70)capture("headshot-ceiling");
+    if(age==85) {std::printf("PASS accelerated fatal headshot smoke (%d checks)\n",checks);I_Quit();}
+}
+
 static void environmentalCorpseIntegration() {
     using corpse_environment::Medium;
     settings.accelerated=settings.environmentalCorpseReactions=1;
@@ -905,6 +1050,8 @@ extern "C" void I_TestFrame() {
     if(visualVile){vileVisualFrame();return;}
     if(acidMode){acidIntegration();I_Quit();return;}
     if(environmentalCorpseMode){environmentalCorpseIntegration();I_Quit();return;}
+    if(fatalHeadshotMode){fatalHeadshotIntegration();I_Quit();return;}
+    if(visualFatalHeadshots){fatalHeadshotVisualFrame();return;}
     if(visualAcid){acidVisualFrame();return;}
     if(incendiaryMode){incendiaryIntegration();I_Quit();return;}
     if(incendiaryLargeMode){incendiaryLargeMap();I_Quit();return;}
@@ -930,6 +1077,8 @@ int main(int argc,char **argv) {
     flashlightAwarenessMode=argc==5&&!std::strcmp(argv[4],"--flashlight-awareness");
     impAvoidanceMode=argc==5&&!std::strcmp(argv[4],"--imp-avoidance");
     environmentalCorpseMode=argc==5&&!std::strcmp(argv[4],"--environmental-corpses");
+    fatalHeadshotMode=argc==5&&!std::strcmp(argv[4],"--fatal-headshots");
+    visualFatalHeadshots=argc==5&&!std::strcmp(argv[4],"--visual-fatal-headshots");
     visualFeedback=argc==5&&!std::strcmp(argv[4],"--visual-feedback");
     const bool goreSolid=argc==5&&!std::strcmp(argv[4],"--gore-g1-solid");
     solidMode=solidMode||goreSolid;
@@ -955,7 +1104,7 @@ int main(int argc,char **argv) {
     visualElemental2=argc==5&&!std::strcmp(argv[4],"--visual-elemental2");
     e1m8Mode=argc==5&&(std::string(argv[4])=="--e1m8-floor"||std::string(argv[4])=="--e1m8-exit"||std::string(argv[4])=="--e1m8-exit-snap");e1m8Exit=e1m8Mode&&std::string(argv[4]).find("--e1m8-exit")==0;e1m8Snap=e1m8Mode&&std::string(argv[4])=="--e1m8-exit-snap";
     corpseIntegrationMode=argc==5&&!std::strcmp(argv[4],"--corpse-integration");
-    visual=corpseIntegrationMode||e1m8Mode||visualElemental2||visualElemental||visualEyes||visualSurvival||visualFeedback||visualEnhanced||visualSevere||visualSawCut||visualAcid||visualIncendiary||visualVile||visualSoul||(argc==5&&!std::strcmp(argv[4],"--visual"));
+    visual=visualFatalHeadshots||corpseIntegrationMode||e1m8Mode||visualElemental2||visualElemental||visualEyes||visualSurvival||visualFeedback||visualEnhanced||visualSevere||visualSawCut||visualAcid||visualIncendiary||visualVile||visualSoul||(argc==5&&!std::strcmp(argv[4],"--visual"));
     elementalMode=argc==5&&!std::strcmp(argv[4],"--elemental");
     eyeMode=argc==5&&!std::strcmp(argv[4],"--eye-injuries");
     if(argc==5&&std::string(argv[4]).find("--settings-")==0)settingsCase=argv[4];
@@ -966,6 +1115,7 @@ int main(int argc,char **argv) {
     f=std::fopen(graphics.c_str(),"w");if(!f)return 2;
     std::fputs(visual?"accelerated 1\ncritical_parts 1\nwounds 1\nvoxel_models 0\nhit_flinch 0\neye_adaptation 0\n":"accelerated 0\n",f);
     if(visualSoul)std::fputs("revenant_soul_release 1\nfps 0\n",f);
+    if(visualFatalHeadshots)std::fputs("ragdoll_deaths 1\nfatal_headshot_effects 2\nblood 1\nblood_spray 1\nfullscreen 0\nfps 0\n",f);
     if(visualSawCut)std::fputs("wounds 0\nfullscreen 0\nmonster_weapon_vulnerabilities 1\nblood 1\nblood_spray 1\n",f);
     if(incendiaryMode||visualIncendiary||incendiaryLargeMode)
         std::fputs("incendiary_barrels 1\nfullscreen 0\nblood 0\nblood_spray 0\nelemental_combat_fx 0\nelemental_damage_over_time 0\n",f);

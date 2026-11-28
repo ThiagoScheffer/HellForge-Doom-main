@@ -86,6 +86,7 @@ struct Sweep {
     bool found=false;
     std::array<float,crossingLimit> crossings{};
     size_t count=0;
+    bool blood=false;
 
     void accept(float t,Vec3 center,Vec3 contact,Vec3 normal,SurfaceRef ref,bool mark) {
         if(t<0||t>1||(found&&t>=hit.fraction))return;
@@ -150,7 +151,7 @@ struct Sweep {
         const Vec3 contact={x+ux*u,y+uy*u,center.z};
         center={contact.x+normal.x*radius,contact.y+normal.y*radius,contact.z};
         WallSpan span;
-        const bool mark=!end&&wallSpan(line,side,section,span)&&span.texture>0&&span.texture<numtextures&&
+        const bool mark=!end&&wallSpan(line,side,section,span,blood)&&span.texture>0&&span.texture<numtextures&&
                         span.texture!=skytexture&&contact.z>=span.bottom&&contact.z<=span.top;
         accept(t,center,contact,normal,{Surface::Wall,index,side,section},mark);
     }
@@ -167,8 +168,8 @@ struct Sweep {
         const auto plane=[&](bool top,float z,float time) {
             if(time>last)return;
             const int pic=top?sector->ceilingpic:sector->floorpic;
-            const bool hazardous=!top&&settings.environmentalGibletReactions&&
-                enabledCorpseMedium(sector)!=corpse_environment::Medium::None;
+            const bool hazardous=!top&&(blood?suppressHazardFloorBlood(index):settings.environmentalGibletReactions&&
+                enabledCorpseMedium(sector)!=corpse_environment::Medium::None);
             const auto type=pic==skyflatnum?Surface::Sky:!top&&(liquid(index)||hazardous)?Surface::Liquid:
                 top?Surface::Ceiling:Surface::Floor;
             Vec3 center=pointAt(a,b,time),contact=center;
@@ -183,8 +184,8 @@ struct Sweep {
     }
 };
 
-bool traceGiblet(Vec3 a,Vec3 b,float radius,TraceHit &out) {
-    const auto stop=[&](){++metrics.queryStops;out={};return true;};
+bool traceGiblet(Vec3 a,Vec3 b,float radius,TraceHit &out,bool blood=false) {
+    const auto stop=[&](){if(!blood)++metrics.queryStops;out={};return true;};
     if(!worldPoint(a)||!worldPoint(b)||!std::isfinite(radius)||radius<=0||radius>3||
        !blockmap||!blockmaplump||bmapwidth<=0||bmapheight<=0||lineSeen.size()!=size_t(numlines))return stop();
     const double ox=units(bmaporgx),oy=units(bmaporgy);
@@ -197,6 +198,7 @@ bool traceGiblet(Vec3 a,Vec3 b,float radius,TraceHit &out) {
     const int y0=int(std::max(0.,by0)),y1=int(std::min(double(bmapheight-1),by1));
     if(++stamp==0){std::fill(lineSeen.begin(),lineSeen.end(),0);++stamp;}
     Sweep sweep{a,b,radius};
+    sweep.blood=blood;
     int candidates=0, entries=0;
     for(int y=y0;y<=y1;++y)
         for(int x=x0;x<=x1;++x)
@@ -206,7 +208,7 @@ bool traceGiblet(Vec3 a,Vec3 b,float radius,TraceHit &out) {
                 if(index<0||index>=numlines||lineSeen[index]==stamp)continue;
                 lineSeen[index]=stamp;
                 if(++candidates>candidateLimit)return stop();
-                ++metrics.candidates;
+                if(!blood)++metrics.candidates;
                 sweep.wall(index);
                 if(sweep.count>sweep.crossings.size())return stop();
             }
@@ -501,6 +503,10 @@ static void prepareGibletLevel(bool uploadTexture) {
     atlasStatus=loadAtlas(uploadTexture)?"textured":"atlas_unavailable";
 }
 void prepareGiblets() {prepareGibletLevel(true);}
+bool traceBloodDrop(Vec3 from,Vec3 to,TraceHit &hit) {
+    if(lineSeen.size()!=size_t(numlines))lineSeen.resize(numlines);
+    return traceGiblet(from,to,.35f,hit,true);
+}
 int activeGiblets() {return int(giblets.activeCount());}
 int restingGiblets() {return int(giblets.restingCount());}
 int stationaryGiblets() {return int(giblets.stationaryCount());}

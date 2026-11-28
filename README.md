@@ -109,6 +109,12 @@ kill-count monsters. The limits are resource policies, not measured FPS gains.
 
 ### Physical Bodies 1.0 — environmental contacts and stable ragdolls
 
+**Fatal Headshot Effects** is an opt-in control under **F4 → Combat → Deaths**.
+Natural and Horror use the moving head of supported ragdolls to place a short
+blood spray on confirmed lethal headshots. With Blood and Blood spray enabled,
+droplets can mark nearby surfaces and fresh ceiling marks can drip briefly.
+[Fatal Headshot Reactions implementation and playtest](docs/changes/FATAL-HEADSHOT-REACTIONS.md)
+
 Ragdoll deaths bring the original supported monster sprites into an articulated
 relief representation without requiring replacement 3D models. Natural and
 Cinematic modes build on that foundation with more coordinated settling after

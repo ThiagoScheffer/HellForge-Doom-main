@@ -31,6 +31,15 @@ typedef struct {
 } wp_damage_event_t;
 typedef struct {
     wp_impact_t impact;
+    uint64_t eventId,dischargeId;
+    int targetType,healthBefore,healthAfter,tint,deathTic;
+    float originX,originY,originZ,originalHeight;
+} wp_fatal_headshot_t;
+extern void (*P_FatalHeadshotVisual)(const mobj_t*,const wp_fatal_headshot_t*);
+int P_WeakpointCaptureFatalHeadshot(const wp_damage_event_t*,const mobj_t*,int before,int after,wp_fatal_headshot_t*);
+void P_DamageMobjWeakpoint(const wp_damage_event_t*);
+typedef struct {
+    wp_impact_t impact;
     float directionX,directionY;
     int tint;
     int targetType;
