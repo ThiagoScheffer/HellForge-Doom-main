@@ -51,6 +51,9 @@ layout(location=10) VARYING vec3 vToEye;
 
 float saturate(float x) {return clamp(x,0.0,1.0);}
 vec3 saturate(vec3 x) {return clamp(x,vec3(0.0),vec3(1.0));}
+float signalGlow(float time) {
+    return mix(0.12,1.0,0.5-0.5*cos(time*2.617994)); // One soft blink every 2.4 seconds.
+}
 // GLSL leaves % undefined for negative operands.
 ivec2 wrapTexel(ivec2 p,ivec2 size) {return p-size*ivec2(floor(vec2(p)/vec2(size)));}
 // Ordered 4x4 dither threshold in (0,1), for retro fades instead of smooth alpha.

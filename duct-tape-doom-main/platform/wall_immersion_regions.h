@@ -5,7 +5,7 @@
 #include <cstring>
 
 namespace doom_wall_immersion {
-enum class Effect : uint8_t { BleedingBody, CorpseAmbience, SkullEyes, FixedSkullSwitch, ReactiveEyes, RedLED, GreenLED, Fluorescent };
+enum class Effect : uint8_t { BleedingBody, CorpseAmbience, SkullEyes, FixedSkullSwitch, ReactiveEyes, RedLED, GreenLED, Fluorescent, SignalLED };
 
 using Rect=std::array<int,4>;
 struct EyePair { float lx,ly,rx,ry,width,height,tilt; };
@@ -43,6 +43,7 @@ inline constexpr Artwork artworks[]={
     {"DOOR15_1",E::RedLED,64,128,0x9addabe8, {{{39,2,50,13},{31,77,33,87},{8,109,13,111},{51,101,56,111}}}},
     {"DOOR15_2",E::RedLED,64,128,0x4c20f12f, {{{39,2,50,13},{31,77,33,87},{8,101,13,111},{51,101,56,111}}}},
     {"DOOR15_3",E::GreenLED,64,128,0xd57d9ee1, {{{9,82,11,84},{12,82,14,84},{15,82,17,84}}}},
+    {"RW33_2", E::SignalLED,64,128,0x51bbb418, {{{46,99,51,103}}}},
     {"RW38_1", E::Fluorescent,64,128,0xf0f05578, {{{5,2,60,12}}}},
     {"RW38_2", E::Fluorescent,64,128,0xf5be8b48, {{{5,116,60,126}}}},
     {"RW38_3", E::Fluorescent,64,128,0x34333573, {{{3,120,29,124},{35,120,61,124}}}},

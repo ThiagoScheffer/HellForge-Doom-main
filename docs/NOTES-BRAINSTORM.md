@@ -409,7 +409,7 @@ focus on implementation and correct guided details here so vscode codex will wri
 
 adjust acid and lava bubbles size much bigger - current cannot be seem - too small
 
-acid bubbles and lava bubbles ->
+
 
 sames as commit 9083cb569c926dc271cca3f7fd7d250f6e05c970: Deimos fog now covers outdoor decorations and monsters at the same depth as the surrounding walls.
 what need to fix: Other foggy atmosphere like Burning city or Hell - need same fix, so any foggy ambient can make immersive monster and items.
@@ -477,12 +477,12 @@ check("splashes","Splashes",&s.splashes,"Ripple rings where things land, wade or
 					we could link it to create a nice bubble out and a better ripples effect that matches it, also move options
 like bubble acid and lava to the correct liquid settings, since it affect liquids.
 					
-quick just: make the pupils of this texture sw2_7 to follow the player like the sw2_8
+quick just: make the pupils of this texture sw2_7 to follow the player like the sw2_8, do not change texture or shape, only increase the effect immersion of the eyes following the player.
 
-Liquid footsteps not working: fwater1,blood1,  what pools a
+Liquid footsteps not working: fwater1 watter pools,blood1 pools,slime01 slime pools same as mud - these textures pools after player waking on it, should make the footstepswork after walking out.
 
 emissive text improvement:
-rw33_2 - eletric walltexture: add a red soft blinking effect to the red dot like a signal.
+rw33_2 - eletric walltexture: add a emissive red soft blinking effect to the red dot like a signal.
 
 optimization:
 whem monster respawn or ressurect - clean blood to free memory

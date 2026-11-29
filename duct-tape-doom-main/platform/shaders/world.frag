@@ -74,7 +74,7 @@ layout(std140,set=3,binding=2) uniform Fog FOG_BLOCK;
 // Profiled nonliquids store patch bounds in frameMean.rgb and cycleMean.r,
 // and the artwork variant in cycleMean.g.
 // Material 1 remains ice floors (iceFlat): deep grooves, glassy shine.
-layout(std140,set=3,binding=3) uniform Blend { float blend; vec4 weaponProbe[6]; vec4 frameMean; vec4 cycleMean; };
+layout(std140,set=3,binding=3) uniform Blend { float blend; layout(offset=8) float signalLED; vec4 weaponProbe[6]; vec4 frameMean; vec4 cycleMean; };
 layout(location=0) out vec4 outColor;
 #define BLOCKERS
 #include "indexed.glsl"
@@ -351,6 +351,7 @@ void main() {
             emission=0.0;
         }
         emission*=unpackUnorm4x8(vLampTint).a*living.glowTransmission;
+        if(signalLED>0.0&&emission>0.0) emission*=signalGlow(c.fog.w);
         emission=max(emission,edgeGlow);
         illumination=max(illumination,vec3(emission));
     }

@@ -366,7 +366,7 @@ static void preservePressedSkullFaces(const std::vector<ImmersivePatch> &patches
 }
 
 struct PatchEmission {
-    uint64_t led=0,diffuse=0,skullEyes=0;
+    uint64_t led=0,diffuse=0,skullEyes=0,signal=0;
 };
 
 static PatchEmission correctPatchEmission(const std::vector<ImmersivePatch> &patches,
@@ -384,7 +384,8 @@ static PatchEmission correctPatchEmission(const std::vector<ImmersivePatch> &pat
             }
             continue;
         }
-        if(art.effect!=Effect::RedLED&&art.effect!=Effect::GreenLED&&art.effect!=Effect::Fluorescent)continue;
+        const bool signal=art.effect==Effect::SignalLED;
+        if(!signal&&art.effect!=Effect::RedLED&&art.effect!=Effect::GreenLED&&art.effect!=Effect::Fluorescent)continue;
         const Rect body=clippedArtwork(patch,{0,0,art.width,art.height},w,h);
         for(int y=body[1];y<body[3];++y)for(int x=body[0];x<body[2];++x) {
             const size_t i=(size_t)y*w+x;
@@ -401,6 +402,11 @@ static PatchEmission correctPatchEmission(const std::vector<ImmersivePatch> &pat
                     if(r>=110&&g>=90&&r>=g&&r-g<=85&&b<g*.85f) {
                         mask[i]=(byte)std::clamp(72+(r+g-200)*3/4,72,144);
                         emission.diffuse+=mask[i];
+                    }
+                } else if(signal) {
+                    if(r>g*2&&r>b*2) {
+                        mask[i]=255;
+                        emission.signal+=mask[i];
                     }
                 } else if(art.effect==Effect::RedLED?(r>g*2&&r>b*2):(g>r*1.4f&&g>b*1.2f)) {
                     // Match the stock door panel's saturation and brightness curve.
@@ -726,13 +732,14 @@ Image &wallImage(int index) {
     int next;bool animated=P_PicAnimationNext(true,index,&next)>0;
     Image &image=speckledPanel(images.emplace(index,upload(w,h,pixels.data(),0,0,glowing?mask.data():nullptr,nullptr,
         glass.empty()?nullptr:glass.data(),true)).first->second,name,false);
-    if(patchEmission.led||patchEmission.diffuse||patchEmission.skullEyes) {
+    image.signalLED=patchEmission.signal>0;
+    if(patchEmission.led||patchEmission.diffuse||patchEmission.skullEyes||patchEmission.signal) {
         const float pixels255=float(w)*h*255.f;
         const float led=patchEmission.led/pixels255,diffuse=patchEmission.diffuse/pixels255;
         const float total=image.emissionCoverage;
-        const float generic=std::max(0.f,total-led-diffuse-patchEmission.skullEyes/pixels255);
+        const float generic=std::max(0.f,total-led-diffuse-(patchEmission.skullEyes+patchEmission.signal)/pixels255);
         // Only treat the corrected part as a small indicator or diffuser.
-        // Skull eyes glow on the surface only.
+        // Skull eyes and the signal LED glow on the surface only.
         if(total>0.f)image.emissionWeight=(generic*image.emissionWeight+
             led*std::min(.45f,led*8.f)+diffuse*.5f*std::clamp(diffuse*8.f,.25f,1.f))/total;
     }
@@ -973,6 +980,7 @@ int translucentWallImage(int index) {
     for(size_t i=1;i<pixels.size();i+=2)pixels[i]=(byte)((pixels[i]+1)/2);
     Image result=upload(source.width,source.height,pixels.data(),0,0,
         source.emission.empty()?nullptr:source.emission.data(),nullptr,nullptr,true);
+    result.signalLED=source.signalLED;
     images.emplace(key,std::move(result));return key;
 }
 namespace {

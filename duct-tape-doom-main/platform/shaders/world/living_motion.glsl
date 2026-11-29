@@ -141,6 +141,7 @@ float engravedEyes(bool stone,uint variant,vec2 tile,bool morph,bool pulse,float
     vec3 viewer=fixedSocket&&weaponProbe[0].w>0.0?weaponProbe[0].xyz:c.eye.xyz;
     vec3 toward=viewer-origin;
     vec2 aim=vec2(dot(toward,normalize(worldU)),dot(toward,normalize(worldV)));
+    if(fixedSocket&&variant==0u)aim*=1.6;
     vec2 gaze=morph?clamp(aim/(abs(dot(toward,normal))+13.0),vec2(-0.85),vec2(0.85)):vec2(0);
     ivec3 cell=ivec3(floor(origin*0.125+vec3(0.313,0.423,0.317)));
     float seed=float(tileHash(cell.xy,uint(cell.z))&65535u)/65536.0;
