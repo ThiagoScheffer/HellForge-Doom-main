@@ -367,6 +367,7 @@ static void preservePressedSkullFaces(const std::vector<ImmersivePatch> &patches
 
 struct PatchEmission {
     uint64_t led=0,diffuse=0,skullEyes=0,signal=0,painted=0;
+    uint64_t signalEmitter=0; // Only fingerprint-validated SignalLED artwork casts light.
 };
 
 static PatchEmission correctPatchEmission(const std::vector<ImmersivePatch> &patches,
@@ -422,6 +423,7 @@ static PatchEmission correctPatchEmission(const std::vector<ImmersivePatch> &pat
                     if(r>g*2&&r>b*2) {
                         mask[i]=255;
                         emission.signal+=mask[i];
+                        emission.signalEmitter+=mask[i];
                     }
                 } else if(art.effect==Effect::RedLED?(r>g*2&&r>b*2):(g>r*1.4f&&g>b*1.2f)) {
                     // Match the stock door panel's saturation and brightness curve.
@@ -763,6 +765,36 @@ Image &wallImage(int index) {
     setWallImmersion(image,patches,owners,frame,frameWidth,frameHeight);
     image.switchIndicator=doom_switch_texture(name);
     classifyEmission(image,name,false,explicitHash,patchEmission);
+    // Promote only single-category artwork. Painted details (including
+    // blinking painted lights) and skull eyes remain surface-only.
+    // Keep switches, key-door policy and user-supplied masks authoritative.
+    if(!explicitHash&&!image.switchIndicator&&
+       strncmp(name,"DOORBLU",7)&&strncmp(name,"DOORRED",7)&&strncmp(name,"DOORYEL",7)) {
+        const float pixels255=float(w)*h*255.f;
+        const uint64_t excluded=patchEmission.skullEyes+patchEmission.painted+
+            (patchEmission.signal-patchEmission.signalEmitter);
+        const auto kind=doom_material_light::artworkKind(image.emissionCoverage,
+            patchEmission.led/pixels255,patchEmission.diffuse/pixels255,
+            excluded/pixels255,patchEmission.signalEmitter/pixels255);
+        if(kind!=doom_material_light::Kind::None) {
+            image.emissionWeight=doom_material_light::artworkWeight(kind,image.emissionCoverage,image.emissionWeight);
+            image.lightMaterial=kind;
+        }
+    }
+    // Optional diagnostic: report the actual composed texture, not just its patch name.
+    if(M_CheckParm((char*)"-signalsourceaudit")) {
+        const bool signalPatch=std::any_of(patches.begin(),patches.end(),[](const ImmersivePatch &patch) {
+            return std::strcmp(patch.art->name,"RW33_2")==0;
+        });
+        if(signalPatch||image.signalLED||std::strcmp(name,"METAL3")==0) {
+            fprintf(stderr,"Signal material %s: validated_RW33_2=%d signal_texels=%.2f total_coverage=%.6f weight=%.6f kind=%u signal_profile=%d explicit_mask=%d excluded_texels=%.2f center=(%.2f,%.2f)\n",
+                name,int(signalPatch),double(patchEmission.signalEmitter)/255.0,
+                image.emissionCoverage,image.emissionWeight,unsigned(image.lightMaterial),
+                int(image.lightMaterial==doom_material_light::Kind::Signal),int(explicitHash!=0),
+                double(patchEmission.skullEyes+patchEmission.painted+patchEmission.signal-patchEmission.signalEmitter)/255.0,
+                image.emissionU,image.emissionV);
+        }
+    }
     image.skyArtwork=classifySkyArtwork(image);
     if(image.skyArtwork!=SkyArtwork::Unknown) {
         const int lump=W_GetNumForName((char*)"PLAYPAL");

@@ -10,7 +10,45 @@
 
 namespace doom_material_light {
 
-enum class Kind : uint8_t { None, Indicator, Display, Fixture, Diffuser, Glass, Fire, Liquid, Custom };
+enum class Kind : uint8_t { None, Indicator, Display, Fixture, Diffuser, Glass, Fire, Liquid, Custom,
+                            Signal, ArtworkIndicator, ArtworkDiffuser };
+
+struct EmitterProfile {
+    float radius;
+    float power;
+    float minimumFixtureOutput;
+};
+inline constexpr EmitterProfile artworkProfile(Kind kind) {
+    switch (kind) {
+    // Compact warning lamps need a usable contribution even in dark sectors.
+    case Kind::Signal: return {56.f, 1.4f, .65f};
+    case Kind::ArtworkIndicator: return {88.f, 1.15f, .25f};
+    case Kind::ArtworkDiffuser: return {224.f, 1.35f, .25f};
+    default: return {0.f, 1.f, 0.f};
+    }
+}
+// Only promote single-category, fingerprint-corrected artwork. The legacy
+// image has one emitter centroid/color; mixed masks need a separate design.
+inline Kind artworkKind(float total, float led, float diffuse, float skull, float signal) {
+    if (!(total > 0.f) || skull > 0.f) return Kind::None;
+    constexpr float tolerance = 1e-7f;
+    if (signal > 0.f && led == 0.f && diffuse == 0.f &&
+        std::abs(total-signal) <= tolerance) return Kind::Signal;
+    if (led > 0.f && signal == 0.f && diffuse == 0.f &&
+        std::abs(total-led) <= tolerance) return Kind::ArtworkIndicator;
+    if (diffuse > 0.f && signal == 0.f && led == 0.f &&
+        std::abs(total-diffuse) <= tolerance) return Kind::ArtworkDiffuser;
+    return Kind::None;
+}
+inline float artworkWeight(Kind kind, float coverage, float legacy) {
+    if (!(coverage > 0.f)) return legacy;
+    switch (kind) {
+    case Kind::Signal: return std::clamp(coverage*128.f, .32f, .50f);
+    case Kind::ArtworkIndicator: return std::max(legacy, std::clamp(coverage*8.f, .035f, .45f));
+    case Kind::ArtworkDiffuser: return legacy;
+    default: return legacy;
+    }
+}
 
 inline Kind classify(int rule, bool flat, bool indicator, bool explicitMask,
                      bool correctedLed, bool correctedDiffuse, float weight) {
@@ -32,6 +70,11 @@ inline Kind classify(int rule, bool flat, bool indicator, bool explicitMask,
     }
 }
 
+// Match shaders/common.glsl signalGlow(), using the same interpolated level time.
+inline float signalGlow(float time) {
+    return .12f + .88f * (.5f - .5f * std::cos(time * 2.617994f));
+}
+
 inline float effectivePower(float nominal, float shine) {
     if (!std::isfinite(nominal) || !std::isfinite(shine) || nominal <= 0.f) return 0.f;
     return nominal * std::clamp(shine, 0.f, 1.f);
@@ -44,6 +87,8 @@ inline bool canEmit(float weight, float radius) {
 // Caps apply to short point emitters. Pool transport uses its own geometry.
 inline float sourceRadius(float legacy, Kind kind, bool sourceDriven) {
     if (!std::isfinite(legacy) || legacy <= 0.f) return 0.f;
+    const auto profile=artworkProfile(kind);
+    if (profile.radius > 0.f) return std::min(legacy, profile.radius);
     if (!sourceDriven) return legacy;
     if (kind == Kind::None) return 0.f;
     if (kind == Kind::Indicator) return std::min(legacy, 88.f);

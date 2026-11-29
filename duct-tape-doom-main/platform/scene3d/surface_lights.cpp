@@ -10,6 +10,8 @@ extern "C" {
 namespace doom3d {
 std::vector<SurfaceLight> surfaceLights;
 static std::vector<SurfaceLight> switchLights;
+// Signal LEDs pulse independently of sector flicker; never bake their light.
+static std::vector<SurfaceLight> signalLights;
 static std::unordered_map<SurfaceLightKey,int,SurfaceLightKeyHash> surfaceGroups; // Lookup only; tile grouping order is explicit.
 float surfaceEye[3];
 SurfaceLightSelection surfaceSelection;
@@ -254,7 +256,8 @@ std::vector<SurfaceLight> mergedSurfaceLights(std::vector<SurfaceLight> tiles) {
 struct LampRange { int low,peak; bool flickers,smooth,lamps; };
 static std::vector<LampRange> lampRanges;
 // A glowing texture other than a screen: a lamp the sector's swing is for.
-static bool isLamp(const Image &image) {return image.emissionWeight>0&&image.screens.empty();}
+static bool isLamp(const Image &image) {return image.emissionWeight>0&&image.screens.empty()&&
+    image.lightMaterial!=doom_material_light::Kind::Signal;}
 // Whether a flickering sector shows a lamp texture: on its floor or
 // ceiling, or on the wall sections of its sides as the map starts.
 static void findLamps() {
@@ -397,13 +400,37 @@ static void surfaceLight(const SurfaceLightKey &key,int sector,float x,float y,f
 #endif
         return;
     }
-    if(sourceDriven) {
+    const auto profile=doom_material_light::artworkProfile(image.lightMaterial);
+    if(profile.radius>0.f) {
+        light.strength=1.65f*image.emissionWeight*
+            std::max(lampLevel(sector),profile.minimumFixtureOutput)*
+            profile.power*crowd*coverage;
+        light.radius=doom_material_light::sourceRadius(radius,image.lightMaterial,sourceDriven);
+        light.radiusLimit=light.radius;
+        if(image.lightMaterial==doom_material_light::Kind::Signal)light.extent=0;
+        if(!doom_material_light::canEmit(light.strength,light.radius))return;
+    } else if(sourceDriven) {
         light.radius=doom_material_light::sourceRadius(radius,image.lightMaterial,true);
         if(light.radius<radius)light.radiusLimit=light.radius;
         if(!doom_material_light::canEmit(light.strength,light.radius))return;
     }
     if(lampFlickers(sector,image)) {light.flickerSector=sector;light.shine=lampShine(sector);}
-    surfaceLights.push_back(light);
+    // Report at most 16 distinct signal sources per level, only on request.
+    if(image.lightMaterial==doom_material_light::Kind::Signal&&M_CheckParm((char*)"-signalsourceaudit")) {
+        static unsigned auditLevel=~0u;
+        static std::set<SurfaceLightKey> reported;
+        if(auditLevel!=r_levelserial) {auditLevel=r_levelserial;reported.clear();}
+        if(reported.size()<16&&reported.insert(key).second) {
+            fprintf(stderr,"Signal source: material=%d sector=%d line=%d xyz=(%.1f,%.1f,%.1f) radius=%.1f strength=%.4f shine=%.3f coverage=%.3f crowd=%.3f model=%d\n",
+                material,sector,key[0]==1?key[1]:-1,x,y,z,light.radius,light.strength,light.shine,coverage,crowd,effectiveLightingModel(settings));
+        }
+    }
+    if(image.lightMaterial==doom_material_light::Kind::Signal) {
+        // Keep the emitter origin and nominal radius fixed; animate only output.
+        // Independent signals must not merge with static fixtures.
+        light.strength=std::min(light.strength,.50f);
+        signalLights.push_back(light);
+    } else surfaceLights.push_back(light);
 #ifdef DOOM_TEST_DRIVER
     if(auditMaterials) {
         auto &counts=auditedMaterials[&image];
@@ -426,7 +453,7 @@ void trackWallLightMaterial(int side,const side_t &surface) {
     if(previous==current)return;
     auto isStaticEmitter=[](int tex) {
         if(tex<=0)return false;
-        auto emitting=[](const Image &image) {return image.emissionWeight>0&&!image.switchIndicator;};
+        auto emitting=[](const Image &image) {return image.emissionWeight>0&&!image.switchIndicator&&image.lightMaterial!=doom_material_light::Kind::Signal;};
         return emitting(wallImage(tex))||emitting(wallImage(texturetranslation[tex]));
     };
     if(previous[0]>=0)
@@ -530,6 +557,7 @@ void collectFlatLights() {
     coverageTracing=M_CheckParm((char*)"-profilespikes")!=0;
     if(coverageTracing)coverageTrace={};
     switchLights.clear();
+    signalLights.clear();
 #ifdef DOOM_TEST_DRIVER
     static const bool audit=M_CheckParm((char*)"-materiallightaudit")!=0;
     auditMaterials=audit&&leveltime>=12&&auditedLevel!=r_levelserial&&bakedLightsActive;
@@ -600,6 +628,35 @@ void collectSurfaceLights() {
             appendLight(p.x,p.y,p.z,p.radius,strength,p.color,nullptr,0.35f,true,0,{0,n[0],n[1],0});
             if(slot<flashes.count&&settings.performanceTrace&&settings.performanceTraceDetail)traceLightOrigins[slot]=p.origin;
             switchBudget-=strength;
+        }
+    }
+    // Signals use the same live, occluded path as switches, even in bake-only
+    // mode. Use the shader's clock and waveform, not a separate wall clock.
+    if(settings.emissive&&!signalLights.empty()) {
+        const float pulse=doom_material_light::signalGlow(gameSeconds());
+        std::vector<std::pair<float,size_t>> nearby;
+        for(size_t i=0;i<signalLights.size();++i) {
+            const auto &p=signalLights[i];
+            const float distance=std::hypot(std::hypot(p.x-surfaceEye[0],p.y-surfaceEye[1]),p.z-surfaceEye[2]);
+            if(distance<1024&&p.shine>0.f)nearby.emplace_back(distance,i);
+        }
+        std::sort(nearby.begin(),nearby.end());
+        float budget=.9f;
+        for(size_t i=0;i<std::min(size_t(8),nearby.size())&&flashes.count<maxLights&&budget>0.f;++i) {
+            const auto &p=signalLights[nearby[i].second];
+            const float fade=std::clamp((1024-nearby[i].first)/256.f,0.f,1.f);
+            const float nominal=std::min(p.strength*fade,budget);
+            // Allocate the nominal budget before applying the pulse so nearby
+            // lights do not exchange brightness as the pulse changes.
+            const float strength=doom_material_light::effectivePower(nominal,p.shine)*pulse;
+            if(strength<.01f)continue;
+            const auto n=panelNormal(p);
+            const auto slot=flashes.count;
+            appendLight(p.x,p.y,p.z,p.radius,strength,p.color,nullptr,.35f,true,0,{0,n[0],n[1],0});
+            if(slot<flashes.count) {
+                if(settings.performanceTrace&&settings.performanceTraceDetail)traceLightOrigins[slot]=p.origin;
+                budget-=nominal;
+            }
         }
     }
     lightKind=bakeOnlyActive?I_RENDER3D_LIGHT_FOG:I_RENDER3D_LIGHT_SURFACE;
@@ -861,6 +918,7 @@ void wallLights(const line_t &line,int side,Point a,Point b,float bottom,float t
 }
 void clearSurfaceLights() {
     switchLights.clear();
+    signalLights.clear();
     integralHistory.clear();pointHistory.clear();coverageTrace={};coverageTracing=false;
     wallEmissionIntegrals.clear();wallPointSamples.clear();mergeInputs.clear();mergeResult.clear();mergeMembership.clear();mergeWeights.clear();
     surfaceLights.clear();surfaceSelection.clear();flatLightSamples.clear();surfaceGroups.clear();lampRanges.clear();surfaceLightTime=0;
