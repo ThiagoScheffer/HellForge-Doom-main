@@ -150,6 +150,9 @@ void loadSettings();
 // images.cpp
 int translucentWallImage(int index);
 void imagesShutdown();
+int allocateGeneratedImageKey();
+std::vector<byte> indexedPatchPixels(const byte *data,int size,int w,int h);
+byte paletteIndex(const std::array<float,3> &color,const byte *palette);
 void prepareVoxelModels();
 bool drawVoxel(std::map<int,std::vector<Vertex>> &,const mobj_t &,int,int,angle_t,float,float,float,float,const std::array<float,3>&,unsigned,unsigned,const Uniforms&);
 Image upload(int w,int h,const byte *pixels,int left=0,int top=0,const byte *mask=nullptr,const byte *normals=nullptr,const byte *glass=nullptr,bool mipmaps=false,bool required=true);
@@ -385,7 +388,15 @@ float groupFlicker(int group);
 extern int lampGroupCount;
 extern float lampGroupFlicker[flickerGroups];
 void updateLampGroups(const float eye[3]);
-BakeLight decorationSource(const mobj_t &thing);
+BakeLight decorationSource(const mobj_t &thing,const Image *decoded=nullptr);
+bool nominalDecorationLight(const mobj_t &thing);
+void reactiveLampFailure(const BakeLight &source,const float normal[3],int count);
+void bindReactiveLamp(const mobj_t &thing,size_t source);
+void resetReactiveLampBindings();
+void queueReactiveLampRemoval(const mobj_t *thing);
+void applyReactiveLampRemovals(std::vector<BakeLight> &gone,std::vector<BakeLight> &kept);
+bool reactiveLampRemovalPending();
+bool reactiveLampBakeModified();
 extern std::vector<StaticFog> staticFog;
 struct FlashlightBeam { float origin[3]{},direction[3]{};float radius=0,strength=0,cone=0;bool valid=false; };
 FlashlightBeam computeFlashlightBeam(const Uniforms &camera,float bob,float time,bool classic,bool simulation=false);
@@ -477,6 +488,15 @@ void decorationAmbienceThing(const mobj_t *thing,const Uniforms &camera);
 struct DecorationArt;
 bool horrorDecorEnabled();
 const DecorationArt *decorationArt(const mobj_t &thing,int lump);
+const DecorationArt *validatedDecorationArt(const mobj_t &thing,int lump,int frame);
+bool reactiveDecorationDestroyed(const mobj_t *thing);
+bool reactiveLampDestroyed(const mobj_t &thing);
+float reactiveDecorationRoll(const mobj_t &thing,float fraction);
+Image *reactiveDecorationImage(const mobj_t &thing,int lump,int &key);
+void reactiveDecorationShot(const mobj_t *shooter,fixed_t x,fixed_t y,fixed_t z,
+    fixed_t dx,fixed_t dy,fixed_t dz,fixed_t endfrac,int damage);
+void reactiveDecorationForget(const mobj_t *thing);
+void resetReactiveDecorations();
 float decorationRoll(const mobj_t &thing,const DecorationArt &art,float fraction,float rx,float ry,float top,float ceiling,float &pivotDown);
 float decorationPivot(const DecorationArt &art,const Image &image,bool flip);
 Image &decorationStain(const DecorationArt &art,Image &image,int &key);
@@ -826,6 +846,7 @@ struct GoreBurstReport {
 };
 GoreBurstReport goreBurst(const mobj_t &target,float x,float y,float z,float dx,float dy,GoreOutcome outcome,uint64_t discharge,GoreEmission emission={});
 int emitGiblets(const hellforge::giblets::Burst &request,int wallBudget,GoreBurstReport &report);
+void emitReactiveDecorationFragments(float x,float y,float z,float dx,float dy,int count,uint32_t seed);
 void forgetGibletBlood(CorpseLifetime lifetime);
 void prepareGiblets();
 void clearGiblets();
@@ -852,6 +873,7 @@ extern void (*prepareCriticalSurface)(mobj_t*,mobj_t*);
 extern bool (*criticalVoxelModel)(const mobj_t&);
 void criticalSurface(mobj_t*,mobj_t*);
 bool voxelMonster(const mobj_t&);
+bool voxelSpriteAvailable(int sprite,int frame);
 // Holes shot through monsters' sprites. woundMask: per texel of a drawn frame,
 // 0 body, 1 hole, 2 dark rim, 3 red rim, 4 bright lip, 5 stain (false when none show).
 void woundHit(mobj_t *target,fixed_t fx,fixed_t fy,fixed_t fz,fixed_t fdx,fixed_t fdy,fixed_t slope,int damage,const mobj_t *shooter=nullptr);

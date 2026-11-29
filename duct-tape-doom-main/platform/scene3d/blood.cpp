@@ -236,9 +236,7 @@ Image &acidCoatedImage(const mobj_t *actor,Image &source,int &key,float eyeX,flo
             size_t sample=((size_t)my*mask.width+mx)*2;
             if(pixels[target+1]&&mask.pixels[sample+1])pixels[target]=mask.pixels[sample];
         }
-    static int nextKey=-1900000000;
-    while(images.find(nextKey)!=images.end())++nextKey;
-    int newKey=nextKey++;
+    const int newKey=allocateGeneratedImageKey();
     auto normals=spriteNormals(source.width,source.height,originalEyeArt ? originalEyeArt->pixels.data() : pixels.data());
     Image derived=upload(source.width,source.height,pixels.data(),source.left,source.top,nullptr,normals.data());
     images.emplace(newKey,std::move(derived));acidSpriteCache.emplace(lookup,newKey);acidSpriteKeys.push_back(newKey);key=newKey;

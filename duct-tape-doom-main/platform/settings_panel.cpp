@@ -59,6 +59,8 @@ const char *effectCost(const char *key) {
         {"texture_lava_bubbles","BOUNDED CPU GEOMETRY: acid and lava share up to 32 nearby bubbles and 1,536 pixel blocks per frame."},
         {"immersive_sky","GPU COST: adds cloud texture fetches and procedural horizon shading for sky pixels."},
         {"environmental_footprints","BOUNDED COST: one player trail, sharing a 96-print limit with corpse-pool tracks."},
+        {"destructible_organic_decorations","EVENT-DRIVEN COST. Uses shared damaged artwork and bounded physical fragments."},
+        {"destructible_light_fixtures","EVENT-DRIVEN COST. Uses existing electrical effects and regional background relighting."},
         {"decoration_ambience","BOUNDED COST: only maps with fewer than 200 spawned monsters; 12 bodies, 48 flies and 24 worms maximum."},
         {"corpse_decomposition","BOUNDED COST: under 200 map monsters, up to 199 corpse ages and 8 MiB estimated cached sprite variants."},
         {"reflections","HIGH GPU COST: renders the reflected scene again."},
@@ -683,6 +685,16 @@ std::vector<OptionTab> optionTabs(Settings &s) {
                 check("embers","Embers",&s.embers,"A few sparks rise from torches and fires and cool as they climb; where the game's wind blows, it carries them off."),
                 check("heat_haze","Heat haze",&s.heatHaze,"Rows of pixels shimmer above lava, hot damaging floors and flames.")}},
             {"Decoration Immersion",{
+                check("reactive_decorations","Reactive Decorations",&s.reactiveDecorations,
+                    "Direct player gunfire can damage supported bodies and lamps. "
+                    "Turning this off stops new damage. Broken decorations reset on level or savegame load.",
+                    [](const Settings &d){return d.accelerated!=0;}),
+                check("destructible_organic_decorations","Destructible organic decorations",&s.destructibleOrganicDecorations,
+                    "Damage supported hanging and impaled bodies. Fragments and blood follow the existing gore settings.",
+                    [](const Settings &d){return d.accelerated&&d.reactiveDecorations;}),
+                check("destructible_light_fixtures","Destructible light fixtures",&s.destructibleLightFixtures,
+                    "Break supported floor lamps and remove their light. Requires Shootable lights.",
+                    [](const Settings &d){return d.accelerated&&d.reactiveDecorations&&d.shootableLights;}),
                 check("decoration_ambience","Decoration immersion",&s.decorationAmbience,
                     "Purely cosmetic flies and worms around corpses and organic decorations, after a delay. "
                     "Automatically disabled on maps with 200 or more monsters."),

@@ -318,7 +318,7 @@ static Rect clippedArtwork(const ImmersivePatch &patch,Rect region,int w,int h) 
             std::clamp(region[2]+patch.placement[0],0,w),std::clamp(region[3]+patch.placement[1],0,h)};
 }
 
-static std::vector<byte> indexedPatchPixels(const byte *data,int size,int w,int h) {
+std::vector<byte> indexedPatchPixels(const byte *data,int size,int w,int h) {
     const auto *patch=reinterpret_cast<const patch_t*>(data);
     std::vector<byte> pixels((size_t)w*h*2);
     for(int x=0;x<w;++x) {
@@ -833,6 +833,11 @@ Image &lumpImage(int lump,bool flat) {
     image.glowHeight=doom_sprite_glow_height(pixels.data(),w,h,palette,image.glow.data());
     return images.emplace(key,std::move(image)).first->second;
 }
+int allocateGeneratedImageKey() {
+    static int nextKey=-1900000000;
+    while(images.count(nextKey))++nextKey;
+    return nextKey++;
+}
 Image &playerColourImage(Image &source,int sourceKey,int color,int &key,const byte *voxelNormals) {
     if(!color)return source;
     key=-20000000+sourceKey*4-color;
@@ -938,12 +943,11 @@ const std::array<float,3> &averageColor(Image &image) {
 }
 // Particles are chunky: opaque blocks of whole Doom pixels in WAD palette
 // colors, taken from random texels of the art they come from.
-std::array<float,3> paletteColor(const std::array<float,3> &color) {
+byte paletteIndex(const std::array<float,3> &color,const byte *palette) {
     static std::vector<int16_t> nearest;
     if(nearest.empty())nearest.assign(32*32*32,-1);
     int cell[3];for(int c=0;c<3;++c)cell[c]=std::clamp((int)std::lround(color[c]*31),0,31);
     int16_t &index=nearest[(cell[0]*32+cell[1])*32+cell[2]];
-    const byte *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
     if(index<0) {
         int best=1<<30;
         for(int i=0;i<256;++i) {
@@ -951,6 +955,11 @@ std::array<float,3> paletteColor(const std::array<float,3> &color) {
             if(d<best){best=d;index=(int16_t)i;}
         }
     }
+    return (byte)index;
+}
+std::array<float,3> paletteColor(const std::array<float,3> &color) {
+    const byte *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
+    const byte index=paletteIndex(color,palette);
     return {palette[index*3]/255.0f,palette[index*3+1]/255.0f,palette[index*3+2]/255.0f};
 }
 // The brightest opaque texel's color.

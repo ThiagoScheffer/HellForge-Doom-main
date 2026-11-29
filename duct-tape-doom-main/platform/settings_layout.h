@@ -58,6 +58,8 @@ inline std::pair<const char*,const char*> settingLocation(const Option &o,const 
     if(!strcmp(tab,"Bundled mods"))return {"Mods",settingIs(k,{"voxel_models","voxel_eyes"})?"Voxels":"Enable"};
     if(!strcmp(tab,"Fluid Weapons"))return {"Mods",settingIs(k,{"fluid_bare_hands","fluid_fast_pistol"})||!strcmp(section,"Rocket launcher")?"Weapons":!strcmp(section,"Gloves")?"Gloves":"Smoke"};
     if(!strcmp(k,"weapon_lighting"))return {"Lighting","Flashlight"};
+    if(settingIs(k,{"reactive_decorations","destructible_organic_decorations","destructible_light_fixtures"}))
+        return {"World detail","Decorations"};
     if(!strcmp(k,"emissive"))return {"Lighting","Live"};
     if(!strcmp(tab,"Textures"))return {"World detail",!strcmp(section,"Filtering")?"Filtering":!strcmp(section,"Selected Texture Immersion")?"Living":!strcmp(section,"Glow")?"Screens":settingIs(k,{"window_glass","progressive_glass","glass_reflections"})?"Glass":"Surfaces"};
     if(!strcmp(tab,"Lighting")) {
@@ -93,7 +95,7 @@ inline std::vector<OptionTab> settingsLayout(std::vector<OptionTab> source) {
         {"Monsters",{},{{"Appearance",{}},{"Demons Immersion",{}},{"AI",{}},{"Survival",{}}}},
         {"ENCOUNTER DIRECTOR",{},{{"Overview",{}},{"Monsters",{}},{"Reinforcements",{}},{"Items",{}},{"Population",{}},{"Advanced",{}}}},
         {"Destruction",{},{{"Surfaces",{}},{"Doors",{}},{"Collapses",{}},{"Debris",{}},{"Lights",{}},{"Effects",{}}}},
-        {"World detail",{},{{"Filtering",{}},{"Surfaces",{}},{"Glass",{}},{"Living",{}},{"Screens",{}},{"Liquids",{}},{"Caustics",{}}}},
+        {"World detail",{},{{"Filtering",{}},{"Surfaces",{}},{"Glass",{}},{"Living",{}},{"Screens",{}},{"Liquids",{}},{"Caustics",{}},{"Decorations",{}}}},
         {"Lighting",{},{{"Baked",{}},{"Windows",{}},{"Sun / sky",{}},{"Live",{}},{"Flashlight",{}}}},
         {"Atmosphere",{},{{"Sky",{}},{"Fog",{}},{"Weather",{}},{"Particles",{}},{"Episodes",{}},{"Decorations",{}},{"Footprints",{}}}},
         {"Audio",{},{{"Output",{}},{"Weapons",{}},{"World",{}},{"Rooms",{}}}},

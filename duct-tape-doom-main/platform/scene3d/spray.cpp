@@ -614,6 +614,39 @@ static hellforge::giblets::FeaturedPieceSet explosiveAnatomicalPieces(int type) 
     return result;
 }
 
+static uint64_t nextGoreEventId() {
+    return (uint64_t(r_levelserial)<<32)|++goreEventOrdinal;
+}
+
+void emitReactiveDecorationFragments(float x,float y,float z,float dx,float dy,int count,uint32_t seed) {
+    if(!bloodOn()||!settings.goreFragments||!advancedGoreMode(settings)||totalkills>=200)return;
+    using namespace hellforge::giblets;
+    const float now=gameSeconds();
+    const auto used=std::count_if(drops.begin(),drops.end(),[&](const auto &drop){
+        return drop.visual>=DropVisual::Flesh&&(drop.end>now||drop.reaction.touching);
+    });
+
+    Burst burst;
+    burst.origin={x,y,z};
+    burst.direction={dx,dy,0};
+    burst.pieces=uint8_t(std::clamp(count,0,8));
+    burst.cosmeticSeed=seed;
+    burst.eventId=nextGoreEventId();
+    burst.eligible=true;
+    burst.mapKillCount=totalkills;
+    burst.maxActive=uint8_t(std::max(0,int(System::MaxPieces)-int(used)));
+    if(horrorGoreEnabled(settings)) {
+        burst.sticky=settings.goreStickyFragments;
+        burst.softDeformation=settings.goreSoftDeformation;
+        if(settings.goreRecognizableGibs)burst.featuredArtwork=Artwork::HumanPiece;
+    }
+
+    const BloodSourceScope blood(0);
+    GoreBurstReport report{};
+    report.eventId=burst.eventId;
+    emitGiblets(burst,settings.goreWallBlood?2:0,report);
+}
+
 GoreBurstReport goreBurst(const mobj_t &target,float x,float y,float z,float dx,float dy,GoreOutcome outcome,uint64_t discharge,GoreEmission emission) {
     using namespace hellforge::giblets;
     GoreBurstReport report;
@@ -631,7 +664,7 @@ GoreBurstReport goreBurst(const mobj_t &target,float x,float y,float z,float dx,
     const auto materialTint=bone?Tint::PaleBone:species==1?Tint::Blue:species==2?Tint::Green:Tint::Red;
     static constexpr const char *names[]={"flesh","heavy_tissue","viscera","bone","brain_like"};
     static constexpr const char *tints[]={"red","blue","green","pale_bone"};
-    report.eventId=(uint64_t(r_levelserial)<<32)|++goreEventOrdinal;
+    report.eventId=nextGoreEventId();
     report.material=names[unsigned(kind)];report.tint=tints[unsigned(materialTint)];
     const float heading=std::atan2(dy,dx);
     int wallBudget=settings.goreWallBlood?3:0;

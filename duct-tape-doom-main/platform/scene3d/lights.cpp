@@ -276,11 +276,14 @@ static float teleportLight(const mobj_t &thing) {
 // Heretic's chandeliers and serpent torches). Monsters, shots, pickups and
 // short-lived fogs and puffs are excluded. Animated flames flicker like DOOM's fire-flicker sectors:
 // a stepped drop every 4 tics, from a hash rather than the game's RNG.
-bool decorationLight(const mobj_t &thing) {
+bool nominalDecorationLight(const mobj_t &thing) {
     if(thing.player||(thing.flags&(MF_MISSILE|MF_COUNTKILL|MF_SPECIAL|MF_NOBLOCKMAP)))return false;
     if(Game_DecorationLight(thing.sprite))return true;
     const state_t &spawn=states[thing.info->spawnstate];
     return (spawn.frame&FF_FULLBRIGHT)&&(thing.frame&FF_FULLBRIGHT);
+}
+bool decorationLight(const mobj_t &thing) {
+    return nominalDecorationLight(thing)&&!reactiveLampDestroyed(thing);
 }
 // The flicker hashes finish with MurmurHash2's mixing step (Austin Appleby, public domain).
 static float decorationFlicker(const mobj_t &thing) {
@@ -314,11 +317,11 @@ float groupFlicker(int group) {
 // Size follows the artwork: a candle glows small, a tall torch wide. It
 // shines near the top, or, for art that isn't fullbright, from where its
 // flames are painted (a chandelier's candles sit low under the chain).
-BakeLight decorationSource(const mobj_t &thing) {
+BakeLight decorationSource(const mobj_t &thing,const Image *decoded) {
     const auto &frame=sprites[thing.sprite].spriteframes[thing.frame&FF_FRAMEMASK];
-    const Image &image=lumpImage(firstspritelump+frame.lump[0],false);
+    const Image &image=decoded?*decoded:lumpImage(firstspritelump+frame.lump[0],false);
     float height=(float)image.height,up=Game_DecorationLight(thing.sprite)?image.glowHeight:0.85f;
-    auto color=frameGlow(thing.sprite,thing.frame);
+    auto color=decoded?image.glow:frameGlow(thing.sprite,thing.frame);
     return {units(thing.x),units(thing.y),units(thing.z)+height*up,std::clamp(height*4.0f,96.0f,320.0f),
             std::clamp(height/60.0f,0.6f,1.2f),0.75f,{color[0],color[1],color[2]}};
 }

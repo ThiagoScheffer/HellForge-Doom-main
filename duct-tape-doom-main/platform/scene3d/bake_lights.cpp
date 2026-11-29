@@ -554,6 +554,7 @@ void bakeLights() {
     finishRelight();
     lightBakeKey=lightBakeInputs();++lightBakeSerial;
     bool only=lightBakeKey&2;
+    resetReactiveLampBindings();
     if(flatLightCells.empty())return;
     uint64_t start=SDL_GetTicksNS();
     std::vector<BakeLight> &sources=bakeSources;sources.clear();sourceGroups.clear();bakeAreas.clear();bakeSourceKeys.clear();
@@ -568,7 +569,11 @@ void bakeLights() {
     assignLampGroups(merged); // Before decorations take the groups left.
     findGlassWindows();
     for(int i=0;i<numsectors;++i)for(mobj_t *thing=sectors[i].thinglist;thing;thing=thing->snext)
-        if(decorationLight(*thing)) {sources.push_back(decorationSource(*thing));sourceGroups.push_back((uint8_t)flickerGroup(*thing));}
+        if(nominalDecorationLight(*thing)) {
+            bindReactiveLamp(*thing,sources.size());
+            sources.push_back(decorationSource(*thing));
+            sourceGroups.push_back((uint8_t)flickerGroup(*thing));
+        }
     for(const auto &light:merged) {
         sources.push_back(surfaceSource(light));
         sourceGroups.push_back((uint8_t)(light.flickerSector>=0?lampGroupOf[light.flickerSector]:0));
@@ -622,6 +627,7 @@ void bakeLights() {
         only?(", "+std::to_string(bakeAreas.size())+" pools, bake-only").c_str():"",cache.outputSource(),(SDL_GetTicksNS()-start)/1e6);
 }
 void lightBakeNewLevel() {
+    resetReactiveLampBindings();
     lightBakeKey=-1;
     bakeSources.clear();bakeSourceKeys.clear();bakeGrid.clear();bakeAreas.clear();sourceGroups.clear();lampDrop.clear();
     lampGroupCount=0;lampGroupSectors.clear();lampGroupOf.clear();

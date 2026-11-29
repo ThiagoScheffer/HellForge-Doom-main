@@ -350,13 +350,17 @@ void applySettings() {
     if(!settings.accelerated||!settings.greenImpactFire)resetGreenImpactFire();
     if(!settings.accelerated||!settings.fireballWallMelt||settings.fireballWallMeltIntensity<=0.f)clearThermalWallMelts();
     R_BeforeLevelReset=+[]{
-        clearMistTopology();resetTerror();stopRelight();resetHellfire();resetRainWeather();wearShutdown();
+        clearMistTopology();resetTerror();stopRelight();resetReactiveDecorations();resetHellfire();resetRainWeather();wearShutdown();
         resetVileEffects();resetRevenantSouls();resetWallAmbience();clearPendingFatalHeadshots();
         sprayShutdown();resetFootprints();
     };
     if(!settings.accelerated||!settings.episodeAtmosphere)resetHellfire();
-    if(!settings.accelerated)stopRelight();
+    if(!settings.accelerated) {
+        if(reactiveLampBakeModified())lightBakeKey=-1;
+        stopRelight();
+    }
     fitGame(settings);
+    R_ReactiveDecorationShot=settings.accelerated&&settings.reactiveDecorations?reactiveDecorationShot:nullptr;
     applyFootprintSettings();
 #ifdef DOOM_BOOM_SECTORS
     R_PlayerTeleported=settings.accelerated&&settings.environmentalFootprints?cancelEnvironmentalFootstep:nullptr;
@@ -437,7 +441,10 @@ void applySettings() {
     R_BloodHit=settings.accelerated?bloodHit:nullptr;
     R_GoreHit=settings.accelerated?goreAfterHit:nullptr;
     R_GoreShotEnd=settings.accelerated?goreFinishShot:nullptr;
-    R_GoreForget=corpseLifecycleEvent;
+    R_GoreForget=+[](const mobj_t *thing,int event) {
+        if(event==GORE_ACTOR_REMOVED||event==GORE_ACTOR_RENEWED)reactiveDecorationForget(thing);
+        corpseLifecycleEvent(thing,event);
+    };
     P_GoreBlast=settings.accelerated?goreBlast:nullptr;
     R_VileHurt=vileEffectsEnabled()?vileHurt:nullptr;
     R_RevenantDeath=settings.accelerated&&settings.revenantSoulRelease?revenantDeath:nullptr;
@@ -545,6 +552,8 @@ void sceneShutdown() {
     for(auto &texture:keyHandTextures)texture.reset();keyHandVisible=keyWeaponDrop=0;
     toastyTexture.reset();toastyVisible=0;romeroTexture.reset();romeroAge=-1;
     cancelRelight();
+    R_ReactiveDecorationShot=nullptr;
+    resetReactiveDecorations();
     P_AcidVisualBurst=nullptr;P_AcidVisualCoat=nullptr;P_AcidVisualForget=nullptr;P_AcidVisualClear=nullptr;
     awarenessBeam={};R_UpdateFlashlightAwareness=nullptr;R_FlashlightIlluminates=nullptr;
 #ifdef DOOM_BOOM_SECTORS

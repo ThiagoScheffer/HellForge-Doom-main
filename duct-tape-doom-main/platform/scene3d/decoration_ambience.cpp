@@ -226,6 +226,7 @@ void scan(const Uniforms &camera) {
     const float track2=doom_decor::trackRadius*doom_decor::trackRadius;
     for(int sector=0;sector<numsectors;++sector)
         for(const mobj_t *thing=sectors[sector].thinglist;thing;thing=thing->snext) {
+            if(reactiveDecorationDestroyed(thing))continue;
             BodyKind kind=bodyKind(*thing);
             if(kind==BodyKind::None)continue;
             // Only *selected* aging corpses lose scavengers from Stage 2.
@@ -271,9 +272,8 @@ bool horrorDecorEnabled() {
         doom_decor::horrorActive(unsigned(std::max(0,totalkills)),settings.decorationAmbience);
 }
 
-const DecorationArt *decorationArt(const mobj_t &thing,int lump) {
-    if(!horrorDecorEnabled()||!matchesSprite(horrorDecor(thing.type),thing.sprite))return nullptr;
-    const int frame=thing.frame&FF_FRAMEMASK;
+const DecorationArt *validatedDecorationArt(const mobj_t &thing,int lump,int frame) {
+    if(lump<0||lump>=numlumps||!matchesSprite(horrorDecor(thing.type),thing.sprite))return nullptr;
     for(size_t n=0;n<std::size(artwork);++n) {
         const auto &art=artwork[n];
         if(art.sprite!=thing.sprite||art.frame!=frame)continue;
@@ -292,13 +292,17 @@ const DecorationArt *decorationArt(const mobj_t &thing,int lump) {
     return nullptr;
 }
 
+const DecorationArt *decorationArt(const mobj_t &thing,int lump) {
+    return horrorDecorEnabled()?validatedDecorationArt(thing,lump,thing.frame&FF_FRAMEMASK):nullptr;
+}
+
 float decorationPivot(const DecorationArt &art,const Image &image,bool flip) {
     return (flip?image.width-art.anchorX:art.anchorX)-image.left;
 }
 
 float decorationRoll(const mobj_t &thing,const DecorationArt &art,float fraction,
                      float rx,float ry,float top,float ceiling,float &pivotDown) {
-    if(!hangs(art.sprite)||!(thing.flags&MF_SPAWNCEILING))return 0;
+    if(reactiveDecorationDestroyed(&thing)||!hangs(art.sprite)||!(thing.flags&MF_SPAWNCEILING))return 0;
     // Some pass-through variants already extend into the ceiling. Keep the
     // pivot at the visible intersection so the chain doesn't slide across it.
     pivotDown=std::max(0.f,top-ceiling);
@@ -356,6 +360,7 @@ Image &decorationStain(const DecorationArt &art,Image &image,int &key) {
 void decorationBloodTick(const mobj_t &thing,float eyeX,float eyeY,float rx,float ry,unsigned &budget) {
     int min=0,range=0;
     const auto kind=horrorDecor(thing.type);
+    if(kind==HorrorDecor::None||reactiveDecorationDestroyed(&thing))return;
     switch(kind) {
     case HorrorDecor::Twitching:min=3;range=4;break;
     case HorrorDecor::BloodyHanging:min=2;range=4;break;
@@ -761,6 +766,7 @@ void decorationAmbienceBegin(const Uniforms &camera) {
     std::vector<std::pair<float,const mobj_t*>> detailOnly;
     float radius2=doom_decor::effectRadius*doom_decor::effectRadius;
     for(const auto &entry:known) {
+        if(reactiveDecorationDestroyed(entry.first))continue;
         const Emitter &e=entry.second;
         float d2=distance2(e,camera);
         if(d2>radius2)continue;
@@ -784,7 +790,7 @@ void decorationAmbienceBegin(const Uniforms &camera) {
 
 void queueDecorationCritter(const mobj_t &thing,const DecorationArt &art,const Image &image,
                             float x,float y,float top,float rx,float ry,float roll,float pivotDown,bool flip) {
-    if(settings.decorationInsects<2||!thing.subsector||decorationCritterCount>=decorationCritters.size()||
+    if(reactiveDecorationDestroyed(&thing)||settings.decorationInsects<2||!thing.subsector||decorationCritterCount>=decorationCritters.size()||
        std::find(selected.begin(),selected.end(),&thing)==selected.end())return;
     const auto found=known.find(&thing);
     if(found==known.end()||found->second.type!=thing.type)return;
@@ -925,7 +931,7 @@ void drawWallAmbience(const Uniforms &camera) {
 void decorationAmbienceThing(const mobj_t *thing,const Uniforms &camera) {
     // 'thing' is supplied by the *current* geometry iteration. Cached keys
     // are compared only; stale pointers are never dereferenced.
-    if(selected.empty()||!thing||
+    if(selected.empty()||!thing||reactiveDecorationDestroyed(thing)||
        std::find(selected.begin(),selected.end(),thing)==selected.end())return;
     auto found=known.find(thing);if(found==known.end())return;
     const Emitter &e=found->second;

@@ -191,6 +191,9 @@ struct Settings {
     int hellBloodEclipse=0;
     int doom2DeepSky=0;
     int skyFireSmoke=0;
+    int reactiveDecorations=0;
+    int destructibleOrganicDecorations=1;
+    int destructibleLightFixtures=1;
     int decorationAmbience=0; // Cosmetic corpse/decor ambience; off by default.
     int decorationInsects=2; // 0 Off, 1 Flies, 2 Flies and worms.
     int decorationDelay=1; // 0 Short, 1 Normal, 2 Long.

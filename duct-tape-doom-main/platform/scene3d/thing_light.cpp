@@ -99,7 +99,8 @@ void bakeStaticGrid() {
     BakeCache cache("grid_hf2",{{&staticGrid[0].used,staticGrid.size(),sizeof(StaticCell),1},
         {&staticGrid[0].low,staticGrid.size(),sizeof(StaticCell),2*sizeof(float)},
         {&staticGrid[0].at,staticGrid.size(),sizeof(StaticCell),2*sizeof(StaticSample)}});
-    if(!cache.restore()) {
+    const bool transient=reactiveLampBakeModified();
+    if(transient||!cache.restore()) {
     cache.dispatch(staticHeight);
     parallelFor(staticHeight,[&](int gy) {
         for(int gx=0;gx<staticWidth;++gx) {
@@ -107,7 +108,7 @@ void bakeStaticGrid() {
             cell=staticCellAt(bakeMap,gx,gy);
         }
     });
-    cache.store();
+    if(!transient)cache.store();
     }
     const auto used=std::count_if(staticGrid.begin(),staticGrid.end(),[](const StaticCell &cell){return cell.used;});
     fprintf(stderr,"3D light grid: %zu cells of %dx%d, %s; stage %.0f ms.\n",(size_t)used,staticWidth,staticHeight,cache.outputSource(),(SDL_GetTicksNS()-start)/1e6);

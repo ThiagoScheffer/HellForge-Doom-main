@@ -110,6 +110,10 @@ extern boolean la_freeaim;
 // Opt-in player bullet path. The renderer supplies sprite intersections;
 // ordinary line attacks (melee, monster fire and BFG rays) never opt in.
 #include "p_weakpoints.h"
+
+extern void (*R_ReactiveDecorationShot)(const mobj_t *shooter,
+    fixed_t x, fixed_t y, fixed_t z, fixed_t dx, fixed_t dy, fixed_t dz,
+    fixed_t endfrac, int damage);
 typedef struct { fixed_t fraction; int multiplier; int percent; wp_impact_t impact; } critical_hit_t;
 extern int p_critical_trace;
 extern int (*P_CriticalBegin)(mobj_t*,fixed_t,fixed_t,fixed_t,fixed_t,fixed_t,fixed_t,fixed_t);

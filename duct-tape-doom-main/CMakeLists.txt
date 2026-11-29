@@ -366,6 +366,7 @@ if(DOOM_BUILD_SDL)
         platform/scene3d/acid.cpp
         platform/scene3d/incendiary.cpp
         platform/scene3d/decoration_ambience.cpp
+        platform/scene3d/reactive_decorations.cpp
         platform/scene3d/spray.cpp
         platform/gore_giblets.cpp
         platform/scene3d/giblet_scene.cpp

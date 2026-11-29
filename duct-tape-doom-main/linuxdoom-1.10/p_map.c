@@ -1123,6 +1123,11 @@ void (*P_ShotTraced)(mobj_t *shooter, mobj_t *hit, fixed_t x1, fixed_t y1, fixed
 static fixed_t la_endfrac;
 static mobj_t *la_hit;
 
+void (*R_ReactiveDecorationShot)(const mobj_t *, fixed_t, fixed_t, fixed_t,
+    fixed_t, fixed_t, fixed_t, fixed_t, int) = NULL;
+static fixed_t reactiveSkyFraction;
+static unsigned reactiveTraceDepth, reactiveTraceSequence;
+
 static boolean PTR_ShootPlane(fixed_t frac)
 {
     if (SV_Active())
@@ -1141,15 +1146,17 @@ static boolean PTR_ShootPlane(fixed_t frac)
     else
         return true;
 
-    // don't shoot the sky!
-    if ((ceiling ? la_sector->ceilingpic : la_sector->floorpic) == skyflatnum)
-        return false;
-
     dist = aimslope ? FixedDiv(plane - shootz, aimslope) : 0;
     if (dist < 0)
         dist = 0;
     if (dist < FixedMul(frac, attackrange))
         frac = FixedDiv(dist, attackrange);
+    // The legacy shot notification has its own endpoint convention for sky.
+    if ((ceiling ? la_sector->ceilingpic : la_sector->floorpic) == skyflatnum)
+    {
+        reactiveSkyFraction = frac;
+        return false;
+    }
     la_endfrac = frac;
     x = trace.x + FixedMul(trace.dx, frac);
     y = trace.y + FixedMul(trace.dy, frac);
@@ -1505,6 +1512,9 @@ void P_LineAttack(mobj_t *t1,
     la_hit = NULL;
     la_endfrac = FRACUNIT;
     p_critical_trace = criticalBullet && damage > 0 && t1->player && !netgame && !demoplayback && !demorecording && P_CriticalBegin && P_CriticalThing && P_CriticalBegin(t1, x1, y1, shootz, x2 - x1, y2 - y1, slope, distance);
+    const unsigned reactiveSequence = ++reactiveTraceSequence;
+    ++reactiveTraceDepth;
+    reactiveSkyFraction = FRACUNIT;
     if (P_PathTraverse(x1, y1,
                        x2, y2,
                        PT_ADDLINES | PT_ADDTHINGS | (p_critical_trace ? PT_CRITICAL : 0),
@@ -1537,6 +1547,21 @@ void P_LineAttack(mobj_t *t1,
     }
     la_freeaim = false;
     p_critical_trace = 0;
+    if (reactiveTraceDepth == 1 && reactiveSequence == reactiveTraceSequence &&
+        R_ReactiveDecorationShot && criticalBullet && damage > 0 && t1->player &&
+        !sawLineAttack && !netgame && !demoplayback && !demorecording)
+    {
+        fixed_t end = la_endfrac < reactiveSkyFraction ? la_endfrac : reactiveSkyFraction;
+        // The solid world uses the original origin. BSP traversal can nudge
+        // an origin lying exactly on a block boundary.
+        if (end == solidFraction && solidFraction < FRACUNIT)
+            R_ReactiveDecorationShot(t1, x1, y1, shootz, x2 - x1, y2 - y1,
+                FixedMul(slope, distance), end, damage);
+        else
+            R_ReactiveDecorationShot(t1, trace.x, trace.y, shootz, trace.dx, trace.dy,
+                FixedMul(slope, distance), end, damage);
+    }
+    --reactiveTraceDepth;
     if (P_ShotTraced && damage)
         P_ShotTraced(t1, la_hit, x1, y1, shootz, x1 + FixedMul(x2 - x1, la_endfrac), y1 + FixedMul(y2 - y1, la_endfrac), shootz + FixedMul(aimslope, FixedMul(la_endfrac, attackrange)));
 }

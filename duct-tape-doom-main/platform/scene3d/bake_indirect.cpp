@@ -73,7 +73,8 @@ void bakeBounce() {
             for(int i=0;i<numsectors;++i)hash.value(lighting(&sectors[i]));
         }
     });
-    if(!cache.restore()) {
+    const bool transient=lights&&reactiveLampBakeModified();
+    if(transient||!cache.restore()) {
     auto radiance=[&](const BakeHit &hit,float out[3]) {
         if(hit.kind==BakeHit::thing)return; // Decorations stay dark.
         const uint8_t *light=nullptr;float visible=0;const std::array<float,3> *albedo=nullptr;
@@ -192,7 +193,7 @@ void bakeBounce() {
             encode(value,&wallBakeCells[4*((size_t)(strip.y+row)*atlasStride+atlasWidth+strip.x+column)]);
         }
     });
-    cache.store();
+    if(!transient)cache.store();
     }
     cache.beginUpload();
     uploadFlatLight();

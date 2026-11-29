@@ -118,12 +118,16 @@ static void measureLoss(Relight &job) {
         job.left[sector]+=luminance(rgb);
     }
 }
+static bool canRelightLights() {
+    return settings.bakedLights&&lightBakeKey>=0&&lightBakeKey==lightBakeInputs()&&
+        !bakeGrid.empty()&&wallBakeTexture&&flatLightTexture;
+}
 static void startRelight() {
     Relight &job=relight;
     job.diagnostic=M_CheckParm((char*)"-profilelighting")!=0;
     uint64_t setupBegin=job.diagnostic?SDL_GetTicksNS():0;
     job.markNs=job.markCalls=job.stripTests=job.sourceTests=0;
-    job.lights=settings.bakedLights&&lightBakeKey>=0&&lightBakeKey==lightBakeInputs()&&!bakeGrid.empty()&&wallBakeTexture&&flatLightTexture;
+    job.lights=canRelightLights();
     job.only=job.lights&&wallDirectionTexture&&flatDirectionTexture; // Directions, as bakeLights made them.
     job.grid=job.lights&&staticSerial==lightBakeSerial&&!staticGrid.empty();
     job.sun=sunBaked&&sunLevel>0&&contactTexture&&wallBakeTexture;
@@ -141,6 +145,10 @@ static void startRelight() {
         job.gone.push_back(bakeSources[n]);
         remergeBakeSource((int)n);
         job.kept.push_back(bakeSources[n]);
+    }
+    if(job.lights&&reactiveLampRemovalPending()) {
+        applyReactiveLampRemovals(job.gone,job.kept);
+        invalidateStaticSamples();
     }
     if(!job.lights&&!job.sun)return;
     const bool legacy=M_CheckParm((char*)"-linearrelightmarks")!=0;
@@ -298,7 +306,8 @@ void relightMovingSectors() {
         invalidateStaticSamples();s.floor=floor;s.ceiling=ceiling;
         if(std::find(relightPending.begin(),relightPending.end(),i)==relightPending.end())relightPending.push_back(i);
     }
-    if(!relight.running&&(!relightPending.empty()||!brokenPending.empty()))startRelight();
+    const bool reactivePending=reactiveLampRemovalPending()&&canRelightLights();
+    if(!relight.running&&(!relightPending.empty()||!brokenPending.empty()||reactivePending))startRelight();
 }
 // Waits for any re-bake in flight and drops what it would apply.
 void stopRelight() {

@@ -1017,6 +1017,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         }
         if (death.sprite < 0 || death.sprite >= numsprites)
             return;
+        const bool reactiveRemnant=!self&&!directed&&reactiveDecorationDestroyed(thing);
+        if(reactiveRemnant)death.frame=0; // Stock frame A, with ordinary environmental lighting.
         const auto &sprite = sprites[death.sprite];
         int frame = death.frame & FF_FRAMEMASK;
         if (frame >= sprite.numframes)
@@ -1029,6 +1031,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         unsigned rotation = rotationFrom(camera.eye);
         int lump = firstspritelump + sf.lump[rotation];
         Image &image = lumpImage(lump, false);
+        int remnantKey=-1-lump;
+        Image *remnant=reactiveRemnant?reactiveDecorationImage(*thing,lump,remnantKey):nullptr;
         float x, y, z;
         interpolatedPosition(*thing, fraction, x, y, z);
         // A ragdoll is lit, sunk and grounded where its body lies, not where the corpse slid to: thrown
@@ -1063,7 +1067,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         if (!reaction && !self && !acidCorpse && !ragdoll)
             addEnemyShadow(*thing, image, lump, flipped(rotation), x, y, z, camera);
         if (!reaction && !self && !acidCorpse && !ragdoll && beam && !(thing->flags & (MF_MISSILE | MF_NOBLOCKMAP | MF_SPECIAL)) && (thing->flags & (MF_SOLID | MF_SHOOTABLE)) && !(death.frame & FF_FULLBRIGHT))
-            casters.push_back({thing, &image, lump, (bool)flipped(rotation), x, y, z, std::hypot(x - camera.eye[0], y - camera.eye[1])});
+            casters.push_back({thing, remnant?remnant:&image, remnant?-1-remnantKey:lump,
+                (bool)flipped(rotation), x, y, z, std::hypot(x - camera.eye[0], y - camera.eye[1])});
         auto pulse = lit.pulse, beamLight = lit.beam, baked = lit.baked;
         const auto &shadowLights = lit.shadows;
         const auto &statics = lit.statics;
@@ -1129,7 +1134,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         // The quad for one view: that view's frame, facing along its right.
         auto emit = [&](std::map<int, std::vector<Vertex>> &out, unsigned seen, float rx, float ry, bool collar)
         {
-            if (!acidCorpse && !lavaCorpse && !death.ragdoll &&
+            if (!reactiveRemnant && !acidCorpse && !lavaCorpse && !death.ragdoll &&
                 drawVoxel(out, *thing, death.sprite, death.frame, death.facing, x, y, z, light, baked, packedStatics, tint, camera)) {
                 // Voxel substitution bypasses the sprite-texture path entirely.
                 // Report it explicitly instead of falsely diagnosing missing age data.
@@ -1177,9 +1182,12 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 : skinImage;
             Image &uncoatedImage=decayStage ? corpseDecayImage(lump,skinImage,decayStage,decayFamily,spriteKey) :
                 art ? decorationStain(*art,skinImage,spriteKey) : eyeImage;
+            Image *reactive=remnant;
+            if(reactive)spriteKey=remnantKey;
+            else if(!self&&!directed&&!sf.rotate)reactive=reactiveDecorationImage(*thing,lump,spriteKey);
             Image *residue=acidCorpse&&P_HazardDissolved(thing)?dissolvedCorpseImage(spriteKey):nullptr;
             if((acidCorpse||contactAcid)&&!residue)spriteKey=-1-lump;
-            Image &image=residue?*residue:(acidCorpse||contactAcid)&&!death.ragdoll?acidCorpseImage(lump,sourceImage,spriteKey):
+            Image &image=reactive?*reactive:residue?*residue:(acidCorpse||contactAcid)&&!death.ragdoll?acidCorpseImage(lump,sourceImage,spriteKey):
                 acidCoatedImage(thing,uncoatedImage,spriteKey,camera.eye[0],camera.eye[1],flipped(seen),
                                 uncoatedImage.eyeDamageMask.empty() ? nullptr : &sourceImage);
             // A traceable renderer hand-off is essential: isolated rule tests
@@ -1240,8 +1248,12 @@ static float floorOverhang(const mobj_t*,int,const Image&);
 
             if(reaction&&!ragdoll)top=bottom+(top-bottom)*(1.f-consumed);
             float pivotDown=0;
-            const float roll=art?decorationRoll(*thing,*art,fraction,rx,ry,top,ceilZ(&sectors[i]),pivotDown):0;
-            const float pivot=art?decorationPivot(*art,image,flipped(seen)):0;
+            const float reactionRoll=reactive?reactiveDecorationRoll(*thing,fraction):0.f;
+            const auto *rollArt=art?art:(reactionRoll!=0?validatedDecorationArt(*thing,lump,frame):nullptr);
+            const float ambientRoll=art?decorationRoll(*thing,*art,fraction,rx,ry,top,ceilZ(&sectors[i]),pivotDown):0.f;
+            if(!art&&rollArt)pivotDown=std::max(0.f,top-ceilZ(&sectors[i]));
+            const float roll=std::clamp(ambientRoll+reactionRoll,-.05236f,.05236f);
+            const float pivot=rollArt?decorationPivot(*rollArt,image,flipped(seen)):0.f;
 
             const bool flipImage=!residue&&flipped(seen);
             float u0 = flipImage ? image.width : 0, u1 = flipImage ? 0 : image.width;

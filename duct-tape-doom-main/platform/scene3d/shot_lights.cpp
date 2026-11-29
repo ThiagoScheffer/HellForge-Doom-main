@@ -66,7 +66,7 @@ static bool shotGlow(const Image &image,float u,float v,bool panel,int reach) {
 // Sparks fly off the surface along normal, up a little and falling:
 // fullbright pixel blocks, pale glass and white from a lamp, electric blue
 // from machinery.
-static void sparks(float x,float y,float z,const float n[3],int count,bool glass) {
+static void sparks(float x,float y,float z,const float n[3],int count,bool glass,float longest=.35f) {
     float now=gameSeconds();
     if(debris.size()>480)debris.erase(debris.begin(),debris.begin()+(debris.size()-480));
     bool flat=std::abs(n[2])>0.5f;
@@ -76,7 +76,7 @@ static void sparks(float x,float y,float z,const float n[3],int count,bool glass
         std::array<float,3> color=glass?(i%3?std::array<float,3>{0.85f,0.93f,1.0f}:std::array<float,3>{1.0f,1.0f,0.85f})
                                        :(i%3?std::array<float,3>{0.3f,0.55f,1.0f}:std::array<float,3>{0.8f,0.92f,1.0f});
         float v[3];for(int c=0;c<3;++c)v[c]=n[c]*out+t1[c]*across+t2[c]*up;
-        debris.push_back({x+n[0]*1.5f,y+n[1]*1.5f,z+n[2]*1.5f,v[0],v[1],v[2],now,randomRange(0.12f,0.35f),randomRange(0.7f,1.2f),color,1.0f});
+        debris.push_back({x+n[0]*1.5f,y+n[1]*1.5f,z+n[2]*1.5f,v[0],v[1],v[2],now,randomRange(0.12f,longest),randomRange(0.7f,1.2f),color,1.0f});
     }
 }
 struct ElectricalFault {float x,y,z,n[3],born,next,lastFlash=-100;};
@@ -201,6 +201,14 @@ static void breakFixture(const SurfaceLight &hit) {
 // The sound of a fixture dying: a lamp's buzz sputtering out, a screen's static.
 static void dyingSound(int kind,float x,float y,float z) {
     I_MadeSound(kind==DOOM_EMISSIVE_PANEL?IMPACT_SCREEN_DIES:IMPACT_LAMP_DIES,x,y,z);
+}
+void reactiveLampFailure(const BakeLight &source,const float normal[3],int count) {
+    if(!settings.emissive)return;
+    dyingSound(DOOM_EMISSIVE_LAMP,source.x,source.y,source.z);
+    const float longest=settings.environmentEffects&&settings.electricalDamage?sputterSeconds:.35f;
+    sparks(source.x,source.y,source.z,normal,count,true,longest);
+    sparkFlash(source.x+normal[0]*4,source.y+normal[1]*4,source.z,96,1.f,
+        {source.color[0],source.color[1],source.color[2]});
 }
 // Breaks the fixture of the glowing tile nearest (x, y, z) among those
 // matches takes; false when there is none, or the nearest is already out.

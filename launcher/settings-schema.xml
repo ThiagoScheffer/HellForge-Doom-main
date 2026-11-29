@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="af24ff42796a62e60fd2c61b254e07c0f7249f42b2ac500943b42ef4389b51dc">
+<settings source="platform/settings_panel.cpp" source_sha256="6a7092ff1adc7390923790c246d384e1ae15961bb8b94865d4cdd73db2ce85bd">
   <option key="fullscreen" title="Fullscreen (F11)" category="Display" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Display" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Display" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -235,6 +235,9 @@
   <option key="dust_motes" title="Dust motes" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="embers" title="Embers" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="heat_haze" title="Heat haze" category="Atmosphere" kind="check" choices="0=Off|1=On" />
+  <option key="reactive_decorations" title="Reactive Decorations" category="Atmosphere" kind="check" choices="0=Off|1=On" />
+  <option key="destructible_organic_decorations" title="Destructible organic decorations" category="Atmosphere" kind="check" choices="0=Off|1=On" />
+  <option key="destructible_light_fixtures" title="Destructible light fixtures" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="decoration_ambience" title="Decoration immersion" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="decoration_insects" title="Corpse insects" category="Atmosphere" kind="choice" choices="0=Off|1=Flies|2=Flies and worms" />
   <option key="decoration_delay" title="Decay delay" category="Atmosphere" kind="choice" choices="0=Short|1=Normal|2=Long" />
@@ -247,6 +250,10 @@
   <option key="episode_lightning" title="Themed episode lightning" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="inferno_tree_strikes" title="Hell tree lightning strikes" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="weather" title="Rain" category="Atmosphere" kind="choice" choices="0=Never|1=Authored episodes|2=Always" />
+  <option key="rain_detail" title="Rain detail" category="Atmosphere" kind="choice" choices="0=Performance|1=Balanced|2=Immersive" />
+  <option key="rain_puddles" title="Dynamic rain puddles" category="Atmosphere" kind="check" choices="0=Off|1=On" />
+  <option key="rain_runoff" title="Water runoff" category="Atmosphere" kind="check" choices="0=Off|1=On" />
+  <option key="rain_dripping" title="Window and ceiling dripping" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="storm_mode" title="Thunderstorms" category="Atmosphere" kind="choice" choices="0=Off|1=Subtle|2=Normal|3=Dramatic" />
   <option key="storm_strong_flashes" title="Allow strong lightning flashes" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="storm_bolts" title="Visible distant lightning bolts" category="Atmosphere" kind="check" choices="0=Off|1=On" />
