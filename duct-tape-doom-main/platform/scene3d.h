@@ -182,6 +182,10 @@ struct Settings {
     int rainRunoff=1;
     int rainDripping=1;
     int weatherPenetration=1;
+    int stormLayeredLightning=1;
+    int stormEnvironmentalLight=1;
+    int stormPixelFire=1;
+    int stormWindMode=1;
     int stormAtmosphere=1; // Milestone C: gradual fronts, gusts, distant rain curtains and outdoor haze.
     int episodeAtmosphere=1; // 0 Off, 1 authored, 2 Inferno, 3 Deimos, 4 follow SKY1/2/3, 5 Starport, 6 City, 7 Blood Hell.
     int episodeParticles=1; // 0 Low, 1 Normal, 2 High; capped episode particle budgets.

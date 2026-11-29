@@ -14,9 +14,10 @@ struct Atmosphere {
     float rainScale=1.f;   // applied only to existing rain intensity
     float windScale=1.f;   // applied only to existing rain velocity
     float curtain=0.f;     // 0..1: bounded distant rain curtains
+    float headingOffset=0.f;
     float haze=0.f;        // added to existing outdoor haze intensity
 };
-inline Atmosphere atmosphere(int tic,int rate,int mode,bool rainy,bool enabled,std::uint32_t seed) {
+inline Atmosphere atmosphere(int tic,int rate,int mode,bool rainy,bool enabled,std::uint32_t seed,int windMode=0) {
     Atmosphere a{};
     if(!enabled||!rainy||mode<=0||tic<0)return a;
     const float t=float(tic)/float(std::max(1,rate));
@@ -37,6 +38,18 @@ inline Atmosphere atmosphere(int tic,int rate,int mode,bool rainy,bool enabled,s
     a.windScale=1.f+intensity*(0.12f+0.60f*a.gust);
     a.curtain=std::clamp(intensity*0.85f,0.f,1.f);
     a.haze=std::clamp(intensity*0.22f,0.f,0.22f);
+    if(windMode>0) {
+        const float phase=offset*6.28318530718f;
+        const float burst=std::clamp(.52f+.33f*std::sin(t*.73f+phase)+
+            .15f*std::sin(t*1.31f+phase*1.7f),0.f,1.f);
+        const float severity=mode==1?.40f:mode==2?.72f:1.f;
+        const bool aggressive=windMode==2;
+        const float energy=severity*(.12f+.88f*a.front*a.front)*burst*burst;
+        a.windScale=std::clamp(.18f+.42f*a.front+(aggressive?3.6f:2.4f)*energy,
+                               .18f,aggressive?4.2f:3.f);
+        a.headingOffset=(aggressive?.60f:.32f)*severity*(.25f+.75f*a.front)*
+            (.70f*std::sin(t*.11f+phase)+.30f*std::sin(t*.29f+phase));
+    }
     return a;
 }
 } // namespace doom_storm

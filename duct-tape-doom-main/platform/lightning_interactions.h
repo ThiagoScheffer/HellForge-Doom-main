@@ -67,6 +67,21 @@ inline float impactFade(int age) {
         std::clamp(1.f-float(age)/float(emberLifetimeTics),0.f,1.f);
 }
 inline bool drawBolt(int age) {return age>=0&&age<=8;}
+inline constexpr int crownContactAge=3;
+inline constexpr int dischargeEndAge=12;
+inline constexpr int strikeEndAge=20;
+struct StrikeVisual {
+    float descent=0.f,main=0.f,impact=0.f,trunk=0.f,trunkProgress=0.f;
+};
+inline StrikeVisual strikeVisual(int age) {
+    if(age<0||age>=strikeEndAge)return {};
+    if(age<crownContactAge)return {(age+1)/4.f,.30f+.12f*age,0.f,0.f,0.f};
+    const int contactAge=age-crownContactAge;
+    return {1.f,std::max(0.f,1.f-contactAge/7.f),
+        std::max(0.f,1.f-contactAge/8.f),
+        std::max(0.f,1.f-contactAge/16.f)*std::min(1.f,contactAge/2.f),
+        std::min(1.f,float(contactAge)/(dischargeEndAge-crownContactAge))};
+}
 // A tree impact gets the close recording after a short, credible delay.
 // Replace (do not stack) the normal distant/medium thunder for that event.
 struct CloseThunder {

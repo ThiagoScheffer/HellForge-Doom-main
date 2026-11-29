@@ -36,6 +36,7 @@ void drawHellfireGlow(const Uniforms &camera,lab::Vec at,float width,float heigh
                      bool floorAligned=false);
 
 float rainNow=0,wetNow=0,glassWetNow=0;
+int stormBoltLayerNow=0;
 float stormFlashNow=0,stormBoltNow=0,stormBoltAzimuthNow=0,stormBoltSeedNow=0;
 float stormCurtainNow=0,stormHazeNow=0;
 int episodeAtmosphereNow=0; // doom_episode::Profile; shared by geometry and sky.
@@ -51,12 +52,13 @@ uint32_t weatherSeed=0;
 doom_storm::State stormState;
 // Only coordinates survive an event: never retain a mobj_t* across tics.
 struct TreeStrike {
-    float x=0,y=0,ground=0,top=0;
-    int born=-1,sector=-1,type=-1,sprite=-1;
+    float x=0,y=0,ground=0,crownZ=0,skyZ=0,crownOffset=0;
+    int born=-1,sector=-1,type=-1,sprite=-1,spriteLump=-1,impactTic=-1;
+    bool impactProcessed=false;
     std::uint32_t seed=0;
 };
 struct BurningTree {
-    float x=0,y=0,ground=0,height=0;
+    float x=0,y=0,ground=0,height=0,crownZ=0;
     int born=-1,sector=-1,type=-1,sprite=-1;
     std::uint32_t seed=0;
 };
@@ -80,6 +82,29 @@ std::array<TreeStrikeHistory,doom_strike::maxStrikeHistory> treeHistory{};
 int historyCount=0;
 unsigned strikeOrder=0;
 doom_strike::CloseThunder treeCloseThunder{};
+struct StormLightSite {
+    float x=0,y=0,z=0,radius=0,inX=0,inY=0,score=0;
+    int line=-1,outer=-1,inner=-1,frame=-1,pane=-1;
+};
+std::array<StormLightSite,2> stormOpenings{};
+unsigned stormOpeningEvent=0,stormPaneSerial=0;
+doom_storm::Kind stormStrikeKind=doom_storm::Kind::None;
+unsigned stormStrikeEvent=0;
+struct WindMotion {
+    std::array<float,2> previous{},current{},previousAcceleration{},acceleration{};
+    bool active=false;
+};
+WindMotion windMotion;
+float stormInterpolate(float from,float to,float fraction) {
+    return from+(to-from)*fraction;
+}
+const sector_t *preciseWeatherSector(float x,float y) {
+    return R_PointInSubsector(fixed_t(x*FRACUNIT),fixed_t(y*FRACUNIT))->sector;
+}
+void resetStormSites() {
+    stormOpenings={};stormOpeningEvent=stormStrikeEvent=0;
+    stormStrikeKind=doom_storm::Kind::None;stormBoltLayerNow=0;
+}
 float windSpeed=0;
 int weatherTic=-1;
 std::vector<float> soak,paneInputs,sillReserve;
@@ -165,6 +190,7 @@ void newLevel() {
     treeFires={};charredTrees={};charredCount=0;
     treeHistory={};historyCount=0;strikeOrder=0;
     treeCloseThunder={};
+    resetStormSites();windMotion={};
     stormFlashNow=stormBoltNow=stormBoltAzimuthNow=stormBoltSeedNow=0;
     stormCurtainNow=stormHazeNow=0;
     deimosBlizzardNow=deimosGustNow=0;
@@ -244,15 +270,12 @@ void chooseTreeStrike(std::uint32_t eventSeed) {
         const sector_t *sector=&sectors[s];
         if(sector->ceilingpic!=skyflatnum)continue;
         for(const mobj_t *thing=sector->thinglist;thing;thing=thing->snext) {
-            const bool small=thing->type==MT_MISC40&&thing->sprite==SPR_TRE1;
             if(!doom_strike::stockTree(thing->type,thing->sprite,
                     MT_MISC40,SPR_TRE1,MT_MISC76,SPR_TRE2))continue;
             const float x=units(thing->x),y=units(thing->y);
             const float dx=x-vx,dy=y-vy,dist=std::hypot(dx,dy);
             const float base=units(thing->z),ceil=ceilZ(sector);
-            if(!doom_strike::eligibleTree(thing->type,thing->sprite,
-                  small?MT_MISC40:MT_MISC76,small?SPR_TRE1:SPR_TRE2,
-                  true,dist,ceil-base,small))continue;
+            if(dist<24.f||dist>doom_strike::maxTargetDistance)continue;
             // Keep the established camera-facing and sector ownership rules.
             if(dx*fx+dy*fy<-.18f*dist)continue;
             if(!thing->subsector||thing->subsector->sector!=sector)continue;
@@ -270,11 +293,15 @@ void chooseTreeStrike(std::uint32_t eventSeed) {
                 .15f*dist/doom_strike::maxTargetDistance;
             if(hits>bestHits||(hits==bestHits&&(order>bestOrder||
                 (order==bestOrder&&tie>=bestTie))))continue;
+            int lump;
+            float offset,crown;
+            if(!treeCrownArtwork(*thing,lump,offset,crown)||crown<=base+1.f)continue;
             bestHits=hits;bestOrder=order;bestTie=tie;
             treeStrike.x=x;treeStrike.y=y;treeStrike.ground=base;
-            const float desired=small?std::max(24.f,.48f*(ceil-base)):
-                                      std::max(55.f,.75f*(ceil-base));
-            treeStrike.top=std::max(base+8.f,std::min(ceil-5.f,base+desired));
+            treeStrike.crownZ=crown;treeStrike.crownOffset=offset;
+            treeStrike.skyZ=std::max(ceil-1.5f,crown+96.f);
+            treeStrike.spriteLump=lump;
+            treeStrike.impactTic=leveltime+doom_strike::crownContactAge;
             treeStrike.seed=h;treeStrike.born=leveltime;
             treeStrike.sector=s;treeStrike.type=thing->type;treeStrike.sprite=thing->sprite;
         }
@@ -303,8 +330,9 @@ void tryIgniteTree() {
         if(doom_strike::fireActive(fire.born,leveltime))continue;
         fire.x=treeStrike.x;fire.y=treeStrike.y;fire.ground=treeStrike.ground;
         const bool small=treeStrike.type==MT_MISC40;
-        fire.height=small?std::clamp((treeStrike.top-treeStrike.ground)*.48f,22.f,46.f):
-            std::clamp((treeStrike.top-treeStrike.ground)*.45f,36.f,76.f);
+        fire.height=small?std::clamp((treeStrike.crownZ-treeStrike.ground)*.48f,22.f,46.f):
+            std::clamp((treeStrike.crownZ-treeStrike.ground)*.45f,36.f,76.f);
+        fire.crownZ=treeStrike.crownZ;
         fire.sector=treeStrike.sector;fire.born=leveltime;
         fire.type=treeStrike.type;fire.sprite=treeStrike.sprite;
         fire.seed=doom_strike::hash(treeStrike.seed^0x7589de31u);
@@ -327,6 +355,24 @@ bool fireHasTree(const BurningTree &fire) {
            std::abs(units(thing->y)-fire.y)<1.f)return true;
     return false;
 }
+bool validateTreeContact() {
+    if(treeStrike.sector<0||treeStrike.sector>=numsectors)return false;
+    const auto *sector=&sectors[treeStrike.sector];
+    if(sector->ceilingpic!=skyflatnum)return false;
+    for(const auto *thing=sector->thinglist;thing;thing=thing->snext) {
+        if(!doom_strike::sameTree(treeStrike.sector,thing->type,thing->sprite,
+            units(thing->x),units(thing->y),treeStrike.sector,treeStrike.type,treeStrike.sprite,
+            treeStrike.x,treeStrike.y)||treeAlreadyBurned(treeStrike.sector,thing->type,thing->sprite,
+                units(thing->x),units(thing->y)))continue;
+        int lump;float offset,z;
+        if(!treeCrownArtwork(*thing,lump,offset,z)||lump!=treeStrike.spriteLump)continue;
+        treeStrike.crownZ=z;treeStrike.crownOffset=offset;
+        treeStrike.ground=units(thing->z);
+        return z>treeStrike.ground+1.f;
+    }
+    return false;
+}
+
 // This map-local registry is bounded, and never stores mobj_t pointers.
 // A tree becomes charcoal only once an actual 24-second fire has ended.
 void finishTreeFire(const BurningTree &fire) {
@@ -341,6 +387,21 @@ void finishTreeFire(const BurningTree &fire) {
     c.x=fire.x;c.y=fire.y;c.sector=fire.sector;
     c.type=fire.type;c.sprite=fire.sprite;
 }
+}
+
+bool infernoTreeFireVisual(const mobj_t *thing,doom_pixel_fx::FireVisual &visual) {
+    if(!thing||!thing->subsector||weatherLevelSerial!=r_levelserial||
+       !settings.stormMode||!settings.infernoTreeStrikes||!settings.episodeLightning||!settings.stormBolts)return false;
+    const int sector=int(thing->subsector->sector-sectors);
+    for(const BurningTree &fire:treeFires) {
+        if(!doom_strike::fireActive(fire.born,leveltime)||
+           !doom_strike::sameTree(sector,thing->type,thing->sprite,units(thing->x),units(thing->y),
+                fire.sector,fire.type,fire.sprite,fire.x,fire.y))continue;
+        visual=doom_pixel_fx::fireVisual(leveltime-fire.born,TICRATE);
+        visual.frame=(visual.frame+fire.seed)%4u;
+        return true;
+    }
+    return false;
 }
 
 // Read-only from geometry's sprite-rendering path. The active tree is verified
@@ -471,6 +532,12 @@ void watchWeather() {
     if(gamestate!=GS_LEVEL||levelSerial!=r_levelserial) return;
     if(weatherLevelSerial!=r_levelserial) newLevel();
     if(leveltime==weatherTic) return;
+    const bool consecutive=leveltime==weatherTic+1;
+    if(leveltime<weatherTic) {
+        treeStrike={};treeFires={};treeCloseThunder={};
+        resetStormSites();windMotion={};
+        storm_audio::muteQueued();
+    }
     weatherTic=leveltime;
     float t=leveltime/(float)TICRATE,gust=valueNoise(t,0,4,weatherSeed^0x68e31da4u);
     const bool rainEnabled=rainy();
@@ -479,7 +546,8 @@ void watchWeather() {
     // advanced atmosphere setting is disabled (or storms are Off).
     const doom_storm::Atmosphere atmosphere=doom_storm::atmosphere(
         leveltime,TICRATE,settings.stormMode,rainEnabled&&settings.accelerated,
-        settings.stormAtmosphere!=0,weatherSeed^0x43b817a9u);
+        settings.stormAtmosphere!=0,weatherSeed^0x43b817a9u,
+        std::clamp(settings.stormWindMode,0,2));
     const float baseRain=rainEnabled?downpour(t):0.f;
     // A/B behavior is unchanged when atmospheric progression is disabled.
     rainNow=atmosphere.curtain>0.f?
@@ -508,11 +576,33 @@ void watchWeather() {
     bloodHellMistNow=bloodAir.intensity;
     // All other episodes retain the original rain/wind calculation.
     float wx,wy;rainHeading(wx,wy);
-    const float speed=windSpeed*(0.6f+0.8f*gust)*atmosphere.windScale*
+    float speed=windSpeed*(0.6f+0.8f*gust)*atmosphere.windScale*
                       (deimos?blizzard.windScale:starport?sand.windScale:
                        episodeAtmosphereNow==int(doom_episode::Profile::BurningCity)?cityAir.windScale:
                        episodeAtmosphereNow==int(doom_episode::Profile::BloodHell)?bloodAir.windScale:1.f);
-    rainWind[0]=wx*speed;rainWind[1]=wy*speed;
+    const bool liveWind=atmosphere.curtain>0.f&&settings.stormWindMode>0;
+    float visualX=wx,visualY=wy;
+    if(liveWind) {
+        const float cs=std::cos(atmosphere.headingOffset),sn=std::sin(atmosphere.headingOffset);
+        visualX=wx*cs-wy*sn;visualY=wx*sn+wy*cs;
+        speed=std::min(speed,420.f);
+    }
+    const std::array<float,2> target={visualX*speed,visualY*speed};
+    if(liveWind&&windMotion.active&&consecutive) {
+        windMotion.previous=windMotion.current;
+        windMotion.previousAcceleration=windMotion.acceleration;
+        for(int axis=0;axis<2;++axis) {
+            const float step=std::clamp(target[axis]-windMotion.current[axis],
+                -120.f/TICRATE,120.f/TICRATE);
+            windMotion.current[axis]+=step;
+            windMotion.acceleration[axis]=step*TICRATE;
+        }
+    } else {
+        windMotion={};
+        windMotion.current=windMotion.previous=target;
+    }
+    windMotion.active=liveWind;
+    rainWind[0]=windMotion.current[0];rainWind[1]=windMotion.current[1];
     // The heading turned (the authored layer switched on or off): the ground's wetness anew.
     if(flatLightTexture&&wetLevelSerial==r_levelserial&&(wx!=wetHeading[0]||wy!=wetHeading[1])) {
         bakeWetness();
@@ -559,25 +649,35 @@ void watchWeather() {
     stormBoltNow=storm.bolt;
     stormBoltAzimuthNow=storm.azimuth;
     stormBoltSeedNow=storm.boltSeed;
+    const bool newStorm=storm.strikeEvent!=stormStrikeEvent||stormState.flashTic==leveltime;
+    if(newStorm||!active||!settings.stormMode||!settings.stormEnvironmentalLight) {
+        stormOpenings={};stormOpeningEvent=0;
+    }
+    stormStrikeKind=storm.strikeKind;stormStrikeEvent=storm.strikeEvent;
+    stormBoltLayerNow=int(doom_storm::boltLayer(storm.strikeKind));
+    if(storm.strikeEvent==0){treeStrike={};treeCloseThunder={};}
     const bool treeMode=(episodeAtmosphereNow==int(doom_episode::Profile::Inferno)||
         episodeAtmosphereNow==int(doom_episode::Profile::BloodHell))&&
         settings.infernoTreeStrikes&&settings.episodeLightning&&settings.stormBolts&&
         settings.stormMode>0&&settings.accelerated;
-    if(!treeMode||!active) {
-        treeStrike=TreeStrike{};
-        treeFires={};
-        treeCloseThunder={};
+    if(!active||!settings.stormMode) {
+        treeStrike={};treeFires={};treeCloseThunder={};
+    } else if(!treeMode) {
+        treeStrike={};treeFires={};
     } else {
-        // The local strike can appear on any lightning flash, including
-        // distant events without a separate sky bolt; audio stays unchanged.
-        if(storm.flash>0.f&&stormState.flashTic==leveltime) {
+        if(storm.flash>0.f&&stormState.flashTic==leveltime)
             chooseTreeStrike(doom_strike::hash(weatherSeed^
-                std::uint32_t(stormState.event)*0x4b7d1365u));
-            if(treeStrike.born==leveltime) {
+                std::uint32_t(storm.strikeEvent)*0x4b7d1365u));
+        if(treeStrike.born>=0&&!treeStrike.impactProcessed&&leveltime>=treeStrike.impactTic) {
+            if(!validateTreeContact())treeStrike={};
+            else {
+                treeStrike.impactProcessed=true;
                 tryIgniteTree();
-                // A ground impact is local: prioritize the close recording and
-                // suppress the event's normal, potentially distant thunder.
                 doom_strike::scheduleClose(treeCloseThunder,leveltime,TICRATE);
+                // A skipped render interval can deliver the ordinary event
+                // in this call. Otherwise replace only its queued recording.
+                treeCloseThunder.replaceOriginal=stormState.thunderTic>=0||
+                    storm.thunder!=doom_storm::Kind::None;
             }
         }
         for(BurningTree &fire:treeFires) {
@@ -602,6 +702,122 @@ void watchWeather() {
                 settings.stormVolume/100.f,snd_SfxVolume);
         }
     }
+}
+
+namespace {
+std::array<float,3> stormColor() {
+    switch(static_cast<doom_episode::Profile>(episodeAtmosphereNow)) {
+    case doom_episode::Profile::Inferno:return {1.f,.40f,.15f};
+    case doom_episode::Profile::BloodHell:return {1.f,.16f,.28f};
+    case doom_episode::Profile::Deimos:return {.52f,.85f,1.f};
+    default:return {.72f,.85f,1.f};
+    }
+}
+
+bool stormOpeningHeight(const StormLightSite &site,float &bottom,float &top) {
+    const auto &outer=sectors[site.outer],&inner=sectors[site.inner],&frame=sectors[site.frame];
+#ifdef DOOM_BOOM_SECTORS
+    if(outer.heightsec>=0||inner.heightsec>=0||frame.heightsec>=0)return false;
+#endif
+    if(outer.ceilingpic!=skyflatnum||inner.ceilingpic==skyflatnum||
+       !weatherLineClear(site.line,site.pane>=0))return false;
+    bottom=std::max({units(outer.floorheight),units(inner.floorheight),units(frame.floorheight)});
+    top=std::min({units(outer.ceilingheight),units(inner.ceilingheight),units(frame.ceilingheight)});
+    return top-bottom>=4.f;
+}
+
+void chooseStormOpenings(const Uniforms &camera) {
+    stormOpenings={};
+    const float strikeX=std::cos(stormBoltAzimuthNow),strikeY=std::sin(stormBoltAzimuthNow);
+    auto consider=[&](StormLightSite site,float ax,float ay,float bx,float by) {
+        const float mx=(ax+bx)*.5f,my=(ay+by)*.5f;
+        const float distance=std::hypot(camera.eye[0]-mx,camera.eye[1]-my);
+        if(distance>640.f)return;
+        float bottom,top;
+        if(!stormOpeningHeight(site,bottom,top))return;
+        PaneView pane;
+        if(site.pane>=0) {
+            if(!windowPane(site.pane,pane)||!weatherPaneOpen(pane,true))return;
+            bottom=std::max(bottom,pane.bottom);top=std::min(top,pane.top);
+            if(top-bottom<4.f)return;
+        }
+        const auto &line=lines[site.line];
+        const float lx=(units(line.v1->x)+units(line.v2->x))*.5f;
+        const float ly=(units(line.v1->y)+units(line.v2->y))*.5f;
+        // Preserve the pane midpoint along the line, but place the source
+        // outside the outer line even if the glass sits inside the frame.
+        const float depth=(mx-lx)*site.inX+(my-ly)*site.inY;
+        site.x=mx-(depth+3.f)*site.inX;site.y=my-(depth+3.f)*site.inY;
+        if(preciseWeatherSector(site.x,site.y)!=&sectors[site.outer])return;
+        site.z=(bottom+top)*.5f;
+        site.radius=std::clamp(155.f+std::hypot(bx-ax,by-ay)*.55f+(top-bottom)*.25f,160.f,280.f);
+        const float alignment=.30f+.70f*std::max(0.f,-site.inX*strikeX-site.inY*strikeY);
+        site.score=alignment/(distance+96.f);
+        for(const auto &entry:stormOpenings)if(entry.line==site.line)return;
+        for(auto &entry:stormOpenings)
+            if(site.score>entry.score)std::swap(site,entry);
+    };
+    for(int p=0;p<windowPaneCount();++p) {
+        PaneView pane;
+        if(!windowPane(p,pane)||!pane.sky||pane.inner<0||pane.inner>=numsectors)continue;
+        StormLightSite site;
+        site.line=pane.line;site.outer=pane.outer;site.inner=pane.inner;site.frame=pane.frame;site.pane=p;
+        site.inX=pane.inX;site.inY=pane.inY;
+        consider(site,pane.ax,pane.ay,pane.bx,pane.by);
+    }
+    for(int i:linesAround(camera.eye[0],camera.eye[1],640.f)) {
+        if(!weatherLineClear(i,false)||windowPaneForLine(i)>=0)continue;
+        const auto &line=lines[i];
+        const bool frontSky=line.frontsector->ceilingpic==skyflatnum;
+        if(frontSky==(line.backsector->ceilingpic==skyflatnum))continue;
+        const float ax=units(line.v1->x),ay=units(line.v1->y);
+        const float bx=units(line.v2->x),by=units(line.v2->y),length=std::hypot(bx-ax,by-ay);
+        if(length<4.f)continue;
+        StormLightSite site;
+        site.line=i;site.outer=int((frontSky?line.frontsector:line.backsector)-sectors);
+        site.inner=site.frame=int((frontSky?line.backsector:line.frontsector)-sectors);
+        const float sign=frontSky?-1.f:1.f;
+        site.inX=sign*(by-ay)/length;site.inY=-sign*(bx-ax)/length;
+        consider(site,ax,ay,bx,by);
+    }
+    stormPaneSerial=windowPaneSerial();
+    stormOpeningEvent=stormStrikeEvent;
+}
+} // namespace
+
+void collectStormLights(const Uniforms &camera) {
+    if(!settings.stormEnvironmentalLight||!settings.stormMode||camera.effects[2]!=0||
+       weatherLevelSerial!=r_levelserial||flashes.count>=maxLights)return;
+    const auto color=stormColor();
+    const auto oldKind=lightKind;
+    lightKind=I_RENDER3D_LIGHT_DECORATION;
+    if(treeStrike.impactProcessed&&settings.infernoTreeStrikes&&settings.episodeLightning&&settings.stormBolts) {
+        const auto visual=doom_strike::strikeVisual(leveltime-treeStrike.born);
+        const float strength=std::min(visual.impact*.70f,settings.stormStrongFlashes?.70f:.19f);
+        if(strength>0.f&&treeStrike.crownZ<ceilZ(&sectors[treeStrike.sector]))
+            appendLight(treeStrike.x,treeStrike.y,treeStrike.crownZ,180.f,strength,color,nullptr,.75f);
+    }
+    if(camera.weather[3]>0.f&&stormStrikeEvent&&stormStrikeKind==doom_storm::Kind::Close) {
+        if(stormOpeningEvent!=stormStrikeEvent)chooseStormOpenings(camera);
+        const float strikeX=std::cos(stormBoltAzimuthNow),strikeY=std::sin(stormBoltAzimuthNow);
+        for(const auto &site:stormOpenings) {
+            if(site.line<0||flashes.count>=maxLights)break;
+            float bottom,top;
+            if(!stormOpeningHeight(site,bottom,top)||site.z<=bottom||site.z>=top)continue;
+            float transmission=1.f;
+            if(site.pane>=0) {
+                PaneView pane;
+                if(stormPaneSerial!=windowPaneSerial()||!windowPane(site.pane,pane)||
+                   pane.line!=site.line||site.z<=pane.bottom||site.z>=pane.top||
+                   !weatherPaneOpen(pane,true))continue;
+                if(settings.windowGlass&&!pane.broken)transmission=.58f;
+            }
+            const float alignment=.30f+.70f*std::max(0.f,-site.inX*strikeX-site.inY*strikeY);
+            appendLight(site.x,site.y,site.z,site.radius,
+                stormFlashNow*transmission*alignment*.65f,color,nullptr,.75f);
+        }
+    }
+    lightKind=oldKind;
 }
 
 namespace {
@@ -689,10 +905,16 @@ bool splash(const Uniforms &camera,float x,float y,float z,float tics,const sect
 
 // World-anchored short gusts: no persistent actors or accumulating particles.
 // Check the full drift path so specks fade instead of passing through shelter.
+void visualRainHeading(float &x,float &y) {
+    const float speed=std::hypot(rainWind[0],rainWind[1]);
+    if(windMotion.active&&speed>1.f){x=rainWind[0]/speed;y=rainWind[1]/speed;}
+    else rainHeading(x,y);
+}
+
 void buildOutdoorWind(const Uniforms &camera) {
     if(!settings.outdoorWind||camera.effects[2]!=0||seamCells.empty()||levelSerial!=r_levelserial)return;
     constexpr float cell=64,reach=448,life=2.4f;
-    float now=gameSeconds(),wx,wy;rainHeading(wx,wy);
+    float now=gameSeconds(),wx,wy;visualRainHeading(wx,wy);
     float density=std::clamp(settings.outdoorWindDensity,.25f,2.f)*.38f*(1-.85f*std::clamp(rainNow,0.f,1.f));
     int cx=int(std::floor(camera.eye[0]/cell)),cy=int(std::floor(camera.eye[1]/cell)),count=0;
     for(int gy=cy-8;gy<=cy+8&&count<128;++gy)for(int gx=cx-8;gx<=cx+8&&count<128;++gx){
@@ -973,6 +1195,17 @@ void drawRainCell(const Uniforms &camera,int gx,int gy,float now,float density,f
     float lx=x0+(hashUnit(cycle,1,own)-0.5f)*cell*0.5f,ly=y0+(hashUnit(cycle,2,own)-0.5f)*cell*0.5f;
     float early=std::min(age,fall)-fall;
     float x=lx+rainWind[0]*early,y=ly+rainWind[1]*early;
+    if(windMotion.active) {
+        const float horizon=std::min(-early,.45f);
+        const float f=std::clamp(renderFraction,0.f,1.f);
+        const auto displacement=[&](int axis) {
+            const float velocity=stormInterpolate(windMotion.previous[axis],windMotion.current[axis],f);
+            const float acceleration=stormInterpolate(windMotion.previousAcceleration[axis],
+                                               windMotion.acceleration[axis],f);
+            return velocity*early-.5f*acceleration*horizon*horizon;
+        };
+        x=lx+displacement(0);y=ly+displacement(1);
+    }
     const sector_t *landing=sectorAt(lx,ly);
     if(landing!=sector) return;
     const sector_t *at=sectorAt(x,y);
@@ -1028,7 +1261,7 @@ void drawOpeningParticles(const Uniforms &camera,float now,const rainfx::DetailB
     const float dry=1.f-rainfx::unit(settings.weather?rainNow*1.5f:0.f);
     const float dust=settings.outdoorWind?dry*std::min(1.f,settings.outdoorWindDensity*.65f):0.f;
     float wx=rainWind[0],wy=rainWind[1];
-    if(!sand)rainHeading(wx,wy);
+    if(!sand)visualRainHeading(wx,wy);
     int count=0;
     const auto ordered=nearbySources<rainfx::maxPortals>(camera,portals,limit.indoorParticles,384.f,count,
         [&](const RainPortal &p) {
@@ -1655,7 +1888,7 @@ void buildInfernoAtmosphere(const Uniforms &camera) {
         inferno::layerBudgets(doom_episode::emberBudget(density))};
     const float now=gameSeconds();
     float wx,wy;
-    rainHeading(wx,wy);
+    visualRainHeading(wx,wy);
     const uint32_t salt=weatherSeed^0x4a71f2e9u;
     const auto wind=inferno::wind(salt);
     const float windNow=wind.travel(now);
@@ -1814,8 +2047,9 @@ void drawGroundFire(const Uniforms &camera,float x,float y,float ground,float ag
 }
 
 void drawFireEmbers(const Uniforms &camera,float x,float y,float ground,float height,
-                   float seconds,float fade,std::uint32_t seed) {
-    for(int n=0;n<doom_strike::fireEmberMotes;++n) {
+                   float seconds,float fade,std::uint32_t seed,int count=doom_strike::fireEmberMotes,
+                   float windDrift=0.f) {
+    for(int n=0;n<count;++n) {
         const float offset=doom_strike::unit(seed+std::uint32_t(n)*0x7feb352du);
         const float t=std::fmod(seconds*(.29f+.045f*(n%4))+offset,1.f);
         const float a=6.2831853f*doom_strike::unit(seed^
@@ -1824,7 +2058,8 @@ void drawFireEmbers(const Uniforms &camera,float x,float y,float ground,float he
         const std::array<float,3> ember=n%3==0?
             std::array<float,3>{1.f,.60f,.20f}:
             std::array<float,3>{.88f,.28f,.065f};
-        pixelBlock(particleVertices,camera,x+radius*std::cos(a),y+radius*std::sin(a),
+        pixelBlock(particleVertices,camera,x+radius*std::cos(a)+rainWind[0]*t*windDrift,
+                   y+radius*std::sin(a)+rainWind[1]*t*windDrift,
                    ground+5.f+height*(.15f+.95f*t),.38f,.60f,ember,
                    false,nullptr,false,nullptr,.73f*fade*(1.f-t));
     }
@@ -1853,73 +2088,129 @@ void drawCorpseReactionPlume(const Uniforms &camera,float x,float y,float z,floa
 // D3.2: both vanilla dead-tree sprites, prioritized close thunder, and
 // bounded embers. The 20% ignition decision remains deterministic, and
 // a finished fire leaves a cached charcoal-colored tree sprite.
-void buildInfernoTreeStrikes(const Uniforms &camera) {
+namespace {
+void treeBoltSegment(const Uniforms &camera,lab::Vec a,lab::Vec b,float radius,
+                     const std::array<float,3> &color,float alpha) {
+    auto vertex=[&](lab::Vec p,float side) {
+        Vertex v={p.x+side*radius*camera.right[0],p.y+side*radius*camera.right[1],
+                  p.z,0,0,alpha,0};
+        v.red=color[0];v.green=color[1];v.blue=color[2];
+        return v;
+    };
+    quad(particleVertices,vertex(a,-1.f),vertex(a,1.f),vertex(b,1.f),vertex(b,-1.f));
+}
+}
+
+void extendTreeStrikeSky(std::vector<float> &skyTop) {
+    const int owner=treeStrike.sector;
+    if(weatherLevelSerial!=r_levelserial||!settings.stormMode||
+       !settings.infernoTreeStrikes||!settings.episodeLightning||!settings.stormBolts||
+       owner<0||owner>=numsectors||sectors[owner].ceilingpic!=skyflatnum||
+       !doom_strike::strikeVisual(leveltime-treeStrike.born).main)return;
+    // The renderer already raises sky-only planes above tall decorations.
+    // Extend this one column if the ordinary plane would cut off the descent.
+    float &top=skyTop[owner];
+    top=std::max(top,std::min(top+64.f,treeStrike.crownZ+58.f));
+}
+
+void buildInfernoTreeStrikes(const Uniforms &camera,const std::vector<float> &skyTop) {
     if((episodeAtmosphereNow!=int(doom_episode::Profile::Inferno)&&
         episodeAtmosphereNow!=int(doom_episode::Profile::BloodHell))||
        !settings.infernoTreeStrikes||!settings.episodeLightning||!settings.stormBolts||
        !settings.stormMode||camera.effects[2]!=0||levelSerial!=r_levelserial||
        weatherLevelSerial!=r_levelserial)return;
-    const bool strikeVisible=treeStrike.born>=0&&
-        std::hypot(camera.eye[0]-treeStrike.x,camera.eye[1]-treeStrike.y)<=
-        doom_strike::maxTargetDistance+100.f;
-    if(strikeVisible) {
+    if(treeStrike.born>=0&&std::hypot(camera.eye[0]-treeStrike.x,camera.eye[1]-treeStrike.y)
+        <=doom_strike::maxTargetDistance+100.f) {
         const int age=leveltime-treeStrike.born;
-        const float fade=doom_strike::impactFade(age);
-        if(fade>0.f) {
-            const float ground=treeStrike.ground;
-            const std::uint32_t seed=treeStrike.seed;
-            const std::array<float,3> outer={.96f,.15f,.05f};
-            const std::array<float,3> core={1.f,.72f,.44f};
-            if(doom_strike::drawBolt(age)) {
-                // The user's reduced-flash preference also limits the local
-                // glow. Geometry is thicker, but sky brightness is unchanged.
-                float light=std::clamp(stormFlashNow*2.8f+.20f,0.f,.94f);
-                if(!settings.stormStrongFlashes)light=std::min(light,.22f);
-                const float height=treeStrike.top-ground;
-                const float step=height/float(doom_strike::boltSegments);
-                for(int i=0;i<doom_strike::boltSegments;++i) {
-                    const float u=(i+.5f)/float(doom_strike::boltSegments);
-                    const float dx=doom_strike::lateral(i,doom_strike::boltSegments,seed);
-                    const float dy=doom_strike::lateral(i,doom_strike::boltSegments,seed^0xb941d15fu);
-                    const float x=treeStrike.x+dx,y=treeStrike.y+dy;
-                    const float z=treeStrike.top-height*u;
-                    pixelBlock(particleVertices,camera,x,y,z,3.8f,step/2.f,
-                               outer,false,nullptr,false,nullptr,.62f*light);
-                    pixelBlock(particleVertices,camera,x,y,z,1.55f,step/1.20f,
-                               core,false,nullptr,false,nullptr,.94f*light);
-                }
-                for(int b=0;b<2;++b)for(int i=0;i<doom_strike::branchSegments;++i) {
-                    const float u=(i+.5f)/float(doom_strike::branchSegments);
-                    const float mainT=(b==0?.22f:.52f)+u*.26f;
-                    const int mainIndex=int(mainT*doom_strike::boltSegments);
-                    const float mainDx=doom_strike::lateral(mainIndex,doom_strike::boltSegments,seed);
-                    const float mainDy=doom_strike::lateral(mainIndex,doom_strike::boltSegments,seed^0xb941d15fu);
-                    const float spread=(b==0?1.f:-1.f)*u*(16.f+7.f*doom_strike::unit(seed^0x47u));
-                    const float x=treeStrike.x+mainDx+spread;
-                    const float y=treeStrike.y+mainDy+u*9.f;
-                    const float z=treeStrike.top-height*mainT;
-                    pixelBlock(particleVertices,camera,x,y,z,1.45f,2.5f,
-                               core,false,nullptr,false,nullptr,.78f*light*(1.f-u*.65f));
-                }
-                const std::array<float,3> halo={.92f,.16f,.045f};
-                pixelBlock(particleVertices,camera,treeStrike.x,treeStrike.y,ground+4.f,
-                           13.f,.55f,halo,false,nullptr,false,nullptr,.34f*light);
+        const auto visual=doom_strike::strikeVisual(age);
+        const int contactAge=leveltime-treeStrike.impactTic;
+        const float fade=treeStrike.impactProcessed?doom_strike::impactFade(contactAge):0.f;
+        const float crown=treeStrike.crownZ,ground=treeStrike.ground;
+        const int owner=treeStrike.sector;
+        const float origin=std::min(treeStrike.skyZ,skyTop[owner]-.55f);
+        const auto seed=treeStrike.seed;
+        const bool blood=episodeAtmosphereNow==int(doom_episode::Profile::BloodHell);
+        const std::array<float,3> outer=blood?std::array<float,3>{.96f,.065f,.22f}:
+                                              std::array<float,3>{.96f,.20f,.07f};
+        const std::array<float,3> core=blood?std::array<float,3>{1.f,.63f,.72f}:
+                                             std::array<float,3>{1.f,.83f,.63f};
+        const float flashLimit=settings.stormStrongFlashes?1.f:.24f;
+        // Match the sprite's horizontal basis only at contact. A small offset
+        // toward the view avoids fighting the sprite for the same depth.
+        const float contactX=treeStrike.x+camera.right[0]*treeStrike.crownOffset-camera.forward[0]*.30f;
+        const float contactY=treeStrike.y+camera.right[1]*treeStrike.crownOffset-camera.forward[1]*.30f;
+        constexpr int trunkSegments=8,skySegments=doom_strike::boltSegments-trunkSegments;
+        if(visual.main>0.f&&origin>crown+.25f) {
+            const float height=origin-crown;
+            const float zigScale=std::min(1.f,height/84.f);
+            auto boltNode=[&](int n) {
+                const float u=float(n)/skySegments;
+                float dx=doom_strike::lateral(n,skySegments,seed)*zigScale;
+                float dy=doom_strike::lateral(n,skySegments,seed^0xb941d15fu)*zigScale;
+                if(n>0&&n<skySegments&&preciseWeatherSector(treeStrike.x+dx,treeStrike.y+dy)!=&sectors[owner])
+                    dx=dy=0.f;
+                if(n==skySegments)return lab::Vec{contactX,contactY,crown};
+                return lab::Vec{treeStrike.x+dx,treeStrike.y+dy,origin-height*u};
+            };
+            const float light=std::min(visual.main,flashLimit);
+            const float reach=visual.descent*skySegments;
+            lab::Vec a=boltNode(0);
+            for(int i=0;i<skySegments&&float(i)<reach;++i) {
+                lab::Vec b=boltNode(i+1);
+                const float t=std::min(1.f,reach-i);
+                b={stormInterpolate(a.x,b.x,t),stormInterpolate(a.y,b.y,t),stormInterpolate(a.z,b.z,t)};
+                treeBoltSegment(camera,a,b,1.7f,outer,.54f*light);
+                treeBoltSegment(camera,a,b,.66f,core,.94f*light);
+                a=b;
             }
-            const float seconds=float(std::max(age,0))/float(TICRATE);
+            for(int fork=0;fork<2;++fork) {
+                const int from=skySegments*(fork+1)/4;
+                if(reach<from)continue;
+                const auto start=boltNode(from);
+                a=start;
+                for(int i=1;i<=doom_strike::branchSegments;++i) {
+                    const float u=float(i)/doom_strike::branchSegments;
+                    const float spread=(fork?1.f:-1.f)*u*22.f*zigScale;
+                    const lab::Vec b={start.x+spread,start.y+u*8.f*zigScale,start.z-height*.19f*u};
+                    if(preciseWeatherSector(b.x,b.y)!=&sectors[owner])break;
+                    treeBoltSegment(camera,a,b,.55f,core,.73f*light*(1.f-.67f*u));
+                    a=b;
+                }
+            }
+        }
+        if(treeStrike.impactProcessed&&visual.trunk>0.f) {
+            lab::Vec a={contactX,contactY,crown};
+            const float reach=visual.trunkProgress*trunkSegments;
+            for(int i=0;i<trunkSegments&&float(i)<reach;++i) {
+                const float u=float(i+1)/trunkSegments;
+                const float dx=doom_strike::lateral(i+1,trunkSegments,seed^0xfa21u)*.38f;
+                const lab::Vec b={
+                    stormInterpolate(contactX,treeStrike.x-camera.forward[0]*.55f,u)+camera.right[0]*dx,
+                    stormInterpolate(contactY,treeStrike.y-camera.forward[1]*.55f,u)+camera.right[1]*dx,
+                    stormInterpolate(crown,ground+2.f,u)};
+                const float t=std::min(1.f,reach-i);
+                const lab::Vec tip={stormInterpolate(a.x,b.x,t),stormInterpolate(a.y,b.y,t),stormInterpolate(a.z,b.z,t)};
+                treeBoltSegment(camera,a,tip,.52f,{1.f,.46f,.14f},
+                                .82f*std::min(visual.trunk,flashLimit));
+                a=b;
+            }
+        }
+        if(fade>0.f) {
+            const float impact=std::min(visual.impact,flashLimit);
+            if(impact>0.f)
+                pixelBlock(particleVertices,camera,contactX,contactY,crown,8.f,.75f,
+                           core,false,nullptr,false,nullptr,.52f*impact);
+            const float seconds=float(contactAge)/TICRATE;
             for(int n=0;n<doom_strike::emberCount;++n) {
-                const float phase=6.28318530718f*doom_strike::unit(seed+
-                    std::uint32_t(n)*0x9e3779b9u);
-                const float speed=12.f+24.f*doom_strike::unit(seed^
-                    (std::uint32_t(n)*0x5a821b9du));
-                const float x=treeStrike.x+std::cos(phase)*speed*seconds;
-                const float y=treeStrike.y+std::sin(phase)*speed*seconds;
-                const float z=ground+2.f+seconds*(9.f+18.f*doom_strike::unit(seed+
-                    std::uint32_t(n)*0x3c6ef372u));
-                const std::array<float,3> tint=n%3==0?
-                    std::array<float,3>{1.f,.56f,.13f}:
-                    std::array<float,3>{.84f,.20f,.035f};
-                pixelBlock(particleVertices,camera,x,y,z,.62f,1.0f,tint,
-                           false,nullptr,false,nullptr,.72f*fade);
+                const float angle=6.28318530718f*doom_strike::unit(seed+std::uint32_t(n)*0x9e3779b9u);
+                const float travel=seconds*(12.f+24.f*doom_strike::unit(seed^(std::uint32_t(n)*0x5a821b9du)));
+                const float z=crown+seconds*(9.f+18.f*doom_strike::unit(seed+std::uint32_t(n)*0x3c6ef372u))
+                    -22.f*seconds*seconds;
+                const std::array<float,3> tint=n%3==0?std::array<float,3>{1.f,.56f,.13f}:
+                                                       std::array<float,3>{.84f,.20f,.035f};
+                pixelBlock(particleVertices,camera,contactX+std::cos(angle)*travel,
+                    contactY+std::sin(angle)*travel,z,.62f,1.f,tint,false,nullptr,false,nullptr,
+                    .72f*fade*flashLimit);
             }
         }
     }
@@ -1931,6 +2222,34 @@ void buildInfernoTreeStrikes(const Uniforms &camera) {
            doom_strike::maxTargetDistance+100.f)continue;
         const float seconds=float(leveltime-fire.born)/float(TICRATE);
         const float fade=doom_strike::fireFade(fire.born,leveltime);
+        if(settings.stormPixelFire) {
+            const auto visual=doom_pixel_fx::fireVisual(leveltime-fire.born,TICRATE);
+            const float clock=seconds+renderFraction/TICRATE;
+            const float section=std::max(4.f,fire.crownZ-fire.ground);
+            const std::array<float,3> flame={1.f,.37f,.065f};
+            if(visual.flame>0.f)for(int n=0;n<5;++n) {
+                const float seed=doom_strike::unit(fire.seed+std::uint32_t(n)*0x42ca37u);
+                const float t=std::fmod(clock*(1.4f+.2f*n)+seed,1.f);
+                const float across=(seed-.5f)*9.f;
+                const float z=fire.ground+std::min(20.f,section*.38f)*(0.46f+t*.75f);
+                pixelBlock(particleVertices,camera,
+                    fire.x+camera.right[0]*across-camera.forward[0]*.75f,
+                    fire.y+camera.right[1]*across-camera.forward[1]*.75f,
+                    z,1.4f,2.8f+(1.f-t)*2.4f,flame,false,nullptr,false,nullptr,
+                    visual.flame*(1.f-t)*.82f);
+            }
+            drawFireEmbers(camera,fire.x,fire.y,fire.ground,std::min(fire.height,section),
+                           clock,visual.ember,fire.seed,8,.10f);
+            for(int n=0;n<3;++n) {
+                const float t=std::fmod(clock*.55f+doom_strike::unit(fire.seed+n*0x10a4fu),1.f);
+                const float z=fire.ground+std::min(12.f,section*.40f)+t*34.f;
+                if(z>=skyTop[fire.sector]||visual.smoke<=0.f)continue;
+                fluidWeatherSmoke(camera,fire.x+rainWind[0]*(t*.12f),
+                    fire.y+rainWind[1]*(t*.12f),z,2.f+t*3.f,3.f+t*4.f,
+                    {.17f,.14f,.13f},visual.smoke*(1.f-t)*.28f,t-.5f,16);
+            }
+            continue;
+        }
         if(episodeAtmosphereNow==int(doom_episode::Profile::Inferno)) {
             if(fire.sector>=0&&fire.sector<numsectors) {
                 const float headroom=ceilZ(&sectors[fire.sector])-fire.ground;
@@ -2077,6 +2396,7 @@ void resetRainWeather() {
     soak.clear();paneInputs.clear();sillReserve.clear();openPanes.clear();paneGlassMode=-1;
     wetCells.clear();wetLevelSerial=~0u;
     weatherTic=-1;weatherLevelSerial=soakPaneSerial=~0u;
+    windMotion={};rainWind[0]=rainWind[1]=0.f;resetStormSites();
     I_AmbienceRain(0);
 }
 

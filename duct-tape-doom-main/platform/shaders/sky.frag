@@ -145,7 +145,7 @@ vec3 terrainAir(vec3 rock,vec3 horizon,float radius,float row) {
 }
 
 vec3 composeSkyScenery(vec3 background,SkyScenerySamples scenery,vec3 horizon,float row,
-                       SkyEffects effects,ivec2 size) {
+                       SkyEffects effects,ivec2 size,int strikeLayer,vec3 boltCore,float boltAmount) {
     bool mountains=sceneryProjection.z==1.0;
     bool terrain=sceneryProjection.z==shapedTerrainStyle;
     background=skyEffectOver(background,effects.layers[0]);
@@ -155,6 +155,7 @@ vec3 composeSkyScenery(vec3 background,SkyScenerySamples scenery,vec3 horizon,fl
         background=skyCompositeOver(background,scenery.far);
     }
     background=skyEffectOver(background,effects.layers[1]);
+    if(strikeLayer==1)background=hellforgeCompositeLightning(background,boltCore,boltAmount);
     if(scenery.middle.coverage>0.0) {
         vec3 paint=scenery.middle.color;
         paint+=mountains?skyRockSeep(scenery.middle.uv,size,scenery.middle.window)*.72
@@ -164,6 +165,7 @@ vec3 composeSkyScenery(vec3 background,SkyScenerySamples scenery,vec3 horizon,fl
         background=skyCompositeOver(background,SkyLayerSample(facade,scenery.middle.coverage));
     }
     background=skyEffectOver(background,effects.layers[2]);
+    if(strikeLayer==2)background=hellforgeCompositeLightning(background,boltCore,boltAmount);
     if(scenery.near.coverage>0.0) {
         vec3 paint=scenery.near.color;
         paint+=mountains?skyRockSeep(scenery.near.uv,size,scenery.near.window)
@@ -326,18 +328,19 @@ void main() {
         float dust=1.0-smoothstep(-0.15,0.75,rise);
         color.rgb=mix(color.rgb,vec3(.42,.265,.155),.21*dust);
     }
-    // Lightning is behind the three virtual horizon layers and clouds.
-    // The skyline therefore masks the bolt rather than being lit on top.
-    if(!obscured&&c.style.z>0.0) {
-        float stroke=hellforgeBoltMask(angle,rise,c.style.y,boltSeed);
-        float halo=hellforgeBoltHalo(angle,rise,c.style.y);
-        // Clearer bolt cores without increasing the full-sky flash amplitude.
-        // Both core and halo remain behind the distant horizon/cloud layers.
-        vec3 core=bloodHell&&crimson?vec3(1.65,.18,.30):
-                  crimson?vec3(1.55,0.32,0.18):
-                  coldElectrical?vec3(1.14,1.55,1.74):vec3(1.12,1.32,1.57);
-        color.rgb=mix(color.rgb,max(color.rgb,core),
-                      clamp(stroke*c.style.z*2.55+halo*c.style.z*0.15,0.0,0.95));
+    float packedBolt=clamp(boltSeed,0.0,.999999)*3.0;
+    int strikeLayer=composedScenery&&mountains&&depthScene?int(floor(packedBolt)):0;
+    boltSeed=fract(packedBolt);
+    float stormFlash=abs(c.weather.w);
+    vec3 boltCore=bloodHell&&crimson?vec3(1.65,.31,.43):
+                 crimson?vec3(1.60,.59,.34):
+                 coldElectrical?vec3(1.14,1.55,1.74):vec3(1.19,1.40,1.68);
+    float boltAmount=0.0;
+    bool boltVisible=strikeLayer==0?!obscured:
+        near.coverage<1.0&&(strikeLayer==2||middle.coverage<1.0);
+    if(boltVisible&&c.style.z>0.0) {
+        boltAmount=hellforgeBoltMask(angle,rise,c.style.y,boltSeed,strikeLayer)*c.style.z*3.2;
+        if(strikeLayer==0)color.rgb=hellforgeCompositeLightning(color.rgb,boltCore,boltAmount);
     }
     // Milestone C: three virtual horizon layers compose behind the
     // sky cloud decks. No map geometry or additional GPU drawing is created.
@@ -351,15 +354,15 @@ void main() {
     float cloudCover=0.0;
     float cloudTransmission=1.0;
     if(useAtmosphere) {
-        if(!obscured) {
+        if(!obscured||(strikeLayer>0&&boltAmount>0.0)) {
             // Celestial light enters the atmosphere from behind both layers.
             if(!eclipse&&c.fx2.w>0.0)color.rgb=skyVisibleSun(color.rgb,ray,1.0);
             vec3 key=(mountains||paintedScenery)&&eclipse?bloodEclipseCenter(eclipseRidge>0.0):
                 c.sun.w>0.0?skySunDirection():vec3(.56,-.45,.69);
             vec3 stormLight=vec3(0.0);
-            if(c.weather.w>0.0) {
+            if(stormFlash>0.0) {
                 float halo=hellforgeBoltHalo(angle,rise,c.style.y);
-                stormLight=vec3(.51,.55,.68)*c.weather.w*(.06+.54*halo);
+                stormLight=vec3(.51,.55,.68)*stormFlash*(.06+.54*halo);
             }
             SkyAtmosphereResult atmosphere=renderSkyAtmosphere(color.rgb,ray,angle,key,stormLight);
             color.rgb=atmosphere.color;
@@ -371,13 +374,13 @@ void main() {
         vec3 key=deepCity?vec3(0.0,0.0,-1.0):
                  eclipse?eclipseCenter:c.sun.w>0.0?skySunDirection():vec3(0.56,-0.45,0.69);
         vec3 stormLight=vec3(0.0);
-        if(c.weather.w>0.0) {
+        if(stormFlash>0.0) {
             // Scatter near the active strike. The existing broad flash
             // later in the shader still handles diffuse sky illumination.
             float halo=hellforgeBoltHalo(angle,rise,c.style.y);
             vec3 scatter=crimson?vec3(.37,.065,.075):
                          coldElectrical?vec3(.20,.33,.41):vec3(.18,.23,.34);
-            stormLight=scatter*(c.weather.w*halo*0.70);
+            stormLight=scatter*(stormFlash*halo*0.70);
         }
         // City metadata changes from warm smoke to painted panes at
         // the cutout. Pane values only reach the foreground composite.
@@ -396,12 +399,12 @@ void main() {
                                    .22*clamp(cloudCover,0.0,1.0));
         // Electrical glow scatters through the soft cloud layers; the
         // bolt itself stays beneath the silhouettes and cloud shading.
-        if(c.weather.w>0.0) {
+        if(stormFlash>0.0) {
             float halo=hellforgeBoltHalo(angle,rise,c.style.y);
             vec3 scatter=bloodHell&&crimson?vec3(.39,.045,.11):
                          crimson?vec3(0.37,0.065,0.04):
                          coldElectrical?vec3(0.20,0.33,0.41):vec3(0.18,0.23,0.34);
-            color.rgb+=scatter*(c.weather.w*cloudCover*(0.12+0.34*halo));
+            color.rgb+=scatter*(stormFlash*cloudCover*(0.12+0.34*halo));
         }
     }
     if(!useAtmosphere&&cloudProfile==0&&citySmoke&&foregroundMask<1.0) {
@@ -445,7 +448,9 @@ void main() {
         outColor=vec4((SKY_EFFECTS_DEBUG==1?color.rgb*.26:vec3(0.0))+effects.debug,1.0);
         return;
 #endif
-        color.rgb=composeSkyScenery(color.rgb,scenery,low,v,effects,ivec2(size));
+        color.rgb=composeSkyScenery(color.rgb,scenery,low,v,effects,ivec2(size),
+            strikeLayer,boltCore,boltAmount*(useAtmosphere?cloudTransmission:
+                1.0-.65*clamp(cloudCover,0.0,1.0)));
     } else if(paintedScenery) {
         color.rgb=skyCompositeOver(color.rgb,SkyLayerSample(
             sceneryAir(painting.rgb,low,atmosphereWind.w,v),painting.a));
@@ -497,7 +502,7 @@ void main() {
         drops*=1.0-smoothstep(0.9,1.8,rise);
         // Existing lightning briefly catches droplets at the horizon.
         // Does not brighten indoor/world surfaces or change thunder timing.
-        drops*=1.0+0.30*clamp(c.weather.w,0.0,0.7);
+        drops*=1.0+0.30*clamp(stormFlash,0.0,0.7);
         color.rgb=mix(color.rgb,max(color.rgb*1.5,low*1.3+0.05),drops);
     }
     // E3: distant crimson droplets beyond the map's sky boundary. This is
@@ -543,8 +548,8 @@ void main() {
     }
     // Brief diffuse electrical illumination of the visible sky only.
     // No full-screen flash: underground rooms and closed ceilings stay dark.
-    if(c.weather.w>0.0&&!deepStorm) {
-        float pulse=clamp(c.weather.w,0.0,0.75);
+    if(stormFlash>0.0&&!deepStorm) {
+        float pulse=clamp(stormFlash,0.0,0.75);
         vec3 diffuse=crimson?vec3(0.85,0.23,0.14):
                      coldElectrical?vec3(0.73,0.86,1.01):vec3(0.60,0.72,0.96);
         color.rgb=mix(color.rgb,max(color.rgb,diffuse),pulse);

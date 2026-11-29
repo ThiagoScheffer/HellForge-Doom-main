@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="75d7da05479d2c3f4af1f5a04823f25b1f166a14eed95ff9a785645a86634670">
+<settings source="platform/settings_panel.cpp" source_sha256="c0c842c43a20fa2c553e37ac9c8253246c1150b37fc8c2574259bd008828284a">
   <option key="fullscreen" title="Fullscreen (F11)" category="Display" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Display" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Display" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -249,6 +249,7 @@
   <option key="deimos_fog" title="Deimos blizzard visibility" category="Atmosphere" kind="choice" choices="0=Off|1=Light|2=Heavy|3=Whiteout" />
   <option key="episode_lightning" title="Themed episode lightning" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="inferno_tree_strikes" title="Hell tree lightning strikes" category="Atmosphere" kind="check" choices="0=Off|1=On" />
+  <option key="storm_pixel_fire" title="Enhanced burning wood" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="weather" title="Rain" category="Atmosphere" kind="choice" choices="0=Never|1=Authored episodes|2=Always" />
   <option key="rain_detail" title="Rain detail" category="Atmosphere" kind="choice" choices="0=Performance|1=Balanced|2=Immersive" />
   <option key="rain_puddles" title="Dynamic rain puddles" category="Atmosphere" kind="check" choices="0=Off|1=On" />
@@ -257,8 +258,11 @@
   <option key="weather_penetration" title="Environmental penetration" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="storm_mode" title="Thunderstorms" category="Atmosphere" kind="choice" choices="0=Off|1=Subtle|2=Normal|3=Dramatic" />
   <option key="storm_strong_flashes" title="Allow strong lightning flashes" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="storm_bolts" title="Visible distant lightning bolts" category="Atmosphere" kind="check" choices="0=Off|1=On" />
+  <option key="storm_bolts" title="Visible lightning bolts" category="Atmosphere" kind="check" choices="0=Off|1=On" />
+  <option key="storm_layered_lightning" title="Layered mountain lightning" category="Atmosphere" kind="check" choices="0=Off|1=On" />
+  <option key="storm_environmental_light" title="Environmental lightning illumination" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="storm_atmosphere" title="Advanced storm atmosphere" category="Atmosphere" kind="check" choices="0=Off|1=On" />
+  <option key="storm_wind_mode" title="Storm wind" category="Atmosphere" kind="choice" choices="0=Classic|1=Dynamic|2=Aggressive" />
   <option key="storm_volume" title="Thunder volume" category="Atmosphere" kind="slider" min="0" max="100" step="5" />
   <option key="worn_plates" title="Worn plates" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="window_streaks" title="Window streaks" category="Atmosphere" kind="check" choices="0=Off|1=On" />

@@ -21,7 +21,7 @@ struct State {
     float boltAzimuth=0.f,boltSeed=0.f;
     bool hasBolt=false;
 };
-struct Frame { float flash=0,storm=0,bolt=0,azimuth=0,boltSeed=0; Kind thunder=Kind::None; };
+struct Frame { float flash=0,storm=0,bolt=0,azimuth=0,boltSeed=0; Kind thunder=Kind::None, strikeKind=Kind::None; unsigned strikeEvent=0; };
 inline void reset(State &s) {s=State{};}
 inline int cadence(int mode,int rate,std::uint32_t sample) {
     // Subtle 25..50 s; normal 13..29; dramatic 8..19.
@@ -52,25 +52,17 @@ inline float pulse(int age) {
     default:return 0;
     }
 }
-inline constexpr int boltLifetimeTics = 10;
-
-// Keep the original two bright pulses, improve the visible
-// connection between them, and finish with a short fading tail.
-// Independent of the diffuse environmental flash envelope.
+enum class BoltLayer : unsigned char { Distant, Middle, Near };
+inline BoltLayer boltLayer(Kind kind) {
+    return kind==Kind::Close ? BoltLayer::Near :
+           kind==Kind::Medium ? BoltLayer::Middle : BoltLayer::Distant;
+}
+inline constexpr int boltLifetimeTics=14;
 inline float boltPulse(int age) {
-    switch (age) {
-    case 0: return .26f;
-    case 1: return 1.f;
-    case 2: return .55f;
-    case 3: return .26f;
-    case 4: return .20f;
-    case 5: return .72f;
-    case 6: return .42f;
-    case 7: return .24f;
-    case 8: return .13f;
-    case 9: return .06f;
-    default: return 0.f;
-    }
+    constexpr float envelope[boltLifetimeTics]={
+        .22f,1.f,.72f,.42f,.25f,.70f,.48f,.30f,.20f,.13f,.09f,.06f,.035f,.015f
+    };
+    return age>=0&&age<boltLifetimeTics?envelope[age]:0.f;
 }
 
 inline Frame advance(State &s,int tic,int rate,int mode,bool rainActive,bool strongFlashes,
@@ -99,7 +91,7 @@ inline Frame advance(State &s,int tic,int rate,int mode,bool rainActive,bool str
         s.boltSeed=unit(h^0x3d71f9b2u);
         // Milestone C: more readable bolts without changing thunder kind,
         // event cadence, delays or the photosensitivity flash limiter.
-        float chance=s.kind==Kind::Close?.87f:s.kind==Kind::Medium?.69f:.49f;
+        float chance=s.kind==Kind::Close?1.f:s.kind==Kind::Medium?.85f:.65f;
         s.hasBolt=unit(h^0x7789eab1u)<chance;
         s.flashTic=tic;
         s.thunderTic=tic+thunderDelay(s.kind,rate,h^0x13727bu);
@@ -119,6 +111,8 @@ inline Frame advance(State &s,int tic,int rate,int mode,bool rainActive,bool str
             : 0.f;
         f.azimuth=s.boltAzimuth;
         f.boltSeed=s.boltSeed;
+        f.strikeKind=s.kind;
+        f.strikeEvent=s.event;
     }
     return f;
 }

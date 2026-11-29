@@ -864,6 +864,122 @@ Image &charredImage(Image &source,int sourceKey,int &key) {
     auto normals=spriteNormals(source.width,source.height,pixels.data());
     return images.emplace(key,upload(source.width,source.height,pixels.data(),source.left,source.top,nullptr,normals.data())).first->second;
 }
+namespace {
+struct TreeArtwork {
+    int lump=-1;
+    bool scanned=false;
+    doom_pixel_fx::Crown crown;
+    std::array<int,9> variants{};
+    std::array<std::array<WoodEmber,6>,9> embers{};
+};
+std::array<TreeArtwork,2> treeArtwork{};
+std::size_t burningWoodBytes=0;
+constexpr int failedWoodImage=1;
+
+bool paletteSpritePixels(const Image &image) {
+    return image.width>0&&image.height>0&&
+        image.pixels.size()==std::size_t(image.width)*image.height*2;
+}
+}
+
+bool treeCrownArtwork(const mobj_t &thing,int &lump,float &offset,float &z) {
+    const bool small=thing.type==MT_MISC40&&thing.sprite==SPR_TRE1;
+    if(!small&&!(thing.type==MT_MISC76&&thing.sprite==SPR_TRE2))return false;
+    if((thing.frame&FF_FRAMEMASK)!=0||!thing.subsector||
+       voxelMonster(thing))return false;
+    const auto &def=sprites[thing.sprite];
+    if(def.numframes!=1||def.spriteframes[0].rotate)return false;
+    const auto &frame=def.spriteframes[0];
+    lump=firstspritelump+frame.lump[0];
+    if(lump<0||lump>=numlumps||lumpinfo[lump].handle!=lumpinfo[0].handle||
+       std::memcmp(lumpinfo[lump].name,small?"TRE1A0":"TRE2A0",7)!=0||
+       W_CheckNumForName((char*)"FREEDOOM")>=0)return false;
+    TreeArtwork &art=treeArtwork[small?0:1];
+    if(art.lump!=-1&&art.lump!=lump)return false;
+    Image &image=lumpImage(lump,false);
+    if(!art.scanned) {
+        art.lump=lump;
+        art.scanned=true;
+        if(paletteSpritePixels(image))
+            art.crown=doom_pixel_fx::findCrown(image.pixels.data(),image.width,image.height);
+    }
+    if(!art.crown.valid)return false;
+    const float pixel=art.crown.x+.5f;
+    offset=(frame.flip[0]?image.width-pixel:pixel)-image.left;
+    z=decorationSpriteTop(thing,image)-(art.crown.y+.5f);
+    return true;
+}
+
+Image &burningWoodImage(Image &source,int sourceKey,unsigned stage,unsigned frame,int &key) {
+    if(stage>=4||!paletteSpritePixels(source))return source;
+    TreeArtwork *art=nullptr;
+    for(auto &entry:treeArtwork)if(entry.lump>=0&&sourceKey==-1-entry.lump)art=&entry;
+    if(!art)return source;
+    constexpr unsigned start[]={0,2,6,8},count[]={2,4,2,1};
+    frame%=count[stage];
+    const unsigned slot=start[stage]+frame;
+    int &cached=art->variants[slot];
+    unsigned emberCount=0;
+    if(cached==failedWoodImage)return source;
+    if(cached) {
+        auto found=images.find(cached);
+        if(found!=images.end()){key=cached;return found->second;}
+        return source;
+    }
+    // Two CPU bytes and four base GPU bytes per pixel. Allocator overhead
+    // and backend alignment are independent of this payload cap.
+    const std::size_t bytes=source.pixels.size()*3;
+    if(bytes>2u*1024u*1024u-burningWoodBytes){cached=failedWoodImage;return source;}
+    const auto *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
+    const byte warm=paletteIndex({.60f,.20f,.035f},palette);
+    const byte ember=paletteIndex({1.f,.28f,.025f},palette);
+    const byte hot=paletteIndex({1.f,.70f,.18f},palette);
+    std::array<byte,256> scorch{};
+    for(int i=0;i<256;++i) {
+        const float gray=(.30f*palette[3*i]+.59f*palette[3*i+1]+.11f*palette[3*i+2])/255.f;
+        scorch[i]=paletteIndex({gray*.36f,gray*.24f,gray*.19f},palette);
+    }
+    auto pixels=source.pixels;
+    const std::uint32_t seed=art==&treeArtwork[0]?0x6ebe9129u:0xa587cf83u;
+    using doom_pixel_fx::SurfaceMark;
+    for(int y=0;y<source.height;++y)for(int x=0;x<source.width;++x) {
+        const std::size_t at=(std::size_t(y)*source.width+x)*2;
+        if(!pixels[at+1])continue;
+        const auto mark=doom_pixel_fx::burningWoodTexel(x,y,source.width,source.height,stage,frame,seed);
+        if((mark==SurfaceMark::HotEmber||mark==SurfaceMark::Ember)&&
+           emberCount<art->embers[slot].size()) {
+            auto &points=art->embers[slot];
+            bool spaced=true;
+            for(unsigned i=0;i<emberCount;++i)
+                if(std::abs(points[i].x-x)+std::abs(points[i].y-y)<5)spaced=false;
+            if(spaced)points[emberCount++]={x,y};
+        }
+        switch(mark) {
+        case SurfaceMark::Original: break;
+        case SurfaceMark::Scorch: pixels[at]=scorch[pixels[at]];break;
+        case SurfaceMark::Warm: pixels[at]=warm;break;
+        case SurfaceMark::Ember: pixels[at]=ember;break;
+        case SurfaceMark::HotEmber: pixels[at]=hot;break;
+        }
+    }
+    auto normals=spriteNormals(source.width,source.height,source.pixels.data());
+    auto variant=upload(source.width,source.height,pixels.data(),source.left,source.top,
+        nullptr,normals.data(),nullptr,false,false);
+    if(!variant.texture){cached=failedWoodImage;return source;}
+    variant.opaque=source.opaque;
+    burningWoodBytes+=bytes;
+    cached=key=allocateGeneratedImageKey();
+    return images.emplace(key,std::move(variant)).first->second;
+}
+
+const std::array<WoodEmber,6> *burningWoodEmbers(int key) {
+    if(key>=0)return nullptr;
+    for(const auto &art:treeArtwork)
+        for(unsigned slot=0;slot<art.variants.size();++slot)
+            if(art.variants[slot]==key)return &art.embers[slot];
+    return nullptr;
+}
+
 Image &acidCorpseImage(int lump,Image &source,int &key) {
     // Dedicated range below eye injuries. One variant per source frame.
     if(lump<0||lump>=1000000)return source;
@@ -1259,6 +1375,7 @@ Image &corpseDecayImage(int lump,Image &source,int stage,int family,int &key) {
 
 void imagesShutdown() {
     monsterSkinReset();corpseDecayImageReset();monsterEyeInjuryReset();images.clear();
+    treeArtwork={};burningWoodBytes=0;
     skyDepthCache={};skyAtmosphereCache.clear();cloudTexture=nullptr;
 }
 } // namespace doom3d

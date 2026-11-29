@@ -752,13 +752,17 @@ std::vector<OptionTab> optionTabs(Settings &s) {
                     "Allows thunder on dry episode maps when Thunderstorms is enabled; Rain=Never stays dry.",
                     [](const Settings &d){return d.accelerated!=0&&d.episodeAtmosphere!=0;}),
                 check("inferno_tree_strikes","Hell tree lightning strikes",&s.infernoTreeStrikes,
-                    "Cosmetic crimson branches may hit outdoor original small (TRE1) or large (TRE2) dead trees. "
+                    "Crimson bolts descend to the crown of outdoor original dead trees (TRE1 or TRE2), then discharge down the trunk. "
                     "Each strike replaces ordinary thunder with the close recording, and has a 20% chance "
                     "to ignite a 24-second cosmetic fire with drifting embers. Burned-out trees remain charcoal-dark "
                     "until the level resets (up to 64 tracked). No actor damage or gameplay changes. "
                     "Available in Inferno or Blood Hell with themed lightning, thunderstorms and visible bolts. Other maps are unaffected.",
                     [](const Settings &d){return d.accelerated!=0&&d.episodeAtmosphere!=0&&
                         d.episodeLightning!=0&&d.stormMode!=0&&d.stormBolts!=0;}),
+                check("storm_pixel_fire","Enhanced burning wood",&s.stormPixelFire,
+                    "Burning trees develop pixel flames, glowing embers, smoke and charcoal.",
+                    [](const Settings &d){return d.accelerated&&d.episodeAtmosphere&&d.episodeLightning&&
+                        d.stormMode&&d.stormBolts&&d.infernoTreeStrikes;}),
                 choice("weather","Rain",&s.weather,{"Never","Authored episodes","Always"},{0,1,2},
                     "Rain falls under the sky in streaks of whole pixels and splashes where it lands; drops gather and run down "
                     "the outside of window glass, the ground darkens as it soaks, and you hear it. Authored episodes: it rains where "
@@ -785,19 +789,29 @@ std::vector<OptionTab> optionTabs(Settings &s) {
                     [](const Settings &d){return d.accelerated!=0&&(d.weather!=0||
                         (d.episodeAtmosphere!=0&&d.episodeLightning!=0));}),
                 check("storm_strong_flashes","Allow strong lightning flashes",&s.stormStrongFlashes,
-                    "Off limits bright pulses. Sky-only flashes never rebuild lighting or brighten indoor geometry.",
+                    "Off limits the intensity of sky flashes and local lightning illumination.",
                     [](const Settings &d){return d.accelerated!=0&&d.stormMode!=0&&(d.weather!=0||
                         (d.episodeAtmosphere!=0&&d.episodeLightning!=0));}),
-                check("storm_bolts","Visible distant lightning bolts",&s.stormBolts,
-                    "Procedural branching lightning behind the outdoor sky and immersive clouds. "
+                check("storm_bolts","Visible lightning bolts",&s.stormBolts,
+                    "Procedural branching lightning in the sky and crown strikes on eligible trees. "
                     "Disable to retain diffuse flashes and thunder without visible forks.",
                     [](const Settings &d){return d.accelerated!=0&&d.stormMode!=0&&(d.weather!=0||
                         (d.episodeAtmosphere!=0&&d.episodeLightning!=0));}),
+                check("storm_layered_lightning","Layered mountain lightning",&s.stormLayeredLightning,
+                    "Places lightning between supported mountain layers.",
+                    [](const Settings &d){return d.accelerated&&d.stormMode&&d.stormBolts&&
+                        (d.weather||(d.episodeAtmosphere&&d.episodeLightning));}),
+                check("storm_environmental_light","Environmental lightning illumination",&s.stormEnvironmentalLight,
+                    "Flashes light exposed surfaces and reach interiors through nearby openings.",
+                    [](const Settings &d){return d.accelerated&&d.stormMode&&
+                        (d.weather||(d.episodeAtmosphere&&d.episodeLightning));}),
                 check("storm_atmosphere","Advanced storm atmosphere",&s.stormAtmosphere,
-                    "When a rainy thunderstorm is active, gradually builds and fades rain, adds wind gusts, "
-                    "bounded distant rain curtains and light outdoor haze. Dry episodes remain dry. "
-                    "No lighting rebake, new actors or gameplay changes.",
+                    "Rainy thunderstorms build and fade with storm fronts, wind gusts, distant rain curtains and outdoor haze. "
+                    "Storm wind sets the gust range. Dry episodes remain dry.",
                     [](const Settings &d){return d.accelerated!=0&&d.weather!=0&&d.stormMode!=0;}),
+                choice("storm_wind_mode","Storm wind",&s.stormWindMode,{"Classic","Dynamic","Aggressive"},{0,1,2},
+                    "Varies wind speed and direction during rainy storms. Aggressive allows stronger gusts.",
+                    [](const Settings &d){return d.accelerated&&d.weather&&d.stormMode&&d.stormAtmosphere;}),
                 slider("storm_volume","Thunder volume",&s.stormVolume,0,100,5,
                     "Thunder level, in percent. The standard sound-effects volume remains authoritative.",
                     [](const Settings &d){return d.accelerated!=0&&d.stormMode!=0&&(d.weather!=0||

@@ -1,4 +1,8 @@
 #include "platform/storm_rules.h"
+#include "platform/storm_atmosphere.h"
+#include "platform/lightning_interactions.h"
+#include "platform/pixel_surface_fx.h"
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -7,8 +11,7 @@ static void testBoltEnvelope() {
     using namespace doom_storm;
 
     constexpr float expected[] = {
-        .26f, 1.f, .55f, .26f, .20f,
-        .72f, .42f, .24f, .13f, .06f
+        .22f,1.f,.72f,.42f,.25f,.70f,.48f,.30f,.20f,.13f,.09f,.06f,.035f,.015f
     };
 
     constexpr float originalFlash[] = {
@@ -16,7 +19,7 @@ static void testBoltEnvelope() {
         .72f, .34f, .06f, .13f
     };
 
-    static_assert(boltLifetimeTics == 10);
+    static_assert(boltLifetimeTics == 14);
 
     assert(boltPulse(-1) == 0.f);
 
@@ -28,7 +31,7 @@ static void testBoltEnvelope() {
         assert(value <= 1.f);
     }
 
-    assert(boltPulse(10) == 0.f);
+    assert(boltPulse(boltLifetimeTics) == 0.f);
     assert(boltPulse(100) == 0.f);
 
     // Lock the original diffuse flash curve.
@@ -42,7 +45,7 @@ static void testBoltEnvelope() {
 
     // Original primary and secondary peaks are retained.
     assert(boltPulse(1) == pulse(1));
-    assert(boltPulse(5) == pulse(5));
+    assert(boltPulse(5) > boltPulse(4));
 
     // Improved visibility between pulses.
     assert(boltPulse(3) > pulse(3));
@@ -116,6 +119,8 @@ static void testExtendedBoltLifetime() {
 
                 // Diffuse lighting remains unchanged.
                 assert(x.flash == pulse(age) * strength);
+                assert(x.strikeKind==kinds[k]&&x.strikeEvent==initial.event);
+                assert(int(boltLayer(x.strikeKind))==2-k);
                 assert(x.flash == y.flash);
                 assert(x.flash == z.flash);
 
@@ -162,7 +167,7 @@ static void testExtendedBoltLifetime() {
                 assert(visible.thunderTic == hidden.thunderTic);
             }
 
-            assert(visibleFrames == 10);
+            assert(visibleFrames == boltLifetimeTics);
             assert(thunderEvents == 1);
         }
     }
@@ -205,9 +210,9 @@ static void testBoltClockAndReset() {
     assert(a.azimuth == b.azimuth);
     assert(a.boltSeed == b.boltSeed);
 
-    // Advancing to age 10 expires the visible bolt.
+    // The final visible tic is followed by an expired bolt.
     const auto expired = advance(
-        s, start + 10, 35, mode,
+        s, start + boltLifetimeTics, 35, mode,
         true, false, seed, true);
 
     assert(expired.bolt == 0.f);
@@ -251,7 +256,42 @@ static void testBoltClockAndReset() {
     assert(!rewindState.hasBolt);
 }
 
+static void testCrownFireAndWind() {
+    using namespace doom_pixel_fx;
+    std::array<std::uint8_t,5*6*2> pixels{};
+    auto cover=[&](int x,int y){pixels[(y*5+x)*2+1]=255;};
+    cover(0,0); // isolated noise above the connected crown
+    cover(2,2);cover(1,3);cover(2,3);
+    const auto crown=findCrown(pixels.data(),5,6);
+    assert(crown.valid&&crown.x==2&&crown.y==2);
+    const auto descent=doom_strike::strikeVisual(doom_strike::crownContactAge-1);
+    const auto contact=doom_strike::strikeVisual(doom_strike::crownContactAge);
+    assert(descent.descent<1.f&&descent.impact==0.f&&descent.trunk==0.f);
+    assert(contact.descent==1.f&&contact.impact>0.f&&contact.trunk==0.f);
+    assert(doom_strike::strikeVisual(doom_strike::dischargeEndAge).trunkProgress==1.f);
+    assert(doom_strike::strikeVisual(doom_strike::strikeEndAge).trunk==0.f);
+    assert(fireVisual(2*35,35).stage==FireStage::Ignition);
+    assert(fireVisual(14*35,35).stage==FireStage::Burning);
+    assert(fireVisual(15*35,35).stage==FireStage::Smouldering);
+    assert(fireVisual(21*35,35).stage==FireStage::Cooling);
+    assert(fireVisual(24*35,35).stage==FireStage::Expired);
+    float dynamicPeak=0.f,aggressivePeak=0.f,calm=1.f;
+    for(int tic=0;tic<140*35;tic+=7) {
+        const auto classic=doom_storm::atmosphere(tic,35,3,true,true,42);
+        const auto dynamic=doom_storm::atmosphere(tic,35,3,true,true,42,1);
+        const auto aggressive=doom_storm::atmosphere(tic,35,3,true,true,42,2);
+        assert(classic.headingOffset==0.f&&dynamic.rainScale==classic.rainScale);
+        calm=std::min(calm,dynamic.windScale);
+        dynamicPeak=std::max(dynamicPeak,dynamic.windScale);
+        aggressivePeak=std::max(aggressivePeak,aggressive.windScale);
+    }
+    assert(calm<.5f&&dynamicPeak>2.f&&aggressivePeak>dynamicPeak);
+    const auto dry=doom_storm::atmosphere(200,35,3,false,true,42,2);
+    assert(dry.windScale==1.f&&dry.headingOffset==0.f&&dry.curtain==0.f);
+}
+
 int main() {
+  testCrownFireAndWind();
   testBoltEnvelope();
   testExtendedBoltLifetime();
   testBoltClockAndReset();
@@ -307,6 +347,6 @@ int main() {
   // Reset after level time moves backwards.
   auto rewind=doom_storm::advance(a,0,35,2,true,true,4242);
   assert(a.event==0&&rewind.thunder==doom_storm::Kind::None);
-  std::puts("PASS: 10-tic bolt lifetime, unchanged diffuse flash, and bolt intensity limits");
+  std::puts("PASS: 14-tic bolt lifetime, unchanged diffuse flash, crown and fire stages, and dynamic wind");
   std::printf("PASS: %d thunder events (%d close, %d medium, %d distant), %d flash frames; resets and seed reproducibility\n",events,close,medium,far,anyFlash);
 }

@@ -782,6 +782,10 @@ void buildGlass(const Uniforms &camera) {
 }
 unsigned windowPaneSerial() {return windowGeometryLevel==r_levelserial?windowGeometryRevision:~0u;}
 int windowPaneCount() {return windowGeometryLevel==r_levelserial?int(panes.size()):0;}
+int windowPaneForLine(int line) {
+    return windowGeometryLevel==r_levelserial&&line>=0&&std::size_t(line)<paneOfLine.size()
+        ? paneOfLine[line] : -1;
+}
 bool windowPane(int index,PaneView &out) {
     if(index<0||index>=windowPaneCount())return false;
     const GlassPane &p=panes[index];
@@ -803,9 +807,9 @@ bool weatherLineClear(int index,bool architectural) {
     return true;
 }
 
-bool weatherPaneOpen(const PaneView &p) {
+bool weatherPaneOpen(const PaneView &p,bool transmitGlass) {
     if(!p.sky||p.inner<0||p.inner>=numsectors||!weatherLineClear(p.line,true)||
-       (settings.windowGlass&&!p.broken))return false;
+       (!transmitGlass&&settings.windowGlass&&!p.broken))return false;
     const auto *frame=&sectors[p.frame],*outer=&sectors[p.outer],*inner=&sectors[p.inner];
 #ifdef DOOM_BOOM_SECTORS
     if(frame->heightsec>=0||outer->heightsec>=0||inner->heightsec>=0)return false;

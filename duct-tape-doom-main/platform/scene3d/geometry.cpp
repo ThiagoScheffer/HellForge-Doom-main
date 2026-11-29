@@ -27,6 +27,9 @@ namespace doom3d
 {
 static float floorOverhang(const mobj_t*,int,const Image&);
     void reportStaticSamples();
+    void drawHellfireGlow(const Uniforms &camera,lab::Vec at,float width,float height,
+                          float roll,const std::array<float,3> &color,float alpha,
+                          bool additive,bool floorAligned);
     static doom_world_frustum::Frustum worldFrustum;
     static bool cullWorld=false;
     static doom_world_frustum::OrderedBoundsTree smartFloorTree;
@@ -307,7 +310,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
     // sprite in its sector, with sky walls along its edges up to that height,
     // so trees and monsters still stand out against a low sky. skyTops gives
     // each sector's sky height.
-    static const std::vector<float> &skyTops(float fraction)
+    static const std::vector<float> &skyTops(float fraction,bool showTreeStrike)
     {
         static std::vector<float> skyTop;
         skyTop.resize(numsectors);
@@ -331,6 +334,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                     skyTop[i] = std::max(skyTop[i], z + units(spritetopoffset[sf.lump[r]]) + 1);
             }
         }
+        if(showTreeStrike)extendTreeStrikeSky(skyTop);
         return skyTop;
     }
     // Experimental regional rejection: no dependence on the angular BSP mask.
@@ -1159,12 +1163,12 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 sourceImage;
             // Keep the unmodified art authoritative for silhouette, pose, wound attachment
             // and hole-mask matching; only the sampled GPU texture changes with health.
-            // A lightning-ignited original dead tree is only recolored after
-            // its cosmetic fire ends. Use the existing palette-based, cached
-            // charred sprite variant: no per-frame uploads, actor edits or WAD mutations.
-            Image &treeImage = !self && infernoTreeCharred(thing)
-                ? charredImage(baseImage,spriteKey,spriteKey) : baseImage;
-            Image &skinImage = (!self && !death.ragdoll && settings.monsterSkinDamage && thing->health>0 && thing->info &&
+            doom_pixel_fx::FireVisual fire;
+            Image &treeImage = !self && !directed && !sf.rotate && settings.stormPixelFire &&
+                infernoTreeFireVisual(thing,fire)
+                ? burningWoodImage(baseImage,spriteKey,static_cast<unsigned>(fire.stage),fire.frame,spriteKey)
+                : !self && infernoTreeCharred(thing) ? charredImage(baseImage,spriteKey,spriteKey) : baseImage;
+            Image &skinImage = (&treeImage==&baseImage && !self && !death.ragdoll && settings.monsterSkinDamage && thing->health>0 && thing->info &&
                                 !P_CombatCharred(thing) && !thing->player)
                 ? monsterSkinImage(thing->type,lump,baseImage,thing->health,thing->info->spawnhealth,spriteKey)
                 : treeImage;
@@ -1291,6 +1295,24 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                         batch[n].sunU = std::clamp(image.width * 0.5f, 8.0f, 64.0f);
                 }
             };
+            if(collar&&fire.ember>0.f && &image==&treeImage&&camera.effects[2]==0) {
+                if(const auto *embers=burningWoodEmbers(spriteKey)) {
+                    for(const auto &ember:*embers) {
+                        if(ember.x<0)break;
+                        const float pixel=ember.x+.5f;
+                        float across=left+(flipImage?image.width-pixel:pixel);
+                        float down=(ember.y+.5f)*(top-bottom)/image.height;
+                        if(roll!=0) {
+                            const doom_decor::SpriteRoll rotation{pivot,pivotDown,std::sin(roll),std::cos(roll)};
+                            rotation.apply(across,down);
+                        }
+                        const lab::Vec at={x+rx*across-camera.forward[0]*.60f,
+                            y+ry*across-camera.forward[1]*.60f,top-down};
+                        drawHellfireGlow(camera,at,1.35f,1.65f,0.f,
+                                        {1.f,.43f,.10f},fire.ember*.72f,true,false);
+                    }
+                }
+            }
             RagdollCard card;
             if (ragdoll)
             {
@@ -1640,7 +1662,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         skyVertices.clear();
         transferredSkies.clear();
         translucentWorld.clear();
-        const auto &skyTop = skyTops(fraction);
+        const auto &skyTop = skyTops(fraction,camera.effects[2]==0);
         const bool captures=planGlassCaptures(camera);
         // Secondary cameras, baking and displaced/damaged surfaces keep the
         // complete original batches. Bounds describe only ordinary map faces.
@@ -1828,6 +1850,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 gametic,cullWorld,processedLeaves,rejectedLeaves,processedLines,rejectedLines,triangles,profile.frame.worldGeometryMs);
         }
         collectSurfaceLights();
+        collectStormLights(camera);
         timing(5);
         buildImpacts(camera);
         resetDemonImmersionFrame(camera);
@@ -2116,7 +2139,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         buildOutdoorWind(camera);
         buildRain(camera);
         buildEpisodeAtmosphere(camera);
-        buildInfernoTreeStrikes(camera);
+        buildInfernoTreeStrikes(camera,skyTop);
         buildHellfire(camera);
         buildCorpseReactionEffects(camera);
         buildBubbles(camera);

@@ -489,5 +489,10 @@ whem monster respawn or ressurect - clean blood to free memory
 
 
 
+
+immerison liquid:
+we alread have effect as shooting the liquid reaction splashes - now we can add options to splash on shooting - so it can spread on wall or over monsters. if acid or lava it will burn as we alread have the effect implemented.
+
+
 https://doom.fandom.com/wiki/Thing_types
 https://www.doomwiki.org/wiki/DeHackEd#Code_pointers

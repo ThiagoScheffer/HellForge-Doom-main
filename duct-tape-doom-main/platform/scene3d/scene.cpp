@@ -944,16 +944,21 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         // Preserve existing weather/profile and fixed-colormap
         // restrictions for both diffuse flashes and visible bolts.
         const bool stormVisualsAllowed =
-            (settings.weather || inferno || deimos || bloodHell) &&
+            settings.stormMode && (settings.weather || (settings.episodeLightning &&
+                (inferno || deimos || bloodHell))) &&
             camera.effects[2] == 0;
-        camera.weather[3] = stormVisualsAllowed ? stormFlashNow : 0.f;
+        // The sign opts world materials into environmental illumination;
+        // sky materials use the magnitude for either setting.
+        camera.weather[3] = stormVisualsAllowed
+            ? stormFlashNow*(settings.stormEnvironmentalLight?1.f:-1.f) : 0.f;
         // The distant bolt may remain visible after the diffuse
         // environmental flash has ended.
         if (stormVisualsAllowed &&
-            (camera.weather[3] > 0.f || stormBoltNow > 0.f)) {
+            (camera.weather[3] != 0.f || stormBoltNow > 0.f)) {
             camera.style[1]=stormBoltAzimuthNow;
-            camera.style[2]=stormBoltNow;
-            camera.style[3]=stormBoltSeedNow;
+            camera.style[2]=settings.stormBolts?stormBoltNow:0.f;
+            const int layer=settings.stormLayeredLightning?stormBoltLayerNow:0;
+            camera.style[3]=(layer+std::min(stormBoltSeedNow,.999f))/3.f;
         }
         // style.w otherwise holds the [0,1] branch seed. D1 uses [-3,-1]
         // for Inferno; D2 uses [-5,-3] for Deimos, E1 reserves [-7,-5]

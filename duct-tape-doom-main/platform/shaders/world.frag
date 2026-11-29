@@ -307,6 +307,16 @@ void main() {
         if(peak>0.0) lampTint=mix(vec3(1),colored/peak,peak/(peak+lit.shown)*bakeOverloadScale(colored));
     }
     vec3 illumination=vec3(light)*lampTint*mix(vec3(1),c.sun.rgb,lit.sunShare)*mix(vec3(1),c.fx.yzw,lit.skyShare),specular=vec3(0);
+    // The weather pulse is signed so this opt-in stays independent of sky flashes.
+    bool worldHaze=c.haze.w>0.0&&c.effects.z==0.0&&(vMode&MODE_SCREEN)==0u;
+    bool stormSurface=c.weather.w>0.0&&c.effects.z==0.0&&(vMode&MODE_SCREEN)==0u;
+    const uint noSector=65535u;
+    uint hazeSector=mapped?sector:noSector;
+    if((worldHaze||stormSurface)&&sprite) {
+        ivec2 cell=ivec2(floor((vWorld.xy-c.map.xy)*c.map.z));
+        if(all(greaterThanEqual(cell,ivec2(0)))&&all(lessThan(cell,textureSize(seams,0))))
+            hazeSector=uint(round(texelFetch(seams,cell,0).r*65535.0));
+    }
     vec3 pickupTint=vec3(1);
     if(c.effects.z==0.0) {
         // Sprites carry their baked light (and, without detail, their
@@ -315,6 +325,15 @@ void main() {
         if(sprite&&(vMode&(MODE_SCREEN|MODE_RELIT))==MODE_RELIT) billboardLight(color,pulse,specular);
         if(weapon) weaponLight(relit,light,pulse,specular);
         if(!sprite) surfaceLight(lit,mapped,normal,screenNormal,glassy,blood,color,dp1,dp2,duv1,duv2,living,waterFinish,pulse,specular,pickupTint);
+        if(stormSurface&&hazeSector!=noSector&&sectorInfo[hazeSector].w>0.0) {
+            float exposure=clamp(1.0-outdoorShape(hazeSector).x,0.0,1.0);
+            vec3 direction=normalize(vec3(cos(c.style.y),sin(c.style.y),.80));
+            float facing=sprite?.65:max(dot(normal,direction),0.0);
+            vec3 stormTint=c.style.w<=-9.0?vec3(1.0,.16,.28):
+                c.style.w<=-3.0&&c.style.w>-5.0?vec3(.52,.85,1.0):
+                c.style.w<=-1.0&&c.style.w>-3.0?vec3(1.0,.40,.15):vec3(.72,.85,1.0);
+            pulse+=stormTint*(c.weather.w*exposure*(.22+.48*facing));
+        }
         illumination*=pickupTint;
         illumination=clamp(illumination+pulse+c.flashlightTint.rgb,vec3(0),vec3(2.2));
         // Like extralight, the classic beam brightens toward a little past
@@ -426,15 +445,7 @@ void main() {
     // Sprite mode bits can carry a wound palette index. Look up the world
     // sector independently so decorations, wound overlays and voxels share
     // the same outdoor haze as nearby geometry.
-    bool worldHaze=c.haze.w>0.0&&c.effects.z==0.0&&(vMode&MODE_SCREEN)==0u;
     bool deimos=c.style.w<=-3.0&&c.style.w>-5.0;
-    const uint noSector=65535u;
-    uint hazeSector=mapped?sector:noSector;
-    if(worldHaze&&sprite) {
-        ivec2 cell=ivec2(floor((vWorld.xy-c.map.xy)*c.map.z));
-        if(all(greaterThanEqual(cell,ivec2(0)))&&all(lessThan(cell,textureSize(seams,0))))
-            hazeSector=uint(round(texelFetch(seams,cell,0).r*65535.0));
-    }
     bool frostedFuzz=false;
     if(worldHaze&&hazeSector!=noSector&&sectorInfo[hazeSector].w>0.0) {
         float open=clamp(1.0-outdoorShape(hazeSector).x,0.0,1.0);

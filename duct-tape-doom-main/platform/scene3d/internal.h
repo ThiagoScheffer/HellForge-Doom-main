@@ -4,6 +4,7 @@
 #define DOOM_SCENE3D_INTERNAL_H
 #include "../shadow_lights.h"
 #include "../gore_giblets.h"
+#include "../pixel_surface_fx.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -372,6 +373,11 @@ void combatBleed(mobj_t*,int justApplied);
 bool combatHeadSprayHandled(const mobj_t *target,const mobj_t *source);
 void combatElemental(mobj_t*,int);
 Image &charredImage(Image&,int,int&);
+Image &burningWoodImage(Image &source,int sourceKey,unsigned stage,unsigned frame,int &key);
+struct WoodEmber { int x=-1,y=-1; };
+const std::array<WoodEmber,6> *burningWoodEmbers(int key);
+bool treeCrownArtwork(const mobj_t &thing,int &lump,float &offset,float &z);
+
 Image &acidCorpseImage(int lump,Image &source,int &key);
 Image *dissolvedCorpseImage(int &key);
 int cosmeticBulletLocate(mobj_t*,mobj_t*,fixed_t,fixed_t,fixed_t,fixed_t,fixed_t,fixed_t,wp_impact_t*);
@@ -964,9 +970,10 @@ bool planGlassCaptures(const Uniforms &camera);
 struct PaneView { int line,frame,outer,inner; float ax,ay,bx,by,bottom,top,inX,inY; bool broken,sky; uint32_t seed; };
 unsigned windowPaneSerial();
 int windowPaneCount();
+int windowPaneForLine(int line);
 bool windowPane(int index,PaneView &out);
 void ensureWindowGeometry();
-bool weatherPaneOpen(const PaneView &pane);
+bool weatherPaneOpen(const PaneView &pane,bool transmitGlass=false);
 bool weatherLineClear(int line,bool architectural);
 void suspendWindowGlass();
 
@@ -977,6 +984,7 @@ void suspendWindowGlass();
 // (units a second). Per pane, how much rain a broken window has let in.
 extern float rainNow,wetNow,glassWetNow;
 extern float stormFlashNow; // Outdoor lightning pulse, reset per level.
+extern int stormBoltLayerNow;
 extern float stormBoltNow,stormBoltAzimuthNow,stormBoltSeedNow;
 extern float stormCurtainNow,stormHazeNow; // Optional Milestone C atmosphere; zero when disabled.
 extern int episodeAtmosphereNow; // 0 none, 1 Inferno, 2 Deimos, 3 Starport, 4 City, 5 Blood Hell.
@@ -1017,7 +1025,10 @@ void discoverRunoff(float x,float y,float z);
 void buildRain(const Uniforms &camera);
 void buildOutdoorWind(const Uniforms &camera);
 void buildEpisodeAtmosphere(const Uniforms &camera);
-void buildInfernoTreeStrikes(const Uniforms &camera);
+void extendTreeStrikeSky(std::vector<float> &skyTop);
+void buildInfernoTreeStrikes(const Uniforms &camera,const std::vector<float> &skyTop);
+void collectStormLights(const Uniforms &camera);
+bool infernoTreeFireVisual(const mobj_t *thing,doom_pixel_fx::FireVisual &visual);
 // D3.2: true after the original outdoor tree finished burning; coordinates only.
 bool infernoTreeCharred(const mobj_t *thing);
 void resetRainWeather();

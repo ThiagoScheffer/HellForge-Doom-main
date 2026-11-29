@@ -62,7 +62,7 @@ lightning, and corpse reactions.
 | **[Demons Immersion 1.0](#demons-immersion-10)** | Nearby Cacodemons leave blue saliva streaks and small floor pools, charging Cacodemons puff blue vapor, and nearby Pain Elementals shed mouth embers. |
 | **[Smart Persistent Lighting Cache 2.0](#smart-persistent-lighting-cache-20--m1)** | Compatible lighting stages restore on restart, save load, and map revisit. The loading screen distinguishes cache restoration from baking. |
 | **[Universal Atmospheric Fog](#universal-atmospheric-fog--sprite-and-voxel-coverage)** | Outdoor sprites and voxels receive the active haze at their world position. Indoor exposure follows the same sector rules as nearby geometry. |
-| **[Lightning Bolt Visibility 1.1](#lightning-bolt-visibility-11)** | Branching bolts stay readable across two pulses and a short fade, including when the diffuse flash subsides. |
+| **[Storm & Environmental Immersion 3.0](#storm--environmental-immersion-30)** | Lightning threads between mountain layers, lights outdoor surfaces and nearby openings, and can ignite dead trees. Rainy storms cycle between calm and gusty conditions. |
 | **[Environmental Corpse Reactions](#environmental-corpse-reactions-10)** | Corpses, supported ragdolls, and gore fragments can dissolve in acid or char and collapse in lava. |
 | **[Incendiary Barrels](#incendiary-barrels-10)** | Optional destructible burning barrels leak oil when hit and leave damaging flames when ruptured. |
 | **[Kinetic Horror](#kinetic-horror-and-physical-bodies)** | More expressive impacts, physical fragments, temporary wall adhesion, soft material movement, wet deposits and positional impact audio. |
@@ -352,7 +352,7 @@ reports. Historical validation results below retain their original test scope.
 | **Weapon Discovery** | Optional monster-drop modes replace dropped weapons with ammo, including a scarce-ammo option. | Uses native ammo/skill limits and persists the selected drop tier without changing the save-record layout. [Test report](docs/changes/WEAPON_DISCOVERY_TEST_REPORT.md) |
 | **[Smart Persistent Lighting Cache 2.0 — M1](#smart-persistent-lighting-cache-20--m1)** | Reuse compatible static lighting on restart, save load, and map revisit. | Stage-specific keys, checksummed storage, cache-aware loading labels, and corruption recovery. |
 | **[Universal Atmospheric Fog](#universal-atmospheric-fog--sprite-and-voxel-coverage)** | Sprites and voxels receive the appropriate outdoor haze at their position. | Shared world-position sector exposure with Vulkan and Metal shader variants. |
-| **[Lightning Bolt Visibility 1.1](#lightning-bolt-visibility-11)** | Distant lightning has a readable two-pulse flash and fade. | A ten-tic sky-bolt envelope with independent environmental flash timing. |
+| **[Storm & Environmental Immersion 3.0](#storm--environmental-immersion-30)** | Layered lightning, crown strikes, burning wood and gusting rain. | Four storm controls in F4, a 14-tic sky-bolt envelope and bounded local lighting. |
 | **[Environmental Footprints](docs/changes/ENVIRONMENTAL-FOOTPRINTS-1.0.md)** | Optional water, blood, and mud bootprints on dry floors in the accelerated Doom renderer. | F4 > Atmosphere > Footprints. Off by default, with independent material and persistence controls. |
 | **[Environmental Corpse Reactions](#environmental-corpse-reactions-10)** | Bodies and fragments react to physical contact with acid and lava. | Contact-based progress, hazardous floor blood suppression, and native resurrection support. |
 | **[Incendiary Barrels](#incendiary-barrels-10)** | Optional destructible burning barrels leak oil and ignite damaging pools. | Native blast damage, staged chain reactions, and save/load support for active hazards. |
@@ -606,15 +606,22 @@ The Metal shaders were regenerated. Metal runtime remains unverified, and
 separate bloom and flat debris passes have their own fog coverage.
 [Verification and remaining coverage](Log-Status.md#universal-atmospheric-fog--sprite-coverage-fix)
 
-#### Lightning Bolt Visibility 1.1
+#### Storm & Environmental Immersion 3.0
 
-With **Visible distant lightning bolts** enabled in F4 → Atmosphere, eligible
-sky bolts use a ten-tic sequence with a bright first pulse, a visible interval,
-a second pulse, and a short fade. The bolt has its own timing, so it remains
-readable after the diffuse environmental flash dims. Storm activation, thunder,
-and ground-strike timing follow the existing storm rules. Focused tests and
-Windows/Vulkan captures checked the pulse and fade.
-[Storm timing and visibility rules](duct-tape-doom-main/platform/storm_rules.h)
+Visible sky lightning follows a fixed world direction and fades across 14 tics.
+Supported mountain skies place bolts at three depths. Flashes light exposed
+surfaces and can briefly reach indoors through windows and open entrances.
+Inferno and Blood Hell strikes meet the crown of original TRE1 and TRE2
+sprites, then discharge down the trunk. Ignited trees develop glowing wood,
+flames and smoke before turning to charcoal.
+
+In **F4 ? Atmosphere**, thunderstorms still default to **Off**. The new
+controls are **Layered mountain lightning**, **Environmental lightning
+illumination**, **Enhanced burning wood**, and **Storm wind** with Classic,
+Dynamic (default), and Aggressive modes. Wind gusts affect rain and airborne
+effects while wetness uses the stable map heading.
+
+[Implementation and verification](docs/changes/Storm-Environmental-Immersion-3.0.md)
 
 #### Immersive Sky Environment (Milestones A–C)
 
