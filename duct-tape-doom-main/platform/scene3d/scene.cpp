@@ -423,6 +423,23 @@ void applySettings() {
     R_WeaponAttack=settings.accelerated?fluidWeaponAttack:nullptr;
     R_SawHit=settings.accelerated?fluidSawHit:nullptr;
     R_WeaponAux=settings.accelerated&&P_FluidWeaponsEnabled()?fluidWeaponAux:nullptr;
+    settings.fluidPlasmaAssets=fluidPlasmaAssetsAvailable();
+    const bool plasmaWasEnabled=p_fluid_plasma&&p_fluid_plasma_assets;
+    p_fluid_plasma_assets=settings.accelerated&&settings.fluidPlasmaAssets;
+    p_fluid_plasma=settings.fluidPlasma;
+    p_fluid_plasma_profile=settings.fluidPlasmaProfile;
+    p_fluid_plasma_hud=settings.fluidPlasmaHud;
+    p_fluid_plasma_fx=settings.fluidPlasmaFx;
+    p_fluid_plasma_sound=settings.fluidPlasmaSound&&settings.fluidSounds;
+    p_fluid_plasma_pixels=settings.fluidPlasmaPixels;
+    key_plasma_profile=settings.plasmaProfileKey==SDL_SCANCODE_R ? 0 : settings.plasmaProfileKey;
+    if (!P_FluidPlasmaEnabled()) {
+        P_FluidPlasmaCancel(&players[consoleplayer]);
+        if (plasmaWasEnabled) P_FluidPlasmaClearStatuses();
+    }
+    R_FluidPlasmaPresentation=p_fluid_plasma_assets&&p_fluid_plasma?updateFluidPlasmaPresentation:nullptr;
+    if (!R_FluidPlasmaPresentation) updateFluidPlasmaPresentation(nullptr);
+
     settings.fluidAmmoAssets=fluidAmmoAssetsAvailable();
     p_fluid_ammo_assets=settings.accelerated&&settings.fluidAmmoAssets;
     p_fluid_ammunition=settings.fluidAmmunition;
@@ -471,7 +488,8 @@ void applySettings() {
     P_WeakpointConfigureEyes(settings.accelerated&&settings.eyeInjuries);
     P_CombatConfigureDot(settings.accelerated&&settings.elementalDot);
     P_HudConfigure(settings.accelerated&&settings.combatMessages&&!speedrunOnlyHud(settings));
-    P_HudConfigureAmmo(R_FluidAmmoPresentation&&p_fluid_ammo_notices&&!speedrunOnlyHud(settings));
+    P_HudConfigureAmmo(((R_FluidAmmoPresentation&&p_fluid_ammo_notices)||
+        (R_FluidPlasmaPresentation&&p_fluid_plasma_hud))&&!speedrunOnlyHud(settings));
     P_SevereBloodTint=settings.accelerated?monsterBloodTint:nullptr;
     P_FatalHeadshotVisual=settings.fatalHeadshotEffects&&ragdollDeathsEnabled(settings)?captureFatalHeadshot:nullptr;
     P_SevereBloodBurst=settings.accelerated?severeBloodBurst:nullptr;
@@ -553,6 +571,9 @@ static void clearLevelGeometry() {
 }
 void sceneShutdown() {
     p_fluid_ammo_assets=0;
+    R_FluidPlasmaPresentation=nullptr;
+    P_FluidPlasmaLevelChanged();
+    updateFluidPlasmaPresentation(nullptr);
     R_FluidAmmoPresentation=nullptr;
     P_FluidAmmoLevelChanged();
     R_PlayerTerrorDamage=nullptr;resetTerror();
@@ -1387,6 +1408,7 @@ std::vector<unsigned> hudPixels(const unsigned *pixels) {
             modernHud(overlay.data()+layerSize);
             combatWidgets(overlay.data(),true);
         }
+        plasmaHud(overlay.data());
         combatWidgets(overlay.data()+layerSize*2,false,true);
     }
     directorMarkers(overlay);
@@ -1621,6 +1643,9 @@ extern "C" void I_TestSmoothActor(mobj_t *actor){
 }
 #endif
 int I_Render3DWheelOpen(void){return wheelActive;}
+int I_Render3DPlasmaProfileKey(int scancode){
+    return scancode && scancode==key_plasma_profile && !I_Render3DWheelOpen();
+}
 int I_Render3DPeekKey(int scancode,int down){
     if(!peekAllowed())return 0;
     int direction=scancode&&scancode==settings.peekLeft?-1:scancode&&scancode==settings.peekRight?1:0;

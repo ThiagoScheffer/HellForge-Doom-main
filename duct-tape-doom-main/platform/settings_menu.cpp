@@ -487,7 +487,13 @@ void I_Render3DSettingsKey(int scancode,int shift) {
         if(code&&!validPeekBinding(code)){S_StartSound(NULL,Game_MenuSound(GAME_MENU_DENY));return;}
         int *chosen=selectedOption().flag;
         int *other=chosen==&panel.draft.peekLeft?&panel.draft.peekRight:&panel.draft.peekLeft;
-        if(code&&*other==code)*other=0;
+        bool plasma=chosen==&panel.draft.plasmaProfileKey;
+        if (code && (plasma ? (code==SDL_SCANCODE_R || code==panel.draft.peekLeft || code==panel.draft.peekRight)
+                          : code==panel.draft.plasmaProfileKey)) {
+            S_StartSound(NULL,Game_MenuSound(GAME_MENU_DENY));
+            return;
+        }
+        if(!plasma&&code&&*other==code)*other=0;
         *chosen=code;panel.binding=false;S_StartSound(NULL,Game_MenuSound(GAME_MENU_CHANGE));return;
     }
     if(panel.aiWarning){panel.aiWarning=0;return;}

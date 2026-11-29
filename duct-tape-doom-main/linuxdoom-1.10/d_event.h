@@ -39,6 +39,7 @@ typedef enum
     ev_keyup,
     ev_mouse,
     ev_joystick,
+    ev_plasma_profile,
     ev_ammo_input_block
 } evtype_t;
 

@@ -1155,7 +1155,11 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             }
             int lump = firstspritelump + sf.lump[seen], spriteKey = -1 - lump;
             int bloodTint = thing->type == MT_BLOOD ? (thing->flags & MF_TRANSLATION) >> MF_TRANSSHIFT : 0;
-            Image &sourceImage = bloodTint ? bloodSpriteImage(lump, bloodTint, spriteKey) : lumpImage(lump, false);
+            Image &artwork = bloodTint ? bloodSpriteImage(lump, bloodTint, spriteKey) : lumpImage(lump, false);
+            fp_projectile_t plasma{};
+            const bool charged=p_fluid_plasma_fx&&(thing->sprite==SPR_PLSS||thing->sprite==SPR_PLSE)&&
+                P_FluidPlasmaProjectile(thing,&plasma);
+            Image &sourceImage=charged?plasmaEnergyImage(artwork,plasma.profile,spriteKey):artwork;
             const bool oilRupture=thing->type==MT_MISC77&&thing->sprite==SPR_BEXP&&thing->state==&states[S_BEXP5]&&
                 thing->health==0&&(thing->flags&MF_NOBLOOD);
             Image &baseImage = charred ? charredImage(sourceImage,spriteKey,spriteKey) :
@@ -1207,6 +1211,16 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 }
             }
             float left = -(float)image.left, right = left + image.width, top = z + image.top, bottom = top - image.height;
+            if (charged) {
+                // Keep a point-blank impact readable without filling the view.
+                // Scale only the billboard around its center.
+                const float distance=std::hypot(x-camera.eye[0],y-camera.eye[1],z-camera.eye[2]);
+                const float nearScale=std::clamp(distance/64.f,.26f,1.f);
+                const float scale=nearScale*(plasma.profile==FP_ION?.75f:.9f);
+                const float centerX=(left+right)*.5f,centerZ=(top+bottom)*.5f;
+                left=centerX+(left-centerX)*scale;right=centerX+(right-centerX)*scale;
+                top=centerZ+(top-centerZ)*scale;bottom=centerZ+(bottom-centerZ)*scale;
+            }
             // The living monster floor-fit below already corrects any art overhang.
             // Do not apply floorOverhang() again to the same sprite.
             const bool floorFittedMonster = (thing->flags & MF_COUNTKILL) && thing->health > 0;

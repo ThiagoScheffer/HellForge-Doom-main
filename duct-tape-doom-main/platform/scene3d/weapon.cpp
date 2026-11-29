@@ -71,6 +71,41 @@ bool fluidAmmoAssetsAvailable() {
     }
     return available!=0;
 }
+bool fluidPlasmaAssetsAvailable() {
+    static const bool available=[] {
+        if (!M_CheckParm((char*)"-fluidweapons")) return false;
+        try {
+            loadFluidTextures();
+            for (const char *frame:{"PL1GA0","PLSOA0","PL1FB0","PLSRA0"})
+                if (fluidTextures->image(frame).pixels.empty()) return false;
+            return true;
+        } catch(const std::exception &) {
+            return false;
+        }
+    }();
+    return available;
+}
+void updateFluidPlasmaPresentation(const player_t *player) {
+    static unsigned chargeSerial=0;
+    static bool full=false;
+    fp_presentation_t snapshot{};
+    if (!player || player!=&players[displayplayer] || !P_FluidPlasmaPresentation(player,&snapshot)) {
+        fluidAnimation.plasmaCharge({});
+        chargeSerial=0;
+        full=false;
+        return;
+    }
+    fluidAnimation.plasmaCharge({snapshot.activeProfile,snapshot.age,snapshot.recovery,snapshot.phase!=FP_IDLE});
+    if (snapshot.phase==FP_CHARGING && snapshot.serial!=chargeSerial) {
+        chargeSerial=snapshot.serial;
+        full=false;
+        if (p_fluid_plasma_sound) playFluidSound("PlasmaChargeStart",72);
+    }
+    if (snapshot.phase==FP_CHARGING && snapshot.age==snapshot.maximumAge && !full) {
+        full=true;
+        if (p_fluid_plasma_sound) playFluidSound("PlasmaChargeReady",84);
+    }
+}
 void updateFluidAmmoPresentation(const player_t *player) {
     if(player!=&players[displayplayer])return;
     fa_transition_t transition{};
@@ -96,6 +131,12 @@ void fluidWeaponShot(mobj_t*origin,int weapon,int flash) {
         if(weapon==wp_pistol||weapon==wp_chaingun)strength=(damage-5)/10.f;
         else if(weapon==wp_shotgun)strength=(damage-35)/65.f;
         else if(weapon==wp_supershotgun)strength=(damage-145)/110.f;
+        fp_presentation_t plasma{};
+        if (weapon==wp_plasma && P_FluidPlasmaPresentation(origin->player,&plasma) && plasma.phase==FP_RECOVERY) {
+            strength=std::min(1.f,.65f+.35f*plasma.chargePercent/100.f);
+            fluidAnimation.plasmaCharge({plasma.activeProfile,plasma.age,plasma.recovery,true});
+            if (p_fluid_plasma_sound) playFluidSound("PlasmaChargeRelease",92);
+        }
         fluidAnimation.shot(weapon,strength,P_FluidAmmoUsingSlug(origin->player)?FA_SLUG:FA_BUCKSHOT);
         if(weapon==wp_pistol)fluidAnimation.ammoEmpty(players[displayplayer].ammo[am_clip]==0);
     }
@@ -141,8 +182,10 @@ void snapshotWeaponPositions() {
         fluidAnimation.effects(settings.fluidFiringSmoke,settings.fluidReloadSmoke,settings.fluidHotSmoke,
             settings.fluidSawSmoke,settings.fluidSawBlood,settings.fluidIdleGestures);
         fluidAnimation.barrelSmokeDuration(settings.fluidSmokeDuration);
-        const bool ownsAlt=P_FluidAmmoEnabled()&&weaponType==wp_shotgun;
-        fluidAnimation.input(!ownsAlt&&fluidAlt,fluidReload,ready);
+        const bool ownsAlt=(P_FluidAmmoEnabled()&&weaponType==wp_shotgun)||P_FluidPlasmaOwnsAlt(&player);
+        fp_presentation_t plasma{};
+        const bool plasmaBusy=P_FluidPlasmaPresentation(&player,&plasma)&&plasma.phase!=FP_IDLE;
+        fluidAnimation.input(!ownsAlt&&fluidAlt,fluidReload&&!plasmaBusy,ready&&!plasmaBusy);
         fluidAnimation.movement(player.cmd.angleturn,tourpitch,units(player.bob),units(player.mo->momz),player.mo->z>player.mo->floorz,player.cmd.forwardmove||player.cmd.sidemove,leveltime);
         fluidAnimation.tick(weaponType);
         const auto state=player.psprites[ps_weapon].state;
@@ -422,7 +465,9 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
         // the normal sprite path still applies sector and dynamic world light.
         bool relit=settings.weaponLighting&&!bright&&!modded;
         int lump=firstspritelump+sf.lump[0];
-        Image &image=modded?fluidImage(fluid[i].sprite,relit,fluid[i].bloodTint,fluid[i].slugArtwork):weaponImage(lump,relit);
+        Image &baseImage=modded?fluidImage(fluid[i].sprite,relit,fluid[i].bloodTint,fluid[i].slugArtwork):weaponImage(lump,relit);
+        int energyKey=modded&&fluid[i].plasmaProfile>=0?-600000-fluid[i].sprite[4]:0;
+        Image &image=energyKey?plasmaEnergyImage(baseImage,fluid[i].plasmaProfile,energyKey):baseImage;
         doomweapon::Transform position;position.x=units(psp.sx);position.y=units(psp.sy);
         // Opt-in while the Fluid Weapons runtime is being ported. Only the
         // visual position changes; state timing, firing and ammo stay in C.

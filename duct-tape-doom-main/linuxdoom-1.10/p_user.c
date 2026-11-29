@@ -38,6 +38,7 @@ rcsid[] = "$Id: p_user.c,v 1.3 1997/01/28 22:08:29 b1 Exp $";
 
 #include "doomstat.h"
 #include "p_ammunition.h"
+#include "p_fluid_plasma.h"
 
 #include <math.h>
 
@@ -485,9 +486,12 @@ void P_PlayerThink (player_t* player)
     
     // cycle psprites
     P_FluidAmmoTick(player);
+    P_FluidPlasmaTick(player);
     P_MovePsprites (player);
     if (R_FluidAmmoPresentation && player == &players[consoleplayer])
         R_FluidAmmoPresentation(player);
+    if (R_FluidPlasmaPresentation && player == &players[consoleplayer])
+        R_FluidPlasmaPresentation(player);
     
     // Counters, time dependend power ups.
 

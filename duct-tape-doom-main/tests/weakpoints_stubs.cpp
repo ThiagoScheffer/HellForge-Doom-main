@@ -6,6 +6,8 @@ extern "C" {
 #include "doomstat.h"
 #include "p_local.h"
 boolean netgame=false,demoplayback=false,demorecording=false;
+int p_fluid_plasma=0,p_fluid_plasma_fx=0;
+int P_FluidPlasmaEnabled(void){return p_fluid_plasma;}
 thinker_t thinkercap={};
 int bmapwidth=0,bmapheight=0;
 fixed_t bmaporgx=0,bmaporgy=0;

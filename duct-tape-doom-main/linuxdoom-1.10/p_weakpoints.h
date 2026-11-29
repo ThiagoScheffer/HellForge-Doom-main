@@ -10,7 +10,8 @@
 extern "C" {
 #endif
 typedef enum { WP_OTHER,WP_BULLET,WP_SHOTGUN_PELLET,WP_ROCKET_DIRECT,WP_ROCKET_SPLASH,
-    WP_PLASMA_DIRECT,WP_BFG_DIRECT,WP_BFG_TRACER,WP_CHAINSAW,WP_SHOTGUN_SLUG } wp_damage_kind_t;
+    WP_PLASMA_DIRECT,WP_BFG_DIRECT,WP_BFG_TRACER,WP_CHAINSAW,WP_SHOTGUN_SLUG,
+    WP_PLASMA_ION,WP_PLASMA_THERMAL } wp_damage_kind_t;
 typedef enum { WP_UNKNOWN,WP_BODY,WP_HEAD,WP_FACE,WP_EYE,WP_BRAIN,WP_LEGS,WP_CHASSIS } wp_region_t;
 typedef struct {
     wp_region_t region;
@@ -166,6 +167,10 @@ wp_damage_kind_t P_WeakpointBulletKind(void);
 void P_WeakpointProjectileSpawn(mobj_t*,mobj_t*,wp_damage_kind_t);
 void P_WeakpointProjectileStep(mobj_t*,fixed_t,fixed_t,fixed_t,fixed_t,fixed_t,fixed_t);
 int P_WeakpointTrajectory(mobj_t*,float start[3],float end[3]);
+enum { COMBAT_THERMAL = 6, COMBAT_ION = 7 };
+struct fp_discharge_s;
+void P_WeakpointChargedPlasmaSpawn(mobj_t *,mobj_t *,const struct fp_discharge_s *);
+int P_FluidIonStunned(const mobj_t *);
 void P_WeakpointProjectileHit(mobj_t*,mobj_t*,int);
 void P_WeakpointBFGTracer(mobj_t*,mobj_t*,int);
 int P_WeakpointImmobilized(mobj_t*);

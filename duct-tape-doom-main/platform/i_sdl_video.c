@@ -260,6 +260,10 @@ void I_StartTic(void)
                 continue;
             }
 #endif
+#ifdef DOOM_RENDER3D
+            if (accel && event.type == SDL_EVENT_KEY_DOWN && I_Render3DPlasmaProfileKey(scan))
+                post(ev_plasma_profile,0,0,0);
+#endif
             int key = translate(scan);
             if (key)
             {

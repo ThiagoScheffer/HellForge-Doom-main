@@ -288,6 +288,9 @@ struct Settings {
     int fluidAmmunition=0,fluidAmmoHud=1,fluidAmmoNotices=1,fluidAmmoArtwork=1,fluidAmmoSound=1;
     float fluidSlugChance=5;
     bool fluidAmmoAssets=false;
+    int fluidPlasma=0,fluidPlasmaProfile=2,fluidPlasmaHud=1;
+    int fluidPlasmaFx=1,fluidPlasmaSound=1,fluidPlasmaPixels=1,plasmaProfileKey=0;
+    bool fluidPlasmaAssets=false;
     int fireballWallMelt=1;
     float fireballWallMeltIntensity=75.f;
     int greenImpactFire=0;

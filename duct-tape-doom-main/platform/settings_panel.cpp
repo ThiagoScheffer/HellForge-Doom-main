@@ -35,6 +35,22 @@ bool fluidAmmoOptionAvailable(const Settings &s) {
 bool fluidAmmoChildAvailable(const Settings &s) {
     return s.fluidAmmunition&&fluidAmmoOptionAvailable(s);
 }
+bool fluidPlasmaAvailable(const Settings &s) {
+    return s.accelerated&&s.fluidWeapons&&s.fluidPlasmaAssets;
+}
+bool fluidPlasmaOptions(const Settings &s) {
+    return s.fluidPlasma&&fluidPlasmaAvailable(s);
+}
+Option plasmaBinding(Settings &s) {
+    Option option{};
+    option.kind=OptionKind::Key;
+    option.key="key_plasma_profile";
+    option.title="Switch plasma energy profile";
+    option.flag=&s.plasmaProfileKey;
+    option.tip="Press Enter, then an unused key. Escape cancels. Delete clears.";
+    option.enabled=[](const Settings &d){return fluidPlasmaOptions(d)&&d.fluidPlasmaProfile==2;};
+    return option;
+}
 const char *solidMapText(const char* mapped,const char* legacy){
     return M_CheckParm((char*)"-solidmaps")?mapped:legacy;
 }
@@ -562,6 +578,21 @@ std::vector<OptionTab> optionTabs(Settings &s) {
                     [](const Settings &d){return fluidAmmoChildAvailable(d)&&d.fluidSounds;}),
                 slider("fluid_slug_chance","Slug box bonus chance",&s.fluidSlugChance,0,25,1,
                     "Percentage chance that a map-placed shell box also contains slugs.",fluidAmmoChildAvailable)}},
+            {"Fluid Plasma",{
+                check("fluid_plasma","Charged plasma alternative fire",&s.fluidPlasma,
+                    "Hold the alternate mouse button, then release to fire using 5 to 15 cells. Single-player only.",fluidPlasmaAvailable),
+                choice("fluid_plasma_profile","Energy profile",&s.fluidPlasmaProfile,{"Ion","Thermal","Selectable"},{0,1,2},
+                    "Ion can interrupt eligible monsters. Thermal can apply elemental damage over time.",fluidPlasmaOptions),
+                plasmaBinding(s),
+                check("fluid_plasma_hud","Colored charge HUD",&s.fluidPlasmaHud,
+                    "Show the selected profile, charge progress, cost and affordable limit.",fluidPlasmaOptions),
+                check("fluid_plasma_fx","Enhanced projectile effects",&s.fluidPlasmaFx,
+                    "Give charged plasma profile-specific artwork and lighting.",fluidPlasmaOptions),
+                check("fluid_plasma_sound","Charging sound effects",&s.fluidPlasmaSound,
+                    "Play available Fluid Weapons SFX cues during charging.",
+                    [](const Settings &d){return fluidPlasmaOptions(d)&&d.fluidSounds;}),
+                check("fluid_plasma_pixels","Pixel thermal and electrical effects",&s.fluidPlasmaPixels,
+                    "Add bounded Ion sparks and Thermal embers.",fluidPlasmaOptions)}},
             {"Smoke and details",{
                 check("fluid_firing_smoke","Muzzle smoke",&s.fluidFiringSmoke,"Original smoke artwork after shots."),
                 check("fluid_reload_smoke","Reload smoke",&s.fluidReloadSmoke,"Smoke from shotgun chambers and open super-shotgun barrels."),
@@ -1136,7 +1167,10 @@ void readOption(Settings &s,const char *key,double value) {
     eachOption(s,[&](Option &option) {
         if(strcmp(option.key,key))return;
         if(option.kind==OptionKind::Check)*option.flag=value!=0;
-        else if(option.kind==OptionKind::Key){if(value==0||(value==std::floor(value)&&value>0&&value<SDL_SCANCODE_COUNT&&validPeekBinding((int)value)))*option.flag=(int)value;}
+        else if(option.kind==OptionKind::Key){
+            if(option.flag==&s.plasmaProfileKey && value==SDL_SCANCODE_R)return;
+            if(value==0||(value==std::floor(value)&&value>0&&value<SDL_SCANCODE_COUNT&&validPeekBinding((int)value)))*option.flag=(int)value;
+        }
         else if(option.kind==OptionKind::Choice) {if(!strcmp(option.key,"medikit_overflow"))*option.flag=HEALTH_RECOVERY_CLASSIC;for(int v:option.values)if(v==value)*option.flag=v;}
         else if(!strcmp(option.key,"encounter_stream_initial_count"))*option.number=(float)std::clamp(std::round(value),1.,1000000.);
         else *option.number=option.snap(value);
@@ -1144,6 +1178,7 @@ void readOption(Settings &s,const char *key,double value) {
 }
 void finishReading(Settings &s) {
     ED_ValidateConfig(&s.encounter);
+    if(s.plasmaProfileKey==s.peekLeft||s.plasmaProfileKey==s.peekRight)s.plasmaProfileKey=0;
     if(readOld[0]&&!readNew[0])s.deaths=!oldDeath[0]?0:oldDeath[2]?(oldDeath[3]?4:3):oldDeath[1]?2:1;
     if(readOld[1]&&!readNew[1])s.hitReactions=oldHit[0]||oldHit[1];
     if(readOld[2]&&!readNew[2])s.bloodLevel=!oldBlood[0]?0:oldBlood[1]||oldBlood[2]?2:1;

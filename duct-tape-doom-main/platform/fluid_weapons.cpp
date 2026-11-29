@@ -1,4 +1,5 @@
 #include "fluid_weapons.h"
+#include "fluid_charge_rules.h"
 #include "../linuxdoom-1.10/p_ammunition.h"
 namespace doomfluid {
 void Weapons::adoptSwitchPose(const std::vector<Layer>& layers){
@@ -31,7 +32,7 @@ void Weapons::switchWeapon(int w){
     reset(w);sawStains=retainedStains;heatEvents=pendingHeat;std::copy(values,values+9,storedHeat);storedBarrels=saved;rocketHeat=savedRocketHeat;
     if(w>=0&&w<9)heat=storedHeat[w];if(w==3)hotBarrels=saved;
 }
-void Weapons::reset(int w){ammoPresentation={};seenAmmoAge=-1;seenAmmoTransition=0;ejectedAmmo=firedAmmo=FA_BUCKSHOT;sawStains.clear();heatEvents.clear();std::fill(storedHeat,storedHeat+9,0.f);storedBarrels.clear();fireSmoke.clear();thirdIdleAge=-1;idleHand={};idleHandMotion.reset();smoke.clear();hotBarrels.clear();heat=blood=rocketHeat=0;smokeClock=0;rocketFlash={};displayedSwayX=0;alternatePunch=true;ssgCatchAge=-1;reloadVariant=0;reloadSplitHeld=false;shotgunCatchAge=-1;shotgunReturnWait=0;shotgunCatchMotion.reset();bumpHand={};bumpMotion.reset();fistEnd=-1;shells.clear();movementPose={};idlePose={};movementMotion.reset();idleMotion.reset();swayX=swayY=swayVX=swayVY=returnSpeed=bounce=bounceSpeed=0;bobState=0;idleDelay=0;idleStep=-1;idleWait=0;weapon=w;age=-1;pose={};pose.pivotX=pose.pivotY=.5f;motion.reset();motion.set(pose,false);frame=w==7?'C':'A';muzzle=oldMuzzle=0;plasmaFrame=0;spin=oldSpin=30;spinSpeed=gunFrame=0;soundEvents.clear();sawHold=0;charging=emptyPistol=rocketDontClose=false;hand={};handMotion.reset();auxAction=0;auxAge=gripAge=-1;gripHand={};gripMotion.reset();auxHand={};auxHandMotion.reset();altHeld=reloadHeld=oldAlt=oldReload=bfgIdle=manualReload=false;}
+void Weapons::reset(int w){plasmaPresentation={};ammoPresentation={};seenAmmoAge=-1;seenAmmoTransition=0;ejectedAmmo=firedAmmo=FA_BUCKSHOT;sawStains.clear();heatEvents.clear();std::fill(storedHeat,storedHeat+9,0.f);storedBarrels.clear();fireSmoke.clear();thirdIdleAge=-1;idleHand={};idleHandMotion.reset();smoke.clear();hotBarrels.clear();heat=blood=rocketHeat=0;smokeClock=0;rocketFlash={};displayedSwayX=0;alternatePunch=true;ssgCatchAge=-1;reloadVariant=0;reloadSplitHeld=false;shotgunCatchAge=-1;shotgunReturnWait=0;shotgunCatchMotion.reset();bumpHand={};bumpMotion.reset();fistEnd=-1;shells.clear();movementPose={};idlePose={};movementMotion.reset();idleMotion.reset();swayX=swayY=swayVX=swayVY=returnSpeed=bounce=bounceSpeed=0;bobState=0;idleDelay=0;idleStep=-1;idleWait=0;weapon=w;age=-1;pose={};pose.pivotX=pose.pivotY=.5f;motion.reset();motion.set(pose,false);frame=w==7?'C':'A';muzzle=oldMuzzle=0;plasmaFrame=0;spin=oldSpin=30;spinSpeed=gunFrame=0;soundEvents.clear();sawHold=0;charging=emptyPistol=rocketDontClose=false;hand={};handMotion.reset();auxAction=0;auxAge=gripAge=-1;gripHand={};gripMotion.reset();auxHand={};auxHandMotion.reset();altHeld=reloadHeld=oldAlt=oldReload=bfgIdle=manualReload=false;}
 void Weapons::attack(int w){if(w==6||w==7){auxAction=0;auxAge=-1;bfgIdle=false;pose={};}if(w==0){shot(w);return;}if(w==7){if(weapon!=w)switchWeapon(w);sawHold=10;if(age<0){age=0;chainsaw();motion.set(pose);}return;}if(w==6){if(weapon!=w)switchWeapon(w);age=0;charging=true;power=0;pose.pivotX=.5f;pose.pivotY=0;bfg();motion.set(pose);}}
 void Weapons::shot(int w,float strength,int ammo){if(weapon!=w)switchWeapon(w);firedAmmo=ammo;thirdIdleAge=-1;if(w!=0&&w!=7){float gain=w==1?float(int(effectRandom(1,3))):w==2?float(int(effectRandom(2,4))):w==3?effectRandom(1,1.1f):w==4?effectRandom(7,9):w==8?effectRandom(2,2.3f):0;
 gain*=smokeDuration;
@@ -336,12 +337,25 @@ std::vector<Layer> Weapons::baseLayers(float f,bool bareHands)const{
         if(age>=0&&age<6){auto t=transform;t.pivotX=.5f;t.pivotY=1;t.scaleX=t.scaleY=age==0?(spinSpeed<22.5f?.7f:1.f):std::max(.01f,std::min(1.f,spinSpeed/30.f)-.25f*std::max(0,age-3));result.insert(result.begin(),{std::string("CH1F")+"AABBBB"[age]+"0",t,true,1,true});}return result;
     }
     if(weapon==5){
+        const auto &charge=plasmaPresentation;
+        float energy=charge.active?float(charge.age)/doomcharge::maxChargeTics:0.f;
+        if(charge.recovery>0)energy*=float(charge.recovery)/doomcharge::recoveryTics;
+        const float glow=energy*energy*(3.f-2.f*energy);
         bool reload=age>=4&&age<=21;
         std::vector<Layer> result={{std::string(reload?"PLSR":"PL1G")+frame+"0",transform,false}};
         if(!reload||(age>=7&&age<=16)){
             // Source psprite IDs: flash -4, muzzle -2, body +2.
-            auto front=transform;front.y+=interpolatedMuzzle*(reload?8:3)+(reload&&age==7?3:0);result.insert(result.begin(),{std::string("PLSO")+(reload?'I':frame)+"0",front,false});
-            if(age>=0&&age<=3)result.insert(result.begin(),{std::string("PL1F")+frame+"0",front,true,1,true});
+            auto front=transform;front.y+=interpolatedMuzzle*(reload?8:3)+(reload&&age==7?3:0)-2.5f*glow;result.insert(result.begin(),{std::string("PLSO")+(reload?'I':frame)+"0",front,false});
+            if(age>=0&&age<=3) {
+                result.insert(result.begin(),{std::string("PL1F")+frame+"0",front,true,1,true});
+                if(charge.active)result.front().plasmaProfile=charge.profile;
+            } else if(glow>.02f) {
+                front.pivotX=.5f;front.pivotY=1.f;
+                front.y-=3.f+4.f*glow;
+                front.scaleX*=.25f+.65f*glow;front.scaleY*=.25f+.65f*glow;
+                result.insert(result.begin(),{"PL1FB0",front,true,.12f+.8f*glow,true});
+                result.front().plasmaProfile=charge.profile;
+            }
         }return result;
     }
     if(weapon==6){
@@ -363,7 +377,7 @@ std::vector<Layer> Weapons::baseLayers(float f,bool bareHands)const{
     if(age>=0&&age<(weapon==4?2:4)){const char*flash=weapon==1?"ABBC":weapon==2?"ABBA":"AB";result.push_back({std::string(weapon==1?"P1SF":weapon==2?"SH1F":"MI1F")+flash[age]+"0",transform,true,1,true});}return result;
 }
 void Weapons::plasma(){
-    if(age<=3){plasmaFrame=plasmaFrame%7+1;frame='A'+plasmaFrame;pose.pivotX=.5f;pose.pivotY=1;pose.x=random(-1,1);pose.y=random(3,4);pose.scaleY=random(1,1.1f);pose.scaleX=pose.scaleY+random(-.05f,.05f);muzzle+=.8f;return;}
+    if(age<=3){plasmaFrame=plasmaFrame%7+1;frame='A'+plasmaFrame;pose.pivotX=.5f;pose.pivotY=1;pose.x=random(-1,1);pose.y=random(3,4)+(plasmaPresentation.recovery>0?power*2.f:0.f);pose.scaleY=random(1,1.1f);pose.scaleX=pose.scaleY+random(-.05f,.05f);muzzle+=.8f;return;}
     const int phase=age-1;
     if(phase==3){frame='A';pose.pivotX=.5f;pose.pivotY=1;pose.x=34;pose.y=20;pose.scaleX=1;pose.scaleY=1.2f;}
     else if(phase==4){frame='B';pose.x-=9;pose.scaleX+=.02f;pose.rotation+=2;}

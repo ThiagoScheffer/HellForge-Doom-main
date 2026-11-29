@@ -15,6 +15,7 @@ extern "C" {
 #include "m_random.h"
 #include "p_local.h"
 #include "p_ammunition.h"
+#include "p_fluid_plasma.h"
 #include "p_acid.h"
 #include "p_boom.h"
 #include "p_encounter.h"
@@ -358,7 +359,8 @@ void integration() {
     verifyWorld();
     std::ifstream current("doomsav5.dsg", std::ios::binary);
     std::vector<char> bytes((std::istreambuf_iterator<char>(current)), {});
-    check(bytes.size() > P_FluidAmmoSave(nullptr), "native save file was produced");
+    check(bytes.size() > P_FluidAmmoSave(nullptr) + P_FluidPlasmaSave(nullptr), "native save file was produced");
+    bytes.resize(bytes.size() - P_FluidPlasmaSave(nullptr));
     bytes.resize(bytes.size() - P_FluidAmmoSave(nullptr));
     std::ofstream legacy("fluid-ammo-legacy.dsg", std::ios::binary);
     legacy.write(bytes.data(), bytes.size());

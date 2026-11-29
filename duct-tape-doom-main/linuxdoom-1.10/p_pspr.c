@@ -2,6 +2,7 @@
 #include "m_arcade.h"
 #include "p_fluid.h"
 #include "p_ammunition.h"
+#include "p_fluid_plasma.h"
 // Emacs style mode select   -*- C++ -*- 
 //-----------------------------------------------------------------------------
 //
@@ -275,11 +276,12 @@ boolean P_CheckAmmo (player_t* player)
 // P_FireWeapon.
 //
 static int romeroAlt[MAXPLAYERS];
+static void P_FireChargedPlasma(player_t *player, const fp_discharge_t *shot);
 void P_FireWeapon (player_t* player)
 {
     statenum_t	newstate;
 	
-    if (P_FluidAmmoBlocksAttack(player) || !P_CheckAmmo (player))
+    if (P_FluidAmmoBlocksAttack(player) || P_FluidPlasmaBlocksAttack(player) || !P_CheckAmmo (player))
 	return;
 	
     romeroAlt[player-players]=(player->cmd.buttons&BT_ROMERO_ALT)!=0;
@@ -313,6 +315,9 @@ void P_FireWeapon (player_t* player)
 void P_DropWeapon (player_t* player)
 {
     P_FluidAmmoCancel(player);
+    P_FluidPlasmaCancel(player);
+    if (R_FluidPlasmaPresentation && player == &players[consoleplayer])
+        R_FluidPlasmaPresentation(NULL);
     if (R_FluidAmmoPresentation && player == &players[consoleplayer])
         R_FluidAmmoPresentation(player);
     P_SetPsprite (player,
@@ -361,9 +366,19 @@ A_WeaponReady
 	return;	
     }
     
+    if (player->readyweapon == wp_plasma)
+    {
+        fp_discharge_t discharge;
+        if (P_FluidPlasmaTakeRelease(player, &discharge))
+        {
+            P_FireChargedPlasma(player, &discharge);
+            return;
+        }
+    }
+
     // check for fire
     //  the missile launcher and bfg do not auto fire
-    if (!P_FluidAmmoBlocksAttack(player) && (player->cmd.buttons & BT_ATTACK))
+    if (!P_FluidAmmoBlocksAttack(player) && !P_FluidPlasmaBlocksAttack(player) && (player->cmd.buttons & BT_ATTACK))
     {
 	if ( !player->attackdown
 	     || (player->readyweapon != wp_missile
@@ -396,7 +411,7 @@ void A_ReFire
   pspdef_t*	psp )
 {
     
-    if (P_FluidAmmoBlocksAttack(player))
+    if (P_FluidAmmoBlocksAttack(player) || P_FluidPlasmaBlocksAttack(player))
         return;
 
     // check for fire
@@ -662,6 +677,20 @@ A_FirePlasma
 }
 
 
+
+static void P_FireChargedPlasma(player_t *player, const fp_discharge_t *shot)
+{
+    player->refire = 0;
+    P_SetMobjState(player->mo, S_PLAY_ATK1);
+    if (R_WeaponAttack) R_WeaponAttack(player);
+    if (R_MuzzleFlash) R_MuzzleFlash(player->mo, wp_plasma, -1);
+    P_PhotoEvent(1, player->mo);
+    Arcade_Shot(player);
+    P_SetPsprite(player, ps_flash, weaponinfo[wp_plasma].flashstate+(P_Random()&1));
+    P_SpawnChargedPlasma(player->mo, shot);
+    Arcade_EndShot();
+    P_NoiseAlert(player->mo, player->mo);
+}
 
 //
 // P_BulletSlope

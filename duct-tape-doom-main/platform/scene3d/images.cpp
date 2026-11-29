@@ -1128,6 +1128,43 @@ bool paletteSpritePixels(const Image &image) {
 }
 }
 
+Image &plasmaEnergyImage(Image &source,int profile,int &key) {
+    if (!paletteSpritePixels(source)) return source;
+    const int derived=-510000000-profile*1000000+key;
+    auto found=images.find(derived);
+    if (found!=images.end()) {key=derived;return found->second;}
+    const byte *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
+    const std::array<std::array<int,3>,4> ramps[2]={
+        {{{36,74,146},{82,155,225},{162,220,255},{239,251,255}}},
+        {{{139,36,27},{230,83,38},{255,173,73},{255,242,193}}}
+    };
+    const auto &ramp=ramps[profile==FP_THERMAL];
+    std::array<byte,256> lookup{};
+    for (int i=0;i<256;++i) {
+        const byte *rgb=palette+i*3;
+        // Stock plasma has saturated blue edges. Peak channel brightness
+        // would map those edges and the white core to the same color.
+        const float shade=(rgb[0]+2.f*rgb[1]+rgb[2])*3.f/(4.f*255.f);
+        const int lo=std::min(2,int(shade));
+        int best=INT_MAX;
+        for (int n=0;n<256;++n) {
+            int distance=0;
+            for (int c=0;c<3;++c) {
+                const int target=int(ramp[lo][c]+(shade-lo)*(ramp[lo+1][c]-ramp[lo][c]));
+                const int delta=palette[n*3+c]-target;
+                distance+=delta*delta;
+            }
+            if (distance<best) {best=distance;lookup[i]=static_cast<byte>(n);}
+        }
+    }
+    auto pixels=source.pixels;
+    for (size_t i=0;i<pixels.size();i+=2) pixels[i]=lookup[pixels[i]];
+    auto normals=spriteNormals(source.width,source.height,pixels.data());
+    key=derived;
+    return images.emplace(key,upload(source.width,source.height,pixels.data(),source.left,source.top,
+        nullptr,normals.data())).first->second;
+}
+
 bool treeCrownArtwork(const mobj_t &thing,int &lump,float &offset,float &z) {
     const bool small=thing.type==MT_MISC40&&thing.sprite==SPR_TRE1;
     if(!small&&!(thing.type==MT_MISC76&&thing.sprite==SPR_TRE2))return false;

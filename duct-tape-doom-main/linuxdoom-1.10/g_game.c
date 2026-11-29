@@ -40,6 +40,7 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 #include "i_lan.h"
 #include "doomstat.h"
 #include "p_ammunition.h"
+#include "p_fluid_plasma.h"
 
 #include "z_zone.h"
 #include "f_finale.h"
@@ -258,6 +259,11 @@ int G_CmdChecksum (ticcmd_t* cmd)
 }
 
 
+boolean G_PrimaryFireHeld(void)
+{
+    return gamekeydown[key_fire] || mousebuttons[mousebfire] || joybuttons[joybfire];
+}
+
 //
 // G_BuildTiccmd
 // Builds a ticcmd from all of the available inputs
@@ -363,8 +369,7 @@ void G_BuildTiccmd (ticcmd_t* cmd)
     // buttons
     cmd->chatchar = HU_dequeueChatChar();
 
-    if (gamekeydown[key_fire] || mousebuttons[mousebfire]
-	|| joybuttons[joybfire])
+    if (G_PrimaryFireHeld())
 	cmd->buttons |= BT_ATTACK;
 
     if (gamekeydown[P_UseUZMovement()?'e':key_use] || joybuttons[joybuse] )
@@ -488,6 +493,7 @@ void G_DoLoadLevel (void)
 {
     int             i;
     P_FluidAmmoLevelChanged();
+    P_FluidPlasmaLevelChanged();
     P_AcidClear(); /* Acid pools and exposure never cross a map boundary. */
     P_IncendiaryClear();
 
@@ -777,7 +783,10 @@ void G_Ticker (void)
     }
 
     if (!P_FluidAmmoInputAllowed())
+    {
         P_FluidAmmoClearRequest();
+        P_FluidPlasmaClearInput();
+    }
 
     // do main actions
     switch (gamestate)
@@ -1343,6 +1352,8 @@ void G_DoLoadGame (void)
     P_UnArchiveThinkers ();
     P_UnArchiveSpecials ();
     if (length > save_p - savebuffer)
+        length -= (int)P_FluidPlasmaLoad(save_p + 1, (size_t)(length - (save_p + 1 - savebuffer)));
+    if (length > save_p - savebuffer)
         length -= (int)P_FluidAmmoLoad(save_p + 1, (size_t)(length - (save_p + 1 - savebuffer)));
     length-=(int)ED_Load(savebuffer,(size_t)length);
     length-=(int)P_BoomLoad(savebuffer,(size_t)length);
@@ -1407,7 +1418,7 @@ void G_DoSaveGame (void)
 	sprintf (name,SAVEGAMENAME"%d.dsg",savegameslot);
     description = savedescription;
 
-    size_t capacity = P_FluidAmmoSave(NULL)+ED_Save(NULL)+P_BoomSave(NULL)+P_IncendiarySave(NULL)+P_AcidSave(NULL)+P_WeakpointSave(NULL)+P_ArenaSave(NULL)+P_SaveGameBufferSize()+NOTICE_SAVE_BYTES+8+numsectors+P_GlobalDigSaveSize()+SV_SaveSize();
+    size_t capacity = P_FluidPlasmaSave(NULL)+P_FluidAmmoSave(NULL)+ED_Save(NULL)+P_BoomSave(NULL)+P_IncendiarySave(NULL)+P_AcidSave(NULL)+P_WeakpointSave(NULL)+P_ArenaSave(NULL)+P_SaveGameBufferSize()+NOTICE_SAVE_BYTES+8+numsectors+P_GlobalDigSaveSize()+SV_SaveSize();
     save_p = savebuffer = calloc(1, capacity);
     if (!savebuffer) I_Error("Could not allocate savegame buffer");
 
@@ -1445,6 +1456,7 @@ void G_DoSaveGame (void)
     save_p += P_BoomSave(save_p);
     save_p += ED_Save(save_p);
     save_p += P_FluidAmmoSave(save_p);
+    save_p += P_FluidPlasmaSave(save_p);
     length = save_p - savebuffer;
     if ((size_t)length > capacity)
 	I_Error ("Savegame buffer overrun");
@@ -1560,6 +1572,7 @@ G_InitNew
     P_IncendiaryClear();
     Arcade_NewGame();
     P_FluidAmmoReset();
+    P_FluidPlasmaReset();
     P_NoticeNewGame();
 
     if (paused)

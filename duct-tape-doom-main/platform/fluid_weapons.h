@@ -18,11 +18,16 @@ struct Layer {
     bool addWeapon=true;
     int bloodTint=-1;
     bool slugArtwork=false;
+    int plasmaProfile=-1;
 };
 struct AmmoPresentation {
     int selected=0,pending=0,age=0,duration=0;
     unsigned serial=0;
     bool enabled=false,switching=false;
+};
+struct PlasmaPresentation {
+    int profile=-1, age=0, recovery=0;
+    bool active=false;
 };
 // Native port of MR's overlay animation arithmetic. This deliberately lives
 // outside the Doom simulation: its random choices cannot change demo RNG.
@@ -81,6 +86,7 @@ class Weapons {
     std::vector<Shell> shells;
     void ejectShell();
     AmmoPresentation ammoPresentation;
+    PlasmaPresentation plasmaPresentation;
     unsigned seenAmmoTransition=0;
     int seenAmmoAge=-1, ejectedAmmo=0, firedAmmo=0;
     void tickAmmoSwitch();
@@ -134,6 +140,7 @@ public:
     void adoptSwitchPose(const std::vector<Layer>& layers);
     void shot(int weapon,float shotPower=.5f,int ammo=0);
     void ammunition(const AmmoPresentation &presentation);
+    void plasmaCharge(PlasmaPresentation value) {plasmaPresentation=value;}
     void attack(int weapon);
     void ammoEmpty(bool empty){if(weapon==1)emptyPistol=empty;}
     void tick(int weapon);

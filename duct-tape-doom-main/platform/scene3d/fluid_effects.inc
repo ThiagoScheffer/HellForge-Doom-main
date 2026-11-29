@@ -330,7 +330,16 @@ void fluidProjectileImpact(mobj_t *mo) {
     if(mo->type!=MT_ROCKET&&mo->type!=MT_PLASMA&&mo->type!=MT_BFG)return;
     resetFluidEffects();
     float x=units(mo->x),y=units(mo->y),z=units(mo->z);
-    if(fluidBursts.size()<128)fluidBursts.push_back({x,y,z,mo->type,0});
+    fp_projectile_t plasma{};
+    const bool charged=p_fluid_plasma_fx&&P_FluidPlasmaProjectile(mo,&plasma);
+    if (charged) {
+        const auto color=plasmaEnergyColor(plasma.profile);
+        if (p_fluid_plasma_pixels)
+            for (int n=0;n<6;++n) {
+                const float angle=n*doomPi/3;
+                fluidParticle(x,y,z+4,12,true,color,8,3,2*std::cos(angle),2*std::sin(angle),1,0,.75f);
+            }
+    } else if(fluidBursts.size()<128)fluidBursts.push_back({x,y,z,mo->type,0});
     int sector=int(mo->subsector->sector-sectors),line=-1,side=0,section=0;
     bool ceiling=z+units(mo->height)>=units(mo->ceilingz)-1;
     bool plane=ceiling||z<=units(mo->floorz)+1;
@@ -352,7 +361,7 @@ void fluidProjectileImpact(mobj_t *mo) {
     }
     auto mark=[&](int mask,float scale,std::array<float,3> color=std::array<float,3>{0,0,0},float start=56,float life=60){addFluidMark(line,side,section,sector,ceiling,u,anchor,mask,scale,color,start,life);};
     if(mo->type==MT_ROCKET)mark(5,.5f);
-    else if(mo->type==MT_PLASMA){int mask=6+int(randomRange(0,1.99f));mark(mask,.55f);mark(mask,.55f,{208/255.f,196/255.f,249/255.f},.5f,1.5f);}
+    else if(mo->type==MT_PLASMA){int mask=6+int(randomRange(0,1.99f));mark(mask,.55f);mark(mask,.55f,charged?plasmaEnergyColor(plasma.profile):std::array<float,3>{208/255.f,196/255.f,249/255.f},.5f,1.5f);}
     else {mark(8+int(randomRange(0,1.99f)),1);mark(10+int(randomRange(0,1.99f)),1,{.5f,1,.5f},1,4);}
 }
 void fluidProjectileFlight(const mobj_t &mo) {
@@ -362,6 +371,17 @@ void fluidProjectileFlight(const mobj_t &mo) {
     resetFluidEffects();
     float x=units(mo.x),y=units(mo.y),z=units(mo.z),vx=units(mo.momx),vy=units(mo.momy),vz=units(mo.momz);
     float len=std::sqrt(vx*vx+vy*vy+vz*vz);if(len<.01f)return;
+    fp_projectile_t plasma{};
+    if (p_fluid_plasma_fx&&P_FluidPlasmaProjectile(&mo,&plasma)) {
+        if (p_fluid_plasma_pixels) {
+            const auto color=plasmaEnergyColor(plasma.profile);
+            for (int n=0;n<3;++n) {
+                const float offset=.3f*n;
+                fluidParticle(x-vx*offset,y-vy*offset,z+2-vz*offset,12,true,color,4,8-n*2,0,0,0,0,.5f);
+            }
+        }
+        return;
+    }
     if(type==MT_ROCKET) {
         // Original default flags disable flight smoke, but enable impact smoke.
         int mask=settings.fluidRocketFire?14:15;

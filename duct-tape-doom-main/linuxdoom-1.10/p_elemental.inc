@@ -16,7 +16,29 @@ bool elementalEligible(mobj_t *m) {
 }
 bool dotEligible(mobj_t *m){return allowed(m)&&m->info&&((m->flags&MF_COUNTKILL)||m->type==MT_SKULL)&&!(m->flags&(MF_MISSILE|MF_ARENA|MF_ARENAOLD));}
 void clearDot(Runtime &r){r.dotUntil=r.dotNext=r.dotKind=r.dotDamage=0;r.dotSource=nullptr;r.dotPlayer=-1;}
+constexpr int thermalDuration = 175, thermalDamage = 5;
+void applyElementStatus(mobj_t *actor,mobj_t *source,int element,int duration,int damage) {
+    auto &r=runtime[actor];
+    const bool active=r.dotKind && r.dotUntil>=leveltime;
+    const bool thermal=element==COMBAT_THERMAL || r.dotKind==COMBAT_THERMAL;
+    if (active && thermal && r.dotKind!=element &&
+        (r.dotDamage>damage || (r.dotDamage==damage && r.dotKind==COMBAT_THERMAL))) return;
+    if (!active || r.dotKind!=element) r.dotNext=leveltime+TICRATE;
+    r.dotUntil=leveltime+duration;
+    r.dotKind=element;r.dotDamage=damage;r.dotSource=source;r.dotPlayer=-1;
+    if(source&&source->player)
+        for(int i=0;i<MAXPLAYERS;++i)
+            if(source->player==&players[i]){r.dotPlayer=i;break;}
+}
 bool compatible(mobj_t *m){return P_CombatCompatible&&P_CombatCompatible(m);}
+}
+void P_FluidPlasmaClearStatuses(void) {
+    for (auto &entry:runtime) {
+        auto &r=entry.second;
+        r.ionUntil=r.ionCooldownUntil=0;
+        if (r.dotKind==COMBAT_THERMAL) clearDot(r);
+        if (r.burnKind==COMBAT_THERMAL) r.burnKind=r.burnUntil=r.charred=0;
+    }
 }
 void P_CombatConfigure(int elemental,int reactions) {
     p_wp_elemental=elemental!=0;p_wp_reactions=reactions!=0;
@@ -34,6 +56,11 @@ void P_CombatFireBegin(mobj_t *source,mobj_t *fire) {
 void P_CombatFireEnd(void){fireSource=fireInflictor=nullptr;fireVictims.clear();}
 int P_CombatDamageKind(mobj_t *inflictor,mobj_t *source) {
     if(p_wp_dot_damage)return p_wp_dot_damage;
+    if (source && source->player && inflictor && inflictor->type==MT_PLASMA && !p_wp_bleed_damage) {
+        fp_projectile_t plasma;
+        if (P_FluidPlasmaProjectile(inflictor,&plasma))
+            return P_FluidPlasmaEnabled() ? (plasma.profile==FP_ION?COMBAT_ION:COMBAT_THERMAL) : 0;
+    }
     if((!p_wp_elemental&&!p_wp_dot)||!P_WeakpointActive()||p_wp_bleed_damage)return 0;
     if(fireSource&&source==fireSource&&(inflictor==fireSource||inflictor==fireInflictor))return 4;
     if(inflictor&&inflictor->type==MT_FATSHOT&&(inflictor->flags&MF_MISSILE))return 1;
@@ -43,8 +70,13 @@ int P_CombatDamageKind(mobj_t *inflictor,mobj_t *source) {
 }
 int P_CombatVisualKind(mobj_t *actor) {
     if(int dot=P_CombatDotKind(actor))return dot;
-    if(!p_wp_elemental||!elementalEligible(actor))return 0;
-    auto it=runtime.find(actor);return it!=runtime.end()&&(it->second.burnUntil>leveltime||(actor->player&&actor->health<=0))?it->second.burnKind:0;
+    if(!p_wp_elemental)return 0;
+    auto it=runtime.find(actor);
+    if (it==runtime.end()) return 0;
+    const auto &r=it->second;
+    if (r.burnKind==COMBAT_THERMAL)
+        return P_FluidPlasmaEnabled() && r.burnUntil>leveltime ? COMBAT_THERMAL : 0;
+    return elementalEligible(actor)&&(r.burnUntil>leveltime||(actor->player&&actor->health<=0))?r.burnKind:0;
 }
 int P_CombatCharred(mobj_t *actor) {
     if(P_HazardLavaCorpse(actor))return 1;
@@ -71,6 +103,33 @@ void P_CombatConfirmed(mobj_t *actor,mobj_t *source,int kind,int actual,int prev
             }
         }
     }
+    if (kind==COMBAT_ION) {
+        if (P_FluidPlasmaEnabled() && ionEligible(actor)) {
+            auto &r=runtime[actor];
+            if (leveltime>=r.ionCooldownUntil) {
+                r.ionUntil=leveltime+(actor->type==MT_UNDEAD?7:ionMaxDuration);
+                r.ionCooldownUntil=r.ionUntil+ionCooldown;
+            }
+        }
+        if (P_CombatVisual && p_fluid_plasma_fx) P_CombatVisual(actor,COMBAT_ION);
+        return;
+    }
+    if (kind==COMBAT_THERMAL) {
+        if (!P_FluidPlasmaEnabled()) return;
+        if (actor->health<=0) {
+            if (p_wp_elemental && elementalEligible(actor) && !actor->player) {
+                auto &r=runtime[actor];
+                r.charred=1;r.burnKind=COMBAT_THERMAL;r.burnUntil=leveltime+70;
+            }
+        } else if (!p_wp_dot_damage && dotEligible(actor)) {
+            if (p_wp_dot) applyElementStatus(actor,source,COMBAT_THERMAL,thermalDuration,thermalDamage);
+            if (p_wp_elemental) {
+                auto &r=runtime[actor];
+                r.burnKind=COMBAT_THERMAL;r.burnUntil=leveltime+thermalDuration;
+            }
+        }
+        return;
+    }
     int element=kind==2?2:kind?1:0;
     if(actor->health<=0){
         if(p_wp_elemental&&elementalEligible(actor)&&(element||previousBurn==1||previousBurn==2)){
@@ -93,10 +152,7 @@ void P_CombatConfirmed(mobj_t *actor,mobj_t *source,int kind,int actual,int prev
         else if(kind==2){chance=12;duration=175;damage=4;}
         if(chance){
             if(roll(chance)){
-                auto &r=runtime[actor];bool same=r.dotKind==element&&r.dotUntil>=leveltime;
-                if(!same)r.dotNext=leveltime+35;
-                r.dotUntil=leveltime+duration;r.dotKind=element;r.dotDamage=damage;r.dotSource=source;r.dotPlayer=-1;
-                if(source&&source->player)for(int i=0;i<MAXPLAYERS;++i)if(source->player==&players[i])r.dotPlayer=i;
+                applyElementStatus(actor,source,element,duration,damage);
             }
             // A failed damaging ignition must not start a misleading cosmetic fire.
             if(kind!=2||!p_wp_elemental)return;
@@ -109,9 +165,15 @@ void P_CombatConfirmed(mobj_t *actor,mobj_t *source,int kind,int actual,int prev
     if(kind==2||h%100<10){auto &r=runtime[actor];r.burnKind=kind;r.burnUntil=leveltime+(kind==1?105:12);}
 }
 static void combatExpansionTick(mobj_t *actor) {
-    if(!p_wp_elemental&&!p_wp_reactions&&!p_wp_dot)return;
+    if(!p_wp_elemental&&!p_wp_reactions&&!p_wp_dot&&!p_fluid_plasma)return;
     auto it=runtime.find(actor);
     if(!P_WeakpointActive()){if(it!=runtime.end()){clearDot(it->second);it->second.burnUntil=it->second.burnKind=it->second.charred=0;}return;}
+    if (it!=runtime.end() && (it->second.dotKind==COMBAT_THERMAL ||
+        it->second.burnKind==COMBAT_THERMAL) && !P_FluidPlasmaEnabled()) {
+        if (it->second.dotKind==COMBAT_THERMAL) clearDot(it->second);
+        if (it->second.burnKind==COMBAT_THERMAL && !it->second.charred)
+            it->second.burnKind=it->second.burnUntil=0;
+    }
     if(it!=runtime.end()&&it->second.dotKind){
         if(!p_wp_dot||!dotEligible(actor)||leveltime>it->second.dotUntil)clearDot(it->second);
         else if(leveltime>=it->second.dotNext&&it->second.dotNext<=it->second.dotUntil){
@@ -123,7 +185,9 @@ static void combatExpansionTick(mobj_t *actor) {
         }
         it=runtime.find(actor);
     }
-    if(it!=runtime.end()&&P_CombatVisualKind(actor)&&P_CombatVisual){int visual=P_CombatVisualKind(actor);P_CombatVisual(actor,p_wp_elemental?visual:visual+3);}
+    if(it!=runtime.end()&&P_CombatVisualKind(actor)&&P_CombatVisual){int visual=P_CombatVisualKind(actor);if(visual!=COMBAT_THERMAL||p_wp_elemental)P_CombatVisual(actor,p_wp_elemental?visual:visual+3);}
+    if (P_CombatVisual && p_fluid_plasma_fx && it!=runtime.end() && it->second.ionUntil>leveltime && P_FluidIonRemaining(actor))
+        P_CombatVisual(actor,COMBAT_ION);
     if(!p_wp_reactions||!p_wp_bleeding||!allowed(actor)||actor->type!=MT_VILE||P_WeakpointFeeding(actor))return;
     if(it!=runtime.end()&&it->second.siphonUntil){
         auto &r=it->second;

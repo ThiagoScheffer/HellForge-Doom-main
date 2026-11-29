@@ -72,6 +72,7 @@ void G_WorldDone (void);
 
 void G_Ticker (void);
 boolean G_Responder (event_t*	ev);
+boolean G_PrimaryFireHeld(void);
 
 void G_ScreenShot (void);
 

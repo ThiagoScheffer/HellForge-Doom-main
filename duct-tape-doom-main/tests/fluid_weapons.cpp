@@ -1,6 +1,8 @@
 #include "../platform/fluid_weapons.h"
 #include "../linuxdoom-1.10/p_ammunition.h"
 #include "../platform/fluid_gloves.h"
+#include "../platform/fluid_charge_rules.h"
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 #include <set>
@@ -355,6 +357,23 @@ int main(){try{
         bool firedSlug=false;
         for(const auto &layer:w.layers(1))if(layer.sprite=="SHTCA0")firedSlug|=layer.slugArtwork;
         check(firedSlug,"confirmed discharge artwork must retain its original ammunition");
+    }
+    {
+        doomfluid::Weapons weapon;
+        weapon.reset(wp_plasma);
+        auto hasEnergy=[&](int profile) {
+            const auto layers=weapon.layers(1);
+            return std::any_of(layers.begin(),layers.end(),[&](const auto &layer){
+                return layer.bright && layer.plasmaProfile==profile;
+            });
+        };
+        weapon.plasmaCharge({0,12,0,true});
+        check(hasEnergy(0),"partial charge uses Ion artwork");
+        weapon.plasmaCharge({1,doomcharge::maxChargeTics,doomcharge::recoveryTics,true});
+        weapon.shot(wp_plasma,1.f);
+        check(hasEnergy(1),"confirmed discharge uses locked Thermal artwork");
+        weapon.plasmaCharge({});
+        check(!hasEnergy(1),"cleared charge no longer colors a plasma flash");
     }
     if(std::getenv("DOOM_TEST_HAND_TRACE")){doomfluid::Weapons s;s.reset(2);for(int t=0;t<30;++t){s.input(true,false);s.tick(2);for(const auto&l:s.layers(1))if(l.sprite=="MRD1I0"||l.sprite=="SHTCA0")std::cout<<t<<" "<<l.sprite<<" "<<l.transform.x<<" "<<l.transform.y<<" "<<l.transform.rotation<<"\n";}}
     std::cout<<"Fluid animation, movement, shell and glove translation tests passed\n";return 0;

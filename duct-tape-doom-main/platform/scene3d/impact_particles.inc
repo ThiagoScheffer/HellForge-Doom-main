@@ -180,12 +180,38 @@ void combatElemental(mobj_t *actor,int kind) {
     // First-person feedback uses the ordinary damage flash and fatal pain sound;
     // never attach persistent flames to the camera/player actor.
     if(actor->player)return;
-    bool minimal=kind>=4;if(minimal)kind-=3;
+    const bool ion=kind==COMBAT_ION, thermal=kind==COMBAT_THERMAL;
+    const bool plasma=ion||thermal;
+    if (plasma && !p_fluid_plasma_pixels) return;
+    bool minimal=kind>=4&&!plasma;if(minimal)kind-=3;
     static int tic=-1,budget=0,lights=0;
     if(tic!=leveltime){tic=leveltime;budget=lights=0;}
-    if(leveltime%(minimal?6:3)||budget>=(minimal?8:32)||impactParticles.size()>=512)return;
+    if((!ion&&leveltime%(minimal?6:3))||budget>=(minimal?8:32)||impactParticles.size()>=512)return;
     auto *viewer=players[displayplayer].mo;
     if(!viewer||std::hypot(units(actor->x-viewer->x),units(actor->y-viewer->y))>1200)return;
+    if (plasma) {
+        const auto color=plasmaEnergyColor(ion?FP_ION:FP_THERMAL);
+        const auto seed=std::uint32_t(actor->spawnpoint.x)*0x9e3779b9u ^
+            std::uint32_t(actor->spawnpoint.y)*0x85ebca6bu ^ std::uint32_t(actor->type);
+        const bool metal=actor->type==MT_BABY || actor->type==MT_SPIDER || actor->type==MT_CYBORG;
+        const bool floating=actor->type==MT_HEAD || actor->type==MT_PAIN || actor->type==MT_SKULL;
+        const float fade=ion?std::clamp(P_FluidIonRemaining(actor)/14.f,.35f,1.f):1.f;
+        const int count=ion||metal?3:2;
+        for (int i=0;i<count&&budget<32&&impactParticles.size()<512;++i) {
+            const std::uint32_t hash=seed^(std::uint32_t(leveltime/3)*0x27d4eb2du)^(std::uint32_t(i)*0x85ebca6bu);
+            const float x=units(actor->x)+(doom_pixel_fx::random01(hash)-.5f)*units(actor->radius);
+            const float y=units(actor->y)+(doom_pixel_fx::random01(hash^0x65d200ceu)-.5f)*units(actor->radius);
+            const float z=units(actor->z)+(.2f+.6f*doom_pixel_fx::random01(hash^0x35fc4d77u))*units(actor->height);
+            const bool smoke=thermal && !metal && i==1 && leveltime%6==0;
+            const float size=ion?1.6f:metal?1.5f:floating?2.f:2.8f;
+            const float drift=thermal&&floating?5.f:0.f;
+            impactParticle(x,y,z,drift,0,metal&&thermal?34.f:ion?18.f:23.f,
+                ion?.12f:smoke?.65f:.38f,size*fade,smoke?6:5,
+                smoke?std::array<float,3>{.21f,.15f,.13f}:color);
+            ++budget;
+        }
+        return;
+    }
     float x=units(actor->x)+randomRange(-8,8),y=units(actor->y)+randomRange(-8,8);
     float z=units(actor->z)+randomRange(2,std::max(4.f,units(actor->height)*.8f));
     std::array<float,3> color=kind==2?std::array<float,3>{.15f,.45f,1.f}:kind==3?std::array<float,3>{1.f,.08f,.04f}:std::array<float,3>{1.f,.45f,.08f};

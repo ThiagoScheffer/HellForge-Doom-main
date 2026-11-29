@@ -26,6 +26,7 @@
 extern "C" {
 #include "doomdef.h"
 #include "../../linuxdoom-1.10/p_weakpoints.h"
+#include "../../linuxdoom-1.10/p_fluid_plasma.h"
 #include "../../linuxdoom-1.10/p_acid.h"
 #include "../../linuxdoom-1.10/p_hazard.h"
 #include "../environmental_corpse_reactions.h"
@@ -145,6 +146,11 @@ void fluidBarrelSmoke(player_t *player,int stream,float x,float y,float scale,fl
 void fluidWeaponAux(int alt,int reload);
 bool fluidAmmoAssetsAvailable();
 void updateFluidAmmoPresentation(const player_t *player);
+bool fluidPlasmaAssetsAvailable();
+void updateFluidPlasmaPresentation(const player_t *player);
+inline std::array<float,3> plasmaEnergyColor(int profile) {
+    return profile==FP_ION ? std::array<float,3>{.29f,.63f,1.f} : std::array<float,3>{1.f,.27f,.045f};
+}
 void resetWeaponPositions();
 
 // config.cpp
@@ -377,6 +383,7 @@ void combatBleed(mobj_t*,int justApplied);
 bool combatHeadSprayHandled(const mobj_t *target,const mobj_t *source);
 void combatElemental(mobj_t*,int);
 Image &charredImage(Image&,int,int&);
+Image &plasmaEnergyImage(Image &source,int profile,int &key);
 Image &burningWoodImage(Image &source,int sourceKey,unsigned stage,unsigned frame,int &key);
 struct WoodEmber { int x=-1,y=-1; };
 const std::array<WoodEmber,6> *burningWoodEmbers(int key);

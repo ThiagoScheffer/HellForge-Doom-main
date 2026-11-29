@@ -1,4 +1,5 @@
 #include "../platform/monster_profile.h"
+#include "../platform/fluid_charge_rules.h"
 #include "../platform/monster_bench_state.h"
 #include <algorithm>
 #include <array>
@@ -11,6 +12,7 @@ extern "C" {
 #include "p_local.h"
 #include "p_arena.h"
 #include "p_weakpoints.h"
+#include "p_fluid_plasma.h"
 #include "p_hazard.h"
 #include "doomstat.h"
 #include "m_random.h"
@@ -102,6 +104,7 @@ struct Runtime {
     int dotUntil=0,dotNext=0,dotKind=0,dotDamage=0,dotPlayer=-1;
     mobj_t *dotSource=nullptr;
     int burnUntil=0,burnKind=0,charred=0;
+    int plasmaCharge=0,ionUntil=0,ionCooldownUntil=0;
     int staggerUntil=0,staggerCooldown=0,baronUntil=0;
     int siphonUntil=0,siphonNext=0,siphonCooldown=0;
     bool blind=false,eyeMissile=false;
@@ -123,7 +126,7 @@ struct Runtime {
     uint64_t shot=0;
 };
 bool keepSurvival(const Runtime &r){return r.retaliationTarget||r.retaliationVictim;}
-bool keepExpansion(const Runtime &r){return r.hazardDeath!=HAZARD_NONE||r.dotUntil>=leveltime&&r.dotKind||r.charred||r.burnUntil>leveltime||r.staggerCooldown>leveltime||r.baronUntil>leveltime||r.siphonUntil>leveltime||r.siphonCooldown>leveltime;}
+bool keepExpansion(const Runtime &r){return r.ionCooldownUntil>leveltime||r.hazardDeath!=HAZARD_NONE||r.dotUntil>=leveltime&&r.dotKind||r.charred||r.burnUntil>leveltime||r.staggerCooldown>leveltime||r.baronUntil>leveltime||r.siphonUntil>leveltime||r.siphonCooldown>leveltime;}
 std::unordered_map<mobj_t*,Runtime> runtime;
 mobj_t *deathCleanup=nullptr;
 struct Pellets {int total=0,face=0;bool frenzyHead=false,eye=false;};
@@ -135,6 +138,24 @@ uint64_t serial=0,shotId=0;
 bool allowed(const mobj_t *target) {
     return P_WeakpointActive()&&target&&!target->player&&target->health>0&&
         (target->flags&MF_SHOOTABLE)&&(!P_WeakpointTargetAllowed||P_WeakpointTargetAllowed(target));
+}
+bool chargedPlasma(wp_damage_kind_t kind) {
+    return kind==WP_PLASMA_ION||kind==WP_PLASMA_THERMAL;
+}
+constexpr int ionCooldown = 70, ionMaxDuration = 14;
+bool ionEligible(const mobj_t *actor) {
+    if (!allowed(actor) || !actor->info || (actor->flags & (MF_MISSILE|MF_CORPSE|MF_ARENA|MF_ARENAOLD)))
+        return false;
+    // Restrict to ordinary walking monsters, excluding scripted bosses,
+    // resurrection, and flying actors with state-dependent motion.
+    switch (actor->type) {
+        case MT_POSSESSED: case MT_SHOTGUY: case MT_CHAINGUY:
+        case MT_TROOP: case MT_SERGEANT: case MT_SHADOWS:
+        case MT_UNDEAD:
+            return true;
+        default:
+            return false;
+    }
 }
 bool roll(int chance) {return chance>=100||(chance>0&&P_Random()*100/256<chance);}
 bool heavy(int type){return type==MT_FATSO||type==MT_CYBORG;}
@@ -310,7 +331,7 @@ void P_WeakpointResolve(wp_damage_event_t *e) {
     e->weapon=wp_nochange;e->projectileType=-1;
     if(e->kind==WP_SHOTGUN_SLUG)e->weapon=wp_shotgun;
     else if((e->kind==WP_BULLET||e->kind==WP_SHOTGUN_PELLET)&&e->source==shotSource)e->weapon=shotWeapon;
-    else if(e->kind==WP_PLASMA_DIRECT){e->weapon=wp_plasma;e->projectileType=MT_PLASMA;}
+    else if(e->kind==WP_PLASMA_DIRECT||chargedPlasma(e->kind)){e->weapon=wp_plasma;e->projectileType=MT_PLASMA;}
     else if(e->kind==WP_ROCKET_DIRECT||e->kind==WP_ROCKET_SPLASH){e->weapon=wp_missile;e->projectileType=MT_ROCKET;}
     else if(e->kind==WP_BFG_DIRECT||e->kind==WP_BFG_TRACER){e->weapon=wp_bfg;e->projectileType=MT_BFG;}
     else if(e->kind==WP_CHAINSAW)e->weapon=wp_chainsaw;
@@ -355,6 +376,11 @@ void P_WeakpointResolve(wp_damage_event_t *e) {
             if(e->impact.region==WP_FACE&&e->impact.confidence==100&&e->impact.distance<=range)++p.face;
         }
     } else region=100;
+    if (chargedPlasma(e->kind)) {
+        fp_projectile_t plasma;
+        if (P_FluidPlasmaProjectile(e->inflictor, &plasma))
+            weapon = std::max(weapon, (plasma.profile==FP_ION ? 200 : 250) + 2*plasma.powerPercent);
+    }
     int incoming=P_WeakpointEyeRage(e->target)?p_wp_balance.eyeIncoming:100;
     e->finalDamage=fatal?e->target->health:P_WeakpointScale(e->baseDamage,std::max({region,weapon,incoming}));
 }
@@ -457,6 +483,29 @@ void P_WeakpointProjectileSpawn(mobj_t *projectile,mobj_t *source,wp_damage_kind
     r.start[0]=r.end[0]=projectile->x/(float)FRACUNIT;
     r.start[1]=r.end[1]=projectile->y/(float)FRACUNIT;
     r.start[2]=r.end[2]=projectile->z/(float)FRACUNIT;
+}
+void P_WeakpointChargedPlasmaSpawn(mobj_t *projectile,mobj_t *source,const fp_discharge_t *shot) {
+    if (!projectile || !shot) return;
+    P_WeakpointProjectileSpawn(projectile,source,shot->profile==FP_ION?WP_PLASMA_ION:WP_PLASMA_THERMAL);
+    auto it=runtime.find(projectile);
+    if (it!=runtime.end())
+        it->second.plasmaCharge=std::clamp(shot->chargeAge,doomcharge::minChargeTics,doomcharge::maxChargeTics);
+}
+int P_FluidPlasmaProjectile(const mobj_t *actor,fp_projectile_t *out) {
+    if (!actor || !out || actor->type!=MT_PLASMA) return 0;
+    auto it=runtime.find(const_cast<mobj_t *>(actor));
+    if (it==runtime.end() || !chargedPlasma(it->second.kind)) return 0;
+    const auto &r=it->second;
+    *out={r.kind==WP_PLASMA_ION?FP_ION:FP_THERMAL,r.plasmaCharge,doomcharge::powerPercent(r.plasmaCharge)};
+    return 1;
+}
+int P_FluidIonRemaining(const mobj_t *actor) {
+    if (!actor || actor->health<=0 || !p_fluid_plasma) return 0;
+    auto it=runtime.find(const_cast<mobj_t *>(actor));
+    return it!=runtime.end() && it->second.ionUntil>leveltime && P_FluidPlasmaEnabled() ? it->second.ionUntil-leveltime : 0;
+}
+int P_FluidIonStunned(const mobj_t *actor) {
+    return P_FluidIonRemaining(actor)>0 && ionEligible(actor);
 }
 void P_WeakpointProjectileStep(mobj_t *projectile,fixed_t x,fixed_t y,fixed_t z,fixed_t nx,fixed_t ny,fixed_t nz) {
     if(!(projectile->flags&MF_MISSILE))return;
@@ -655,13 +704,14 @@ void P_WeakpointRetaliationDamage(mobj_t* victim,mobj_t* missile,mobj_t* source)
 }
 void P_WeakpointTick(mobj_t *actor) {
     combatExpansionTick(actor);
-    if(p_wp_feeding||P_WeakpointBlind(actor))P_WeakpointFeedingTick(actor);
+    if((p_wp_feeding||P_WeakpointBlind(actor))&&!P_FluidIonStunned(actor))P_WeakpointFeedingTick(actor);
     auto it=runtime.find(actor);if(it==runtime.end())return;
+    if (it->second.ionCooldownUntil && !P_FluidPlasmaEnabled()) it->second.ionUntil=it->second.ionCooldownUntil=0;
     if(!allowed(actor)) {
         if(!keepExpansion(it->second)&&!keepSurvival(it->second)&&it->second.kind==WP_OTHER&&!it->second.eyeMissile&&!it->second.friendlyMissile&&!it->second.noEat)P_WeakpointForget(actor);
         return;
     }
-    P_WeakpointFrenzyTarget(actor);
+    if (!P_FluidIonStunned(actor)) P_WeakpointFrenzyTarget(actor);
     it=runtime.find(actor);if(it==runtime.end())return;
     if(!p_wp_bleeding||it->second.bleedUntil<leveltime){it->second.bleedUntil=it->second.bleedNext=it->second.bleedTier=it->second.attackCredit=0;it->second.bleedSource=nullptr;it->second.bleedPlayer=-1;}
     if(P_WeakpointBleeding(actor)) {
@@ -754,7 +804,12 @@ size_t P_WeakpointSave(unsigned char *destination) {
         const auto it=runtime.find(actor);
         return it!=runtime.end()&&it->second.hazardDeath!=HAZARD_NONE;
     });
-    std::vector<unsigned char> out;put(out,hasHazard?8:7);put(out,0);uint32_t count=0;
+    const bool hasPlasma=std::any_of(list.begin(),list.end(),[](mobj_t *actor) {
+        const auto it=runtime.find(actor);
+        return it!=runtime.end() && (it->second.plasmaCharge || it->second.ionCooldownUntil>leveltime ||
+            it->second.burnKind==COMBAT_THERMAL || it->second.dotKind==COMBAT_THERMAL);
+    });
+    std::vector<unsigned char> out;put(out,hasPlasma?9:hasHazard?8:7);put(out,0);uint32_t count=0;
     for(size_t i=0;i<list.size();++i) {
         auto it=runtime.find(list[i]);if(it==runtime.end())continue;const auto &r=it->second;
         if(!keepExpansion(r)&&!keepSurvival(r)&&r.kind==WP_OTHER&&!r.blind&&!r.eyeRageUntil&&!r.eyeMissile&&!r.friendlyMissile&&!r.noEat&&!r.feedPhase&&r.feedCooldown<=leveltime&&r.feedSearch<=leveltime&&r.bleedUntil<=leveltime&&r.frenzyUntil<=leveltime&&r.aimUntil<=leveltime&&r.aimCooldown<=leveltime&&r.legUntil<=leveltime&&r.legCooldown<=leveltime)continue;
@@ -778,9 +833,14 @@ size_t P_WeakpointSave(unsigned char *destination) {
         put(out,std::max(0,r.dotUntil-leveltime));put(out,std::max(0,r.dotNext-leveltime));put(out,r.dotKind);put(out,r.dotDamage);
         put(out,actorId(r.dotSource));put(out,r.dotPlayer+1);
         put(out,std::max(0,r.feedAttemptUntil-leveltime));put(out,actorId(r.feedDanger));put(out,actorId(r.retaliationTarget));put(out,actorId(r.retaliationVictim));
-        if(hasHazard) {
+        if(hasHazard||hasPlasma) {
             put(out,r.hazardDeath);
             put(out,r.hazardDeath!=HAZARD_NONE?P_HazardDeathAge(list[i]):0);
+        }
+        if (hasPlasma) {
+            put(out,r.plasmaCharge);
+            put(out,std::max(0,r.ionUntil-leveltime));
+            put(out,std::max(0,r.ionCooldownUntil-leveltime));
         }
     }
     for(int i=0;i<4;++i)out[4+i]=(unsigned char)(count>>(i*8));
@@ -791,12 +851,20 @@ size_t P_WeakpointLoad(const unsigned char *data,size_t length) {
     P_WeakpointClear();if(length<16||std::memcmp(data+length-4,"WP01",4))return 0;
     size_t bytes=get(data+length-8);if(bytes<16||bytes>length)return 0;
     const auto *p=data+length-bytes;uint32_t count=get(p+4);
-    uint32_t version=get(p);size_t stride=version==1?60:version==2?84:version==3?136:version==4?160:version==5?196:version==6?220:version==7?236:244;
-    if((version!=1&&version!=2&&version!=3&&version!=4&&version!=5&&version!=6&&version!=7&&version!=8)||count>(bytes-16)/stride||bytes!=16+(size_t)count*stride)return bytes;
+    uint32_t version=get(p);size_t stride=version==1?60:version==2?84:version==3?136:version==4?160:version==5?196:version==6?220:version==7?236:version==8?244:256;
+    if((version!=1&&version!=2&&version!=3&&version!=4&&version!=5&&version!=6&&version!=7&&version!=8&&version!=9)||count>(bytes-16)/stride||bytes!=16+(size_t)count*stride)return bytes;
     auto list=actors();p+=8;
     for(uint32_t i=0;i<count;++i,p+=stride) {
-        uint32_t id=get(p),kind=get(p+4);if(!id||id>list.size()||kind>WP_OTHER+7)continue;
-        Runtime r;r.kind=(wp_damage_kind_t)kind;r.directProcessed=get(p+8)!=0;
+        uint32_t id=get(p),kind=get(p+4);if(!id||id>list.size()||kind>static_cast<unsigned>(version>=9?WP_PLASMA_THERMAL:WP_SHOTGUN_SLUG))continue;
+        auto *actor=list[id-1];
+        const auto charge=version>=9?get(p+244):0;
+        if (chargedPlasma(static_cast<wp_damage_kind_t>(kind)) &&
+            (actor->type!=MT_PLASMA || !actor->target || !actor->target->player ||
+             charge<doomcharge::minChargeTics || charge>doomcharge::maxChargeTics))
+            continue;
+        Runtime r;
+        if (chargedPlasma(static_cast<wp_damage_kind_t>(kind))) r.plasmaCharge=static_cast<int>(charge);
+        r.kind=(wp_damage_kind_t)kind;r.directProcessed=get(p+8)!=0;
         r.shot=(uint64_t)get(p+12)|((uint64_t)get(p+16)<<32);serial=std::max(serial,r.shot);
         int *timers[]={&r.aimUntil,&r.aimCooldown,&r.legUntil,&r.legCooldown};
         for(int k=0;k<4;++k)*timers[k]=leveltime+(int)std::min(get(p+20+k*4),3500u);
@@ -827,22 +895,37 @@ size_t P_WeakpointLoad(const unsigned char *data,size_t length) {
         }
         if(version>=5){
             auto timer=[&](int offset){auto t=std::min(get(p+offset),3500u);return t?leveltime+(int)t:0;};
-            r.burnUntil=timer(160);r.burnKind=(int)std::min(get(p+164),2u);r.charred=get(p+168)!=0;
+            const auto element=get(p+164);
+            r.burnUntil=timer(160);r.burnKind=element<=2?static_cast<int>(element):0;r.charred=get(p+168)!=0;
+            if (version>=9 && element==COMBAT_THERMAL && get(p+160)<=thermalDuration)
+                r.burnKind=COMBAT_THERMAL;
+            if (version>=9 && element>2 && !r.burnKind) r.burnUntil=r.charred=0;
             int *more[]={&r.staggerUntil,&r.staggerCooldown,&r.baronUntil,&r.siphonUntil,&r.siphonNext,&r.siphonCooldown};
             for(int j=0;j<6;++j)*more[j]=timer(172+j*4);
         }
         if(version>=6){
             auto t=std::min(get(p+196),210u);r.dotUntil=leveltime+(int)t;
-            r.dotNext=leveltime+(int)std::min(get(p+200),35u);r.dotKind=(int)std::min(get(p+204),2u);r.dotDamage=(int)std::min(get(p+208),5u);
+            const auto element=get(p+204);
+            r.dotNext=leveltime+(int)std::min(get(p+200),35u);r.dotKind=element<=2?static_cast<int>(element):0;r.dotDamage=(int)std::min(get(p+208),5u);
             uint32_t source=get(p+212);r.dotSource=source&&source<=list.size()?list[source-1]:nullptr;
             r.dotPlayer=get(p+216)>0&&get(p+216)<=MAXPLAYERS?(int)get(p+216)-1:-1;
+            if (version>=9 && element==COMBAT_THERMAL && get(p+196)<=thermalDuration &&
+                get(p+200)<=TICRATE && get(p+208)==thermalDamage && source<=list.size() &&
+                get(p+216)<=MAXPLAYERS)
+                r.dotKind=COMBAT_THERMAL;
         }
         if(version>=7){
             auto remain=std::min(get(p+220),3500u);r.feedAttemptUntil=remain?leveltime+(int)remain:0;
             auto ref=[&](uint32_t id)->mobj_t*{return id&&id<=list.size()?list[id-1]:nullptr;};
             r.feedDanger=ref(get(p+224));r.retaliationTarget=ref(get(p+228));r.retaliationVictim=ref(get(p+232));
         }else if(r.feedPhase)r.feedAttemptUntil=leveltime+p_wp_balance.feedWindow;
-        auto *actor=list[id-1];
+        if (version>=9 && P_FluidPlasmaEnabled() && ionEligible(actor)) {
+            const auto remain=get(p+248), cooldown=get(p+252);
+            if (remain<=ionMaxDuration && cooldown<=ionMaxDuration+ionCooldown && cooldown>=remain) {
+                r.ionUntil=remain?leveltime+static_cast<int>(remain):0;
+                r.ionCooldownUntil=cooldown?leveltime+static_cast<int>(cooldown):0;
+            }
+        }
         if(version>=8&&actor->health<=0&&!actor->player&&P_HazardSupportedType(actor->type)) {
             const auto kind=get(p+236);
             if(kind==HAZARD_ACID||kind==HAZARD_LAVA) {
@@ -850,8 +933,11 @@ size_t P_WeakpointLoad(const unsigned char *data,size_t length) {
                 r.hazardDeathTic=leveltime-(int)std::min(get(p+240),(uint32_t)ACID_DISSOLVE_TICS);
             }
         }
-        if(!p_wp_dot||!dotEligible(actor)||r.dotUntil<leveltime||!r.dotKind||!r.dotDamage){r.dotUntil=r.dotNext=r.dotKind=r.dotDamage=0;r.dotSource=nullptr;r.dotPlayer=-1;}
-        if(!p_wp_elemental||!elementalEligible(actor)){r.burnUntil=r.burnKind=r.charred=0;}
+        if(!p_wp_dot||(r.dotKind==COMBAT_THERMAL&&!P_FluidPlasmaEnabled())||!dotEligible(actor)||r.dotUntil<leveltime||!r.dotKind||!r.dotDamage){r.dotUntil=r.dotNext=r.dotKind=r.dotDamage=0;r.dotSource=nullptr;r.dotPlayer=-1;}
+        if(!p_wp_elemental||(r.burnKind==COMBAT_THERMAL?
+            (!P_FluidPlasmaEnabled()||(!r.charred&&!dotEligible(actor))):!elementalEligible(actor))){
+            r.burnUntil=r.burnKind=r.charred=0;
+        }
         if(!p_wp_reactions||!allowed(actor)){r.staggerUntil=r.staggerCooldown=r.baronUntil=r.siphonUntil=r.siphonNext=r.siphonCooldown=0;}
         if(!floating(actor->type)||!allowed(actor)){r.blind=false;r.blindFire=0;}
         if(actor->type!=MT_SPIDER||!allowed(actor)){r.eyeRageUntil=r.eyeSearch=0;r.eyeTarget=nullptr;}
@@ -887,7 +973,7 @@ void MP_StateCombat(MP_StateHash *h){
             const auto &r=found->second;
             for(int value:{(int)r.kind,r.aimUntil,r.aimCooldown,r.legUntil,r.legCooldown,r.offset,(int)r.directProcessed,(int)r.friendlyMissile,
                           r.bleedUntil,r.bleedNext,r.frenzyUntil,r.bleedTier,r.bleedVoiceNext,r.attackCredit,r.bleedPlayer,
-                          r.feedPhase,r.feedUntil,r.feedCooldown,r.feedSearch,r.feedAttemptUntil,(int)r.noEat,(int)r.blind,r.blindFire,r.eyeRageUntil,r.eyeSearch,(int)r.eyeMissile,r.burnUntil,r.burnKind,r.charred,r.dotUntil,r.dotNext,r.dotKind,r.dotDamage,r.dotPlayer,r.staggerUntil,r.staggerCooldown,r.baronUntil,r.siphonUntil,r.siphonNext,r.siphonCooldown})MP_StateField(h,(uint64_t)(int64_t)value);
+                          r.feedPhase,r.feedUntil,r.feedCooldown,r.feedSearch,r.feedAttemptUntil,(int)r.noEat,(int)r.blind,r.blindFire,r.eyeRageUntil,r.eyeSearch,(int)r.eyeMissile,r.burnUntil,r.burnKind,r.charred,r.dotUntil,r.dotNext,r.dotKind,r.dotDamage,r.dotPlayer,r.staggerUntil,r.staggerCooldown,r.baronUntil,r.siphonUntil,r.siphonNext,r.siphonCooldown,r.plasmaCharge,r.ionUntil,r.ionCooldownUntil})MP_StateField(h,(uint64_t)(int64_t)value);
             MP_StateField(h,r.shot);MP_StateField(h,r.bleedDischarge);
             MP_StateActor(h,r.dotSource);MP_StateActor(h,r.bleedSource);MP_StateActor(h,r.frenzyTarget);MP_StateActor(h,r.feedTarget);MP_StateActor(h,r.feedPrevious);MP_StateActor(h,r.eyeTarget);MP_StateActor(h,r.feedDanger);MP_StateActor(h,r.retaliationTarget);MP_StateActor(h,r.retaliationVictim);
             for(float value:r.start)MP_StateFloat(h,value);for(float value:r.end)MP_StateFloat(h,value);

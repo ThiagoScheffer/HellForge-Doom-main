@@ -53,6 +53,20 @@ static void run(){
        !ammunition.fluidAmmoArtwork&&ammunition.fluidSlugChance==25,"ammunition settings deserialize");
  ammunition.fluidSounds=0;
  check(!ammoSound.isEnabled(ammunition)&&ammoHud.isEnabled(ammunition),"audio also requires Fluid Weapons SFX");
+ Settings plasma;
+ check(!plasma.fluidPlasma && plasma.fluidPlasmaProfile==2 && !plasma.plasmaProfileKey &&
+       plasma.fluidPlasmaFx && plasma.fluidPlasmaSound && plasma.fluidPlasmaPixels,
+       "older profiles default to Fluid Plasma off with an unbound mode action");
+ const auto &plasmaMaster=registry.at("fluid_plasma");
+ const auto &plasmaBinding=registry.at("key_plasma_profile");
+ check(!plasmaMaster.isEnabled(plasma),"plasma requires artwork");
+ plasma.accelerated=1;plasma.fluidPlasmaAssets=true;
+ readOption(plasma,"fluid_plasma",1);
+ readOption(plasma,"key_plasma_profile",SDL_SCANCODE_V);
+ check(plasmaMaster.isEnabled(plasma) && plasmaBinding.isEnabled(plasma) &&
+       plasma.plasmaProfileKey==SDL_SCANCODE_V && !plasma.fluidAmmunition,"independent plasma controls");
+ readOption(plasma,"fluid_plasma_profile",0);
+ check(!plasmaBinding.isEnabled(plasma) && plasma.fluidPlasmaProfile==0,"fixed profile disables mode binding");
  Settings footprintDefaults;
  check(!footprintDefaults.environmentalFootprints&&footprintDefaults.footprintWater&&
        footprintDefaults.footprintBlood&&footprintDefaults.footprintMud&&footprintDefaults.footprintPersistence==1,

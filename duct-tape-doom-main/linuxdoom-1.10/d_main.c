@@ -47,6 +47,7 @@ static const char rcsid[] = "$Id: d_main.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 #include "doomdef.h"
 #include "doomstat.h"
 #include "p_ammunition.h"
+#include "p_fluid_plasma.h"
 
 #include "dstrings.h"
 #include "sounds.h"
@@ -185,14 +186,29 @@ void D_ProcessEvents (void)
 	if (ev->type == ev_ammo_input_block)
 	{
 	    P_FluidAmmoInput(ev->data1, 0);
+        P_FluidPlasmaCancel(&players[consoleplayer]);
+	    P_FluidPlasmaInput(ev->data1, 0);
 	    continue;
 	}
 	if (ev->type == ev_mouse)
-	    P_FluidAmmoInput(ev->data1 & 2, P_FluidAmmoInputAllowed());
-	if (!M_Responder(ev))
-	    G_Responder(ev);
+        {
+            const int allowed = P_FluidAmmoInputAllowed();
+            P_FluidAmmoInput(ev->data1 & 2, allowed);
+            P_FluidPlasmaInput(ev->data1 & 2, allowed);
+        }
+        if (ev->type == ev_plasma_profile)
+        {
+            P_FluidPlasmaModeInput(1, P_FluidAmmoInputAllowed());
+            continue;
+        }
+        if (!M_Responder(ev))
+            G_Responder(ev);
 	if (!P_FluidAmmoInputAllowed())
-	    P_FluidAmmoClearRequest();
+        {
+            P_FluidAmmoClearRequest();
+            P_FluidPlasmaClearInput();
+            if (!paused) P_FluidPlasmaCancel(&players[consoleplayer]);
+        }
     }
 }
 

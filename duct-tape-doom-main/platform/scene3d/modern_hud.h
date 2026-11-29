@@ -12,6 +12,40 @@ inline const char *hudGlyph(char c){
         "010101111101101","110101110101110","111100100100111","110101101101110","111100110100111","111100110100100","111100101101111","101101111101101","111010010010111","001001001101111","101101110101101","100100100100111","101111111101101","110101101101101","111101101101111","111101111100100","111101101111001","110101110101101","111100111001111","111010010010010","101101101101111","101101101101010","101101111111101","101101010101101","101101010010010","111001010100111","000000111000000","001001010100100","000010000010000","000000000000010","000000000010100"};
     const char *found=strchr(alphabet,c);return found?glyphs[found-alphabet]:nullptr;
 }
+inline void plasmaHud(unsigned *out) {
+    if (!p_fluid_plasma_hud || !worldPending || menuactive || automapactive || Arcade_MenuOpen()) return;
+    fp_presentation_t plasma{};
+    const auto &player=players[displayplayer];
+    if (!P_FluidPlasmaPresentation(&player,&plasma)) return;
+    const unsigned color=plasma.activeProfile==FP_ION?0xff81baff:0xfff38d4a;
+    const bool charging=plasma.phase==FP_CHARGING || plasma.phase==FP_RELEASE_PENDING;
+    const int width=72, x=(SCREENWIDTH-width)/2, y=SCREENHEIGHT*2/3;
+    auto pixel=[&](int xx,int yy,unsigned value) {
+        if (xx>=0&&xx<SCREENWIDTH&&yy>=0&&yy<SCREENHEIGHT) out[yy*SCREENWIDTH+xx]=value;
+    };
+    char label[24];
+    const char *profile=plasma.activeProfile==FP_ION?"ION":"THERMAL";
+    if (charging)
+        std::snprintf(label,sizeof(label),"%s %d/%d",profile,plasma.cellCost,player.ammo[am_cell]);
+    else
+        std::snprintf(label,sizeof(label),"%s %d",profile,player.ammo[am_cell]);
+    const int labelWidth=int(std::strlen(label))*4;
+    const int left=(SCREENWIDTH-labelWidth)/2;
+    for (int row=y-2;row<y+7;++row)
+        for (int col=left-3;col<left+labelWidth+2;++col) pixel(col,row,0xd0141010u);
+    for (int i=0;label[i];++i) if (const char *glyph=hudGlyph(label[i]))
+        for (int row=0;row<5;++row) for (int col=0;col<3;++col)
+            if (glyph[row*3+col]=='1') pixel(left+i*4+col,y+row,color);
+    if (charging) {
+        const int progress=width*plasma.age/plasma.maximumAge;
+        const int limit=width*plasma.affordableMaximum/plasma.maximumAge;
+        for (int i=0;i<width;++i) {
+            const unsigned fill=i<progress?color:i<limit?0xff545765u:0xff23242bu;
+            pixel(x+i,y+8,fill);pixel(x+i,y+9,fill);
+        }
+        if (limit>0) pixel(x+limit-1,y+7,0xfff2e8d9u);
+    }
+}
 inline unsigned hudBackdrop(unsigned color,float percent){
     return (color&0x00ffffffu)|((unsigned)std::lround(std::clamp(percent,0.f,100.f)*2.55f)<<24);
 }
@@ -317,7 +351,8 @@ inline SpeedrunPanel speedrunPanel(const char (&lines)[N][48],const int *visible
     out.y=std::clamp(y,3,SCREENHEIGHT-out.height+3);return out;
 }
 inline void combatWidgets(unsigned *out,bool fixed=false,bool localPanel=false){
-    const bool ammoNotices=fixed&&P_FluidAmmoEnabled()&&p_fluid_ammo_notices;
+    const bool ammoNotices=fixed&&((P_FluidAmmoEnabled()&&p_fluid_ammo_notices)||
+        (P_FluidPlasmaEnabled()&&p_fluid_plasma_hud));
     if((!settings.speedrunHUD&&!settings.combatMessages&&!ammoNotices)||!worldPending||
         menuactive||automapactive||Arcade_MenuOpen()||(fixed&&speedrunOnlyHud(settings)))return;
     const unsigned background=fixed?0xd0141010u:hudBackdrop(0x141010,settings.speedrunBackgroundOpacity);

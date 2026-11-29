@@ -46,7 +46,12 @@ void muzzleFlash(mobj_t *source,int weapon,int projectile) {
     } else if(source->player&&flashState>=0) {
         const auto &state=states[flashState];sprite=state.sprite;frame=state.frame;
     }
-    FlashPulse pulse={units(source->x),units(source->y),z,radius,strength,leveltime,source,frameGlow(sprite,frame)};
+    auto color=frameGlow(sprite,frame);
+    fp_presentation_t plasma{};
+    if (p_fluid_plasma_fx && weapon==wp_plasma && P_FluidPlasmaPresentation(source->player,&plasma) &&
+        plasma.phase==FP_RECOVERY)
+        color=plasmaEnergyColor(plasma.activeProfile);
+    FlashPulse pulse={units(source->x),units(source->y),z,radius,strength,leveltime,source,color};
     for(auto &old:flashPulses) if(old.source==source) {old=pulse;return;}
     if(flashPulses.size()==8) flashPulses.erase(flashPulses.begin());
     flashPulses.push_back(pulse);
@@ -422,6 +427,13 @@ void collectFlashes(float fraction,const Uniforms &camera) {
         float strength=p.strength*doom_flash_fade(leveltime-p.tic,fraction);
         if(strength>0) appendLight(p.x,p.y,p.z,p.radius,strength,p.color,p.source,0.75f);
     }
+    fp_presentation_t charge{};
+    if (p_fluid_plasma_fx && P_FluidPlasmaPresentation(&players[displayplayer],&charge) &&
+        charge.phase==FP_CHARGING && charge.age>0) {
+        const float strength=doom_pixel_fx::smooth(charge.age/float(charge.maximumAge))*.5f;
+        appendLight(camera.eye[0]+camera.forward[0]*14,camera.eye[1]+camera.forward[1]*14,
+            camera.eye[2]-8,64,strength,plasmaEnergyColor(charge.activeProfile),players[displayplayer].mo,.75f);
+    }
     if(settings.emissive)collectHellfireLights(camera);
     // Live WAD missile objects supply continuous light, including their bright
     // impact frames. Keep the nearest eight so rapid fire has a bounded cost.
@@ -530,7 +542,7 @@ void collectFlashes(float fraction,const Uniforms &camera) {
     // out: shots within 96 units of a nearer one join its light, which
     // grows by a fifth per member up to half again as strong. Sparks
     // smaller than DOOM's plasma ball (13 pixels) shine by their area.
-    struct Cluster {const mobj_t *thing;float x,y,z,radius,strength;int members;std::array<float,3> color;bool enhanced;};
+    struct Cluster {const mobj_t *thing;float x,y,z,radius,strength;int members;std::array<float,3> color;bool enhanced;int plasmaProfile;};
     std::vector<Cluster> clusters;
     for(const Candidate &candidate:projectiles) {
         const mobj_t &thing=*candidate.thing;
@@ -541,17 +553,24 @@ void collectFlashes(float fraction,const Uniforms &camera) {
         else if(role==GAME_THING_ROCKET) {radius=288;strength=1.5f;}
         auto color=frameGlow(thing.sprite,thing.frame);
         bool enhanced=monsterProjectileLight(thing,color,radius,strength);
+        fp_projectile_t plasma{};
+        const bool charged=p_fluid_plasma_fx&&P_FluidPlasmaProjectile(&thing,&plasma);
+        if (charged) {
+            color=plasmaEnergyColor(plasma.profile);
+            radius=180.f+plasma.powerPercent*.65f;
+            strength=1.25f+plasma.powerPercent*.0075f;
+        }
         const spritedef_t &sprite=sprites[thing.sprite];
-        if(!enhanced&&(thing.frame&FF_FRAMEMASK)<sprite.numframes) {
+        if(!charged&&!enhanced&&(thing.frame&FF_FRAMEMASK)<sprite.numframes) {
             const Image &image=lumpImage(firstspritelump+sprite.spriteframes[thing.frame&FF_FRAMEMASK].lump[0],false);
             strength*=std::clamp(image.width*image.height/169.0f,0.25f,1.0f);
         }
         auto joined=std::find_if(clusters.begin(),clusters.end(),[&](const Cluster &c) {
-            return c.enhanced==enhanced&&(!enhanced||c.thing->type==thing.type)&&
+            return c.plasmaProfile==(charged?plasma.profile:-1)&&c.enhanced==enhanced&&(!enhanced||c.thing->type==thing.type)&&
                 std::fabs(c.x-x)<96&&std::fabs(c.y-y)<96&&std::fabs(c.z-z)<96;});
         if(joined!=clusters.end()) {
             joined->radius=std::max(joined->radius,radius);joined->strength=std::max(joined->strength,strength);++joined->members;
-        } else if(clusters.size()<8) clusters.push_back({&thing,x,y,z,radius,strength,1,color,enhanced});
+        } else if(clusters.size()<8) clusters.push_back({&thing,x,y,z,radius,strength,1,color,enhanced,charged?plasma.profile:-1});
     }
     for(const Cluster &c:clusters)
         appendLight(c.x,c.y,c.z,c.radius,c.strength*std::min(1.5f,1+0.2f*(c.members-1)),c.color,c.thing,0.75f);

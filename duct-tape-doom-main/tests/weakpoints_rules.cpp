@@ -8,6 +8,7 @@
 extern "C" {
 #include "p_local.h"
 #include "p_hazard.h"
+#include "p_fluid_plasma.h"
 #include "doomstat.h"
 state_t states[NUMSTATES]={};
 extern int wp_test_sight,wp_test_block_visits,wp_test_block_cells;
@@ -525,7 +526,21 @@ static void severeCriticalRules() {
     check(bursts==1,"monster infighting does not trigger the severe critical");
     P_SevereBloodTint=nullptr;totalkills=0;
 }
+static void plasmaProvenance() {
+    mobj_t source{}, missile{};
+    source.player=&players[0];
+    missile.type=MT_PLASMA;
+    fp_discharge_t shot{FP_ION,49,100,15,1};
+    P_WeakpointChargedPlasmaSpawn(&missile,&source,&shot);
+    shot.profile=FP_THERMAL;
+    fp_projectile_t readback{};
+    check(P_FluidPlasmaProjectile(&missile,&readback) && readback.profile==FP_ION &&
+        readback.chargeAge==49 && readback.powerPercent==100,"charged projectile keeps launch identity");
+    P_WeakpointForget(&missile);
+    check(!P_FluidPlasmaProjectile(&missile,&readback),"removed projectile clears energy provenance");
+}
 int main() {
+    plasmaProvenance();
     matrix();eligibility();energyAndRockets();discharge();injuriesAndSaves();bleedingAndFrenzy();survivalRules();eyeInjuryRules();elementalRules();elemental2Rules();spatialAcquisition();
     hazardSaves();
     severeCriticalRules();

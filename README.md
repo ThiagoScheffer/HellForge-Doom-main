@@ -58,6 +58,7 @@ lightning, and corpse reactions.
 | Highlight | What changes in the game |
 | :--- | :--- |
 | **[Fluid Ammunition 1.0](docs/changes/Fluid-Ammunition-1.0.md)** | The standard shotgun can carry a separate slug reserve. Enable it under F4 → Fluid Weapons, collect slugs from backpacks and bonus shell boxes, and switch with the right mouse button. Requires the Fluid Weapons pack in single-player. |
+| **[Fluid Plasma 1.0](docs/changes/Fluid-Plasma-1.0.md)** | Hold the right mouse button with the plasma gun to charge Ion Discharge or Thermal Overcharge. Enable it under F4 → Fluid Weapons → Fluid Plasma. Uses the existing cell reserve and requires the Fluid Weapons pack and accelerated rendering in single-player. |
 | **[Dynamic Rain 2.0](#rain-and-blood-effects)** | Exposed blood washes away over successive showers. Puddles, sill drips, ceiling leaks, and runoff can linger after rain stops. |
 | **[Reactive Decorations 1.0](#reactive-decorations-10)** | Direct gunfire can break selected hanging bodies and floor lamps in the accelerated renderer. |
 | **[Demons Immersion 1.0](#demons-immersion-10)** | Nearby Cacodemons leave blue saliva streaks and small floor pools, charging Cacodemons puff blue vapor, and nearby Pain Elementals shed mouth embers. |

@@ -548,8 +548,11 @@ void MP_BODY(P_MobjThinker) (mobj_t* mobj)
     if(P_RomeroTick(mobj))return;
     if(SV_Active()){SV_Refresh(mobj);SV_Missile(mobj);}else P_GlobalDigRefreshHeights(mobj);
     if(mobj->type==MT_ROCKET&&mobj->threshold==ROMERO_STUCK)return;
-    P_TacticsTick(mobj);
-    P_FluidTick(mobj);
+    const int ionStunned=P_FluidIonStunned(mobj);
+    if (!ionStunned) {
+        P_TacticsTick(mobj);
+        P_FluidTick(mobj);
+    }
     // momentum movement
     if (mobj->momx
 	|| mobj->momy
@@ -580,6 +583,7 @@ void MP_BODY(P_MobjThinker) (mobj_t* mobj)
     // calling action functions at transitions
     if (mobj->tics != -1)
     {
+        if (mobj->tics == 1 && ionStunned && mobj->health>0) return;
 	mobj->tics--;
 		
 	// you can cycle through multiple states in a tic
@@ -1123,10 +1127,7 @@ mobj_t *P_SpawnMissileDirectional(mobj_t *source,mobjtype_t type,angle_t yaw,fix
 // P_SpawnPlayerMissile
 // Tries to aim at a nearby monster
 //
-void
-P_SpawnPlayerMissile
-( mobj_t*	source,
-  mobjtype_t	type )
+static void P_SpawnPlayerMissileCore(mobj_t *source, mobjtype_t type, const struct fp_discharge_s *shot)
 {
     mobj_t*	th;
     angle_t	an;
@@ -1162,7 +1163,8 @@ P_SpawnPlayerMissile
     th = P_SpawnMobj (x,y,z, type);
 
     th->target = source; // Sound routing needs the projectile's owner.
-    P_WeakpointProjectileSpawn(th,source,type==MT_ROCKET?WP_ROCKET_DIRECT:type==MT_PLASMA?WP_PLASMA_DIRECT:type==MT_BFG?WP_BFG_DIRECT:WP_OTHER);
+    if (shot) P_WeakpointChargedPlasmaSpawn(th, source, shot);
+    else P_WeakpointProjectileSpawn(th,source,type==MT_ROCKET?WP_ROCKET_DIRECT:type==MT_PLASMA?WP_PLASMA_DIRECT:type==MT_BFG?WP_BFG_DIRECT:WP_OTHER);
     Arcade_TrackProjectile(th);
     if (th->info->seesound)
 	S_StartSound (th, th->info->seesound);
@@ -1177,3 +1179,13 @@ P_SpawnPlayerMissile
     P_CheckMissileSpawn (th);
 }
 
+
+void P_SpawnPlayerMissile(mobj_t *source, mobjtype_t type)
+{
+    P_SpawnPlayerMissileCore(source, type, NULL);
+}
+
+void P_SpawnChargedPlasma(mobj_t *source, const struct fp_discharge_s *shot)
+{
+    if (shot) P_SpawnPlayerMissileCore(source, MT_PLASMA, shot);
+}
