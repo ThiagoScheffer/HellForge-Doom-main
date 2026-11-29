@@ -30,11 +30,12 @@ void main() {
     if(color.a<0.45) discard;
     // Glowing eyes bloom; a spectre's stay hidden.
     float eyes=(vMode&(MODE_GLOWING_EYES|MODE_FUZZ))==MODE_GLOWING_EYES?eyeGlow(image,vUV)*0.6:0.0;
-    float e=sprite?((vMode&MODE_PICKUP)!=0u?0.3:eyes):mix(maskAt(image,vUV,true),blend>0.0?maskAt(nextImage,vUV,true):0.0,blend);
+    float e=sprite?((vMode&MODE_PICKUP)!=0u?0.3:eyes):maskAt(image,vUV,true);
+    if(!sprite&&signalLED>0.0&&e>0.0)e=signalMaskAt(image,vUV,true,c.fog.w);
+    if(!sprite&&blend>0.0)e=mix(e,maskAt(nextImage,vUV,true),blend);
     if(!sprite&&(vMode&(MODE_DEAD_GLOW|MODE_LAMP_OFF))!=0u) e=0.0; // A shot-out lamp or screen.
     if(!sprite&&(vMode&MODE_STAINED_GLASS)!=0u) e=0.0; // Stained glass: no bloom, so its shards' glints show.
     if(!sprite) e*=unpackUnorm4x8(vLampTint).a; // A fading sector's lamps (lampGlow).
-    if(!sprite&&signalLED>0.0&&e>0.0)e*=signalGlow(c.fog.w);
     // Distant liquid still shines on the surface. Fade its screen-space
     // halo before blurring so thin strips do not smear over neighboring art.
     float poolHalo=1.0-smoothstep(96.0,300.0,length(vToEye));

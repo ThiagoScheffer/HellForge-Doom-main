@@ -5,10 +5,15 @@
 #include <cstring>
 
 namespace doom_wall_immersion {
-enum class Effect : uint8_t { BleedingBody, CorpseAmbience, SkullEyes, FixedSkullSwitch, ReactiveEyes, RedLED, GreenLED, Fluorescent, SignalLED };
+enum class Effect : uint8_t { BleedingBody, CorpseAmbience, SkullEyes, FixedSkullSwitch, ReactiveEyes, RedLED, GreenLED, Fluorescent, SignalLED, PaintedLights };
 
 using Rect=std::array<int,4>;
 struct EyePair { float lx,ly,rx,ry,width,height,tilt; };
+struct PaintedLight {
+    Rect bounds;
+    uint8_t first,last,peak,edge;
+    bool blink=false;
+};
 struct Artwork {
     const char *name;
     Effect effect;
@@ -16,6 +21,7 @@ struct Artwork {
     uint32_t fingerprint;
     std::array<Rect,4> regions{};
     EyePair eyes{};
+    std::array<PaintedLight,6> lights{};
 };
 
 using E=Effect;
@@ -44,6 +50,27 @@ inline constexpr Artwork artworks[]={
     {"DOOR15_2",E::RedLED,64,128,0x4c20f12f, {{{39,2,50,13},{31,77,33,87},{8,101,13,111},{51,101,56,111}}}},
     {"DOOR15_3",E::GreenLED,64,128,0xd57d9ee1, {{{9,82,11,84},{12,82,14,84},{15,82,17,84}}}},
     {"RW33_2", E::SignalLED,64,128,0x51bbb418, {{{46,99,51,103}}}},
+    {"STEP04", E::PaintedLights,32,8,0x5b63dec6, {}, {}, {{{{11,3,22,8},64,72,166,16}}}},
+    {"STEP09", E::PaintedLights,32,8,0x1b0ff59a, {}, {}, {{
+        {{1,3,8,6},73,76,115,20}, {{9,3,16,7},69,76,170,25},
+        {{17,3,24,7},69,76,170,25}, {{25,3,32,6},73,76,115,20}
+    }}},
+    {"RW32_3", E::PaintedLights,64,128,0x43be2709, {}, {}, {{
+        {{41,34,42,49},164,164,220,220}, {{44,60,45,64},164,164,220,220},
+        {{46,75,47,76},165,165,220,220}, {{37,90,38,91},165,165,220,220},
+        {{22,91,23,92},114,114,255,255}, {{45,89,51,92},179,188,255,210,true}
+    }}},
+    {"RW28_2", E::PaintedLights,64,128,0x3520655f, {}, {}, {{{{26,61,37,63},122,124,255,200}}}},
+    {"RW43_4", E::PaintedLights,64,128,0xfd22c3f1, {}, {}, {{{{10,61,53,63},122,124,255,200}}}},
+    {"DOOR3_4",E::PaintedLights,24,72,0x42cf6a31, {}, {}, {{{{14,34,21,44},42,47,255,255}}}},
+    {"DOOR3_5",E::PaintedLights,24,72,0x353931d3, {}, {}, {{{{2,34,9,44},42,47,255,255}}}},
+    {"RW21_5", E::PaintedLights,64,128,0x84d99feb, {}, {}, {{{{25,25,41,27},56,69,180,28}}}},
+    {"RW39_2", E::PaintedLights,64,128,0xbae9ebb4, {}, {}, {{{{18,4,47,6},225,229,228,192}}}},
+    {"RW37_3", E::PaintedLights,64,128,0xfb9c7708, {}, {}, {{{{30,23,34,24},129,134,220,125}}}},
+    {"RW46_3", E::PaintedLights,64,128,0xe7db5cb1, {}, {}, {{
+        {{11,10,53,18},126,126,255,255}, {{11,31,53,36},126,126,255,255},
+        {{11,76,53,81},126,126,255,255}, {{11,98,53,99},126,126,255,255}
+    }}},
     {"RW38_1", E::Fluorescent,64,128,0xf0f05578, {{{5,2,60,12}}}},
     {"RW38_2", E::Fluorescent,64,128,0xf5be8b48, {{{5,116,60,126}}}},
     {"RW38_3", E::Fluorescent,64,128,0x34333573, {{{3,120,29,124},{35,120,61,124}}}},

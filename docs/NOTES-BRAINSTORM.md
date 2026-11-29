@@ -487,12 +487,26 @@ rw33_2 - eletric walltexture: add a emissive red soft blinking effect to the red
 optimization:
 whem monster respawn or ressurect - clean blood to free memory
 
-texture lightint emissive:
+texture lighting emissive:
+No testing,build or wasting tokens - direct work on applying the task.
+
 add small light emmisive on these textures:
 STEP04 - a small stairstep with a soft lighing spot
+RW32_3 - small old computer console: yellow small dot lights,green led and 2 red led blinking.
+RW28_2,RW43_4 - add emissive green led to the 4 green pixel squares.
+DOOR3_4, DOOR3_5 - end door: add emissive strong red led on red pixels.
+RW21_5 - bookshelve with a soft lightstop on top near the books, add soft emissive light
+RW39_2 - security wall - add led emissive light to the yellow light pixels.
+RW37_3 - between both blue triangles there is small light spot yellow - add light emissive
+STEP09 - a small stairstep with a many soft lighing spot add emissive lighting
+
+
+
+RW46_3 - old computer screen need addd green text emmisive led lighing - not this one! need find the ones without light
 
 
 immerison liquid:
+
 we alread have effect as shooting the liquid reaction splashes - now we can add options to splash on shooting - so it can spread on wall or over monsters. if acid or lava it will burn as we alread have the effect implemented.
 
 

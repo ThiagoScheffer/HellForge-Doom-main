@@ -365,6 +365,7 @@ void main() {
         // The blue channel carries a mask, independent of palette/coverage.
         vec2 at=c.effects.x==2.0?sharpen(uv,texelPixel+c.texFilter.x):uv;
         emission=maskAt(image,at,c.effects.x>0.0);
+        if(signalLED>0.0&&emission>0.0)emission=signalMaskAt(image,at,c.effects.x>0.0,c.fog.w);
         if(blend>0.0) emission=mix(emission,maskAt(nextImage,at,c.effects.x>0.0),blend);
         // MODE_DEAD_GLOW: a shot-out lamp or screen. What glowed is a dead,
         // dark tube or screen; the housing around it keeps its shading.
@@ -373,7 +374,6 @@ void main() {
             emission=0.0;
         }
         emission*=unpackUnorm4x8(vLampTint).a*living.glowTransmission;
-        if(signalLED>0.0&&emission>0.0) emission*=signalGlow(c.fog.w);
         emission=max(emission,edgeGlow);
         illumination=max(illumination,vec3(emission));
     }

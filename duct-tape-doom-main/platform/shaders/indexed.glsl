@@ -40,3 +40,20 @@ float maskAt(sampler2D image,vec2 uv,bool filtered) {
     if(filtered) return textureLod(image,uv/vec2(textureSize(image,0)),0.0).b;
     return texelFetch(image,wrapTexel(ivec2(floor(uv)),textureSize(image,0)),0).b;
 }
+
+float signalMaskTexel(sampler2D image,ivec2 p,ivec2 size,float pulse) {
+    vec4 sampleColor=texelFetch(image,wrapTexel(p,size),0);
+    int index=int(round(sampleColor.r*255.0));
+    return sampleColor.b*(index>=176&&index<=191?pulse:1.0);
+}
+
+// Pulse the red palette ramp before filtering so adjacent steady LEDs stay lit.
+float signalMaskAt(sampler2D image,vec2 uv,bool filtered,float time) {
+    ivec2 size=textureSize(image,0);
+    float pulse=signalGlow(time);
+    if(!filtered)return signalMaskTexel(image,ivec2(floor(uv)),size,pulse);
+    vec2 p=uv-0.5,f=fract(p);
+    ivec2 q=ivec2(floor(p));
+    return mix(mix(signalMaskTexel(image,q,size,pulse),signalMaskTexel(image,q+ivec2(1,0),size,pulse),f.x),
+               mix(signalMaskTexel(image,q+ivec2(0,1),size,pulse),signalMaskTexel(image,q+ivec2(1,1),size,pulse),f.x),f.y);
+}
