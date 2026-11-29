@@ -253,6 +253,7 @@ void resetCorpseLifetimes() {
     nextAcidSoundTic=0;
 }
 void corpseLifecycleEvent(const mobj_t *thing,int event) {
+    forgetDemonSaliva(thing);
     const bool death=event==GORE_ACTOR_DIED;
     // A lethal hit can already own blood. Carry that ID into the corpse.
     if(death)forgetGore(thing,1);

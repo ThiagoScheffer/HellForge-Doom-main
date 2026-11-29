@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="4d5aeac9f8b4c0641c75dd4ae077147f6bb81daf8f700aae0a5367eef992eaaf">
+<settings source="platform/settings_panel.cpp" source_sha256="af24ff42796a62e60fd2c61b254e07c0f7249f42b2ac500943b42ef4389b51dc">
   <option key="fullscreen" title="Fullscreen (F11)" category="Display" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Display" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Display" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -158,6 +158,10 @@
   <option key="glossy_screens" title="Glossy monitor screens" category="Textures" kind="check" choices="0=Off|1=On" />
   <option key="live_readouts" title="Live readouts" category="Textures" kind="check" choices="0=Off|1=On" />
   <option key="glowing_eyes" title="Glowing eyes" category="Textures" kind="check" choices="0=Off|1=On" />
+  <option key="demons_immersion" title="Demons Immersion" category="Textures" kind="check" choices="0=Off|1=On" />
+  <option key="cacodemon_saliva" title="Cacodemon saliva" category="Textures" kind="check" choices="0=Off|1=On" />
+  <option key="cacodemon_attack_vapor" title="Cacodemon attack vapor" category="Textures" kind="check" choices="0=Off|1=On" />
+  <option key="pain_elemental_embers" title="Pain Elemental mouth embers" category="Combat" kind="check" choices="0=Off|1=On" />
   <option key="advanced_tactics" title="Advanced tactics" category="Monster AI" kind="check" choices="0=Off|1=On" />
   <option key="aggressive_ai" title="Aggressive AI" category="Monster AI" kind="check" choices="0=Off|1=On" />
   <option key="persistent_pursuit" title="Persistent pursuit" category="Monster AI" kind="check" choices="0=Off|1=On" />

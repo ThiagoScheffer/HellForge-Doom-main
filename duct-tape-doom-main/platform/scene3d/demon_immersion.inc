@@ -4,8 +4,14 @@ constexpr int maxDemonImmersionActors = 24;
 constexpr int maxDemonImmersionBlocks = 512;
 constexpr float demonImmersionRange = 768.f;
 constexpr float demonImmersionFadeStart = 512.f;
+constexpr float nearbyDemonRange = 256.f;
+constexpr float nearbyDemonFadeStart = 192.f;
+constexpr int demonImmersionMonsterLimit = 400;
+constexpr int cacoSalivaBursts = 3;
+constexpr float salivaPoolLife = 16.f;
 constexpr float mouthDepthBias = .85f;
 
+bool demonImmersionEnabled = false;
 int demonImmersionActors = 0;
 int demonImmersionBlocks = 0;
 
@@ -14,6 +20,26 @@ using MouthColor = std::array<float, 3>;
 struct MouthPoint {
     float x, y, z;
 };
+
+struct CacoSaliva {
+    float start = -1.f;
+    float next = 0.f;
+    int released = 0;
+    int lastTic = -1;
+};
+
+struct SalivaDrop {
+    MouthPoint origin{};
+    MouthColor tint{};
+    float born = 0.f;
+    float landed = -1.f;
+    int sector = -1;
+};
+
+std::unordered_map<const mobj_t*, CacoSaliva> cacoSaliva;
+std::array<SalivaDrop, 32> salivaDrops;
+size_t nextSalivaDrop = 0;
+unsigned salivaLevel = ~0u;
 
 struct MouthBasis {
     float rightX, rightY, frontX, frontY;
@@ -27,10 +53,37 @@ struct DemonMouthContext {
     uint32_t seed;
 };
 
-void resetDemonImmersionFrame()
+void resetDemonImmersionFrame(const Uniforms& camera)
 {
+    demonImmersionEnabled = settings.demonsImmersion && settings.accelerated &&
+        totalkills < demonImmersionMonsterLimit && camera.effects[2] == 0;
     demonImmersionActors = 0;
     demonImmersionBlocks = 0;
+    if (salivaLevel != r_levelserial)
+    {
+        cacoSaliva.clear();
+        salivaDrops = {};
+        nextSalivaDrop = 0;
+        salivaLevel = r_levelserial;
+    }
+}
+
+float nearbyDemonFade(const MouthPoint& point)
+{
+    const auto* player = players[consoleplayer].mo;
+    if (!player)
+        return 0.f;
+    const float dx = units(player->x) - point.x;
+    const float dy = units(player->y) - point.y;
+    const float dz = units(player->z) + units(player->height) * .5f - point.z;
+    const float distanceSquared = dx * dx + dy * dy + dz * dz;
+    if (distanceSquared >= nearbyDemonRange * nearbyDemonRange)
+        return 0.f;
+    if (distanceSquared <= nearbyDemonFadeStart * nearbyDemonFadeStart)
+        return 1.f;
+    const float fade = (nearbyDemonRange - std::sqrt(distanceSquared)) /
+                       (nearbyDemonRange - nearbyDemonFadeStart);
+    return fade * fade * (3.f - 2.f * fade);
 }
 
 float mouthClamp(float value)
@@ -141,46 +194,209 @@ void demonMouthBlock(const DemonMouthContext& ctx, const MouthPoint& point,
         ++demonImmersionBlocks;
 }
 
-void drawCacoSalivaStrand(const DemonMouthContext& ctx, const MouthPoint& root,
-                          float now, int strand)
+void drawCacoSalivaStrand(const DemonMouthContext& ctx, const MouthPoint& root, float progress)
 {
-    const uint32_t seed = ctx.seed ^ uint32_t(strand + 1) * 0xa341316cu;
-    const float speed = .38f + mouthRandom(seed) * .18f;
-    const float cycle = mouthFract(now * speed + mouthRandom(seed ^ 0x91u));
-    if (cycle > .94f)
-        return;
-
     constexpr MouthColor deepBlue{.07f, .13f, .38f};
     constexpr MouthColor wetBlue{.17f, .31f, .73f};
     constexpr MouthColor highlight{.36f, .52f, .93f};
-    const float maxLength = 18.f + mouthRandom(seed ^ 0x19u) * 5.f;
-    float length = 2.5f + maxLength * mouthSmooth(cycle / .55f);
-
-    if (cycle > .72f)
-        length *= mouthMix(1.f, .12f, mouthSmooth((cycle - .72f) / .14f));
-
-    const int segments = std::clamp(int(std::ceil(length / 1.9f)), 2, 12);
+    const float length = mouthMix(2.f, 10.f, mouthSmooth(progress));
+    const int segments = std::clamp(int(std::ceil(length / 1.4f)), 2, 8);
     for (int n = 0; n < segments; ++n)
     {
         const float q = float(n) / float(segments - 1);
-        const float sway = std::sin(now * 2.1f + float(strand) * 2.3f + q * 3.f) * q * 1.25f;
-        const float width = mouthMix(1.75f, .65f, q);
+        const float sway = std::sin(progress * 3.f + q * 2.f) * q * .65f;
+        const float width = mouthMix(1.6f, .85f, q);
         MouthColor color = mouthMixColor(wetBlue, deepBlue, q);
-        if ((n + strand) % 4 == 0 && q < .85f)
+        if (n % 4 == 0)
             color = mouthMixColor(color, highlight, .28f);
 
-        const auto point = moveMouthPoint(root, ctx.basis, sway, .25f + .65f * q, -length * q);
-        demonMouthBlock(ctx, point, width, 1.65f, color, .95f);
+        const auto point = moveMouthPoint(root, ctx.basis, sway, .2f + .55f * q, -length * q);
+        demonMouthBlock(ctx, point, width, 2.f, color, .9f);
+    }
+}
+
+void releaseSalivaDrop(const MouthPoint& origin, const MouthColor& tint, float now)
+{
+    const auto* sector = R_PointInSubsector(fixed_t(origin.x * FRACUNIT),
+                                           fixed_t(origin.y * FRACUNIT))->sector;
+    if (!sector || origin.z < floorZ(sector) || origin.z >= ceilZ(sector))
+        return;
+    salivaDrops[nextSalivaDrop] = {origin, tint, now, -1.f, int(sector - sectors)};
+    nextSalivaDrop = (nextSalivaDrop + 1) % salivaDrops.size();
+}
+
+Vertex salivaVertex(const MouthPoint& point, const MouthColor& color, float alpha)
+{
+    Vertex vertex{point.x, point.y, point.z, 0, 0, alpha, 0};
+    vertex.red = color[0];
+    vertex.green = color[1];
+    vertex.blue = color[2];
+    return vertex;
+}
+
+void salivaQuad(const MouthPoint& a, const MouthPoint& b, const MouthPoint& c, const MouthPoint& d,
+                const MouthColor& color, float alpha)
+{
+    if (demonImmersionBlocks >= maxDemonImmersionBlocks || alpha <= .035f)
+        return;
+    quad(particleVertices, salivaVertex(a, color, alpha), salivaVertex(b, color, alpha),
+         salivaVertex(c, color, alpha), salivaVertex(d, color, alpha));
+    ++demonImmersionBlocks;
+}
+
+MouthColor salivaColor(const MouthColor& albedo, const MouthColor& light)
+{
+    return paletteColor({std::min(1.f, albedo[0] * light[0]), std::min(1.f, albedo[1] * light[1]),
+                         std::min(1.f, albedo[2] * light[2])});
+}
+
+constexpr MouthColor salivaStain{.09f, .16f, .39f};
+
+bool supportsSalivaPool(float x, float y, float floor, int index)
+{
+    const auto* sector = &sectors[index];
+    if (sector->floorpic == skyflatnum ||
+        (size_t(index) < sectorMist.size() && sectorMist[index].liquid) ||
+        SV_Edited(x, y, floor - 1.f))
+        return false;
+    for (float dx : {-3.5f, 3.5f})
+        for (float dy : {-2.4f, 2.4f})
+            if (R_PointInSubsector(fixed_t((x + dx) * FRACUNIT),
+                                   fixed_t((y + dy) * FRACUNIT))->sector != sector)
+                return false;
+    return true;
+}
+
+void drawSalivaDrops(const Uniforms& camera)
+{
+    if (!demonImmersionEnabled || !settings.cacodemonSaliva)
+        return;
+
+    const float now = gameSeconds();
+    for (auto& drop : salivaDrops)
+    {
+        if (drop.sector < 0)
+            continue;
+        const auto* sector = &sectors[drop.sector];
+        const float floor = floorZ(sector);
+        const float age = now - drop.born;
+        if (age < 0.f || (drop.landed < 0.f && age > 2.f))
+        {
+            drop.sector = -1;
+            continue;
+        }
+        const float height = drop.origin.z - 250.f * age * age;
+        const float x = drop.origin.x, y = drop.origin.y;
+        if (drop.landed < 0.f && height <= floor)
+        {
+            if (!supportsSalivaPool(x, y, floor, drop.sector))
+            {
+                drop.sector = -1;
+                continue;
+            }
+            drop.landed = now;
+            drop.tint = salivaColor(salivaStain,
+                spriteIllumination(spriteLightingAt(x, y, floor + .15f, sector), camera));
+        }
+        if (drop.landed >= 0.f && now - drop.landed >= salivaPoolLife)
+        {
+            drop.sector = -1;
+            continue;
+        }
+
+        const float fade = nearbyDemonFade({x, y, std::max(height, floor)});
+        if (fade <= .035f || demonImmersionBlocks >= maxDemonImmersionBlocks)
+            continue;
+        if (drop.landed < 0.f)
+        {
+            const auto previous = particleVertices.size();
+            pixelBlock(particleVertices, camera, x, y, height, 1.5f, 1.7f, drop.tint,
+                       false, nullptr, false, nullptr, fade);
+            if (particleVertices.size() > previous)
+                ++demonImmersionBlocks;
+            continue;
+        }
+
+        if (camera.eye[2] <= floor)
+            continue;
+        const float spread = mouthMix(.5f, 1.f, mouthSmooth((now - drop.landed) * 3.f));
+        const float alpha = .85f * fade * mouthClamp((salivaPoolLife - (now - drop.landed)) / 4.f);
+        const float z = floor + .12f;
+        for (int row = -1; row <= 1; ++row)
+        {
+            const float halfWidth = (row == 0 ? 3.5f : 2.f) * spread;
+            const float y0 = y + (row - .5f) * 1.6f * spread;
+            const float y1 = y0 + 1.6f * spread;
+            salivaQuad({x - halfWidth, y0, z}, {x + halfWidth, y0, z},
+                       {x + halfWidth, y1, z}, {x - halfWidth, y1, z}, drop.tint, alpha);
+        }
+    }
+}
+
+template<class Position>
+void drawCacoSaliva(const mobj_t& actor, const DemonMouthContext& ctx, const Image& image,
+                    const doom_mouth::StockMouth& mouth, const Position& position)
+{
+    static constexpr float burstLength = .55f;
+    const doom_mouth::Anchor anchors[]{mouth.left, mouth.right, mouth.center};
+    auto found = cacoSaliva.find(&actor);
+    if (found == cacoSaliva.end() && cacoSaliva.size() >= demonImmersionMonsterLimit)
+        return;
+    auto& saliva = found == cacoSaliva.end() ? cacoSaliva.try_emplace(&actor).first->second : found->second;
+    const float now = gameSeconds();
+    if (leveltime - saliva.lastTic > 8)
+        saliva.start = -1.f;
+    saliva.lastTic = leveltime;
+
+    if (saliva.released < cacoSalivaBursts && now >= saliva.next)
+    {
+        if (saliva.start < 0.f)
+            saliva.start = now;
+        const float age = now - saliva.start;
+        const auto root = position(anchors[saliva.released]);
+        if (age < burstLength)
+        {
+            const float progress = mouthClamp(age / burstLength);
+            const auto sliding = moveMouthPoint(root, ctx.basis, 0.f, 0.f, -2.f * progress);
+            drawCacoSalivaStrand(ctx, sliding, progress);
+        }
+        else
+        {
+            const auto tip = moveMouthPoint(root, ctx.basis, -.3f, .75f, -12.f);
+            releaseSalivaDrop(tip, salivaColor({.18f, .30f, .70f}, ctx.illumination), now);
+            ++saliva.released;
+            saliva.start = -1.f;
+            saliva.next = now + .8f + .35f * mouthRandom(ctx.seed ^ uint32_t(saliva.released));
+        }
     }
 
-    // Approximate the released droplet relative to the current mouth.
-    if (cycle > .72f && cycle < .94f)
+    if (!saliva.released)
+        return;
+    const auto tint = salivaColor(salivaStain, ctx.illumination);
+    struct Streak { int across, down, length; };
+    static constexpr Streak streaks[]{{0, 1, 2}, {1, 3, 3}, {2, 6, 1}};
+    for (int i = 0; i < saliva.released; ++i)
     {
-        const float q = (cycle - .72f) / .22f;
-        const float down = 8.f + maxLength * .72f + 24.f * q * q;
-        const auto drop = moveMouthPoint(root, ctx.basis, std::sin(now * 2.f + strand) * 1.4f,
-                                         1.f + q, -down);
-        demonMouthBlock(ctx, drop, 1.65f * (1.f - .3f * q), 1.45f, wetBlue, 1.f - q * .65f);
+        for (const auto& streak : streaks)
+        {
+            const int u = int(anchors[i].x) + (i == 1 ? -streak.across : streak.across);
+            const int v = int(anchors[i].y) + streak.down;
+            if (u < 0 || u >= image.width || v < 0 || v + streak.length > image.height)
+                continue;
+            int length = 0;
+            for (; length < streak.length; ++length)
+            {
+                const size_t coverage = (size_t(v + length) * image.width + u) * 2 + 1;
+                if (coverage >= image.pixels.size() || image.pixels[coverage] < 128)
+                    break;
+            }
+            if (length == 0)
+                continue;
+            const float left = float(u) - .5f, top = float(v) - .5f;
+            salivaQuad(position({left, top}), position({left + 1.f, top}),
+                       position({left + 1.f, top + length}), position({left, top + length}),
+                       tint, .78f * ctx.distanceFade);
+        }
     }
 }
 
@@ -265,8 +481,7 @@ void drawDemonImmersion(const mobj_t& actor, int lump, Image& sourceImage,
                         const Uniforms& camera, float fraction, float x, float y,
                         float left, float right, float top, float bottom, float rx, float ry, bool flipped)
 {
-    if (!settings.accelerated || camera.effects[2] != 0 || !sector ||
-        demonImmersionActors >= maxDemonImmersionActors ||
+    if (!sector || demonImmersionActors >= maxDemonImmersionActors ||
         demonImmersionBlocks >= maxDemonImmersionBlocks)
         return;
 
@@ -283,8 +498,12 @@ void drawDemonImmersion(const mobj_t& actor, int lump, Image& sourceImage,
     if (distanceSquared > demonImmersionRange * demonImmersionRange)
         return;
 
-    const float distanceFade = 1.f - mouthSmooth((std::sqrt(distanceSquared) - demonImmersionFadeStart) /
-                                                (demonImmersionRange - demonImmersionFadeStart));
+    float distanceFade = 1.f;
+    if (effect != doom_mouth::Effect::Vapor)
+        distanceFade = nearbyDemonFade({x, y, units(actor.z) + units(actor.height) * .5f});
+    if (distanceSquared > demonImmersionFadeStart * demonImmersionFadeStart)
+        distanceFade *= 1.f - mouthSmooth((std::sqrt(distanceSquared) - demonImmersionFadeStart) /
+                                         (demonImmersionRange - demonImmersionFadeStart));
     if (distanceFade <= .035f)
         return;
 
@@ -323,13 +542,8 @@ void drawDemonImmersion(const mobj_t& actor, int lump, Image& sourceImage,
     switch (effect)
     {
         case doom_mouth::Effect::Saliva:
-        {
-            const float now = gameSeconds();
-            drawCacoSalivaStrand(ctx, position(mouth.left), now, 0);
-            if (mouthRandom(ctx.seed ^ 0x871u) > .22f)
-                drawCacoSalivaStrand(ctx, position(mouth.right), now, 1);
+            drawCacoSaliva(actor, ctx, renderedImage, mouth, position);
             break;
-        }
         case doom_mouth::Effect::Vapor:
             drawCacoAttackVapor(ctx, center, actor, fraction);
             break;
@@ -339,4 +553,10 @@ void drawDemonImmersion(const mobj_t& actor, int lump, Image& sourceImage,
     }
 }
 
+}
+
+void forgetDemonSaliva(const mobj_t* actor)
+{
+    if (actor->type == MT_HEAD && !cacoSaliva.empty())
+        cacoSaliva.erase(actor);
 }

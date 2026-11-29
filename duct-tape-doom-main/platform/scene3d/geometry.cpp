@@ -14,6 +14,7 @@
 #include "../actor_presentation_jobs.h"
 #include <type_traits>
 #include "p_digwall.h"
+#include "p_solid.h"
 #include "../../../scene.h"
 #include "../../../map_world.h"
 #include "../../../skin_partition.h"
@@ -1365,7 +1366,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             }
             if(art&&collar)
                 queueDecorationCritter(*thing,*art,baseImage,x,y,top,rx,ry,roll,pivotDown,flipped(seen));
-            if (settings.demonsImmersion && collar && !self && !reaction &&
+            if (demonImmersionEnabled && collar && !self && !reaction &&
                 !death.fall.active && !death.fall.rig && !posed && !wounded && roll == 0.f)
                 drawDemonImmersion(*thing, lump, sourceImage, image, &sectors[i], camera, fraction,
                                    x, y, left, right, top, bottom, rx, ry, flipImage);
@@ -1817,7 +1818,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         collectSurfaceLights();
         timing(5);
         buildImpacts(camera);
-        resetDemonImmersionFrame();
+        resetDemonImmersionFrame(camera);
         buildGlass(camera);
         timing(6);
         static std::vector<Caster> casters;
@@ -2083,6 +2084,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         // Avoid the extra metadata copy when the regional path is unavailable.
         if(smartActorPrep&&smartActors&&actorRegionReady)processActors(presentationJobs);
         else processActors(lightingJobs);
+        drawSalivaDrops(camera);
         timing(7);
         profileAdd(profile.frame.spritesMs, spritesStart);
         std::sort(casters.begin(), casters.end(), [](const Caster &a, const Caster &b)

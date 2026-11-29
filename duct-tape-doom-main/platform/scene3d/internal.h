@@ -449,6 +449,7 @@ CorpseLifetime corpseLifetime(const mobj_t *thing);
 CorpseLifetime ensureCorpseLifetime(const mobj_t *thing);
 CorpseLifetime ensureBloodLifetime(const mobj_t *thing);
 void corpseLifecycleEvent(const mobj_t *thing,int event);
+void forgetDemonSaliva(const mobj_t *thing);
 void resetCorpseLifetimes();
 void forgetCorpseBlood(const mobj_t *thing,CorpseLifetime lifetime);
 void removeCorpseBlood(const mobj_t *thing,CorpseLifetime lifetime);
