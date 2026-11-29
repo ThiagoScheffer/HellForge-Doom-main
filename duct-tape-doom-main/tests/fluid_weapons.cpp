@@ -367,8 +367,6 @@ int main(){try{
                 return layer.bright && layer.plasmaProfile==profile;
             });
         };
-        weapon.plasmaCharge({0,12,0,true});
-        check(hasEnergy(0),"partial charge uses Ion artwork");
         weapon.plasmaCharge({1,doomcharge::maxChargeTics,doomcharge::recoveryTics,true});
         weapon.shot(wp_plasma,1.f);
         check(hasEnergy(1),"confirmed discharge uses locked Thermal artwork");

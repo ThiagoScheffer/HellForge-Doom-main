@@ -349,12 +349,6 @@ std::vector<Layer> Weapons::baseLayers(float f,bool bareHands)const{
             if(age>=0&&age<=3) {
                 result.insert(result.begin(),{std::string("PL1F")+frame+"0",front,true,1,true});
                 if(charge.active)result.front().plasmaProfile=charge.profile;
-            } else if(glow>.02f) {
-                front.pivotX=.5f;front.pivotY=1.f;
-                front.y-=3.f+4.f*glow;
-                front.scaleX*=.25f+.65f*glow;front.scaleY*=.25f+.65f*glow;
-                result.insert(result.begin(),{"PL1FB0",front,true,.12f+.8f*glow,true});
-                result.front().plasmaProfile=charge.profile;
             }
         }return result;
     }

@@ -1,323 +1,323 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="ef78fdddabeb32bb70df7bb6996a72e288f4bd7b7a42f77d862ee8db476fec52">
-  <option key="fullscreen" title="Fullscreen (F11)" category="Display" kind="check" choices="0=Off|1=On" />
-  <option key="accelerated" title="Renderer" category="Display" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
-  <option key="scale" title="Resolution" category="Display" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
-  <option key="msaa" title="Anti-aliasing (MSAA)" category="Display" kind="slider" min="0" step="1" />
-  <option key="fov" title="Field of view" category="Display" kind="slider" min="60" max="120" step="5" />
-  <option key="widescreen" title="Widescreen" category="Display" kind="check" choices="0=Off|1=On" />
-  <option key="hud_style" title="HUD style" category="Display" kind="choice" choices="0=Classic|1=Modern compact|2=Modern tactical" />
-  <option key="hud_face" title="Modern HUD face" category="Display" kind="choice" choices="0=Hidden|1=Left|2=Center" />
-  <option key="hud_background_opacity" title="HUD background opacity" category="Display" kind="slider" min="0" max="100" step="5" />
-  <option key="hud_scale" title="Modern HUD size" category="Display" kind="slider" min="50" max="100" step="5" />
-  <option key="hud_layout" title="Modern HUD layout" category="Display" kind="choice" choices="0=Bottom corners|1=Bottom centered|2=Top corners" />
-  <option key="look" title="Mouse look" category="Display" kind="check" choices="0=Off|1=On" />
-  <option key="invert_look" title="Invert mouse look" category="Display" kind="check" choices="0=Off|1=On" />
-  <option key="classic_aim" title="Classic aim" category="Display" kind="check" choices="0=Off|1=On" />
-  <option key="crosshair" title="Crosshair" category="Display" kind="check" choices="0=Off|1=On" />
-  <option key="key_pickup_hands" title="Key pickup hands" category="Display" kind="check" choices="0=Off|1=On" />
-  <option key="helmet_face" title="Doomguy portrait" category="Display" kind="choice" choices="0=Original|3=Silver helmet|4=Tan helmet|1=Silver helmet 2.0|2=Tan helmet 2.0" />
-  <option key="combat_notices" title="Combat achievements" category="Display" kind="check" choices="0=Off|1=On" />
-  <option key="fps" title="Show FPS and frame time" category="Display" kind="check" choices="0=Off|1=On" />
-  <option key="quick_confirm" title="Confirm quicksave and quickload" category="Display" kind="check" choices="0=Off|1=On" />
-  <option key="ps2_style" title="PS2-style filter" category="Display" kind="check" choices="0=Off|1=On" />
-  <option key="retro" title="Retro scanlines" category="Display" kind="check" choices="0=Off|1=On" />
-  <option key="palette" title="Doom palette colors" category="Display" kind="check" choices="0=Off|1=On" />
-  <option key="chromatic_aberration" title="Chromatic aberration" category="Display" kind="choice" choices="0=Off|1=Cinematic|2=Terror|3=Hybrid" />
-  <option key="chromatic_aberration_intensity" title="Aberration intensity" category="Display" kind="slider" min="0" max="100" step="5" />
-  <option key="chromatic_aberration_coverage" title="Aberration coverage" category="Display" kind="slider" min="0" max="100" step="5" />
-  <option key="chromatic_damage_response" title="Damage response" category="Display" kind="check" choices="0=Off|1=On" />
-  <option key="chromatic_low_health" title="Low-health distortion" category="Display" kind="check" choices="0=Off|1=On" />
-  <option key="chromatic_terror_pulse" title="Terror pulsation" category="Display" kind="check" choices="0=Off|1=On" />
-  <option key="enhanced_automap" title="Enhanced Automap" category="Gameplay" kind="check" choices="0=Off|1=On" />
-  <option key="monster_hibernation" title="Idle monster hibernation" category="Gameplay" kind="check" choices="0=Off|1=On" />
-  <option key="swarm_debug" title="Swarm diagnostics" category="Gameplay" kind="check" choices="0=Off|1=On" />
-  <option key="performance_trace" title="Enable Performance Tracer" category="Gameplay" kind="check" choices="0=Off|1=On" />
-  <option key="performance_trace_target" title="Target FPS" category="Gameplay" kind="choice" choices="30=30|60=60|90=90|120=120|144=144|240=240" />
-  <option key="performance_trace_mode" title="Detection" category="Gameplay" kind="choice" choices="0=Sustained slowdown|1=Frame spikes|2=Both" />
-  <option key="performance_trace_duration" title="Minimum slowdown duration" category="Gameplay" kind="choice" choices="250=250 ms|500=500 ms|1000=1000 ms" />
-  <option key="performance_trace_detail" title="Capture detail" category="Gameplay" kind="choice" choices="0=Basic|1=Detailed" />
-  <option key="performance_trace_auto_export" title="Automatic export" category="Gameplay" kind="check" choices="0=Off|1=On" />
-  <option key="death_load_last_save" title="Load last save on death" category="Gameplay" kind="check" choices="0=Off|1=On" />
-  <option key="monster_weapon_drops" title="Monster Weapon Drops" category="Gameplay" kind="choice" />
-  <option key="medikit_overflow" title="Medical Supply Recovery" category="Gameplay" kind="choice" choices="0=Classic|1=Medikits only|2=Medikits and Stimpacks" />
-  <option key="boost_chaingun" title="Enhanced chaingun" category="Gameplay" kind="check" choices="0=Off|1=On" />
-  <option key="monster_recovery" title="Stuck monster recovery" category="Gameplay" kind="check" choices="0=Off|1=On" />
-  <option key="key_arena" title="Key pickup lockdown arenas" category="Gameplay" kind="check" choices="0=Off|1=On" />
-  <option key="arena_radius" title="Arena radius" category="Gameplay" kind="choice" choices="384=Compact|512=Standard|768=Large" />
-  <option key="environment_effects" title="Environmental reactions" category="Environment" kind="check" choices="0=Off|1=On" />
-  <option key="environment_budget" title="Particle budget" category="Environment" kind="choice" choices="64=Low|128=Balanced|256=High" />
-  <option key="rocket_chunks" title="Rocket voxel chunks" category="Environment" kind="check" choices="0=Off|1=On" />
-  <option key="pressure_waves" title="Blast pressure waves" category="Environment" kind="check" choices="0=Off|1=On" />
-  <option key="settling_dust" title="Destruction dust and settling" category="Environment" kind="check" choices="0=Off|1=On" />
-  <option key="debris_liquids" title="Debris liquid reactions" category="Environment" kind="check" choices="0=Off|1=On" />
-  <option key="outdoor_wind" title="Outdoor wind dust" category="Environment" kind="check" choices="0=Off|1=On" />
-  <option key="outdoor_wind_density" title="Wind dust density" category="Environment" kind="slider" min="0.25" max="2" step="0.25" />
-  <option key="electrical_damage" title="Damaged machinery sputtering" category="Environment" kind="check" choices="0=Off|1=On" />
-  <option key="revenant_soul_release" title="Revenant Soul Release" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="fireball_wall_melt" title="Thermal Wall Impacts" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="fireball_wall_melt_intensity" title="Thermal intensity" category="Destruction" kind="slider" min="0" max="100" step="5" />
-  <option key="breakable_walls" title="Breakable surfaces (experimental)" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="wall_damage" title="Wall damage" category="Destruction" kind="choice" choices="100=100%|150=150%|200=200%|250=250%|300=300%|350=350%|400=400%|450=450%|500=500%" />
-  <option key="through_walls" title="Through-wall breaches (experimental)" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="player_surface_damage" title="Player weapon surface damage" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="monster_surface_damage" title="Monster projectile damage" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="deeper_digging" title="Deeper digging (up to 4096 units)" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="door_blowout" title="Third-rocket door blowout" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="key_door_shield" title="Key-locked door shields" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="switch_door_shield" title="Switch-operated door shields" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="breach_doors" title="Breachable doors (can break maps)" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="door_sparks" title="Opening door sparks" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="chain_collapses" title="Local chain collapses" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="hanging_fragments" title="Delay before fragments fall" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="collapse_size" title="Largest detached fragment" category="Destruction" kind="choice" choices="4=Small|12=Medium|24=Large" />
+<settings source="platform/settings_panel.cpp" source_sha256="0fce4a53c4a78efc81c594064006774edb2f045afc9ef8882241a4acf1833ddf">
+  <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
+  <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
+  <option key="msaa" title="Anti-aliasing (MSAA)" category="Advanced" kind="slider" min="0" step="1" />
+  <option key="fov" title="Field of view" category="Advanced" kind="slider" min="60" max="120" step="5" />
+  <option key="widescreen" title="Widescreen" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="hud_style" title="HUD style" category="Advanced" kind="choice" choices="0=Classic|1=Modern compact|2=Modern tactical" />
+  <option key="hud_face" title="Modern HUD face" category="Advanced" kind="choice" choices="0=Hidden|1=Left|2=Center" />
+  <option key="hud_background_opacity" title="HUD background opacity" category="Advanced" kind="slider" min="0" max="100" step="5" />
+  <option key="hud_scale" title="Modern HUD size" category="Advanced" kind="slider" min="50" max="100" step="5" />
+  <option key="hud_layout" title="Modern HUD layout" category="Advanced" kind="choice" choices="0=Bottom corners|1=Bottom centered|2=Top corners" />
+  <option key="look" title="Mouse look" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="invert_look" title="Invert mouse look" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="classic_aim" title="Classic aim" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="crosshair" title="Crosshair" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="key_pickup_hands" title="Key pickup hands" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="helmet_face" title="Doomguy portrait" category="Advanced" kind="choice" choices="0=Original|3=Silver helmet|4=Tan helmet|1=Silver helmet 2.0|2=Tan helmet 2.0" />
+  <option key="combat_notices" title="Combat achievements" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fps" title="Show FPS and frame time" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="quick_confirm" title="Confirm quicksave and quickload" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="ps2_style" title="PS2-style filter" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="retro" title="Retro scanlines" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="palette" title="Doom palette colors" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="chromatic_aberration" title="Chromatic aberration" category="Advanced" kind="choice" choices="0=Off|1=Cinematic|2=Terror|3=Hybrid" />
+  <option key="chromatic_aberration_intensity" title="Aberration intensity" category="Advanced" kind="slider" min="0" max="100" step="5" />
+  <option key="chromatic_aberration_coverage" title="Aberration coverage" category="Advanced" kind="slider" min="0" max="100" step="5" />
+  <option key="chromatic_damage_response" title="Damage response" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="chromatic_low_health" title="Low-health distortion" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="chromatic_terror_pulse" title="Terror pulsation" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="enhanced_automap" title="Enhanced Automap" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="monster_hibernation" title="Idle monster hibernation" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="swarm_debug" title="Swarm diagnostics" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="performance_trace" title="Enable Performance Tracer" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="performance_trace_target" title="Target FPS" category="Advanced" kind="choice" choices="30=30|60=60|90=90|120=120|144=144|240=240" />
+  <option key="performance_trace_mode" title="Detection" category="Advanced" kind="choice" choices="0=Sustained slowdown|1=Frame spikes|2=Both" />
+  <option key="performance_trace_duration" title="Minimum slowdown duration" category="Advanced" kind="choice" choices="250=250 ms|500=500 ms|1000=1000 ms" />
+  <option key="performance_trace_detail" title="Capture detail" category="Advanced" kind="choice" choices="0=Basic|1=Detailed" />
+  <option key="performance_trace_auto_export" title="Automatic export" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="death_load_last_save" title="Load last save on death" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="monster_weapon_drops" title="Monster Weapon Drops" category="Advanced" kind="choice" />
+  <option key="medikit_overflow" title="Medical Supply Recovery" category="Advanced" kind="choice" choices="0=Classic|1=Medikits only|2=Medikits and Stimpacks" />
+  <option key="boost_chaingun" title="Enhanced chaingun" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="monster_recovery" title="Stuck monster recovery" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="key_arena" title="Key pickup lockdown arenas" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="arena_radius" title="Arena radius" category="Advanced" kind="choice" choices="384=Compact|512=Standard|768=Large" />
+  <option key="environment_effects" title="Environmental reactions" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="environment_budget" title="Particle budget" category="Advanced" kind="choice" choices="64=Low|128=Balanced|256=High" />
+  <option key="rocket_chunks" title="Rocket voxel chunks" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="pressure_waves" title="Blast pressure waves" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="settling_dust" title="Destruction dust and settling" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="debris_liquids" title="Debris liquid reactions" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="outdoor_wind" title="Outdoor wind dust" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="outdoor_wind_density" title="Wind dust density" category="Advanced" kind="slider" min="0.25" max="2" step="0.25" />
+  <option key="electrical_damage" title="Damaged machinery sputtering" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="revenant_soul_release" title="Revenant Soul Release" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fireball_wall_melt" title="Thermal Wall Impacts" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fireball_wall_melt_intensity" title="Thermal intensity" category="Advanced" kind="slider" min="0" max="100" step="5" />
+  <option key="breakable_walls" title="Breakable surfaces (experimental)" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="wall_damage" title="Wall damage" category="Advanced" kind="choice" choices="100=100%|150=150%|200=200%|250=250%|300=300%|350=350%|400=400%|450=450%|500=500%" />
+  <option key="through_walls" title="Through-wall breaches (experimental)" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="player_surface_damage" title="Player weapon surface damage" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="monster_surface_damage" title="Monster projectile damage" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="deeper_digging" title="Deeper digging (up to 4096 units)" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="door_blowout" title="Third-rocket door blowout" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="key_door_shield" title="Key-locked door shields" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="switch_door_shield" title="Switch-operated door shields" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="breach_doors" title="Breachable doors (can break maps)" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="door_sparks" title="Opening door sparks" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="chain_collapses" title="Local chain collapses" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="hanging_fragments" title="Delay before fragments fall" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="collapse_size" title="Largest detached fragment" category="Advanced" kind="choice" choices="4=Small|12=Medium|24=Large" />
   <option key="corrosive_barrels" title="Corrosive Barrels" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="acid_corpse_dissolution" title="Acid Corpse Dissolution" category="Destruction" kind="check" choices="0=Off|1=On" />
+  <option key="acid_corpse_dissolution" title="Acid Corpse Dissolution" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="acid_splatters" title="Acid Splatters and Wall Runoff" category="Combat" kind="check" choices="0=Off|1=On" />
   <option key="acid_monster_coating" title="Monster Acid Contamination" category="Combat" kind="check" choices="0=Off|1=On" />
   <option key="incendiary_barrels" title="Incendiary Barrels" category="Combat" kind="check" choices="0=Off|1=On" />
   <option key="critical_parts" title="Critical parts" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="enhanced_weak_points" title="Enhanced Monster Weak Points" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="monster_weapon_vulnerabilities" title="Monster Weapon Vulnerabilities" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="localized_injury_effects" title="Localized Injury Effects" category="Destruction" kind="check" choices="0=Off|1=On" />
+  <option key="enhanced_weak_points" title="Enhanced Monster Weak Points" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="monster_weapon_vulnerabilities" title="Monster Weapon Vulnerabilities" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="localized_injury_effects" title="Localized Injury Effects" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="elemental_damage_over_time" title="Elemental Damage Over Time" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="combat_event_messages" title="Colored Combat Notifications" category="Destruction" kind="check" choices="0=Off|1=On" />
+  <option key="combat_event_messages" title="Colored Combat Notifications" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="severe_critical_bloodspill" title="Severe critical bloodspill" category="Combat" kind="check" choices="0=Off|1=On" />
   <option key="elemental_combat_fx" title="Elemental Combat FX" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="advanced_monster_reactions" title="Advanced Monster Reactions" category="Destruction" kind="check" choices="0=Off|1=On" />
+  <option key="advanced_monster_reactions" title="Advanced Monster Reactions" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="eye_injuries" title="Eye Injuries" category="Combat" kind="check" choices="0=Off|1=On" />
   <option key="visible_eye_injuries" title="Visible Eye Injuries" category="Combat" kind="check" choices="0=Off|1=On" />
   <option key="monster_bleeding" title="Monster Bleeding" category="Combat" kind="check" choices="0=Off|1=On" />
   <option key="monster_feeding" title="Monster Feeding" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="headshot_sound" title="Headshot Sound" category="Destruction" kind="check" choices="0=Off|1=On" />
+  <option key="headshot_sound" title="Headshot Sound" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="headshot_frenzy" title="Headshot Frenzy" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="monster_metal_sparks" title="Monster Metal Sparks" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="headshot_feedback" title="Headshot Feedback" category="Destruction" kind="choice" choices="0=Off|1=HS Indicator|2=Impact Effect|3=Both" />
-  <option key="material_rubble" title="Match rubble to surface" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="gun_impacts" title="Gun impacts" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="blood" title="Blood splats and pools" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="blood_spray" title="Blood spray and trails" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="blood_shine" title="Wet blood shine" category="Destruction" kind="check" choices="0=Off|1=On" />
+  <option key="monster_metal_sparks" title="Monster Metal Sparks" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="headshot_feedback" title="Headshot Feedback" category="Advanced" kind="choice" choices="0=Off|1=HS Indicator|2=Impact Effect|3=Both" />
+  <option key="material_rubble" title="Match rubble to surface" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="gun_impacts" title="Gun impacts" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="blood" title="Blood splats and pools" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="blood_spray" title="Blood spray and trails" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="blood_shine" title="Wet blood shine" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="monster_skin_damage" title="Monster skin damage" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="gore_level" title="Advanced Gore" category="Destruction" kind="choice" choices="0=Classic|1=Enhanced|2=Horror" />
-  <option key="gore_heads" title="Head destruction" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="gore_fragments" title="Flying flesh fragments" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="gore_wall_blood" title="Enhanced wall blood" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="gore_body_damage" title="Body destruction &amp; viscera" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="gore_kinetic_impact" title="Heavy impact reactions" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="gore_sticky_fragments" title="Sticky wall fragments" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="gore_soft_deformation" title="Soft fragment deformation" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="gore_wet_deposits" title="Wet gore deposits" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="gore_impact_audio" title="Heavy impact sounds" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="gore_impact_strength" title="Impact strength" category="Destruction" kind="slider" min=".5" max="1.5" step=".1" />
-  <option key="gore_recognizable_gibs" title="Recognizable giblets" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="gore_fatal_appearance" title="Fatal corpse appearance" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="wounds" title="Wound presentation" category="Destruction" kind="choice" choices="0=Off|1=Classic|2=Deep" />
-  <option key="varied_deaths" title="Varied deaths" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="death_falls" title="Procedural falls" category="Destruction" kind="choice" choices="0=Off|1=By the hit|2=Legs swept|3=Chest blast|4=Head shot" />
-  <option key="ragdoll_deaths" title="Ragdoll deaths" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="fatal_headshot_effects" title="Fatal Headshot Effects" category="Destruction" kind="choice" choices="0=Off|1=Natural|2=Horror" />
-  <option key="ragdoll_flying" title="Flying ragdolls" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="physical_bodies" title="Physical Bodies" category="Destruction" kind="choice" choices="0=Legacy|1=Natural|2=Cinematic" />
-  <option key="physical_body_contacts" title="Environmental body contacts" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="physical_body_stable_cards" title="Stable ragdoll sprites" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="environmental_corpse_reactions" title="Environmental Corpse Reactions" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="lava_corpse_combustion" title="Lava corpse combustion" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="hazardous_surface_blood_suppression" title="Suppress blood on hazardous liquids" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="environmental_giblet_reactions" title="Environmental giblet reactions" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="environmental_corpse_reaction_speed" title="Reaction speed" category="Destruction" kind="choice" choices="0=Slow|1=Normal|2=Fast" />
-  <option key="death_face_viewer" title="Dying turn to face you" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="death_motion" title="Death reactions" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="hit_flinch" title="Hit flinches" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="body_motion_strength" title="Reaction strength" category="Destruction" kind="slider" min="0.5" max="3" step="0.25" />
-  <option key="soft_effects" title="Soft effect sprites" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="shootable_lights" title="Shootable lights" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="kill_shots_carry" title="Kill shots carry on" category="Destruction" kind="check" choices="0=Off|1=On" />
-  <option key="filter" title="Walls and floors" category="Textures" kind="choice" choices="0=Crisp pixels|1=Smooth (bilinear)|2=Sharp bilinear" />
-  <option key="sharp_softness" title="Edge softness" category="Textures" kind="slider" min="0" max="1" step="0.05" />
-  <option key="palette_mipmaps" title="Palette mipmaps" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="sprite_filter" title="Sprites" category="Textures" kind="choice" choices="0=Crisp pixels|1=Soft (bilinear)" />
-  <option key="surface_detail" title="Bump detail and metal gloss" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="varied_highlights" title="Varied highlights" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="uneven_tiles" title="Uneven floor tiles" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="uneven_walls" title="Uneven wall and ceiling tiles" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="weapon_lighting" title="Relit weapon" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="window_glass" title="Window glass" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="progressive_glass" title="Progressive glass damage" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="glass_reflections" title="Glass reflections" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="living_surfaces" title="Selected Texture Immersion" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="living_intensity" title="Intensity" category="Textures" kind="choice" choices="1=Low|2=Medium|3=High" />
-  <option key="living_morph" title="Morph" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="living_pulse" title="Organic pulse" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="living_wetness" title="Wetness" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="texture_wall_blood" title="Environmental Wall Blood" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="texture_wall_ambience" title="Wall Corpse Ambience" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="texture_skull_eyes" title="Glowing Skull Eyes" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="texture_reactive_eyes" title="Reactive Demon Eyes" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="emissive" title="Emissive textures" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="glossy_screens" title="Glossy monitor screens" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="live_readouts" title="Live readouts" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="glowing_eyes" title="Glowing eyes" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="demons_immersion" title="Demons Immersion" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="cacodemon_saliva" title="Cacodemon saliva" category="Textures" kind="check" choices="0=Off|1=On" />
-  <option key="cacodemon_attack_vapor" title="Cacodemon attack vapor" category="Textures" kind="check" choices="0=Off|1=On" />
+  <option key="gore_level" title="Advanced Gore" category="Advanced" kind="choice" choices="0=Classic|1=Enhanced|2=Horror" />
+  <option key="gore_heads" title="Head destruction" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="gore_fragments" title="Flying flesh fragments" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="gore_wall_blood" title="Enhanced wall blood" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="gore_body_damage" title="Body destruction &amp; viscera" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="gore_kinetic_impact" title="Heavy impact reactions" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="gore_sticky_fragments" title="Sticky wall fragments" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="gore_soft_deformation" title="Soft fragment deformation" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="gore_wet_deposits" title="Wet gore deposits" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="gore_impact_audio" title="Heavy impact sounds" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="gore_impact_strength" title="Impact strength" category="Advanced" kind="slider" min=".5" max="1.5" step=".1" />
+  <option key="gore_recognizable_gibs" title="Recognizable giblets" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="gore_fatal_appearance" title="Fatal corpse appearance" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="wounds" title="Wound presentation" category="Advanced" kind="choice" choices="0=Off|1=Classic|2=Deep" />
+  <option key="varied_deaths" title="Varied deaths" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="death_falls" title="Procedural falls" category="Advanced" kind="choice" choices="0=Off|1=By the hit|2=Legs swept|3=Chest blast|4=Head shot" />
+  <option key="ragdoll_deaths" title="Ragdoll deaths" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fatal_headshot_effects" title="Fatal Headshot Effects" category="Advanced" kind="choice" choices="0=Off|1=Natural|2=Horror" />
+  <option key="ragdoll_flying" title="Flying ragdolls" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="physical_bodies" title="Physical Bodies" category="Advanced" kind="choice" choices="0=Legacy|1=Natural|2=Cinematic" />
+  <option key="physical_body_contacts" title="Environmental body contacts" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="physical_body_stable_cards" title="Stable ragdoll sprites" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="environmental_corpse_reactions" title="Environmental Corpse Reactions" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="lava_corpse_combustion" title="Lava corpse combustion" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="hazardous_surface_blood_suppression" title="Suppress blood on hazardous liquids" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="environmental_giblet_reactions" title="Environmental giblet reactions" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="environmental_corpse_reaction_speed" title="Reaction speed" category="Advanced" kind="choice" choices="0=Slow|1=Normal|2=Fast" />
+  <option key="death_face_viewer" title="Dying turn to face you" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="death_motion" title="Death reactions" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="hit_flinch" title="Hit flinches" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="body_motion_strength" title="Reaction strength" category="Advanced" kind="slider" min="0.5" max="3" step="0.25" />
+  <option key="soft_effects" title="Soft effect sprites" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="shootable_lights" title="Shootable lights" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="kill_shots_carry" title="Kill shots carry on" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="filter" title="Walls and floors" category="Advanced" kind="choice" choices="0=Crisp pixels|1=Smooth (bilinear)|2=Sharp bilinear" />
+  <option key="sharp_softness" title="Edge softness" category="Advanced" kind="slider" min="0" max="1" step="0.05" />
+  <option key="palette_mipmaps" title="Palette mipmaps" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="sprite_filter" title="Sprites" category="Advanced" kind="choice" choices="0=Crisp pixels|1=Soft (bilinear)" />
+  <option key="surface_detail" title="Bump detail and metal gloss" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="varied_highlights" title="Varied highlights" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="uneven_tiles" title="Uneven floor tiles" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="uneven_walls" title="Uneven wall and ceiling tiles" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="weapon_lighting" title="Relit weapon" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="window_glass" title="Window glass" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="progressive_glass" title="Progressive glass damage" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="glass_reflections" title="Glass reflections" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="living_surfaces" title="Selected Texture Immersion" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="living_intensity" title="Intensity" category="Advanced" kind="choice" choices="1=Low|2=Medium|3=High" />
+  <option key="living_morph" title="Morph" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="living_pulse" title="Organic pulse" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="living_wetness" title="Wetness" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="texture_wall_blood" title="Environmental Wall Blood" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="texture_wall_ambience" title="Wall Corpse Ambience" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="texture_skull_eyes" title="Glowing Skull Eyes" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="texture_reactive_eyes" title="Reactive Demon Eyes" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="emissive" title="Emissive textures" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="glossy_screens" title="Glossy monitor screens" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="live_readouts" title="Live readouts" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="glowing_eyes" title="Glowing eyes" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="demons_immersion" title="Demons Immersion" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="cacodemon_saliva" title="Cacodemon saliva" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="cacodemon_attack_vapor" title="Cacodemon attack vapor" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="pain_elemental_embers" title="Pain Elemental mouth embers" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="advanced_tactics" title="Advanced tactics" category="Monster AI" kind="check" choices="0=Off|1=On" />
-  <option key="aggressive_ai" title="Aggressive AI" category="Monster AI" kind="check" choices="0=Off|1=On" />
-  <option key="persistent_pursuit" title="Persistent pursuit" category="Monster AI" kind="check" choices="0=Off|1=On" />
-  <option key="monster_environment_damage" title="Monster Environmental Damage" category="Monster AI" kind="check" choices="0=Off|1=On" />
-  <option key="monster_hazard_avoidance" title="Monster Hazard Avoidance" category="Monster AI" kind="check" choices="0=Off|1=On" />
-  <option key="imp_fireball_avoidance" title="Imp Fireball Avoidance" category="Monster AI" kind="check" choices="0=Off|1=On" />
-  <option key="voxel_models" title="Voxel models" category="Bundled mods" kind="check" choices="0=Off|1=On" />
-  <option key="voxel_eyes" title="Voxel glowing eyes" category="Bundled mods" kind="check" choices="0=Off|1=On" />
-  <option key="mod_fluid_weapons" title="FluidWeapons" category="Bundled mods" kind="check" choices="0=Off|1=On" />
-  <option key="mod_fluid_sounds" title="FluidWeapons SFX add-on" category="Bundled mods" kind="check" choices="0=Off|1=On" />
-  <option key="mod_fluid_monsters" title="FluidMonsters" category="Bundled mods" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_ammunition" title="Alternative shotgun ammunition" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_ammo_hud" title="Blue slug ammunition HUD" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_ammo_notices" title="Colored ammunition notifications" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_ammo_artwork" title="Distinct ammunition artwork" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_ammo_sound" title="Enhanced ammunition sound" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_slug_chance" title="Slug box bonus chance" category="Fluid Weapons" kind="slider" min="0" max="25" step="1" />
-  <option key="fluid_plasma" title="Charged plasma alternative fire" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_plasma_profile" title="Energy profile" category="Fluid Weapons" kind="choice" choices="0=Ion|1=Thermal|2=Selectable" />
-  <option key="fluid_plasma_hud" title="Colored charge HUD" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_plasma_fx" title="Enhanced projectile effects" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_plasma_sound" title="Charging sound effects" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_plasma_pixels" title="Pixel thermal and electrical effects" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_firing_smoke" title="Muzzle smoke" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_reload_smoke" title="Reload smoke" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_hot_smoke" title="Hot barrel smoke" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_smoke_duration" title="Barrel fume duration" category="Fluid Weapons" kind="slider" min="1" max="5" step=".5" />
-  <option key="fluid_smoke_bio" title="Original Bio smoke texture" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_indoor_smoke" title="Indoor smoke buildup" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_saw_smoke" title="Chainsaw exhaust" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_saw_blood" title="Chainsaw blade blood" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_idle_gestures" title="Idle gestures" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_rocket_fire" title="Rocket fire effect" category="Fluid Weapons" kind="choice" choices="0=Soft glow|1=Grainy fire" />
-  <option key="fluid_bare_hands" title="Bare fists" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_fast_pistol" title="Fast pistol" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_gloves" title="Glove color" category="Fluid Weapons" kind="choice" choices="0=Classic tan|1=Black|2=Brown|3=Green|4=Red|5=Grey|6=Blue|7=Custom" />
-  <option key="fluid_glove_red" title="Highlight red" category="Fluid Weapons" kind="slider" min="0" max="255" step="1" />
-  <option key="fluid_glove_green" title="Highlight green" category="Fluid Weapons" kind="slider" min="0" max="255" step="1" />
-  <option key="fluid_glove_blue" title="Highlight blue" category="Fluid Weapons" kind="slider" min="0" max="255" step="1" />
-  <option key="fluid_shade_red" title="Shadow red" category="Fluid Weapons" kind="slider" min="0" max="255" step="1" />
-  <option key="fluid_shade_green" title="Shadow green" category="Fluid Weapons" kind="slider" min="0" max="255" step="1" />
-  <option key="fluid_shade_blue" title="Shadow blue" category="Fluid Weapons" kind="slider" min="0" max="255" step="1" />
-  <option key="map_light_cache" title="Cache map lighting" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="baked_lights" title="Baked static lights" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="lighting_model" title="Illumination model" category="Lighting" kind="choice" choices="0=Enhanced|1=Source-driven Hybrid|2=Physical Environment" />
-  <option key="window_light" title="Window light" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="window_strength" title="Window light strength" category="Lighting" kind="slider" min="0.5" max="2" step="0.25" />
-  <option key="dim_lit_rooms" title="Darker rooms around lamps and windows" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="unlit_darkening" title="Darker rooms without lamps" category="Lighting" kind="slider" min="0" max="0.85" step="0.05" />
-  <option key="sun_shadows" title="Sun shadows" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="bounce_light" title="Bounce light" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="bounce_tint" title="Room color from bounce" category="Lighting" kind="slider" min="0" max="4" step="0.5" />
-  <option key="sky_light" title="Sky light" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="baked_occlusion" title="Ambient occlusion" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="decoration_shadows" title="Decoration shadows" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="texel_lighting" title="Texel-aligned baked light" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="green_impact_fire" title="Infernal green fire impacts" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="soft_light" title="Light seams and contact shading" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="light_flow" title="Sector light flow" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="door_light" title="Door light spill" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="moving_relight" title="Moving doors re-light" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="eye_adaptation" title="Eye adaptation" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="flashlight_tint" title="Flashlight tint" category="Lighting" kind="slider" min="0" max="2" step="0.5" />
-  <option key="flashlight_monster_awareness" title="Flashlight Alerts Monsters" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="classic_flashlight" title="Classic flashlight" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="stippled_shadows" title="Stippled shadow edges" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="flashlight_shadows" title="Flashlight silhouettes" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="player_shadow" title="Player shadow" category="Lighting" kind="check" choices="0=Off|1=On" />
-  <option key="environmental_footprints" title="Environmental Footprints" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="footprint_water" title="Wet water footprints" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="footprint_blood" title="Blood texture footprints" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="footprint_mud" title="Muddy footprints" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="footprint_persistence" title="Footprint persistence" category="Atmosphere" kind="choice" choices="0=Short|1=Normal|2=Long" />
-  <option key="fog" title="Atmospheric fog" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="fog_light_budget" title="Local fog lights" category="Atmosphere" kind="choice" choices="1=Performance|2=Balanced|4=High (Legacy)" />
-  <option key="sun_shafts" title="Sunbeams" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="sun_scatter" title="Sunbeam scattering" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="immersive_sky" title="Immersive sky environment" category="Atmosphere" kind="choice" choices="0=Off (original sky)|1=Auto (DOOM episodes)|2=Rocky mountains|3=Ice mountains|4=Inferno|5=Burning city" />
-  <option key="hell_blood_eclipse" title="Hell Blood Eclipse" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="doom2_deep_sky" title="Sky Environment 2.0" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="sky_fire_smoke" title="Sky Fire &amp; Smoke" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="sun_disc" title="Sun in the sky" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="dust_motes" title="Dust motes" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="embers" title="Embers" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="heat_haze" title="Heat haze" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="reactive_decorations" title="Reactive Decorations" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="destructible_organic_decorations" title="Destructible organic decorations" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="destructible_light_fixtures" title="Destructible light fixtures" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="decoration_ambience" title="Decoration immersion" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="decoration_insects" title="Corpse insects" category="Atmosphere" kind="choice" choices="0=Off|1=Flies|2=Flies and worms" />
-  <option key="decoration_delay" title="Decay delay" category="Atmosphere" kind="choice" choices="0=Short|1=Normal|2=Long" />
-  <option key="corpse_decomposition" title="Corpse decomposition" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="corpse_decay_delay" title="Decomposition begins after" category="Atmosphere" kind="choice" choices="2=2 minutes|5=5 minutes|8=8 minutes|10=10 minutes" />
-  <option key="authored_episodes" title="Authored episodes" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="episode_atmosphere" title="Episode atmosphere" category="Atmosphere" kind="choice" choices="0=Off|1=Authored episodes|2=Inferno (manual)|3=Deimos (manual)|4=Follow active SKY1/2/3|5=Starport duststorm (manual)|6=Burning City (manual)|7=Blood Hell (manual)" />
-  <option key="episode_particles" title="Episode atmosphere particles" category="Atmosphere" kind="choice" choices="0=Low|1=Normal|2=High" />
-  <option key="deimos_fog" title="Deimos blizzard visibility" category="Atmosphere" kind="choice" choices="0=Off|1=Light|2=Heavy|3=Whiteout" />
-  <option key="episode_lightning" title="Themed episode lightning" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="inferno_tree_strikes" title="Hell tree lightning strikes" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="storm_pixel_fire" title="Enhanced burning wood" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="weather" title="Rain" category="Atmosphere" kind="choice" choices="0=Never|1=Authored episodes|2=Always" />
-  <option key="rain_detail" title="Rain detail" category="Atmosphere" kind="choice" choices="0=Performance|1=Balanced|2=Immersive" />
-  <option key="rain_puddles" title="Dynamic rain puddles" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="rain_runoff" title="Water runoff" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="rain_dripping" title="Window and ceiling dripping" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="weather_penetration" title="Environmental penetration" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="storm_mode" title="Thunderstorms" category="Atmosphere" kind="choice" choices="0=Off|1=Subtle|2=Normal|3=Dramatic" />
-  <option key="storm_strong_flashes" title="Allow strong lightning flashes" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="storm_bolts" title="Visible lightning bolts" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="storm_layered_lightning" title="Layered mountain lightning" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="storm_environmental_light" title="Environmental lightning illumination" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="storm_atmosphere" title="Advanced storm atmosphere" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="storm_wind_mode" title="Storm wind" category="Atmosphere" kind="choice" choices="0=Classic|1=Dynamic|2=Aggressive" />
-  <option key="storm_volume" title="Thunder volume" category="Atmosphere" kind="slider" min="0" max="100" step="5" />
-  <option key="worn_plates" title="Worn plates" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="window_streaks" title="Window streaks" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="reflections" title="Reflections" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="retro_reflections" title="Retro reflections (PS1 style)" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="caustics" title="Caustics" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="ceiling_caustics" title="Caustics on ceilings" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="caustics_computed" title="Computed caustics" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="caustics_grow" title="Caustics grow with distance" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="caustics_angle" title="Flashlight reflection angle" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="caustics_sway" title="Caustic sway" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="caustics_sprites" title="Caustics on monsters and things" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="caustics_shots" title="Caustics from shots" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="damp_shores" title="Damp shores" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="glow_edges" title="Glowing liquid edges" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="shore_ripples" title="Shore ripples" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="liquid_projectile_impacts" title="Liquid projectile bursts" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="splashes" title="Splashes" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="texture_acid_bubbles" title="Acid bubbles" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="texture_lava_bubbles" title="Lava bubbles" category="Atmosphere" kind="check" choices="0=Off|1=On" />
-  <option key="music_device" title="Music" category="Sound" kind="choice" choices="0=SoundFont|1=OPL (FM)|2=Mac synthesizer" />
-  <option key="sfx_resampling" title="Sample playback" category="Sound" kind="choice" choices="0=Original|1=Smooth|2=Clean" />
-  <option key="sfx_treble" title="Made-up treble" category="Sound" kind="slider" min="0" max="2" step="0.25" />
-  <option key="made_impacts" title="Sparks, dying lights and glass" category="Sound" kind="check" choices="0=Off|1=On" />
-  <option key="glass_sound" title="Breaking glass" category="Sound" kind="choice" choices="0=Shatter|1=Fracture" />
-  <option key="footsteps" title="Footsteps and splashes" category="Sound" kind="check" choices="0=Off|1=On" />
-  <option key="ambience" title="Ambience" category="Sound" kind="check" choices="0=Off|1=On" />
-  <option key="hidden_machinery" title="Machinery behind walls" category="Sound" kind="check" choices="0=Off|1=On" />
-  <option key="adjacent_reverb" title="Echoes from adjoining halls" category="Sound" kind="check" choices="0=Off|1=On" />
-  <option key="alternative_computer_sounds" title="Alternative computer sounds" category="Sound" kind="check" choices="0=Off|1=On" />
-  <option key="ambience_amount" title="Ambience volume" category="Sound" kind="slider" min="0.25" max="2" step="0.25" />
-  <option key="near_miss_sounds" title="Near-miss bullet sounds" category="Sound" kind="check" choices="0=Off|1=On" />
-  <option key="room_acoustics" title="Room acoustics" category="Sound" kind="check" choices="0=Off|1=On" />
-  <option key="reverb_amount" title="Echo and reverb" category="Sound" kind="slider" min="0.25" max="2" step="0.25" />
-  <option key="muffle_walls" title="Muffled behind walls" category="Sound" kind="check" choices="0=Off|1=On" />
-  <option key="muffle_distance" title="Duller with distance" category="Sound" kind="check" choices="0=Off|1=On" />
-  <option key="natural_falloff" title="Natural distance falloff" category="Sound" kind="check" choices="0=Off|1=On" />
-  <option key="ambush_sight_reuse" title="Ambush sight reuse" category="Performance" kind="check" choices="0=Off|1=On" />
-  <option key="sprite_frustum_filter" title="Conservative sprite filtering" category="Performance" kind="check" choices="0=Off|1=On" />
-  <option key="bake_only_lights" title="Bake-only static lights" category="Performance" kind="check" choices="0=Off|1=On" />
-  <option key="grid_sprite_light" title="Grid lighting for monsters" category="Performance" kind="check" choices="0=Off|1=On" />
-  <option key="unoccluded_surface_lights" title="Unblocked glowing-texture light" category="Performance" kind="check" choices="0=Off|1=On" />
-  <option key="fewer_surface_lights" title="Fewer glowing-texture lights" category="Performance" kind="check" choices="0=Off|1=On" />
+  <option key="advanced_tactics" title="Advanced tactics" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="aggressive_ai" title="Aggressive AI" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="persistent_pursuit" title="Persistent pursuit" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="monster_environment_damage" title="Monster Environmental Damage" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="monster_hazard_avoidance" title="Monster Hazard Avoidance" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="imp_fireball_avoidance" title="Imp Fireball Avoidance" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="voxel_models" title="Voxel models" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="voxel_eyes" title="Voxel glowing eyes" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="mod_fluid_weapons" title="FluidWeapons" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="mod_fluid_sounds" title="FluidWeapons SFX add-on" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="mod_fluid_monsters" title="FluidMonsters" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_ammunition" title="Alternative shotgun ammunition" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_ammo_hud" title="Blue slug ammunition HUD" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_ammo_notices" title="Colored ammunition notifications" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_ammo_artwork" title="Distinct ammunition artwork" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_ammo_sound" title="Enhanced ammunition sound" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_slug_chance" title="Slug box bonus chance" category="Advanced" kind="slider" min="0" max="25" step="1" />
+  <option key="fluid_plasma" title="Charged plasma alternative fire" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_plasma_profile" title="Energy profile" category="Advanced" kind="choice" choices="0=Ion|1=Thermal|2=Selectable" />
+  <option key="fluid_plasma_hud" title="Colored charge HUD" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_plasma_fx" title="Enhanced projectile effects" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_plasma_sound" title="Charging sound effects" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_plasma_pixels" title="Pixel thermal and electrical effects" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_firing_smoke" title="Muzzle smoke" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_reload_smoke" title="Reload smoke" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_hot_smoke" title="Hot barrel smoke" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_smoke_duration" title="Barrel fume duration" category="Advanced" kind="slider" min="1" max="5" step=".5" />
+  <option key="fluid_smoke_bio" title="Original Bio smoke texture" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_indoor_smoke" title="Indoor smoke buildup" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_saw_smoke" title="Chainsaw exhaust" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_saw_blood" title="Chainsaw blade blood" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_idle_gestures" title="Idle gestures" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_rocket_fire" title="Rocket fire effect" category="Advanced" kind="choice" choices="0=Soft glow|1=Grainy fire" />
+  <option key="fluid_bare_hands" title="Bare fists" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_fast_pistol" title="Fast pistol" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_gloves" title="Glove color" category="Advanced" kind="choice" choices="0=Classic tan|1=Black|2=Brown|3=Green|4=Red|5=Grey|6=Blue|7=Custom" />
+  <option key="fluid_glove_red" title="Highlight red" category="Advanced" kind="slider" min="0" max="255" step="1" />
+  <option key="fluid_glove_green" title="Highlight green" category="Advanced" kind="slider" min="0" max="255" step="1" />
+  <option key="fluid_glove_blue" title="Highlight blue" category="Advanced" kind="slider" min="0" max="255" step="1" />
+  <option key="fluid_shade_red" title="Shadow red" category="Advanced" kind="slider" min="0" max="255" step="1" />
+  <option key="fluid_shade_green" title="Shadow green" category="Advanced" kind="slider" min="0" max="255" step="1" />
+  <option key="fluid_shade_blue" title="Shadow blue" category="Advanced" kind="slider" min="0" max="255" step="1" />
+  <option key="map_light_cache" title="Cache map lighting" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="baked_lights" title="Baked static lights" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="lighting_model" title="Illumination model" category="Advanced" kind="choice" choices="0=Enhanced|1=Source-driven Hybrid|2=Physical Environment" />
+  <option key="window_light" title="Window light" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="window_strength" title="Window light strength" category="Advanced" kind="slider" min="0.5" max="2" step="0.25" />
+  <option key="dim_lit_rooms" title="Darker rooms around lamps and windows" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="unlit_darkening" title="Darker rooms without lamps" category="Advanced" kind="slider" min="0" max="0.85" step="0.05" />
+  <option key="sun_shadows" title="Sun shadows" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="bounce_light" title="Bounce light" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="bounce_tint" title="Room color from bounce" category="Advanced" kind="slider" min="0" max="4" step="0.5" />
+  <option key="sky_light" title="Sky light" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="baked_occlusion" title="Ambient occlusion" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="decoration_shadows" title="Decoration shadows" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="texel_lighting" title="Texel-aligned baked light" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="green_impact_fire" title="Infernal green fire impacts" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="soft_light" title="Light seams and contact shading" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="light_flow" title="Sector light flow" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="door_light" title="Door light spill" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="moving_relight" title="Moving doors re-light" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="eye_adaptation" title="Eye adaptation" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="flashlight_tint" title="Flashlight tint" category="Advanced" kind="slider" min="0" max="2" step="0.5" />
+  <option key="flashlight_monster_awareness" title="Flashlight Alerts Monsters" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="classic_flashlight" title="Classic flashlight" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="stippled_shadows" title="Stippled shadow edges" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="flashlight_shadows" title="Flashlight silhouettes" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="player_shadow" title="Player shadow" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="environmental_footprints" title="Environmental Footprints" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="footprint_water" title="Wet water footprints" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="footprint_blood" title="Blood texture footprints" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="footprint_mud" title="Muddy footprints" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="footprint_persistence" title="Footprint persistence" category="Advanced" kind="choice" choices="0=Short|1=Normal|2=Long" />
+  <option key="fog" title="Atmospheric fog" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fog_light_budget" title="Local fog lights" category="Advanced" kind="choice" choices="1=Performance|2=Balanced|4=High (Legacy)" />
+  <option key="sun_shafts" title="Sunbeams" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="sun_scatter" title="Sunbeam scattering" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="immersive_sky" title="Immersive sky environment" category="Advanced" kind="choice" choices="0=Off (original sky)|1=Auto (DOOM episodes)|2=Rocky mountains|3=Ice mountains|4=Inferno|5=Burning city" />
+  <option key="hell_blood_eclipse" title="Hell Blood Eclipse" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="doom2_deep_sky" title="Sky Environment 2.0" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="sky_fire_smoke" title="Sky Fire &amp; Smoke" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="sun_disc" title="Sun in the sky" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="dust_motes" title="Dust motes" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="embers" title="Embers" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="heat_haze" title="Heat haze" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="reactive_decorations" title="Reactive Decorations" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="destructible_organic_decorations" title="Destructible organic decorations" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="destructible_light_fixtures" title="Destructible light fixtures" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="decoration_ambience" title="Decoration immersion" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="decoration_insects" title="Corpse insects" category="Advanced" kind="choice" choices="0=Off|1=Flies|2=Flies and worms" />
+  <option key="decoration_delay" title="Decay delay" category="Advanced" kind="choice" choices="0=Short|1=Normal|2=Long" />
+  <option key="corpse_decomposition" title="Corpse decomposition" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="corpse_decay_delay" title="Decomposition begins after" category="Advanced" kind="choice" choices="2=2 minutes|5=5 minutes|8=8 minutes|10=10 minutes" />
+  <option key="authored_episodes" title="Authored episodes" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="episode_atmosphere" title="Episode atmosphere" category="Advanced" kind="choice" choices="0=Off|1=Authored episodes|2=Inferno (manual)|3=Deimos (manual)|4=Follow active SKY1/2/3|5=Starport duststorm (manual)|6=Burning City (manual)|7=Blood Hell (manual)" />
+  <option key="episode_particles" title="Episode atmosphere particles" category="Advanced" kind="choice" choices="0=Low|1=Normal|2=High" />
+  <option key="deimos_fog" title="Deimos blizzard visibility" category="Advanced" kind="choice" choices="0=Off|1=Light|2=Heavy|3=Whiteout" />
+  <option key="episode_lightning" title="Themed episode lightning" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="inferno_tree_strikes" title="Hell tree lightning strikes" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="storm_pixel_fire" title="Enhanced burning wood" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="weather" title="Rain" category="Advanced" kind="choice" choices="0=Never|1=Authored episodes|2=Always" />
+  <option key="rain_detail" title="Rain detail" category="Advanced" kind="choice" choices="0=Performance|1=Balanced|2=Immersive" />
+  <option key="rain_puddles" title="Dynamic rain puddles" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="rain_runoff" title="Water runoff" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="rain_dripping" title="Window and ceiling dripping" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="weather_penetration" title="Environmental penetration" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="storm_mode" title="Thunderstorms" category="Advanced" kind="choice" choices="0=Off|1=Subtle|2=Normal|3=Dramatic" />
+  <option key="storm_strong_flashes" title="Allow strong lightning flashes" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="storm_bolts" title="Visible lightning bolts" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="storm_layered_lightning" title="Layered mountain lightning" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="storm_environmental_light" title="Environmental lightning illumination" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="storm_atmosphere" title="Advanced storm atmosphere" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="storm_wind_mode" title="Storm wind" category="Advanced" kind="choice" choices="0=Classic|1=Dynamic|2=Aggressive" />
+  <option key="storm_volume" title="Thunder volume" category="Advanced" kind="slider" min="0" max="100" step="5" />
+  <option key="worn_plates" title="Worn plates" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="window_streaks" title="Window streaks" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="reflections" title="Reflections" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="retro_reflections" title="Retro reflections (PS1 style)" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="caustics" title="Caustics" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="ceiling_caustics" title="Caustics on ceilings" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="caustics_computed" title="Computed caustics" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="caustics_grow" title="Caustics grow with distance" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="caustics_angle" title="Flashlight reflection angle" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="caustics_sway" title="Caustic sway" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="caustics_sprites" title="Caustics on monsters and things" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="caustics_shots" title="Caustics from shots" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="damp_shores" title="Damp shores" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="glow_edges" title="Glowing liquid edges" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="shore_ripples" title="Shore ripples" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="liquid_projectile_impacts" title="Liquid projectile bursts" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="splashes" title="Splashes" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="texture_acid_bubbles" title="Acid bubbles" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="texture_lava_bubbles" title="Lava bubbles" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="music_device" title="Music" category="Advanced" kind="choice" choices="0=SoundFont|1=OPL (FM)|2=Mac synthesizer" />
+  <option key="sfx_resampling" title="Sample playback" category="Advanced" kind="choice" choices="0=Original|1=Smooth|2=Clean" />
+  <option key="sfx_treble" title="Made-up treble" category="Advanced" kind="slider" min="0" max="2" step="0.25" />
+  <option key="made_impacts" title="Sparks, dying lights and glass" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="glass_sound" title="Breaking glass" category="Advanced" kind="choice" choices="0=Shatter|1=Fracture" />
+  <option key="footsteps" title="Footsteps and splashes" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="ambience" title="Ambience" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="hidden_machinery" title="Machinery behind walls" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="adjacent_reverb" title="Echoes from adjoining halls" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="alternative_computer_sounds" title="Alternative computer sounds" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="ambience_amount" title="Ambience volume" category="Advanced" kind="slider" min="0.25" max="2" step="0.25" />
+  <option key="near_miss_sounds" title="Near-miss bullet sounds" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="room_acoustics" title="Room acoustics" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="reverb_amount" title="Echo and reverb" category="Advanced" kind="slider" min="0.25" max="2" step="0.25" />
+  <option key="muffle_walls" title="Muffled behind walls" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="muffle_distance" title="Duller with distance" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="natural_falloff" title="Natural distance falloff" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="ambush_sight_reuse" title="Ambush sight reuse" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="sprite_frustum_filter" title="Conservative sprite filtering" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="bake_only_lights" title="Bake-only static lights" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="grid_sprite_light" title="Grid lighting for monsters" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="unoccluded_surface_lights" title="Unblocked glowing-texture light" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="fewer_surface_lights" title="Fewer glowing-texture lights" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="encounter_director_enabled" title="Enable Encounter Director" category="ENCOUNTER DIRECTOR" kind="check" choices="0=Off|1=On" />
   <option key="encounter_randomize_monsters" title="Initial Monster Randomization" category="ENCOUNTER DIRECTOR" kind="check" choices="0=Off|1=On" />
   <option key="encounter_reinforcements_enabled" title="Dynamic Reinforcements" category="ENCOUNTER DIRECTOR" kind="check" choices="0=Off|1=On" />

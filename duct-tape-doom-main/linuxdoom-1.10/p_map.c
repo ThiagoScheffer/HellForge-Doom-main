@@ -430,6 +430,9 @@ boolean PIT_CheckThing(mobj_t *thing)
             return !(thing->flags & MF_SOLID);
         }
 
+        if (tmthing->type == MT_PLASMA && P_WeakpointThermalPass(tmthing,thing))
+            return true;
+
         // Record the actual actor impact for nearby surface blast damage.
         p_missile_hit_actor = 1;
         P_GlobalDigMonsterContact(tmthing, tmx, tmy);

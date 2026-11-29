@@ -190,24 +190,35 @@ void combatElemental(mobj_t *actor,int kind) {
     auto *viewer=players[displayplayer].mo;
     if(!viewer||std::hypot(units(actor->x-viewer->x),units(actor->y-viewer->y))>1200)return;
     if (plasma) {
+        if (ion && leveltime%4==0 && P_FluidIonRemaining(actor)>0) {
+            fluidIonBody(*actor);
+            budget+=3;
+        }
         const auto color=plasmaEnergyColor(ion?FP_ION:FP_THERMAL);
         const auto seed=std::uint32_t(actor->spawnpoint.x)*0x9e3779b9u ^
             std::uint32_t(actor->spawnpoint.y)*0x85ebca6bu ^ std::uint32_t(actor->type);
         const bool metal=actor->type==MT_BABY || actor->type==MT_SPIDER || actor->type==MT_CYBORG;
         const bool floating=actor->type==MT_HEAD || actor->type==MT_PAIN || actor->type==MT_SKULL;
-        const float fade=ion?std::clamp(P_FluidIonRemaining(actor)/14.f,.35f,1.f):1.f;
-        const int count=ion||metal?3:2;
+        const int remaining=thermal?P_FluidThermalRemaining(actor):P_FluidIonRemaining(actor);
+        const auto fire=doom_pixel_fx::fireVisual(FP_THERMAL_TICS-std::min(remaining,int(FP_THERMAL_TICS)),TICRATE);
+        const float fade=ion?std::clamp(remaining/float(FP_ION_TICS),.35f,1.f):fire.flame;
+        const int count=ion?2:6;
         for (int i=0;i<count&&budget<32&&impactParticles.size()<512;++i) {
             const std::uint32_t hash=seed^(std::uint32_t(leveltime/3)*0x27d4eb2du)^(std::uint32_t(i)*0x85ebca6bu);
             const float x=units(actor->x)+(doom_pixel_fx::random01(hash)-.5f)*units(actor->radius);
             const float y=units(actor->y)+(doom_pixel_fx::random01(hash^0x65d200ceu)-.5f)*units(actor->radius);
             const float z=units(actor->z)+(.2f+.6f*doom_pixel_fx::random01(hash^0x35fc4d77u))*units(actor->height);
             const bool smoke=thermal && !metal && i==1 && leveltime%6==0;
-            const float size=ion?1.6f:metal?1.5f:floating?2.f:2.8f;
+            const auto surface=doom_pixel_fx::burningWoodTexel(
+                int(doom_pixel_fx::random01(hash)*16),int(doom_pixel_fx::random01(hash+1)*24),
+                16,24,unsigned(fire.stage),fire.frame,seed);
+            const bool hot=surface==doom_pixel_fx::SurfaceMark::HotEmber ||
+                           surface==doom_pixel_fx::SurfaceMark::Ember;
+            const float size=ion?1.6f:smoke?5.f:metal?2.f:floating?2.7f:4.f;
             const float drift=thermal&&floating?5.f:0.f;
-            impactParticle(x,y,z,drift,0,metal&&thermal?34.f:ion?18.f:23.f,
+            impactParticle(x,y,z,drift,0,ion?18.f:20.f+18.f*fire.ember,
                 ion?.12f:smoke?.65f:.38f,size*fade,smoke?6:5,
-                smoke?std::array<float,3>{.21f,.15f,.13f}:color);
+                smoke?std::array<float,3>{.21f,.15f,.13f}:thermal&&hot?std::array<float,3>{1.f,.78f,.15f}:color);
             ++budget;
         }
         return;

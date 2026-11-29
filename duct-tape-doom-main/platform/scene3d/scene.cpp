@@ -496,6 +496,7 @@ void applySettings() {
     P_SevereBloodOwner=settings.accelerated&&settings.severeBloodspill?ensureBloodLifetime:nullptr;
     P_CombatConfigure(settings.accelerated&&settings.elementalCombatFX,settings.accelerated&&settings.advancedMonsterReactions);
     P_CombatVisual=settings.accelerated?combatElemental:nullptr;
+    R_FluidIonArc=settings.accelerated?fluidIonArc:nullptr;
     P_WeakpointConfigureFeeding(settings.accelerated&&settings.monsterFeeding);
     P_WeakpointImpact=settings.accelerated?combatImpact:nullptr;
     P_WeakpointBleedVisual=settings.accelerated?combatBleed:nullptr;
@@ -582,7 +583,7 @@ void sceneShutdown() {
     P_WeakpointImpact=nullptr;P_WeakpointBleedVisual=nullptr;P_WeakpointBulletLocate=nullptr;P_WeakpointConfigureExtras(0,0);
     P_WeakpointConfigureFeeding(0);
     P_WeakpointConfigureEyes(0);
-    P_CombatConfigureDot(0);P_HudConfigure(0);P_HudConfigureAmmo(0);P_CombatConfigure(0,0);P_CombatVisual=nullptr;
+    P_CombatConfigureDot(0);P_HudConfigure(0);P_HudConfigureAmmo(0);P_CombatConfigure(0,0);P_CombatVisual=nullptr;R_FluidIonArc=nullptr;
     P_SevereBloodTint=nullptr;P_SevereBloodBurst=nullptr;P_SevereBloodOwner=nullptr;P_FatalHeadshotVisual=nullptr;
     P_WeakpointLocate=nullptr;P_WeakpointTargetAllowed=nullptr;P_WeakpointConfigure(0,0,0);
     P_CriticalBegin=nullptr;P_CriticalThing=nullptr;p_critical_trace=0;
@@ -1408,7 +1409,7 @@ std::vector<unsigned> hudPixels(const unsigned *pixels) {
             modernHud(overlay.data()+layerSize);
             combatWidgets(overlay.data(),true);
         }
-        plasmaHud(overlay.data());
+        classicPlasmaHud(overlay.data());
         combatWidgets(overlay.data()+layerSize*2,false,true);
     }
     directorMarkers(overlay);

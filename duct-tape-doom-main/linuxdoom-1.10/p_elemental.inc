@@ -2,6 +2,7 @@
    to share actor lifecycle/save records; periodic damage uses the normal damage boundary. */
 int p_wp_elemental=0,p_wp_reactions=0,p_wp_dot=0,p_wp_dot_damage=0;
 void (*P_CombatVisual)(mobj_t*,int)=nullptr;
+void (*R_FluidIonArc)(const mobj_t*,const mobj_t*)=nullptr;
 int (*P_CombatCompatible)(mobj_t*)=nullptr;
 void (*P_CombatStagger)(mobj_t*)=nullptr;
 mobj_t *(*P_CombatDonor)(mobj_t*,int)=nullptr;
@@ -16,7 +17,7 @@ bool elementalEligible(mobj_t *m) {
 }
 bool dotEligible(mobj_t *m){return allowed(m)&&m->info&&((m->flags&MF_COUNTKILL)||m->type==MT_SKULL)&&!(m->flags&(MF_MISSILE|MF_ARENA|MF_ARENAOLD));}
 void clearDot(Runtime &r){r.dotUntil=r.dotNext=r.dotKind=r.dotDamage=0;r.dotSource=nullptr;r.dotPlayer=-1;}
-constexpr int thermalDuration = 175, thermalDamage = 5;
+constexpr int thermalDuration = FP_THERMAL_TICS, thermalDamage = 12;
 void applyElementStatus(mobj_t *actor,mobj_t *source,int element,int duration,int damage) {
     auto &r=runtime[actor];
     const bool active=r.dotKind && r.dotUntil>=leveltime;
@@ -30,7 +31,68 @@ void applyElementStatus(mobj_t *actor,mobj_t *source,int element,int duration,in
         for(int i=0;i<MAXPLAYERS;++i)
             if(source->player==&players[i]){r.dotPlayer=i;break;}
 }
+void applyThermal(mobj_t *actor,mobj_t *source) {
+    if (p_wp_dot) applyElementStatus(actor,source,COMBAT_THERMAL,thermalDuration,thermalDamage);
+    if (p_wp_elemental) {
+        auto &r=runtime[actor];
+        r.burnKind=COMBAT_THERMAL;
+        r.burnUntil=leveltime+thermalDuration;
+    }
+}
+void applyIonChain(mobj_t *actor) {
+    // Follow the nearest new contact on each hop. Cooldown prevents revisits.
+    for (int hop=0;actor && hop<8;++hop) {
+        if (!ionEligible(actor)) break;
+        auto &r=runtime[actor];
+        if (leveltime<r.ionCooldownUntil) break;
+        r.ionUntil=leveltime+ionMaxDuration;
+        r.ionCooldownUntil=r.ionUntil+ionCooldown;
+        if (hop==7) break;
+        struct Contact {mobj_t *from,*nearest=nullptr;double distance=0;};
+        Contact contact{actor};
+        queryLocalThings(actor,128,[](mobj_t *other,void *data) {
+            auto &c=*static_cast<Contact *>(data);
+            if (other==c.from || !ionEligible(other)) return;
+            const auto found=runtime.find(other);
+            if (found!=runtime.end() && found->second.ionCooldownUntil>leveltime) return;
+            if (int64_t(other->z)+other->height<=c.from->z ||
+                int64_t(c.from->z)+c.from->height<=other->z) return;
+            const double reach=double(c.from->radius)+other->radius+FRACUNIT;
+            const double dx=double(other->x)-c.from->x,dy=double(other->y)-c.from->y;
+            const double distance=dx*dx+dy*dy;
+            if (distance>reach*reach || (c.nearest && distance>=c.distance) ||
+                !P_CheckSight(c.from,other)) return;
+            c.nearest=other;c.distance=distance;
+        },&contact);
+        if (contact.nearest && R_FluidIonArc && p_fluid_plasma_fx) R_FluidIonArc(actor,contact.nearest);
+        actor=contact.nearest;
+    }
+}
 bool compatible(mobj_t *m){return P_CombatCompatible&&P_CombatCompatible(m);}
+}
+int P_WeakpointThermalPass(mobj_t *projectile,mobj_t *target) {
+    fp_projectile_t plasma{};
+    if (!P_FluidPlasmaProjectile(projectile,&plasma) || plasma.profile!=FP_THERMAL ||
+        !P_FluidPlasmaEnabled() || !dotEligible(target)) return 0;
+    if (!p_wp_dot && !p_wp_elemental) return 0;
+    if (P_CheckSight(projectile,target)) {
+        const auto &flight=runtime.at(projectile);
+        const auto shot=flight.shot;
+        const bool direct=!flight.directProcessed;
+        auto &status=runtime[target];
+        if (status.thermalPassShot!=shot) {
+            status.thermalPassShot=shot;
+            applyThermal(target,projectile->target);
+        }
+        // Keep the original confirmed direct damage on the first contact.
+        if (direct) P_WeakpointProjectileHit(projectile,target,((P_Random()%8)+1)*projectile->info->damage);
+    }
+    return 1;
+}
+int P_FluidThermalRemaining(const mobj_t *actor) {
+    auto it=runtime.find(const_cast<mobj_t *>(actor));
+    return it!=runtime.end() && it->second.burnKind==COMBAT_THERMAL ?
+        std::max(0,it->second.burnUntil-leveltime):0;
 }
 void P_FluidPlasmaClearStatuses(void) {
     for (auto &entry:runtime) {
@@ -104,13 +166,7 @@ void P_CombatConfirmed(mobj_t *actor,mobj_t *source,int kind,int actual,int prev
         }
     }
     if (kind==COMBAT_ION) {
-        if (P_FluidPlasmaEnabled() && ionEligible(actor)) {
-            auto &r=runtime[actor];
-            if (leveltime>=r.ionCooldownUntil) {
-                r.ionUntil=leveltime+(actor->type==MT_UNDEAD?7:ionMaxDuration);
-                r.ionCooldownUntil=r.ionUntil+ionCooldown;
-            }
-        }
+        if (P_FluidPlasmaEnabled()) applyIonChain(actor);
         if (P_CombatVisual && p_fluid_plasma_fx) P_CombatVisual(actor,COMBAT_ION);
         return;
     }
@@ -122,11 +178,7 @@ void P_CombatConfirmed(mobj_t *actor,mobj_t *source,int kind,int actual,int prev
                 r.charred=1;r.burnKind=COMBAT_THERMAL;r.burnUntil=leveltime+70;
             }
         } else if (!p_wp_dot_damage && dotEligible(actor)) {
-            if (p_wp_dot) applyElementStatus(actor,source,COMBAT_THERMAL,thermalDuration,thermalDamage);
-            if (p_wp_elemental) {
-                auto &r=runtime[actor];
-                r.burnKind=COMBAT_THERMAL;r.burnUntil=leveltime+thermalDuration;
-            }
+            applyThermal(actor,source);
         }
         return;
     }

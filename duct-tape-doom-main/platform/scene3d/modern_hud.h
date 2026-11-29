@@ -12,25 +12,23 @@ inline const char *hudGlyph(char c){
         "010101111101101","110101110101110","111100100100111","110101101101110","111100110100111","111100110100100","111100101101111","101101111101101","111010010010111","001001001101111","101101110101101","100100100100111","101111111101101","110101101101101","111101101101111","111101111100100","111101101111001","110101110101101","111100111001111","111010010010010","101101101101111","101101101101010","101101111111101","101101010101101","101101010010010","111001010100111","000000111000000","001001010100100","000010000010000","000000000000010","000000000010100"};
     const char *found=strchr(alphabet,c);return found?glyphs[found-alphabet]:nullptr;
 }
-inline void plasmaHud(unsigned *out) {
-    if (!p_fluid_plasma_hud || !worldPending || menuactive || automapactive || Arcade_MenuOpen()) return;
+inline void classicPlasmaHud(unsigned *out) {
+    if (settings.hudStyle || speedrunOnlyHud(settings) || viewheight>=SCREENHEIGHT || !p_fluid_plasma_hud || !worldPending || menuactive || automapactive || Arcade_MenuOpen()) return;
     fp_presentation_t plasma{};
     const auto &player=players[displayplayer];
     if (!P_FluidPlasmaPresentation(&player,&plasma)) return;
     const unsigned color=plasma.activeProfile==FP_ION?0xff81baff:0xfff38d4a;
     const bool charging=plasma.phase==FP_CHARGING || plasma.phase==FP_RELEASE_PENDING;
-    const int width=72, x=(SCREENWIDTH-width)/2, y=SCREENHEIGHT*2/3;
+    const int width=40, x=6, y=192;
     auto pixel=[&](int xx,int yy,unsigned value) {
         if (xx>=0&&xx<SCREENWIDTH&&yy>=0&&yy<SCREENHEIGHT) out[yy*SCREENWIDTH+xx]=value;
     };
     char label[24];
     const char *profile=plasma.activeProfile==FP_ION?"ION":"THERMAL";
-    if (charging)
-        std::snprintf(label,sizeof(label),"%s %d/%d",profile,plasma.cellCost,player.ammo[am_cell]);
-    else
-        std::snprintf(label,sizeof(label),"%s %d",profile,player.ammo[am_cell]);
+    if (charging) std::snprintf(label,sizeof(label),"%s %d",profile,plasma.cellCost);
+    else std::snprintf(label,sizeof(label),"%s",profile);
     const int labelWidth=int(std::strlen(label))*4;
-    const int left=(SCREENWIDTH-labelWidth)/2;
+    const int left=x+(width-labelWidth)/2;
     for (int row=y-2;row<y+7;++row)
         for (int col=left-3;col<left+labelWidth+2;++col) pixel(col,row,0xd0141010u);
     for (int i=0;label[i];++i) if (const char *glyph=hudGlyph(label[i]))
@@ -41,9 +39,9 @@ inline void plasmaHud(unsigned *out) {
         const int limit=width*plasma.affordableMaximum/plasma.maximumAge;
         for (int i=0;i<width;++i) {
             const unsigned fill=i<progress?color:i<limit?0xff545765u:0xff23242bu;
-            pixel(x+i,y+8,fill);pixel(x+i,y+9,fill);
+            pixel(x+i,y-3,fill);pixel(x+i,y-2,fill);
         }
-        if (limit>0) pixel(x+limit-1,y+7,0xfff2e8d9u);
+        if (limit>0) pixel(x+limit-1,y-4,0xfff2e8d9u);
     }
 }
 inline unsigned hudBackdrop(unsigned color,float percent){
@@ -95,6 +93,19 @@ inline void modernHud(unsigned *out) {
         text(std::to_string(ammoHud.reserve),256,176,2,color);
         text("/"+std::to_string(ammoHud.maximum),282,176,1,muted);
         if(tactical)text(std::string(slug?"BUCK ":"SLUG ")+std::to_string(ammoHud.alternateReserve),256,188,1,muted);
+    }else if(fp_presentation_t plasma{}; p_fluid_plasma_hud&&P_FluidPlasmaPresentation(&p,&plasma)){
+        const unsigned color=plasma.activeProfile==FP_ION?0xff81baffu:0xfff38d4au;
+        text(plasma.activeProfile==FP_ION?"ION":"THERMAL",256,167,1,color);
+        text(std::to_string(p.ammo[am_cell]),256,176,2,color);
+        text("/"+std::to_string(p.maxammo[am_cell]),282,176,1,muted);
+        if(plasma.phase==FP_CHARGING){
+            text(std::to_string(plasma.cellCost),292,167,1,color);
+            int limit=50*plasma.affordableMaximum/plasma.maximumAge;
+            rect(256,190,50,2,0xff23242bu);
+            rect(256,190,limit,2,0xff545765u);
+            rect(256,190,50*plasma.age/plasma.maximumAge,2,color);
+            if(limit>0)rect(255+limit,189,1,1,white);
+        }
     }else if(ammo>=0&&ammo<NUMAMMO){
         text("AMMO",256,167,1,muted);
         text(std::to_string(p.ammo[ammo]),256,176,2,white);
@@ -252,6 +263,10 @@ inline unsigned speedrunMetricColor(int line,const player_t &p,
     const bool fluidAmmo=line==SpeedrunAmmoMetric&&P_FluidAmmoGetHud(&p,&ammoHud);
     const bool blueSlug=fluidAmmo&&ammoHud.selected==FA_SLUG&&p_fluid_ammo_hud;
     if(blueSlug&&mode!=2)return 0xff78b2f5u;
+    fp_presentation_t plasma{};
+    const bool plasmaAmmo=line==SpeedrunAmmoMetric&&p_fluid_plasma_hud&&P_FluidPlasmaPresentation(&p,&plasma);
+    const unsigned plasmaColor=plasma.activeProfile==FP_ION?0xff81baffu:0xfff38d4au;
+    if(plasmaAmmo&&mode!=2)return plasmaColor;
     // Preserve the original low-health warning in Classic mode.
     if(mode!=1&&mode!=2)return line==SpeedrunHealthMetric&&p.health<=25?speedrunRed:speedrunNeutral;
     const bool dynamic=mode==2;
@@ -275,10 +290,10 @@ inline unsigned speedrunMetricColor(int line,const player_t &p,
             const int weapon=p.readyweapon;
             const int ammo=weapon>=0&&weapon<NUMWEAPONS?weaponinfo[weapon].ammo:am_noammo;
             if(ammo<0||ammo>=NUMAMMO)break; // melee: neutral
-            color=blueSlug?0xff78b2f5u:speedrunYellow;
+            color=plasmaAmmo?plasmaColor:blueSlug?0xff78b2f5u:speedrunYellow;
             if(dynamic) {
                 // Nominal stock shot cost; HUD warning only, never gameplay logic.
-                const int cost=weapon==wp_bfg?40:weapon==wp_supershotgun?2:1;
+                const int cost=plasmaAmmo&&plasma.phase==FP_CHARGING?std::max(1,plasma.cellCost):weapon==wp_bfg?40:weapon==wp_supershotgun?2:1;
                 const int rounds=std::max(0,fluidAmmo?ammoHud.reserve:p.ammo[ammo]);
                 const int capacity=std::max(0,fluidAmmo?ammoHud.maximum:p.maxammo[ammo]);
                 if(rounds<cost||rounds<=cost*2)color=0xffff5555u;
@@ -407,6 +422,12 @@ inline void combatWidgets(unsigned *out,bool fixed=false,bool localPanel=false){
             fa_hud_t ammoHud{};
             if(P_FluidAmmoGetHud(&p,&ammoHud))
                 std::snprintf(lines[SpeedrunAmmoMetric],48,"%s %d/%d",ammoHud.selected==FA_SLUG?"SLUG":"BUCKSHOT",ammoHud.reserve,ammoHud.maximum);
+            else if(fp_presentation_t plasma{};p_fluid_plasma_hud&&P_FluidPlasmaPresentation(&p,&plasma)) {
+                const char *name=plasma.activeProfile==FP_ION?"ION":"THERMAL";
+                if(plasma.phase==FP_CHARGING)
+                    std::snprintf(lines[SpeedrunAmmoMetric],48,"%s %d/%d %dC %d%%",name,p.ammo[am_cell],p.maxammo[am_cell],plasma.cellCost,plasma.chargePercent);
+                else std::snprintf(lines[SpeedrunAmmoMetric],48,"%s %d/%d",name,p.ammo[am_cell],p.maxammo[am_cell]);
+            }
             else if(ammo>=0&&ammo<NUMAMMO)std::snprintf(lines[SpeedrunAmmoMetric],48,"AMMO %d/%d",p.ammo[ammo],p.maxammo[ammo]);
             else std::snprintf(lines[SpeedrunAmmoMetric],48,"AMMO -");
             std::snprintf(compact[SpeedrunAmmoMetric],48,"%s",lines[SpeedrunAmmoMetric]);

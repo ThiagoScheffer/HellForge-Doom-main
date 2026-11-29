@@ -101,6 +101,9 @@ typedef struct {
 int P_FluidPlasmaProjectile(const mobj_t *projectile, fp_projectile_t *out);
 int P_FluidIonRemaining(const mobj_t *actor);
 int P_FluidIonStunned(const mobj_t *actor);
+int P_FluidThermalRemaining(const mobj_t *actor);
+enum { FP_ION_TICS = 120, FP_THERMAL_TICS = 175 };
+extern void (*R_FluidIonArc)(const mobj_t *from, const mobj_t *to);
 
 int P_FluidPlasmaTakeRelease(
     player_t *player,

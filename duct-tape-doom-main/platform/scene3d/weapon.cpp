@@ -96,6 +96,7 @@ void updateFluidPlasmaPresentation(const player_t *player) {
         return;
     }
     fluidAnimation.plasmaCharge({snapshot.activeProfile,snapshot.age,snapshot.recovery,snapshot.phase!=FP_IDLE});
+    if (snapshot.phase==FP_CHARGING) fluidPlasmaMuzzle(*player,snapshot);
     if (snapshot.phase==FP_CHARGING && snapshot.serial!=chargeSerial) {
         chargeSerial=snapshot.serial;
         full=false;

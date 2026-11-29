@@ -116,6 +116,7 @@ V_MarkRect
 
 void V_DrawPatchTranslated(int x, int y, int scrn, patch_t *patch, const byte *translation);
 const byte *V_BlueAmmoTranslation(void);
+const byte *V_AmmoEnergyTranslation(boolean thermal);
 
 #endif
 //-----------------------------------------------------------------------------

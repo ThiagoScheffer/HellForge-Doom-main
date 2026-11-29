@@ -411,6 +411,47 @@ void fluidProjectileFlight(const mobj_t &mo) {
 // The original launcher supplies its own GunFlash overlays. Do not invent a
 // second world-space trail at the muzzle (it produces an oversized fire disc).
 void fluidRocketLaunch(mobj_t *) {}
+void fluidPlasmaMuzzle(const player_t &player,const fp_presentation_t &charge) {
+    if (!player.mo || charge.age<=0) return;
+    resetFluidEffects();
+    const float energy=doom_pixel_fx::smooth(charge.age/float(charge.maximumAge));
+    const float yaw=float(player.mo->angle*(2.0*doomPi/4294967296.0)),pitch=tourpitch;
+    const float distance=14.f;
+    const float x=units(player.mo->x)+distance*std::cos(yaw)*std::cos(pitch);
+    const float y=units(player.mo->y)+distance*std::sin(yaw)*std::cos(pitch);
+    const float z=units(player.viewz)+distance*std::sin(pitch)-3.f*std::cos(pitch);
+    const auto color=plasmaEnergyColor(charge.activeProfile);
+    originalRocketParticle(x,y,z,15,true,color,2,1.25f+1.8f*energy,0,0,0,0,.18f+.72f*energy);
+    if (energy>.45f)
+        originalRocketParticle(x,y,z,15,true,color,2,.6f+energy,0,0,.12f,0,.5f);
+}
+static void fluidIonBolt(std::array<float,3> from,std::array<float,3> to,unsigned seed,int segments) {
+    resetFluidEffects();
+    for (int i=0;i<=segments && fluidParticles.size()<1024;++i) {
+        const float t=float(i)/segments;
+        const float jag=i==0||i==segments?0.f:7.f;
+        const unsigned key=seed^unsigned(i/2)*0x9e3779b9u;
+        float pos[3];
+        for (int k=0;k<3;++k)
+            pos[k]=from[k]+(to[k]-from[k])*t+jag*(doom_pixel_fx::random01(key+unsigned(k)*7919u)-.5f);
+        fluidParticle(pos[0],pos[1],pos[2],12,true,{.45f,.76f,1.f},5,2.4f);
+    }
+}
+void fluidIonArc(const mobj_t *from,const mobj_t *to) {
+    fluidIonBolt({units(from->x),units(from->y),units(from->z)+.55f*units(from->height)},
+        {units(to->x),units(to->y),units(to->z)+.55f*units(to->height)},
+        unsigned(leveltime)^unsigned(from->x)^unsigned(to->y),18);
+    sparkFlash(units(to->x),units(to->y),units(to->z)+.55f*units(to->height),
+        56,.45f,plasmaEnergyColor(FP_ION));
+}
+void fluidIonBody(const mobj_t &actor) {
+    const float x=units(actor.x),y=units(actor.y),z=units(actor.z),h=units(actor.height);
+    const float edge=units(actor.radius)*.8f;
+    const float turn=float(leveltime/4)*1.6f;
+    const float dx=edge*std::cos(turn),dy=edge*std::sin(turn);
+    fluidIonBolt({x-dx,y-dy,z+h*.20f},{x+dx,y+dy,z+h*.83f},
+        unsigned(leveltime)^unsigned(actor.x)^unsigned(actor.y),10);
+}
 void fluidIndoorSmoke(mobj_t*source,int weapon){
     if(!settings.fluidIndoorSmoke||!source||weapon==wp_fist||weapon==wp_chainsaw)return;
     resetFluidEffects();auto *sec=source->subsector->sector;if(sec->ceilingpic==skyflatnum)return;

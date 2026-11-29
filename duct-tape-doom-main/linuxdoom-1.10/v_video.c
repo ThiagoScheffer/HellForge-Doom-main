@@ -324,11 +324,12 @@ static boolean V_AmmoBlueSwatch(const byte *rgb)
     return 4 * rgb[2] > 5 * rgb[0] && 4 * rgb[2] > 5 * rgb[1];
 }
 
-const byte *V_BlueAmmoTranslation(void)
+const byte *V_AmmoEnergyTranslation(boolean thermal)
 {
-    static byte translation[256];
-    static boolean initialized;
-    if (!initialized)
+    static byte tables[2][256];
+    static boolean initialized[2];
+    byte *translation = tables[thermal];
+    if (!initialized[thermal])
     {
         const byte *palette = W_CacheLumpName("PLAYPAL", PU_CACHE);
         boolean hasBlue = false;
@@ -342,14 +343,14 @@ const byte *V_BlueAmmoTranslation(void)
             int shade = rgb[0] > rgb[1] ? rgb[0] : rgb[1];
             if (rgb[2] > shade)
                 shade = rgb[2];
-            const int red = 85 * shade / 255;
-            const int green = 154 * shade / 255;
-            const int blue = shade;
+            const int red = thermal ? shade : 85 * shade / 255;
+            const int green = (thermal ? 142 : 154) * shade / 255;
+            const int blue = thermal ? 53 * shade / 255 : shade;
             int best = 3 * 256 * 256;
             for (int j = 0; j < 256; ++j)
             {
                 const byte *candidate = palette + j * 3;
-                if (shade >= 64 && hasBlue && !V_AmmoBlueSwatch(candidate))
+                if (!thermal && shade >= 64 && hasBlue && !V_AmmoBlueSwatch(candidate))
                     continue;
                 const int r = red - candidate[0], g = green - candidate[1], b = blue - candidate[2];
                 const int distance = r*r + g*g + b*b;
@@ -360,9 +361,14 @@ const byte *V_BlueAmmoTranslation(void)
                 }
             }
         }
-        initialized = true;
+        initialized[thermal] = true;
     }
     return translation;
+}
+
+const byte *V_BlueAmmoTranslation(void)
+{
+    return V_AmmoEnergyTranslation(false);
 }
 
 // V_DrawPatchFlipped 

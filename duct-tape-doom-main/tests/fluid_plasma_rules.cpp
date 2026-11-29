@@ -238,6 +238,9 @@ void integration() {
     check(lastKind==WP_PLASMA_THERMAL && impacts==2 && P_CombatDotKind(thermalTarget)==COMBAT_THERMAL,
         "one Thermal impact starts the existing elemental stream");
     check(player.ammo[am_cell]==ionCells-maxCells,"full charge debits 15 cells");
+    auto *crossing=inFlight();
+    check(crossing!=nullptr,"Thermal continues through the first target");
+    P_RemoveMobj(crossing);
     advance(recoveryTics+1);
 
     check(P_TeleportMove(player.mo,x,y-96*FRACUNIT),"clear firing position");

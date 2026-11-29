@@ -172,6 +172,7 @@ struct fp_discharge_s;
 void P_WeakpointChargedPlasmaSpawn(mobj_t *,mobj_t *,const struct fp_discharge_s *);
 int P_FluidIonStunned(const mobj_t *);
 void P_WeakpointProjectileHit(mobj_t*,mobj_t*,int);
+int P_WeakpointThermalPass(mobj_t *projectile,mobj_t *target);
 void P_WeakpointBFGTracer(mobj_t*,mobj_t*,int);
 int P_WeakpointImmobilized(mobj_t*);
 void P_WeakpointAttackBegin(mobj_t*);

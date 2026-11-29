@@ -105,6 +105,7 @@ struct Runtime {
     mobj_t *dotSource=nullptr;
     int burnUntil=0,burnKind=0,charred=0;
     int plasmaCharge=0,ionUntil=0,ionCooldownUntil=0;
+    uint64_t thermalPassShot=0;
     int staggerUntil=0,staggerCooldown=0,baronUntil=0;
     int siphonUntil=0,siphonNext=0,siphonCooldown=0;
     bool blind=false,eyeMissile=false;
@@ -142,19 +143,23 @@ bool allowed(const mobj_t *target) {
 bool chargedPlasma(wp_damage_kind_t kind) {
     return kind==WP_PLASMA_ION||kind==WP_PLASMA_THERMAL;
 }
-constexpr int ionCooldown = 70, ionMaxDuration = 14;
+constexpr int ionCooldown = 70, ionMaxDuration = FP_ION_TICS;
 bool ionEligible(const mobj_t *actor) {
-    if (!allowed(actor) || !actor->info || (actor->flags & (MF_MISSILE|MF_CORPSE|MF_ARENA|MF_ARENAOLD)))
+    if (!actor || actor->player || !actor->info || actor->health<=0 ||
+        !(actor->flags & MF_SHOOTABLE) || (actor->flags & (MF_MISSILE|MF_CORPSE)))
         return false;
-    // Restrict to ordinary walking monsters, excluding scripted bosses,
-    // resurrection, and flying actors with state-dependent motion.
+    if (!(actor->flags & MF_COUNTKILL) && actor->type!=MT_SKULL)
+        return false;
+    // Protect the dedicated bosses and the map-specific boss encounters.
     switch (actor->type) {
-        case MT_POSSESSED: case MT_SHOTGUY: case MT_CHAINGUY:
-        case MT_TROOP: case MT_SERGEANT: case MT_SHADOWS:
-        case MT_UNDEAD:
-            return true;
-        default:
+        case MT_CYBORG: case MT_SPIDER: case MT_BOSSBRAIN: case MT_KEEN:
             return false;
+        case MT_FATSO: case MT_BABY:
+            return gamemode!=commercial || gamemap!=7 || (actor->flags & (MF_ARENA|MF_ARENAOLD));
+        case MT_BRUISER:
+            return gamemode==commercial || gameepisode!=1 || gamemap!=8 || (actor->flags & (MF_ARENA|MF_ARENAOLD));
+        default:
+            return true;
     }
 }
 bool roll(int chance) {return chance>=100||(chance>0&&P_Random()*100/256<chance);}
@@ -910,9 +915,11 @@ size_t P_WeakpointLoad(const unsigned char *data,size_t length) {
             uint32_t source=get(p+212);r.dotSource=source&&source<=list.size()?list[source-1]:nullptr;
             r.dotPlayer=get(p+216)>0&&get(p+216)<=MAXPLAYERS?(int)get(p+216)-1:-1;
             if (version>=9 && element==COMBAT_THERMAL && get(p+196)<=thermalDuration &&
-                get(p+200)<=TICRATE && get(p+208)==thermalDamage && source<=list.size() &&
-                get(p+216)<=MAXPLAYERS)
+                get(p+200)<=TICRATE && (get(p+208)==thermalDamage || get(p+208)==5) &&
+                source<=list.size() && get(p+216)<=MAXPLAYERS) {
                 r.dotKind=COMBAT_THERMAL;
+                r.dotDamage=thermalDamage;
+            }
         }
         if(version>=7){
             auto remain=std::min(get(p+220),3500u);r.feedAttemptUntil=remain?leveltime+(int)remain:0;
