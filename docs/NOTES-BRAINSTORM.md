@@ -499,10 +499,7 @@ RW21_5 - bookshelve with a soft lightstop on top near the books, add soft emissi
 RW39_2 - security wall - add led emissive light to the yellow light pixels.
 RW37_3 - between both blue triangles there is small light spot yellow - add light emissive
 STEP09 - a small stairstep with a many soft lighing spot add emissive lighting
-
-
-
-RW46_3 - old computer screen need addd green text emmisive led lighing - not this one! need find the ones without light
+RW46_3 - old computer screen need addd green text emmisive led lighing
 
 
 immerison liquid:

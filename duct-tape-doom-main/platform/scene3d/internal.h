@@ -63,6 +63,7 @@ int P_PicAnimationNext(boolean istexture,int pic,int *next);
 #include "../screen_glass.h"
 #include "../painted_tiles.h"
 #include "../surface_lighting.h"
+#include "../material_light_regions.h"
 #include "../baked_lighting.h"
 #include "bake_cache.h"
 #include "../weapon_lighting.h"
@@ -153,6 +154,7 @@ void loadSettings();
 // images.cpp
 int translucentWallImage(int index);
 void imagesShutdown();
+const doom_material_light::ArtworkEmission *wallArtworkEmission(int texture);
 int allocateGeneratedImageKey();
 std::vector<byte> indexedPatchPixels(const byte *data,int size,int w,int h);
 byte paletteIndex(const std::array<float,3> &color,const byte *palette);

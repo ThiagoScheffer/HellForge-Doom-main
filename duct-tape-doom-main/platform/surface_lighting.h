@@ -41,6 +41,8 @@ struct SurfaceLight {
     float shine=1; // How far its flickering sector has it on this tic (lampShine); 0 out.
     float radiusLimit=0; // Optional point cap, retained only by groups of capped emitters.
     SurfaceOrigin origin{};
+    unsigned artworkRegion=0; // 1-based, independent merge identity; key remains the damage tile.
+    doom_material_light::EmitterAnimation animation=doom_material_light::EmitterAnimation::Steady;
 };
 // The merge cell of a tile: 256-unit cell, surface direction, hue and
 // visibility group. Emissive tiles repeat every 64 units, so one pool or
@@ -51,6 +53,16 @@ struct SurfaceLight {
 // lamps of a flickering sector merge only among themselves, as they switch
 // on and off together.
 inline SurfaceLightKey surfaceCell(const SurfaceLight &light,float cell=256) {
+    if(light.artworkRegion) {
+        // Reserve negative last components for individual artwork sources.
+        // Native map wall coordinates are bounded fixed-point values. The
+        // repeat index and span fit this encoding without modifying shot keys.
+        const int v=std::clamp(light.key[4],-1048576,1048575);
+        const int region=int(light.artworkRegion)-1;
+        const int packed=(v+1048576)*256+light.key[5]*64+region;
+        return {light.flickerSector>=0?4+light.flickerSector:2,
+            light.key[1],light.key[2],light.key[3],light.facing,-1-packed};
+    }
     int hue=0;
     for(float c:light.color) hue=hue*4+std::clamp((int)std::lround(c*3),0,3);
     return {light.flickerSector>=0?4+light.flickerSector:2,(int)std::floor(light.x/cell),(int)std::floor(light.y/cell),
@@ -64,6 +76,7 @@ inline std::vector<SurfaceLight> mergeSurfaceLights(const std::vector<SurfaceLig
     std::conditional_t<Fast,std::unordered_map<SurfaceLightKey,Sum,SurfaceLightKeyHash>,std::map<SurfaceLightKey,Sum>> cells;
     if constexpr(Fast)cells.reserve(sources.size());
     for(const auto &light:sources) {
+        if(light.artworkRegion)continue;
         Sum &sum=cells[surfaceCell(light,cell)];
         float w=std::max(light.strength,0.001f),p[3]={light.x,light.y,light.z};
         sum.x+=light.x*w;sum.y+=light.y*w;sum.z+=light.z*w;sum.weight+=w;
@@ -80,6 +93,9 @@ inline std::vector<SurfaceLight> mergeSurfaceLights(const std::vector<SurfaceLig
         ++sum.count;
     }
     std::vector<SurfaceLight> merged;merged.reserve(cells.size());
+    for(const auto &light:sources)if(light.artworkRegion) {
+        merged.push_back(light);merged.back().key=surfaceCell(light,cell);merged.back().origin={};
+    }
     for(const auto &entry:cells) {
         const Sum &sum=entry.second;
         // Widen with the members' extent so the cell's edges stay lit.
@@ -97,6 +113,7 @@ inline std::vector<SurfaceLight> mergeSurfaceLights(const std::vector<SurfaceLig
     // Accumulation still follows source order. Restore the original ordered
     // map's output order so identities, tie breaking and GPU slots are exact.
     if constexpr(Fast)std::sort(merged.begin(),merged.end(),[](const auto &a,const auto &b){return a.key<b.key;});
+    else if(merged.size()!=cells.size())std::sort(merged.begin(),merged.end(),[](const auto &a,const auto &b){return a.key<b.key;});
     return merged;
 }
 // Selection only looks up these keys; iteration order is never used. Keep

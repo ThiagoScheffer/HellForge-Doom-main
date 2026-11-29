@@ -11,19 +11,38 @@
 namespace doom_material_light {
 
 enum class Kind : uint8_t { None, Indicator, Display, Fixture, Diffuser, Glass, Fire, Liquid, Custom,
-                            Signal, ArtworkIndicator, ArtworkDiffuser };
+                            Signal, ArtworkIndicator, ArtworkDiffuser, ArtworkLowerDiffuser, ArtworkStep, ArtworkAccent,
+                            ConsoleDot, ConsolePulse, GreenPixel, ExitDoor, Bookshelf, SecurityStrip, MiniIndicator, ScreenText };
+
+enum class EmitterShape : uint8_t { Point, Strip, Panel };
+enum class EmitterAnimation : uint8_t { Steady, SignalPulse, SectorFlicker, TextureState };
 
 struct EmitterProfile {
     float radius;
     float power;
     float minimumFixtureOutput;
+    float maximumStrength=1.f;
+    EmitterShape shape=EmitterShape::Point;
+    EmitterAnimation animation=EmitterAnimation::Steady;
+    bool live=false;
 };
 inline constexpr EmitterProfile artworkProfile(Kind kind) {
     switch (kind) {
     // Compact warning lamps need a usable contribution even in dark sectors.
-    case Kind::Signal: return {56.f, 1.4f, .65f};
-    case Kind::ArtworkIndicator: return {88.f, 1.15f, .25f};
-    case Kind::ArtworkDiffuser: return {224.f, 1.35f, .25f};
+    case Kind::Signal: return {56.f, 1.4f, .65f, .50f, EmitterShape::Point, EmitterAnimation::SignalPulse, true};
+    case Kind::ArtworkIndicator: return {48.f, 1.15f, .35f, .30f, EmitterShape::Point, EmitterAnimation::TextureState, true};
+    case Kind::ArtworkDiffuser: return {160.f, 1.35f, .25f, .90f, EmitterShape::Strip, EmitterAnimation::SectorFlicker};
+    case Kind::ArtworkLowerDiffuser: return {128.f, 1.35f, .25f, .75f, EmitterShape::Strip, EmitterAnimation::SectorFlicker};
+    case Kind::ArtworkStep: return {32.f, 1.15f, .45f, .16f, EmitterShape::Point, EmitterAnimation::Steady, true};
+    case Kind::ArtworkAccent: return {72.f, 1.20f, .35f, .38f, EmitterShape::Strip, EmitterAnimation::Steady};
+    case Kind::ConsoleDot: return {24.f, 1.15f, .45f, .12f, EmitterShape::Point, EmitterAnimation::Steady, true};
+    case Kind::ConsolePulse: return {24.f, 1.4f, .65f, .12f, EmitterShape::Point, EmitterAnimation::SignalPulse, true};
+    case Kind::GreenPixel: return {40.f, 1.15f, .45f, .22f, EmitterShape::Point, EmitterAnimation::Steady, true};
+    case Kind::ExitDoor: return {56.f, 1.4f, .65f, .50f, EmitterShape::Point, EmitterAnimation::TextureState, true};
+    case Kind::Bookshelf: return {64.f, 1.2f, .35f, .28f, EmitterShape::Point, EmitterAnimation::Steady};
+    case Kind::SecurityStrip: return {56.f, 1.2f, .35f, .30f, EmitterShape::Strip, EmitterAnimation::Steady};
+    case Kind::MiniIndicator: return {32.f, 1.15f, .45f, .18f, EmitterShape::Point, EmitterAnimation::Steady, true};
+    case Kind::ScreenText: return {64.f, 1.2f, .35f, .25f, EmitterShape::Panel, EmitterAnimation::Steady};
     default: return {0.f, 1.f, 0.f};
     }
 }
@@ -73,6 +92,10 @@ inline Kind classify(int rule, bool flat, bool indicator, bool explicitMask,
 // Match shaders/common.glsl signalGlow(), using the same interpolated level time.
 inline float signalGlow(float time) {
     return .12f + .88f * (.5f - .5f * std::cos(time * 2.617994f));
+}
+
+inline float animationGain(EmitterAnimation animation,float time) {
+    return animation==EmitterAnimation::SignalPulse?signalGlow(time):1.f;
 }
 
 inline float effectivePower(float nominal, float shine) {

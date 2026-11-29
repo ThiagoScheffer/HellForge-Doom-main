@@ -12,6 +12,9 @@ std::vector<SurfaceLight> surfaceLights;
 static std::vector<SurfaceLight> switchLights;
 // Signal LEDs pulse independently of sector flicker; never bake their light.
 static std::vector<SurfaceLight> signalLights;
+static std::vector<SurfaceLight> artworkLiveLights;
+static size_t artworkSourceCount=0;
+static bool artworkLimitReported=false;
 static std::unordered_map<SurfaceLightKey,int,SurfaceLightKeyHash> surfaceGroups; // Lookup only; tile grouping order is explicit.
 float surfaceEye[3];
 SurfaceLightSelection surfaceSelection;
@@ -107,7 +110,7 @@ static bool lastMergeHit=false;
 static bool sameSurface(const SurfaceLight &a,const SurfaceLight &b,bool shine=true) {
     return a.key==b.key&&a.x==b.x&&a.y==b.y&&a.z==b.z&&a.radius==b.radius&&a.strength==b.strength&&
         a.color==b.color&&a.facing==b.facing&&a.extent==b.extent&&a.group==b.group&&a.flickerSector==b.flickerSector&&
-        a.radiusLimit==b.radiusLimit&&(!shine||a.shine==b.shine);
+        a.radiusLimit==b.radiusLimit&&a.artworkRegion==b.artworkRegion&&a.animation==b.animation&&(!shine||a.shine==b.shine);
 }
 
 
@@ -134,6 +137,7 @@ static void groupSurfaceLights(std::vector<SurfaceLight> &tiles) {
     if(bakeMap.sectors.size()!=(size_t)numsectors)return;
     std::set<SurfaceLightKey> stale;
     for(auto &tile:tiles) {
+        if(tile.artworkRegion)continue;
         auto known=surfaceGroups.find(tile.key);
         if(known!=surfaceGroups.end())tile.group=known->second;
         else {tile.group=0;stale.insert(surfaceCell(tile));}
@@ -141,6 +145,7 @@ static void groupSurfaceLights(std::vector<SurfaceLight> &tiles) {
     if(stale.empty())return;
     std::map<SurfaceLightKey,std::vector<SurfaceLight*>> cells;
     for(auto &tile:tiles) {
+        if(tile.artworkRegion)continue;
         SurfaceLight plain=tile;plain.group=0;
         SurfaceLightKey cell=surfaceCell(plain);
         if(stale.count(cell))cells[cell].push_back(&tile);
@@ -199,6 +204,7 @@ static void groupSurfaceLights(std::vector<SurfaceLight> &tiles) {
     }
 }
 SurfaceLightKey surfaceCellOf(const SurfaceLight &tile) {
+    if(tile.artworkRegion)return surfaceCell(tile);
     SurfaceLight grouped=tile;
     auto known=surfaceGroups.find(tile.key);
     grouped.group=known!=surfaceGroups.end()?known->second:0;
@@ -558,6 +564,8 @@ void collectFlatLights() {
     if(coverageTracing)coverageTrace={};
     switchLights.clear();
     signalLights.clear();
+    artworkLiveLights.clear();
+    artworkSourceCount=0;
 #ifdef DOOM_TEST_DRIVER
     static const bool audit=M_CheckParm((char*)"-materiallightaudit")!=0;
     auditMaterials=audit&&leveltime>=12&&auditedLevel!=r_levelserial&&bakedLightsActive;
@@ -656,6 +664,37 @@ void collectSurfaceLights() {
             if(slot<flashes.count) {
                 if(settings.performanceTrace&&settings.performanceTraceDetail)traceLightOrigins[slot]=p.origin;
                 budget-=nominal;
+            }
+        }
+    }
+    if(settings.emissive&&!artworkLiveLights.empty()) {
+        std::vector<std::pair<float,size_t>> nearby;
+        for(size_t i=0;i<artworkLiveLights.size();++i) {
+            const auto &p=artworkLiveLights[i];
+            const float d=std::hypot(std::hypot(p.x-surfaceEye[0],p.y-surfaceEye[1]),p.z-surfaceEye[2]);
+            if(d<512&&p.shine>0.f&&p.strength>0.f)nearby.emplace_back(d,i);
+        }
+        std::sort(nearby.begin(),nearby.end());
+        float budget=.75f;
+        const float time=gameSeconds();
+        const size_t limit=settings.fewerSurfaceLights?4:8;
+        for(size_t i=0;i<std::min(limit,nearby.size())&&flashes.count<maxLights&&budget>0.f;++i) {
+            const auto &p=artworkLiveLights[nearby[i].second];
+            const float fade=std::clamp((512-nearby[i].first)/128.f,0.f,1.f);
+            const float nominal=std::min(p.strength*fade,budget);
+            const float strength=doom_material_light::effectivePower(nominal,p.shine)*
+                doom_material_light::animationGain(p.animation,time);
+            // Reserve nominal strength even at the bottom of a pulse so
+            // steady neighbors do not brighten when a console LED dims.
+            if(strength<.01f) {
+                if(p.animation==doom_material_light::EmitterAnimation::SignalPulse)budget-=nominal;
+                continue;
+            }
+            const auto n=panelNormal(p);const auto slot=flashes.count;
+            appendLight(p.x,p.y,p.z,p.radius,strength,p.color,nullptr,.35f,true,0,{0,n[0],n[1],0});
+            if(slot<flashes.count) {
+                budget-=nominal;
+                if(settings.performanceTrace&&settings.performanceTraceDetail)traceLightOrigins[slot]=p.origin;
             }
         }
     }
@@ -834,6 +873,112 @@ static const std::vector<WallPointSample> &clippedWallPoints(size_t key,int text
     return cached.points;
 }
 
+struct ArtworkWallPoint { int u,v; unsigned region; float atU,atV,coverage; };
+struct ArtworkWallCache {
+    uint64_t serial=0;
+    std::array<float,4> bounds{};
+    std::vector<ArtworkWallPoint> points;
+    bool overflow=false;
+};
+static std::unordered_map<size_t,ArtworkWallCache> artworkWallCache;
+static size_t artworkWallCacheBytes=0;
+
+static bool artworkWallLights(const line_t &line,int side,int span,const Image &image,
+        int material,const doom_material_light::ArtworkEmission &data,Point a,Point b,
+        float u,float len,float bottom,float top,float anchor,float nx,float ny,int facing) {
+    using namespace doom_material_light;
+    const int index=int(&line-lines),sector=int(sides[line.sidenum[side]].sector-sectors);
+    const size_t key=size_t(index)*8+side*4+span;
+    // Keep a bounded cache. Rare very large maps can use a temporary entry.
+    ArtworkWallCache temporary;
+    auto found=artworkWallCache.find(key);
+    auto &cached=found!=artworkWallCache.end()?found->second:
+        artworkWallCache.size()<8192?artworkWallCache[key]:temporary;
+    const std::array<float,4> bounds={u,u+len,anchor-top,anchor-bottom};
+    if(cached.serial!=data.serial||cached.bounds!=bounds) {
+        const bool retained=&cached!=&temporary;
+        if(retained)artworkWallCacheBytes-=cached.points.capacity()*sizeof(ArtworkWallPoint);
+        cached.serial=data.serial;cached.bounds=bounds;cached.points.clear();cached.overflow=false;
+        size_t budget=256*1024;
+        const int w=image.width,h=image.height;
+        for(unsigned r=0;r<data.regions.size()&&!cached.overflow;++r) {
+            const auto &region=data.regions[r];const auto &box=region.bounds;
+            const int u0=int(std::floor((bounds[0]-box[2])/w))+1;
+            const int u1=int(std::ceil((bounds[1]-box[0])/w))-1;
+            const int v0=int(std::floor((bounds[2]-box[3])/h))+1;
+            const int v1=int(std::ceil((bounds[3]-box[1])/h))-1;
+            if(u1<u0||v1<v0)continue;
+            if(uint64_t(u1-u0+1)*uint64_t(v1-v0+1)>256){cached.overflow=true;break;}
+            for(int tu=u0;tu<=u1&&!cached.overflow;++tu)for(int tv=v0;tv<=v1;++tv) {
+                const float du=float(tu)*w,dv=float(tv)*h;
+                const auto clipped=clippedRegion(region,bounds[0]-du,bounds[2]-dv,bounds[1]-du,bounds[3]-dv,budget);
+                if(!budget){cached.overflow=true;break;}
+                if(clipped.weight<=0)continue;
+                if(cached.points.size()>=256){cached.overflow=true;break;}
+                const auto center=clipped.center();
+                cached.points.push_back({tu,tv,r,center.x+du,center.y+dv,
+                    float(std::min(1.0,clipped.weight/region.full.weight))});
+            }
+        }
+        if(cached.overflow)cached.points.clear();
+        if(retained) {
+            const size_t bytes=cached.points.capacity()*sizeof(ArtworkWallPoint);
+            if(bytes>8*1024*1024-artworkWallCacheBytes) {
+                temporary=std::move(cached);
+                // Use the temporary entry for this call below; no retained
+                // payload or stale moved-from cache metadata.
+                cached={};
+            } else artworkWallCacheBytes+=bytes;
+        }
+    }
+    const auto &resolved=temporary.serial==data.serial?temporary:cached;
+    // Skip environmental sources rather than turning a huge number of tiny
+    // LEDs into one broad, wrongly colored aggregate. Surface glow survives.
+    if(resolved.overflow||resolved.points.size()>4096-artworkSourceCount) {
+        if(!artworkLimitReported) {
+            fprintf(stderr,"3D material lighting: independent artwork source budget reached.\n");
+            artworkLimitReported=true;
+        }
+        return true;
+    }
+    artworkSourceCount+=resolved.points.size();
+    const bool sourceDriven=sourceDrivenLighting(settings);
+    const SurfaceLightKey whole={3,index,side,span,0,0};
+    for(const auto &p:resolved.points) {
+        const SurfaceLightKey tile={1,index,side,p.u,p.v,span};
+        if(sourceDriven?fixtureShotOut(tile):(tileDark(tile)||tileDark(whole)))continue;
+        const auto &region=data.regions[p.region];const auto profile=artworkProfile(region.kind);
+        const float t=std::clamp((p.atU-u)/len,0.f,1.f);
+        const float x=a.x+(b.x-a.x)*t+nx*DOOM_PANEL_OFFSET,y=a.y+(b.y-a.y)*t+ny*DOOM_PANEL_OFFSET;
+        const float z=std::clamp(anchor-p.atV,bottom,top);
+        float radius=sourceRadius(224.f,region.kind,sourceDriven);
+        float strength=1.65f*region.weight*std::max(lampLevel(sector),profile.minimumFixtureOutput)*profile.power*glowCrowding(x,y)*p.coverage;
+        if(profile.radius>0)strength=std::min(strength,profile.maximumStrength*p.coverage);
+        if(sourceDriven&&!canEmit(strength,radius))continue;
+        SurfaceLight light={tile,x,y,z,radius,strength,region.color,facing,0};
+        light.artworkRegion=p.region+1;
+        light.animation=profile.animation;
+        if(profile.radius>0||radius<224.f)light.radiusLimit=radius;
+        if(lampFlickers(sector,image)){light.flickerSector=sector;light.shine=lampShine(sector);}
+        if(settings.performanceTrace&&settings.performanceTraceDetail)light.origin={material,sector,index,side,1};
+        if(region.kind==Kind::Signal)signalLights.push_back(light);
+        else if(profile.live)artworkLiveLights.push_back(light);
+        else surfaceLights.push_back(light);
+        if(M_CheckParm((char*)"-signalsourceaudit")) {
+            static unsigned auditLevel=~0u;
+            static std::set<SurfaceLightKey> reported;
+            if(auditLevel!=r_levelserial){auditLevel=r_levelserial;reported.clear();}
+            if(reported.size()<48&&reported.insert(surfaceCell(light)).second)
+                fprintf(stderr,"Artwork source: material=%d region=%u kind=%u xyz=(%.1f,%.1f,%.1f) radius=%.1f strength=%.4f rgb=(%.2f,%.2f,%.2f) live=%d shine=%.3f coverage=%.3f\n",
+                    material,p.region+1,unsigned(region.kind),x,y,z,radius,strength,region.color[0],region.color[1],region.color[2],int(profile.live),light.shine,p.coverage);
+        }
+#ifdef DOOM_TEST_DRIVER
+        if(auditMaterials){auto &counts=auditedMaterials[&image];++counts.logical;counts.off+=light.shine<=0;counts.clipped+=p.coverage<1;}
+#endif
+    }
+    return true;
+}
+
 void wallLights(const line_t &line,int side,Point a,Point b,float bottom,float top,int tex,float anchor,int span) {
     if(!settings.emissive||tex<=0||top<=bottom)return;
     const Image &image=wallImage(texturetranslation[tex]);
@@ -841,9 +986,13 @@ void wallLights(const line_t &line,int side,Point a,Point b,float bottom,float t
     if(auditMaterials)++auditedMaterials[&image].surfaces;
 #endif
     float u=units(sides[line.sidenum[side]].textureoffset),len=std::hypot(b.x-a.x,b.y-a.y);
-    if(image.emissionWeight<=0||len<=0)return;
+    if(len<=0)return;
     float nx=(b.y-a.y)/len,ny=-(b.x-a.x)/len;
     int facing=2+((int)std::lround(std::atan2(ny,nx)/(float)(M_PI/4))+8)%8;
+    const int material=texturetranslation[tex];
+    if(const auto *regions=wallArtworkEmission(material))
+        if(artworkWallLights(line,side,span,image,material,*regions,a,b,u,len,bottom,top,anchor,nx,ny,facing))return;
+    if(image.emissionWeight<=0)return;
     int firstU=(int)std::ceil((u-image.emissionU)/image.width);
     int lastU=(int)std::floor((u+len-image.emissionU)/image.width);
     int firstV=(int)std::ceil((anchor-top-image.emissionV)/image.height);
@@ -919,6 +1068,9 @@ void wallLights(const line_t &line,int side,Point a,Point b,float bottom,float t
 void clearSurfaceLights() {
     switchLights.clear();
     signalLights.clear();
+    artworkLiveLights.clear();
+    artworkSourceCount=0;
+    artworkWallCache.clear();artworkWallCacheBytes=0;artworkLimitReported=false;
     integralHistory.clear();pointHistory.clear();coverageTrace={};coverageTracing=false;
     wallEmissionIntegrals.clear();wallPointSamples.clear();mergeInputs.clear();mergeResult.clear();mergeMembership.clear();mergeWeights.clear();
     surfaceLights.clear();surfaceSelection.clear();flatLightSamples.clear();surfaceGroups.clear();lampRanges.clear();surfaceLightTime=0;

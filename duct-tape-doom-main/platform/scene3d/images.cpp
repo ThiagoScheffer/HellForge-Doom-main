@@ -2,6 +2,7 @@
    relief, emissive masks and monitor glass; average and brightest colors. */
 #include "internal.h"
 #include <cassert>
+#include <numeric>
 #include "sky_atmosphere.h"
 #include "sky_effects.h"
 #include "../shaders/living_surfaces.h"
@@ -436,6 +437,201 @@ static PatchEmission correctPatchEmission(const std::vector<ImmersivePatch> &pat
     return emission;
 }
 
+// Independent CPU emitters. The original Image mask, GPU texture and
+// shader ABI stay untouched; this sidecar is keyed by the composed wall ID.
+static std::unordered_map<int,doom_material_light::ArtworkEmission> artworkEmission;
+static size_t artworkBytes=0;
+static uint64_t artworkSerial=0;
+const doom_material_light::ArtworkEmission *wallArtworkEmission(int texture) {
+    const auto found=artworkEmission.find(texture);
+    return found==artworkEmission.end()?nullptr:&found->second;
+}
+
+static void buildArtworkEmission(int texture,const char *name,Image &image,
+        const std::vector<ImmersivePatch> &patches,const std::vector<short> &owners,
+        const std::vector<byte> &mask,const byte *pixels,float legacyWeight) {
+    using namespace doom_material_light;
+    using doom_wall_immersion::LightCast;
+    if(image.explicitEmissionHash||image.switchIndicator||
+        !strncmp(name,"DOORBLU",7)||!strncmp(name,"DOORRED",7)||!strncmp(name,"DOORYEL",7)||
+        strstr(name,"OFF")||patches.empty()||owners.size()!=mask.size()||mask.size()>1024*1024)return;
+    const int rule=Game_GlowKind(name,false);
+    if(rule==DOOM_EMISSIVE_GLASS||rule==DOOM_EMISSIVE_LAVA||rule==DOOM_EMISSIVE_MAGMA||rule==DOOM_EMISSIVE_SLIME)return;
+    auto paintedKind=[](const doom_wall_immersion::PaintedLight &light) {
+        // Only explicitly opted-in blinking regions may use a pulsed profile.
+        if(light.blink!=(light.cast==LightCast::ConsolePulse))return Kind::None;
+        switch(light.cast) {
+        case LightCast::Step: return Kind::ArtworkStep;
+        case LightCast::Accent: return Kind::ArtworkAccent;
+        case LightCast::ConsoleDot: return Kind::ConsoleDot;
+        case LightCast::ConsolePulse: return Kind::ConsolePulse;
+        case LightCast::GreenPixel: return Kind::GreenPixel;
+        case LightCast::ExitDoor: return Kind::ExitDoor;
+        case LightCast::Bookshelf: return Kind::Bookshelf;
+        case LightCast::SecurityStrip: return Kind::SecurityStrip;
+        case LightCast::MiniIndicator: return Kind::MiniIndicator;
+        case LightCast::ScreenText: return Kind::ScreenText;
+        default: return Kind::None;
+        }
+    };
+    bool candidate=false;
+    for(const auto &p:patches) {
+        const auto &a=*p.art;
+        candidate|=a.effect==Effect::SignalLED||a.effect==Effect::RedLED||a.effect==Effect::GreenLED||a.effect==Effect::Fluorescent;
+        if(a.effect==Effect::PaintedLights)for(const auto &l:a.lights)candidate|=paintedKind(l)!=Kind::None;
+    }
+    if(!candidate)return;
+    const int w=image.width,h=image.height;
+    const byte *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
+    std::vector<byte> remaining=mask;
+    ArtworkEmission data;
+    size_t texels=0;
+    bool overflow=false;
+    auto add=[&](Rect bounds,Kind kind,int part,float legacy=0.f,const std::vector<size_t> *component=nullptr) {
+        if(overflow||bounds[2]<=bounds[0]||bounds[3]<=bounds[1])return;
+        ArtworkRegion r;r.kind=kind;r.bounds=bounds;
+        double rgb[3]={};
+        auto accumulateTexel=[&](size_t i) {
+            if(overflow||!remaining[i]||(part>=0&&owners[i]!=part))return;
+            if(++texels>maxArtworkTexels){overflow=true;return;}
+            const int x=int(i%w),y=int(i/w);
+            const auto value=remaining[i];remaining[i]=0;
+            r.texels.push_back({uint16_t(x),uint16_t(y),value});
+            r.full.add({double(value),(x+.5)*value,(y+.5)*value});
+            for(int c=0;c<3;++c)rgb[c]+=palette[pixels[2*i]*3+c]*double(value);
+        };
+        if(component)for(size_t i:*component)accumulateTexel(i);
+        else for(int y=bounds[1];y<bounds[3]&&!overflow;++y)for(int x=bounds[0];x<bounds[2];++x)
+            accumulateTexel(size_t(y)*w+x);
+        if(overflow)return;
+        if(r.full.weight<=0)return;
+        if(data.regions.size()>=maxArtworkRegions){overflow=true;return;}
+        const double peak=std::max({rgb[0],rgb[1],rgb[2],1.0});
+        for(int c=0;c<3;++c)r.color[c]=std::max(.04f,float(rgb[c]/peak));
+        r.weight=legacy>0?legacy:regionWeight(kind,r.full.weight,w,h);
+        data.regions.push_back(std::move(r));
+    };
+    auto addStrip=[&](Rect bounds,Kind kind,int part) {
+        // A long horizontal strip uses two or three independently positioned
+        // samples. Short strips keep one. No synthetic light across gaps.
+        const int pieces=std::clamp((bounds[2]-bounds[0]+23)/24,1,3);
+        for(int j=0;j<pieces;++j) {
+            Rect piece=bounds;
+            piece[0]=bounds[0]+(bounds[2]-bounds[0])*j/pieces;
+            piece[2]=bounds[0]+(bounds[2]-bounds[0])*(j+1)/pieces;
+            add(piece,kind,part);
+        }
+    };
+    // Pixel clusters, not the entire bounding strip, are the light source.
+    // Work only inside the validated region and its still-owned mask texels.
+    auto addComponents=[&](Rect bounds,Kind kind,int part) {
+        const int bw=bounds[2]-bounds[0],bh=bounds[3]-bounds[1];
+        if(bw<=0||bh<=0)return;
+        std::vector<uint8_t> seen(size_t(bw)*bh);
+        std::vector<size_t> component;
+        auto push=[&](int x,int y) {
+            if(x<bounds[0]||x>=bounds[2]||y<bounds[1]||y>=bounds[3])return;
+            const size_t local=size_t(y-bounds[1])*bw+x-bounds[0],i=size_t(y)*w+x;
+            if(seen[local]||!remaining[i]||owners[i]!=part)return;
+            seen[local]=1;component.push_back(i);
+        };
+        for(int y=bounds[1];y<bounds[3]&&!overflow;++y)for(int x=bounds[0];x<bounds[2]&&!overflow;++x) {
+            component.clear();push(x,y);
+            if(component.empty())continue;
+            Rect tight={x,y,x+1,y+1};
+            for(size_t n=0;n<component.size();++n) {
+                const int cx=int(component[n]%w),cy=int(component[n]/w);
+                tight={std::min(tight[0],cx),std::min(tight[1],cy),std::max(tight[2],cx+1),std::max(tight[3],cy+1)};
+                push(cx-1,cy);push(cx+1,cy);push(cx,cy-1);push(cx,cy+1);
+            }
+            add(tight,kind,part,0.f,&component);
+        }
+    };
+    for(const auto &patch:patches) {
+        const auto &a=*patch.art;
+        if(a.effect==Effect::SignalLED||a.effect==Effect::RedLED||a.effect==Effect::GreenLED||a.effect==Effect::Fluorescent) {
+            for(const auto &rect:a.regions) {
+                const Rect bounds=clippedArtwork(patch,rect,w,h);
+                if(a.effect==Effect::Fluorescent) {
+                    const Kind kind=rect[1]>=a.height/2?Kind::ArtworkLowerDiffuser:Kind::ArtworkDiffuser;
+                    addStrip(bounds,kind,patch.part);
+                } else add(bounds,a.effect==Effect::SignalLED?Kind::Signal:Kind::ArtworkIndicator,patch.part);
+            }
+        } else if(a.effect==Effect::PaintedLights) {
+            // Group display text by the upper/lower artwork panel. Use only
+            // texels in the validated text rectangles, not the intervening art.
+            std::array<std::vector<size_t>,2> screenPixels;
+            std::array<Rect,2> screenBounds={{{w,h,0,0},{w,h,0,0}}};
+            for(const auto &light:a.lights) {
+                const Kind kind=paintedKind(light);
+                if(kind==Kind::None)continue;
+                const Rect bounds=clippedArtwork(patch,light.bounds,w,h);
+                if(kind==Kind::ScreenText) {
+                    const int panel=light.bounds[1]>=a.height/2?1:0;
+                    auto &b=screenBounds[panel];
+                    for(int y=bounds[1];y<bounds[3];++y)for(int x=bounds[0];x<bounds[2];++x) {
+                        const size_t i=size_t(y)*w+x;
+                        if(!remaining[i]||owners[i]!=patch.part)continue;
+                        const byte index=pixels[2*i];if(index<light.first||index>light.last)continue;
+                        screenPixels[panel].push_back(i);
+                        b={std::min(b[0],x),std::min(b[1],y),std::max(b[2],x+1),std::max(b[3],y+1)};
+                    }
+                } else if(kind==Kind::GreenPixel||kind==Kind::ConsolePulse)addComponents(bounds,kind,patch.part);
+                else if(artworkProfile(kind).shape==EmitterShape::Strip)addStrip(bounds,kind,patch.part);
+                else add(bounds,kind,patch.part);
+            }
+            for(int panel=0;panel<2;++panel)
+                if(!screenPixels[panel].empty())add(screenBounds[panel],Kind::ScreenText,patch.part,0.f,&screenPixels[panel]);
+        }
+    }
+    if(overflow||data.regions.empty())return;
+    // Preserve the successful v1.2 path for a single signal-only region.
+    if(image.lightMaterial==Kind::Signal&&data.regions.size()==1&&data.regions.front().kind==Kind::Signal)return;
+    // Corrected patches had their entire owned mask cleared before the
+    // validated details were painted. Unpromoted details remain surface-only.
+    for(const auto &patch:patches) {
+        const auto &a=*patch.art;
+        if(a.effect==Effect::RedLED||a.effect==Effect::GreenLED||a.effect==Effect::SignalLED||a.effect==Effect::Fluorescent||a.effect==Effect::PaintedLights) {
+            const auto bounds=clippedArtwork(patch,{0,0,a.width,a.height},w,h);
+            for(int y=bounds[1];y<bounds[3];++y)for(int x=bounds[0];x<bounds[2];++x) {
+                const size_t i=size_t(y)*w+x;if(owners[i]==patch.part)remaining[i]=0;
+            }
+        } else if(a.effect==Effect::FixedSkullSwitch&&!strcmp(a.name,"SW2_2")) {
+            const auto bounds=clippedArtwork(patch,{0,16,a.width,19},w,h);
+            for(int y=bounds[1];y<bounds[3];++y)for(int x=bounds[0];x<bounds[2];++x) {
+                const size_t i=size_t(y)*w+x;
+                if(owners[i]==patch.part&&paintedRedSkullEye(y-patch.placement[1],16,pixels[2*i]))remaining[i]=0;
+            }
+        }
+    }
+    // Preserve the ordinary contribution separately; never average it into
+    // the color or position of an independently classified LED/strip.
+    const double residual=std::accumulate(remaining.begin(),remaining.end(),0.0);
+    if(residual>0&&legacyWeight>0) {
+        const auto kind=classify(rule,false,false,false,false,false,legacyWeight);
+        const double total=std::accumulate(mask.begin(),mask.end(),0.0);
+        if(total>0)add({0,0,w,h},kind,-1,legacyWeight*float(residual/total));
+    }
+    if(overflow)return; // Whole texture falls back, never partial/double emission.
+    size_t bytes=data.regions.capacity()*sizeof(ArtworkRegion);
+    for(const auto &r:data.regions)bytes+=r.texels.capacity()*sizeof(RegionTexel);
+    if(bytes>maxArtworkBytes-artworkBytes)return;
+    data.serial=++artworkSerial;
+    const auto added=artworkEmission.emplace(texture,std::move(data));
+    if(!added.second)return;
+    artworkBytes+=bytes;
+    // Existing lamp discovery, damage and crowding use the Image summary.
+    // It must remain nonzero, but the wall light collector uses only regions.
+    for(const auto &r:added.first->second.regions)image.emissionWeight=std::max(image.emissionWeight,r.weight);
+    if(M_CheckParm((char*)"-signalsourceaudit")) {
+        fprintf(stderr,"Artwork material %s: regions=%zu\n",name,added.first->second.regions.size());
+        for(const auto &r:added.first->second.regions) {
+            const auto p=r.full.center();
+            fprintf(stderr,"  region kind=%u uv=(%.2f,%.2f) weight=%.4f rgb=(%.2f,%.2f,%.2f)\n",unsigned(r.kind),p.x,p.y,r.weight,r.color[0],r.color[1],r.color[2]);
+        }
+    }
+}
+
 // The crawl envelopes are small. Find the largest fully visible rectangle
 // within each one so a partially overpainted body can still host crawlers.
 static Rect visibleCrawlerBounds(Rect bounds,int part,int width,const std::vector<short> &owners) {
@@ -749,6 +945,7 @@ Image &wallImage(int index) {
     int next;bool animated=P_PicAnimationNext(true,index,&next)>0;
     Image &image=speckledPanel(images.emplace(index,upload(w,h,pixels.data(),0,0,glowing?mask.data():nullptr,nullptr,
         glass.empty()?nullptr:glass.data(),true)).first->second,name,false);
+    const float originalEmissionWeight=image.emissionWeight;
     image.signalLED=patchEmission.signal>0;
     const uint64_t surfaceOnly=patchEmission.skullEyes+patchEmission.signal+patchEmission.painted;
     if(patchEmission.led||patchEmission.diffuse||surfaceOnly) {
@@ -765,8 +962,8 @@ Image &wallImage(int index) {
     setWallImmersion(image,patches,owners,frame,frameWidth,frameHeight);
     image.switchIndicator=doom_switch_texture(name);
     classifyEmission(image,name,false,explicitHash,patchEmission);
-    // Promote only single-category artwork. Painted details (including
-    // blinking painted lights) and skull eyes remain surface-only.
+    // Promote only single-category artwork in the legacy summary. Explicit
+    // painted light casts are handled by buildArtworkEmission below.
     // Keep switches, key-door policy and user-supplied masks authoritative.
     if(!explicitHash&&!image.switchIndicator&&
        strncmp(name,"DOORBLU",7)&&strncmp(name,"DOORRED",7)&&strncmp(name,"DOORYEL",7)) {
@@ -781,6 +978,7 @@ Image &wallImage(int index) {
             image.lightMaterial=kind;
         }
     }
+    buildArtworkEmission(index,name,image,patches,owners,mask,pixels.data(),originalEmissionWeight);
     // Optional diagnostic: report the actual composed texture, not just its patch name.
     if(M_CheckParm((char*)"-signalsourceaudit")) {
         const bool signalPatch=std::any_of(patches.begin(),patches.end(),[](const ImmersivePatch &patch) {
@@ -1423,6 +1621,7 @@ Image &corpseDecayImage(int lump,Image &source,int stage,int family,int &key) {
 
 void imagesShutdown() {
     monsterSkinReset();corpseDecayImageReset();monsterEyeInjuryReset();images.clear();
+    artworkEmission.clear();artworkBytes=0;
     treeArtwork={};burningWoodBytes=0;
     skyDepthCache={};skyAtmosphereCache.clear();cloudTexture=nullptr;
 }

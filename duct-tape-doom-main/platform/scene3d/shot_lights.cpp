@@ -188,6 +188,20 @@ static void breakFixture(const SurfaceLight &hit) {
     float now=gameSeconds();
     std::set<std::pair<int,int>> planes;
     std::set<SurfaceLightKey> cells;
+    if(hit.artworkRegion&&hit.key[0]==1) {
+        // Independent cast sources share the original fixture's artwork.
+        // The shader's damage mask is piece/tile based, not region based.
+        // Break the complete wall span and invalidate each of its bake keys.
+        const auto whole=wholePiece(hit.key[1],hit.key[2],hit.key[5]);
+        brokenTiles[whole]={now,hit.x,hit.y,hit.z};
+        brokenPieces.insert(pieceOf(whole));
+        for(const auto &tile:surfaceLights)if(tile.key[0]==1&&tile.key[1]==hit.key[1]&&tile.key[2]==hit.key[2]&&tile.key[5]==hit.key[5]) {
+            brokenTiles[tile.key]={now,tile.x,tile.y,tile.z};cells.insert(surfaceCellOf(tile));
+        }
+        for(const auto &cell:cells)relightBrokenLight(cell);
+        I_AmbienceSilence(hit.x,hit.y,hit.z,96);
+        return;
+    }
     for(const SurfaceLight *tile:fixtureTiles(hit)) {
         brokenTiles[tile->key]={now,tile->x,tile->y,tile->z};
         brokenPieces.insert(pieceOf(tile->key));
