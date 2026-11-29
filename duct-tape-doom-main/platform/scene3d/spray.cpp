@@ -592,6 +592,28 @@ static hellforge::giblets::Artwork featuredGoreArtwork(int type,GoreOutcome outc
     }
 }
 
+static hellforge::giblets::FeaturedPieceSet explosiveAnatomicalPieces(int type) {
+    using namespace hellforge::giblets;
+    FeaturedPieceSet result{};
+    switch(type) {
+    case MT_POSSESSED:case MT_SHOTGUY:
+        result.add(Artwork::Head,Kind::BrainLike);
+        result.add(Artwork::HumanPiece,Kind::Flesh);
+        result.add(Artwork::HumanPiece,Kind::Flesh);
+        result.add(Artwork::SoftOrganic,Kind::Viscera);
+        break;
+    case MT_TROOP:
+        result.add(Artwork::DemonPiece,Kind::Flesh);
+        result.add(Artwork::DemonPiece,Kind::Flesh);
+        result.add(Artwork::HeavyOrganic,Kind::HeavyTissue);
+        result.add(Artwork::SoftOrganic,Kind::Viscera);
+        break;
+    default:
+        break;
+    }
+    return result;
+}
+
 GoreBurstReport goreBurst(const mobj_t &target,float x,float y,float z,float dx,float dy,GoreOutcome outcome,uint64_t discharge,GoreEmission emission) {
     using namespace hellforge::giblets;
     GoreBurstReport report;
@@ -640,6 +662,13 @@ GoreBurstReport goreBurst(const mobj_t &target,float x,float y,float z,float dx,
             burst.softDeformation=settings.goreSoftDeformation;
             if(settings.goreRecognizableGibs&&!medium&&!routine&&(fatal||outcome!=GoreOutcome::None))
                 burst.featuredArtwork=featuredGoreArtwork(target.type,outcome);
+            const bool mixedAnatomy=settings.goreRecognizableGibs&&emission.radial&&
+                emission.nativeExtremeDeath&&emission.tier==GoreTier::Extreme&&fatal&&
+                explosiveAnatomySpecies(target.type);
+            if(mixedAnatomy) {
+                burst.featuredPieces=explosiveAnatomicalPieces(target.type);
+                if(burst.featuredPieces.count>0)burst.featuredArtwork=Artwork::Automatic;
+            }
             burst.presentation=horrorPresentation(emission.tier)*std::clamp(settings.goreImpactStrength,.5f,1.5f);
         }
         burst.radial=emission.radial;
@@ -732,7 +761,7 @@ void addBlastVictim(Blast &blast,const BlastVictim &victim) {
         if(blast.count<blast.victims.size())blast.victims[blast.count++]=victim;
         return;
     }
-    it->after=victim.after;it->damage+=victim.damage;it->extreme=victim.extreme;
+    it->after=victim.after;it->damage+=victim.damage;it->extreme|=victim.extreme;
     it->direct|=victim.direct;it->splash|=victim.splash;
 }
 void finishBlast(Blast &blast,const mobj_t &spot) {
@@ -771,8 +800,10 @@ void finishBlast(Blast &blast,const mobj_t &spot) {
         visual.type=v.type;visual.health=v.after;
         const int share=std::max(1,remaining/int(selected-i));
         const auto origin=gibletBlastOrigin({v.x,v.y,v.z},dx,dy,v.radius*.42f);
+        const bool nativeExtremeDeath=v.before>0&&v.after<=0&&v.extreme&&v.damage>0&&v.lifetime!=0;
+        const GoreEmission emission{tier(v),share,true,v.lifetime,nativeExtremeDeath};
         const auto result=goreBurst(visual,origin.x,origin.y,origin.z,dx,dy,
-                                    GoreOutcome::None,blast.id,{tier(v),share,true,v.lifetime});
+                                    GoreOutcome::None,blast.id,emission);
         remaining-=result.admitted;requested+=result.requested;deduped+=v.direct&&v.splash;
         if(debug)std::fprintf(stderr,"GORE G1.2 id=%llu exp=%llu cause=%s type=%d dmg=%lld hp=%d->%d tier=%u requested=%d admitted=%d dropped=%d path=%s tint=%s origin=%.1f,%.1f,%.1f\n",
             (unsigned long long)result.eventId,(unsigned long long)blast.id,spot.type==MT_BARREL?"barrel":v.direct?"rocket_direct":"rocket_splash",

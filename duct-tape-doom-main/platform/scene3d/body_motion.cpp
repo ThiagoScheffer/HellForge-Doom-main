@@ -320,6 +320,11 @@ static bool gibbed(const mobj_t &thing) {
     int x=thing.info->xdeathstate;
     return x&&(thing.state==&states[x]||thing.state==&states[states[x].nextstate]);
 }
+static bool preferNativeExplosiveDeath(const mobj_t &thing,bool gib,bool blast) {
+    return gib&&blast&&explosiveAnatomySpecies(thing.type)&&horrorGoreEnabled(settings)&&
+           settings.goreFragments&&settings.goreRecognizableGibs&&levelSerial==r_levelserial&&
+           !(thing.flags&MF_NOBLOOD)&&!(criticalVoxelModel&&criticalVoxelModel(thing));
+}
 // The push of this tic: its direction and speed (units per tic).
 static void pushOf(const mobj_t &thing,const Body &before,float hitDx,float hitDy,float &dx,float &dy,float &speed) {
     float mx=units(thing.momx)-before.momx*slide,my=units(thing.momy)-before.momy*slide;
@@ -475,7 +480,8 @@ void watchBodies() {
                 bool shot=hit!=hits.end()&&leveltime-hit->second.tic<=1&&hit->second.count>0;
                 float hitU=-side*units(thing->radius);    // side: in radii, the shooter's left
                 const bool gib=gibbed(*thing);
-                const bool useDoll=ragdolls&&!P_HazardAcidCorpse(thing)&&!hasGoreCorpseAppearance(*thing)&&
+                const bool nativeExplosive=preferNativeExplosiveDeath(*thing,gib,blast);
+                const bool useDoll=!nativeExplosive&&ragdolls&&!P_HazardAcidCorpse(thing)&&!hasGoreCorpseAppearance(*thing)&&
                     (!gib||(blast&&settings.deathBlast))&&
                     startRagdoll(*thing,dx,dy,speed,side,high,shot?z:-1,hitU,blast,fatalHeadshot&&!gib);
                 if(!useDoll)startDeath(*thing,dx,dy,speed,side,high,gib,attack,shot?z:-1,hitU);

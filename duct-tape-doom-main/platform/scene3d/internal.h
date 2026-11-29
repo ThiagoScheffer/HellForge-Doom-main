@@ -805,7 +805,14 @@ struct GoreEmission {
     int limit=12;
     bool radial=false;
     CorpseLifetime lifetime=0;
+    bool nativeExtremeDeath=false;
 };
+inline bool explosiveAnatomySpecies(int type) {
+    switch(type) {
+    case MT_POSSESSED:case MT_SHOTGUY:case MT_TROOP:return true;
+    default:return false;
+    }
+}
 void goreCapture(mobj_t *target,mobj_t *source,fixed_t x,fixed_t y,fixed_t z,
                  fixed_t dx,fixed_t dy,fixed_t slope);
 void goreAfterHit(mobj_t *target,mobj_t *source,int kind,int healthAfter,int extreme,int healthLoss);

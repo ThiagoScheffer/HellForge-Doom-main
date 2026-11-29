@@ -57,6 +57,7 @@ lightning, and corpse reactions.
 
 | Highlight | What changes in the game |
 | :--- | :--- |
+| **[Demons Immersion 1.0](#demons-immersion-10)** | Nearby Cacodemons leave blue saliva streaks and small floor pools, charging Cacodemons puff blue vapor, and nearby Pain Elementals shed mouth embers. |
 | **[Smart Persistent Lighting Cache 2.0](#smart-persistent-lighting-cache-20--m1)** | Compatible lighting stages restore on restart, save load, and map revisit. The loading screen distinguishes cache restoration from baking. |
 | **[Universal Atmospheric Fog](#universal-atmospheric-fog--sprite-and-voxel-coverage)** | Outdoor sprites and voxels receive the active haze at their world position. Indoor exposure follows the same sector rules as nearby geometry. |
 | **[Lightning Bolt Visibility 1.1](#lightning-bolt-visibility-11)** | Branching bolts stay readable across two pulses and a short fade, including when the diffuse flash subsides. |
@@ -170,6 +171,16 @@ of the ragdoll appearance bridge have not yet been confirmed in the public sourc
 snapshot used for this README update. In particular, the optional Lost Soul skull
 and smoke effect is not listed as a confirmed feature here. The latest local test
 acceptance is not a claim of exhaustive compatibility or performance certification.
+
+### Explosive Dismemberment 1.0
+
+With Horror mode, flying fragments and Recognizable Gibs enabled, supported
+explosions that trigger native extreme deaths use recognizable anatomy in up to
+four existing giblet slots. Zombiemen and Shotgun Guys can scatter a head, two
+human legs and soft tissue. Imps can scatter two demon legs plus heavy and soft
+tissue. All pieces share the existing fragment limits and physics solver.
+Pinky retains its existing explosive viscera. Full Pinky fragmentation and
+ordinary limb removal remain outside this version.
 
 ### Recommended immersion setup
 
@@ -621,6 +632,26 @@ Windows/Vulkan captures checked the pulse and fade.
   by this narrowly scoped repair.
 - Both fixes change **shader source**: run `Recompile-Shaders.bat` before
   `Build-Hellforge.bat` so updated shader binaries are embedded in the engine.
+
+#### Demons Immersion 1.0
+
+Enable **F4 → Monsters → Demons Immersion** in the accelerated renderer. The
+master switch defaults to off. Each of the three cosmetic effects has its own
+switch, enabled by default.
+
+- **Cacodemon saliva.** An idle or chasing Cacodemon releases up to three blue
+  drips that slide down its mouth and leave skin streaks. Drops that land on
+  supported floors form small pools that fade out in the last four seconds
+  of their 16-second lifetime.
+- **Cacodemon attack vapor.** Small translucent blue puffs escape the mouth
+  during the attack charge.
+- **Pain Elemental mouth embers.** Orange sparks and brief flames escape
+  between the teeth while the monster idles or chases.
+
+The effects use verified front-facing stock sprites and preserve gameplay.
+Saliva and embers fade with player distance from 192 to 256 map units. The
+feature runs only below the engine's 400-monster count and caps each scene
+build at 24 demons and 512 additional pixel blocks.
 
 #### Progressive Monster Skin Damage
 

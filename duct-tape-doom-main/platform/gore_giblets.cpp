@@ -94,6 +94,8 @@ int System::emit(const Burst &request) {
     const size_t limit=std::min<size_t>(MaxPieces,request.maxActive);
     const float response=std::clamp(request.presentation,0.f,1.f);
     const int count = std::min<int>(MaxPiecesPerBurst, request.pieces);
+    const int featuredCount = std::min<int>(request.featuredPieces.count,
+                                           request.featuredPieces.pieces.size());
     for (int i = 0; i < count; ++i) {
         Piece *free=nullptr;
         if(active<limit) {
@@ -107,7 +109,17 @@ int System::emit(const Burst &request) {
         *free=Piece{};
         free->sticky=request.sticky;
         free->softDeformation=request.softDeformation;
-        const auto kind=request.kind==Kind::BrainLike&&i%3==2?Kind::Flesh:request.kind;
+        Kind kind=request.kind==Kind::BrainLike&&i%3==2?Kind::Flesh:request.kind;
+        Artwork artwork=Artwork::Automatic;
+        if(added<featuredCount) {
+            const auto &featured=request.featuredPieces.pieces[added];
+            if(compatibleArtwork(featured.artwork,featured.kind)) {
+                kind=featured.kind;
+                artwork=featured.artwork;
+            }
+        } else if(featuredCount==0&&added==0&&compatibleArtwork(request.featuredArtwork,kind)) {
+            artwork=request.featuredArtwork;
+        }
         const Material m=material(kind);
         const float speed = between(rng, 95.0f, 215.0f)*intensity;
         const float scatter=request.radial?1.65f:.50f;
@@ -125,8 +137,7 @@ int System::emit(const Burst &request) {
         free->lifespan = request.brief?1.2f:m.lifetime + between(rng,-0.3f,0.5f);
         free->brief=request.brief;
         free->kind = kind;
-        if(added==0&&compatibleArtwork(request.featuredArtwork,kind))
-            free->artwork=request.featuredArtwork;
+        free->artwork = artwork;
         free->tint = request.tint;
         free->variant = std::uint8_t(random32(rng)%8);
         free->contacts = 0;

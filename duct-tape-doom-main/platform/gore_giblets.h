@@ -29,6 +29,26 @@ constexpr bool compatibleArtwork(Artwork artwork,Kind kind) {
     default:return false;
     }
 }
+
+inline constexpr std::size_t MaxFeaturedPieces = 4;
+
+struct FeaturedPiece {
+    Artwork artwork = Artwork::Automatic;
+    Kind kind = Kind::Flesh;
+};
+
+struct FeaturedPieceSet {
+    std::array<FeaturedPiece, MaxFeaturedPieces> pieces{};
+    std::uint8_t count = 0;
+
+    constexpr bool add(Artwork artwork, Kind kind) {
+        if (count >= pieces.size() || !compatibleArtwork(artwork, kind))
+            return false;
+        pieces[count++] = {artwork, kind};
+        return true;
+    }
+};
+
 enum class Tint : std::uint8_t { Red, Blue, Green, PaleBone };
 enum class Attachment : std::uint8_t { None, Wall };
 enum class Surface : std::uint8_t { Wall, Floor, Ceiling, Liquid, Sky, Void };
@@ -105,6 +125,7 @@ struct Burst {
     bool sticky=false,softDeformation=false;
     float presentation=0.f;
     Artwork featuredArtwork=Artwork::Automatic;
+    FeaturedPieceSet featuredPieces{};
 };
 
 struct Visual {
