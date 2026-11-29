@@ -307,7 +307,9 @@ also add dripping bloody
  improve the Eyes to be more realistic immersion, similar to the improved sw2_6 Eye effect, but matches with the demon marble wall.		
 sw2_7 sw2_8	 sw2_1 sw2_2 sw2_4 - create realistc horror Eyes blinking to these demon skulls like switches.
 snak7_1	 and snak8_1 - textures that lookis like a living intestine bows or tentacles - give some horror moving like it is alive, intestine bows.
-	
+
+
+sw2_7 sw2_1 -> need to improve the Eye follow player - too weak
 	
 
 fix foggy deimos decorations not immerse into the Foggy
@@ -475,7 +477,12 @@ check("splashes","Splashes",&s.splashes,"Ripple rings where things land, wade or
 					we could link it to create a nice bubble out and a better ripples effect that matches it, also move options
 like bubble acid and lava to the correct liquid settings, since it affect liquids.
 					
-					
+quick just: make the pupils of this texture sw2_7 to follow the player like the sw2_8
+
+Liquid footsteps not working: fwater1,blood1,  what pools a
+
+emissive text improvement:
+rw33_2 - eletric walltexture: add a red soft blinking effect to the red dot like a signal.
 
 optimization:
 whem monster respawn or ressurect - clean blood to free memory

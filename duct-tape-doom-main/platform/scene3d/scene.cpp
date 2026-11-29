@@ -657,13 +657,6 @@ static bool poolWallGlow(int texture) {
            Game_AmbientWall(name)==AMBIENT_SLIMEFALL||strncmp(name,"LAVA",4)==0||
            strncmp(name,"BLAVA",5)==0||strncmp(name,"BFALL",5)==0;
 }
-static unsigned liquidBubbleMaterial(int pic) {
-    if(pic<0||pic>=numflats)return LS_LIQUID_NONE;
-    const char *name=lumpinfo[firstflat+pic].name;
-    if(!strncmp(name,"NUKAGE",6)&&name[6]>='1'&&name[6]<='3'&&name[7]==0)return LS_LIQUID_ACID;
-    if(!strncmp(name,"LAVA",4)&&name[4]>='1'&&name[4]<='4'&&name[5]==0)return LS_LIQUID_LAVA;
-    return LS_LIQUID_NONE;
-}
 
 // Binds a batch texture with its next animation frame and crossfade amount.
 // The engine switches frames before leveltime++, so the phase uses leveltime-1.
@@ -708,13 +701,6 @@ SurfaceBinding surfaceBinding(int key) {
         const player_t &viewer=players[consoleplayer];
         if(const mobj_t *player=viewer.mo)
             binding.wallEyeViewer={units(player->x),units(player->y),units(viewer.viewz),1};
-    }
-    if(settings.livingSurfaces&&flat&&speed>0&&floor==1.f) {
-        const unsigned kind=liquidBubbleMaterial(pic);
-        const bool enabled=(kind==LS_LIQUID_ACID&&settings.textureAcidBubbles)||
-                           (kind==LS_LIQUID_LAVA&&settings.textureLavaBubbles);
-        if(enabled&&kind==liquidBubbleMaterial(nextPic))
-            metadata|=kind<<LS_LIQUID_SHIFT;
     }
     binding.frameMean[3]=(float)metadata;
     static unsigned meanLevel=~0u;

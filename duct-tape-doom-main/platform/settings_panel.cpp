@@ -44,8 +44,8 @@ const char *effectCost(const char *key) {
         {"environment_budget","BOUNDED COST: 64 / 128 / 256 extra dust particles."},
         {"electrical_damage","BOUNDED COST: 16 faults, at most two flashes per tic."},
         {"shore_ripples","HIGH COST: many shoreline particles. Off by default."},
-        {"texture_acid_bubbles","GPU COST: procedural detail on nearby animated nukage floors."},
-        {"texture_lava_bubbles","GPU COST: procedural detail on nearby animated lava floors."},
+        {"texture_acid_bubbles","BOUNDED CPU GEOMETRY: acid and lava share up to 32 nearby bubbles and 1,536 pixel blocks per frame."},
+        {"texture_lava_bubbles","BOUNDED CPU GEOMETRY: acid and lava share up to 32 nearby bubbles and 1,536 pixel blocks per frame."},
         {"immersive_sky","GPU COST: adds cloud texture fetches and procedural horizon shading for sky pixels."},
         {"environmental_footprints","BOUNDED COST: one player trail, sharing a 96-print limit with corpse-pool tracks."},
         {"decoration_ambience","BOUNDED COST: only maps with fewer than 200 spawned monsters; 12 bodies, 48 flies and 24 worms maximum."},
@@ -482,12 +482,6 @@ std::vector<OptionTab> optionTabs(Settings &s) {
                     [](const Settings &d){return d.livingSurfaces!=0;}),
                 check("texture_reactive_eyes","Reactive Demon Eyes",&s.textureReactiveEyes,
                     "Selected demon faces open their eyes as the player approaches.",
-                    [](const Settings &d){return d.livingSurfaces!=0;}),
-                check("texture_acid_bubbles","Acid bubbles",&s.textureAcidBubbles,
-                    "Small procedural bubbles form and pop on animated nukage floors, leaving subtle surface ripples.",
-                    [](const Settings &d){return d.livingSurfaces!=0;}),
-                check("texture_lava_bubbles","Lava bubbles",&s.textureLavaBubbles,
-                    "Slow molten bubbles rise and rupture on animated lava floors, with subtle hot rims and surface ripples.",
                     [](const Settings &d){return d.livingSurfaces!=0;})}},
             {"Glow",{
                 check("emissive","Emissive textures",&s.emissive,
@@ -804,7 +798,11 @@ std::vector<OptionTab> optionTabs(Settings &s) {
                     "slow broad ones on nukage and slime, slow glowing ones on lava, a still dark line on blood."),
                 check("liquid_projectile_impacts","Liquid projectile bursts",&s.liquidProjectileImpacts,"Projectiles hitting liquid throw colored spray and wall drips instead of a fireball. Rockets make large plumes; other projectiles make smaller splashes. Requires Splashes.",[](const Settings &d){return d.splashes!=0;}),
                 check("splashes","Splashes",&s.splashes,"Ripple rings where things land, wade or are shot in liquids, and spouts where shots and projectiles hit them. "
-                    "Things standing in liquids sink in; nukage, slime, blood and lava splash thick and bubble.")}}}},
+                    "Things standing in liquids sink in, and blood and slime bubble. Acid and lava bubbling have separate controls."),
+                check("texture_acid_bubbles","Acid bubbles",&s.textureAcidBubbles,
+                    "Animated acid bubbles rise and pop, throwing droplets and expanding ripples."),
+                check("texture_lava_bubbles","Lava bubbles",&s.textureLavaBubbles,
+                    "Slow molten bubbles rise and burst, leaving broad glowing ripples.")}}}},
         {"Sound",{
             {"Music",{
                 choice("music_device","Music",&s.musicDevice,

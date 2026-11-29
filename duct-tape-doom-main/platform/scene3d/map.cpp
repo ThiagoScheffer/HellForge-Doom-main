@@ -132,6 +132,17 @@ int liquidLook(int pic) {
     }
     return looks[pic];
 }
+BubbleMaterial liquidBubbleMaterial(int pic) {
+    const int look=liquidLook(pic);
+    if(look==LIQUID_LOOK_NONE||look==LIQUID_LOOK_WATER)return BubbleMaterial::None;
+    if(look==LIQUID_LOOK_HOT)return BubbleMaterial::Lava;
+    if(look==LIQUID_LOOK_THICK) {
+        const char *name=lumpinfo[firstflat+pic].name;
+        if(!strncmp(name,"NUKAGE",6)&&name[6]>='1'&&name[6]<='3'&&name[7]==0)
+            return BubbleMaterial::Acid;
+    }
+    return BubbleMaterial::Other;
+}
 bool iceFlat(int pic) {
     static std::vector<signed char> ice;
     if(pic<0||pic>=numflats)return false;

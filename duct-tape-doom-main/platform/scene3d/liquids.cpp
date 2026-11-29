@@ -418,9 +418,8 @@ void buildRings(Uniforms &camera) {
 }
 
 // A thick liquid's color for its bubbles and collars: the brightest of a few
-// texels of its flat picked by hash, lit like the spouts at (x,y,z).
-std::array<float,3> gooColor(int sector,uint32_t seed,float x,float y,float z,const Uniforms &camera) {
-    Image &flat=lumpImage(firstflat+flattranslation[sectors[sector].floorpic],true);
+// texels of its flat picked by hash.
+static std::array<float,3> gooAlbedo(const Image &flat,uint32_t seed) {
     const byte *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
     int best=0,bestSum=-1;
     for(int k=0;k<4;++k) {
@@ -428,33 +427,222 @@ std::array<float,3> gooColor(int sector,uint32_t seed,float x,float y,float z,co
         int index=flat.pixels[2*texel],sum=palette[index*3]+palette[index*3+1]+palette[index*3+2];
         if(sum>bestSum){bestSum=sum;best=index;}
     }
-    float light=liquidLight(sector,flat,x,y,z,camera);
-    return {std::min(1.0f,palette[best*3]/255.0f*light*1.15f),std::min(1.0f,palette[best*3+1]/255.0f*light*1.15f),std::min(1.0f,palette[best*3+2]/255.0f*light*1.15f)};
+    return {palette[best*3]/255.0f,palette[best*3+1]/255.0f,palette[best*3+2]/255.0f};
 }
-// Bubbles on thick liquids near the eye, stateless like the dust: about a
-// third of the 32-unit cells over them bubble once every few seconds, at a
-// new spot each time. A bubble domes up in three steps, hangs, then bursts
-// into four specks and a small dotted ring. Tic-stepped.
+std::array<float,3> gooColor(int sector,uint32_t seed,float x,float y,float z,const Uniforms &camera) {
+    Image &flat=lumpImage(firstflat+flattranslation[sectors[sector].floorpic],true);
+    auto color=gooAlbedo(flat,seed);
+    const float light=liquidLight(sector,flat,x,y,z,camera);
+    for(float &c:color)c=std::min(1.0f,c*light*1.15f);
+    return color;
+}
+
+struct BubbleStyle {
+    float diameter,height,growthTime,popTime,rippleLife,rippleReach,particleSize;
+    int particles;
+};
+constexpr BubbleStyle acidStyle{8.f,4.f,.85f,.25f,.60f,14.f,1.5f,4};
+constexpr BubbleStyle lavaStyle{12.f,6.f,1.35f,.35f,.90f,18.f,2.f,6};
+
+struct Bubble {
+    int sector;
+    uint32_t seed;
+    float x,y,floor,distanceSq,age;
+    const BubbleStyle *style;
+};
+
+struct BubbleEdge { float ax,ay,bx,by; };
+
+static std::vector<BubbleEdge> bubbleEdges(const Bubble &bubble,float reach) {
+    const sector_t &sector=sectors[bubble.sector];
+    std::vector<BubbleEdge> edges;
+    for(int j=0;j<sector.linecount;++j) {
+        const line_t &line=*sector.lines[j];
+        if(line.frontsector==&sector&&line.backsector==&sector&&
+           line.sidenum[0]>=0&&line.sidenum[1]>=0&&
+           !sides[line.sidenum[0]].midtexture&&!sides[line.sidenum[1]].midtexture)continue;
+        const float ax=units(line.v1->x),ay=units(line.v1->y);
+        const float bx=units(line.v2->x),by=units(line.v2->y);
+        if(bubble.x+reach<std::min(ax,bx)||bubble.x-reach>std::max(ax,bx)||
+           bubble.y+reach<std::min(ay,by)||bubble.y-reach>std::max(ay,by))continue;
+        edges.push_back({ax,ay,bx,by});
+    }
+    return edges;
+}
+
+// Keep the radial path and the block footprint on this pool, including
+// where several BSP leaves make up one sector or a wall divides the sector.
+static bool bubbleBlockSupported(const Bubble &bubble,const std::vector<BubbleEdge> &edges,float x,float y,float padding) {
+    const sector_t &sector=sectors[bubble.sector];
+    if(R_PointInSubsector(fixed_t(x*FRACUNIT),fixed_t(y*FRACUNIT))->sector!=&sector||
+       SV_Edited(x,y,bubble.floor-1))return false;
+    const float dx=x-bubble.x,dy=y-bubble.y;
+    for(const auto &[ax,ay,bx,by]:edges) {
+        const float ex=bx-ax,ey=by-ay,lengthSq=ex*ex+ey*ey;
+        if(lengthSq==0)continue;
+        const float u=std::clamp(((x-ax)*ex+(y-ay)*ey)/lengthSq,0.f,1.f);
+        const float nearX=x-(ax+u*ex),nearY=y-(ay+u*ey);
+        if(nearX*nearX+nearY*nearY<padding*padding)return false;
+        const float det=dx*ey-dy*ex;
+        if(std::abs(det)<1e-6f)continue;
+        const float ox=ax-bubble.x,oy=ay-bubble.y;
+        const float along=(ox*ey-oy*ex)/det,edge=(ox*dy-oy*dx)/det;
+        if(along>=0&&along<=1&&edge>=0&&edge<=1)return false;
+    }
+    return true;
+}
+
+static void drawOrdinaryBubble(const Bubble &bubble,const Uniforms &camera) {
+    const int i=bubble.sector;
+    const uint32_t seed=bubble.seed;
+    const float x=bubble.x,y=bubble.y,floor=bubble.floor,s=bubble.age;
+    if(s<1.15f) {
+        float step=s<0.3f?1:s<0.6f?2:3;
+        pixelBlock(crestVertices,camera,x,y,floor+0.2f,1.6f*step,s<0.9f?0.6f:0.8f,crestOf(i,0.5f+0.5f*s/1.15f),true,nullptr,false,&crestCells);
+        return;
+    }
+    const auto color=gooColor(i,seed,x,y,floor,camera);
+    const float q=(s-1.15f)/0.25f,r=2+8*q,z=floor+0.2f+5*std::sin(doomPi*q);
+    const auto edges=bubbleEdges(bubble,r+.6f);
+    for(int k=0;k<4;++k) {
+        const float px=x+(k&1?r:-r)*0.7f,py=y+(k&2?r:-r)*0.7f;
+        if(bubbleBlockSupported(bubble,edges,px,py,.6f))
+            pixelBlock(particleVertices,camera,px,py,z,1.2f,1,color,false,&color);
+    }
+    const auto ring=crestOf(i,1-q);
+    for(int k=0;k<8;++k) {
+        if(hashUnit(k,(int)seed,seed^7u)<q)continue;
+        const float angle=(k+0.5f)*doomPi/4;
+        const float px=x+std::cos(angle)*r,py=y+std::sin(angle)*r;
+        if(bubbleBlockSupported(bubble,edges,px,py,.6f))
+            pixelBlock(crestVertices,camera,px,py,floor+0.2f,1.2f,1,ring,true,nullptr,false,&crestCells);
+    }
+}
+
+static void drawStyledBubble(const Bubble &bubble,const Uniforms &camera,int &blocks,bool trailing) {
+    const int i=bubble.sector;
+    const uint32_t seed=bubble.seed;
+    const float x=bubble.x,y=bubble.y,floor=bubble.floor,age=bubble.age;
+    const auto &style=*bubble.style;
+    const float rippleAge=age-(trailing?style.rippleLife*.22f:0.f);
+    const float q=std::clamp(rippleAge/style.rippleLife,0.f,1.f);
+    const float strength=(1.f-q)*(trailing?.5f:1.f);
+    if(trailing&&(rippleAge<0||strength<.125f))return;
+
+    const float variation=.85f+.30f*hashUnit(0,0,seed);
+    const float diameter=style.diameter*variation,height=style.height*variation;
+    const float surface=floor+decalLift(x,y,camera)+.1f;
+    const float ceiling=ceilZ(&sectors[i]);
+    const float radius=diameter*.5f+style.rippleReach*q;
+    const float width=1.5f+radius*.04f;
+    const float centerDepth=(x-camera.eye[0])*camera.forward[0]+(y-camera.eye[1])*camera.forward[1]+(surface-camera.eye[2])*camera.forward[2];
+    const float pixelScale=100*camera.projection[1];
+    const float reach=std::max(radius+width*.5f,diameter)+2.f;
+    const auto edges=bubbleEdges(bubble,reach+std::max(centerDepth+reach,0.f)/pixelScale);
+    auto put=[&](float px,float py,float z,float size,float tall,const std::array<float,3> &color,
+                 const std::array<float,3> *albedo,bool resting) {
+        if(blocks==0||z+size*tall*(resting?1.f:.5f)>=ceiling)return;
+        const float depth=(px-camera.eye[0])*camera.forward[0]+(py-camera.eye[1])*camera.forward[1]+(z-camera.eye[2])*camera.forward[2];
+        if(depth<4)return;
+        const float pixel=depth/pixelScale;
+        if(!bubbleBlockSupported(bubble,edges,px,py,size*.5f+pixel))return;
+        auto &vertices=albedo?particleVertices:crestVertices;
+        const size_t before=vertices.size();
+        pixelBlock(vertices,camera,px,py,z,size,tall,color,resting,albedo,albedo!=nullptr,albedo?nullptr:&crestCells);
+        if(vertices.size()!=before)--blocks;
+    };
+
+    if(!trailing&&(age<0||age<style.popTime)) {
+        Image &flat=lumpImage(firstflat+flattranslation[sectors[i].floorpic],true);
+        const auto sampled=gooAlbedo(flat,seed);
+        const auto &base=sectorMist[i].color;
+        const auto &brightest=brightestColor(flat);
+        std::array<float,3> lower,body,highlight;
+        for(int c=0;c<3;++c) {
+            lower[c]=base[c]*.65f;
+            body[c]=base[c]*.25f+sampled[c]*.75f;
+            highlight[c]=body[c]*.30f+brightest[c]*.70f;
+        }
+        auto drop=[&](float px,float py,float z,float width,float tall,const std::array<float,3> &albedo,bool resting) {
+            const float light=liquidLight(i,flat,px,py,z,camera);
+            std::array<float,3> lit;
+            for(int c=0;c<3;++c)lit[c]=std::min(1.f,albedo[c]*light);
+            put(px,py,z,width,tall,lit,&albedo,resting);
+        };
+        if(age<0) {
+            const float growth=1.f+age/(style.growthTime*(.9f+.2f*hashUnit(1,0,seed)));
+            const float swell=.25f+.75f*growth;
+            const float w=diameter*swell,h=height*swell;
+            // Move each overlapping layer slightly toward the eye for depth testing.
+            const float dx=camera.forward[0]*.2f,dy=camera.forward[1]*.2f;
+            drop(x,y,surface,w*.86f,h*.45f/(w*.86f),lower,true);
+            drop(x-dx,y-dy,surface+h*.16f,w,h*.66f/w,body,true);
+            drop(x-2*dx-camera.right[0]*w*.13f,y-2*dy-camera.right[1]*w*.13f,
+                 surface+h*.65f,w*.42f,h*.35f/(w*.42f),highlight,true);
+            return;
+        }
+        const float q=age/style.popTime;
+        for(int k=0;k<style.particles;++k) {
+            const float angle=2*doomPi*(k+hashUnit(k,2,seed))/style.particles;
+            const float r=diameter*(.18f+.65f*q)*(.8f+.4f*hashUnit(k,3,seed));
+            const float arc=height*(.65f+.35f*hashUnit(k,4,seed));
+            const float z=surface+(1.f-q)*(height*.6f+4.f*arc*q);
+            drop(x+std::cos(angle)*r,y+std::sin(angle)*r,z,style.particleSize*(1.f-.45f*q),1.f,highlight,false);
+        }
+    }
+
+    if(rippleAge<0||strength<.125f)return;
+    const int points=std::clamp(int(2.f*doomPi*radius/std::max(width*.8f,1.f)),12,64);
+    if(points>blocks)return;
+    const auto tint=crestOf(i,strength);
+    for(int k=0;k<points;++k) {
+        const float angle=k*2*doomPi/points;
+        put(x+std::cos(angle)*radius,y+std::sin(angle)*radius,surface,width,.6f,tint,nullptr,true);
+    }
+}
+
+// About a third of the 32-unit cells bubble every few seconds, with a new
+// position each cycle. Both the pop and its crests are rebuilt from game time.
 void buildBubbles(const Uniforms &camera) {
-    if(!settings.splashes||camera.effects[2]!=0||sectorMist.size()!=(size_t)numsectors)return;
+    if((!settings.splashes&&!settings.textureAcidBubbles&&!settings.textureLavaBubbles)||
+       camera.effects[2]!=0||sectorMist.size()!=(size_t)numsectors)return;
     constexpr float cell=32,reach=640;
-    float now=std::floor(gameSeconds()*TICRATE)/TICRATE;
+    constexpr int gridWidth=2*int(reach/cell)+1,maxStyled=32;
+    const float now=std::floor(gameSeconds()*TICRATE)/TICRATE;
+    const int minX=int(std::floor((camera.eye[0]-reach)/cell)),maxX=minX+gridWidth-1;
+    const int minY=int(std::floor((camera.eye[1]-reach)/cell)),maxY=minY+gridWidth-1;
+    std::array<bool,gridWidth*gridWidth> accepted{};
+    std::vector<Bubble> styled;
     for(int i=0;i<numsectors;++i) {
-        if(!sectorMist[i].thick||sectors[i].floorpic==skyflatnum)continue;
-        float floor=floorZ(&sectors[i]);
-        if(camera.eye[2]<floor+1)continue;
+        const sector_t &sector=sectors[i];
+        if(!sectorMist[i].thick||sector.floorpic==skyflatnum)continue;
+        const auto material=liquidBubbleMaterial(sector.floorpic);
+        if(material==BubbleMaterial::None)continue;
+        const bool acid=material==BubbleMaterial::Acid,lava=material==BubbleMaterial::Lava;
+        const bool enabled=acid?settings.textureAcidBubbles!=0:
+                           lava?settings.textureLavaBubbles!=0:settings.splashes!=0;
+        if(!enabled)continue;
+        const BubbleStyle *style=acid?&acidStyle:lava?&lavaStyle:nullptr;
+        const float floor=floorZ(&sector);
+        if(camera.eye[2]<floor+1||ceilZ(&sector)<=floor)continue;
         for(int leaf:sectorFloors[i]) {
             const auto &b=floorBounds[leaf];const auto &poly=floors[leaf];
             if(poly.size()<3)continue;
             float dx=std::max({b[0]-camera.eye[0],0.0f,camera.eye[0]-b[2]}),dy=std::max({b[1]-camera.eye[1],0.0f,camera.eye[1]-b[3]});
-            if(std::hypot(dx,dy)>reach)continue;
-            for(int gy=(int)std::floor(b[1]/cell);gy<=(int)std::floor(b[3]/cell);++gy)
-            for(int gx=(int)std::floor(b[0]/cell);gx<=(int)std::floor(b[2]/cell);++gx) {
+            if(dx*dx+dy*dy>reach*reach)continue;
+            const int left=std::max(minX,int(std::floor(b[0]/cell))),right=std::min(maxX,int(std::floor(b[2]/cell)));
+            const int bottom=std::max(minY,int(std::floor(b[1]/cell))),top=std::min(maxY,int(std::floor(b[3]/cell)));
+            for(int gy=bottom;gy<=top;++gy)
+            for(int gx=left;gx<=right;++gx) {
+                bool &used=accepted[(gy-minY)*gridWidth+(gx-minX)];
+                if(used)continue;
                 if(hashUnit(gx,gy,0xb0b1u)>0.35f)continue;
                 float period=2.5f+4*hashUnit(gx,gy,0xb0b2u),clock=now+hashUnit(gx,gy,0xb0b3u)*period;
-                int cycle=(int)std::floor(clock/period);float s=clock-cycle*period;
-                if(s>=1.4f)continue;
-                uint32_t seed=(uint32_t)cycle*2654435761u^(uint32_t)(gx*73856093)^(uint32_t)(gy*19349663);
+                const int cycle=int(std::floor(clock/period));
+                const uint32_t seed=uint32_t(cycle)*2654435761u^uint32_t(gx)*73856093u^uint32_t(gy)*19349663u;
+                const float growth=style?style->growthTime*(.9f+.2f*hashUnit(1,0,seed)):0.f;
+                const float age=clock-cycle*period-growth;
+                if(age>=(style?style->rippleLife:1.4f))continue;
                 float x=(gx+0.15f+0.7f*hashUnit(gx,gy,seed))*cell,y=(gy+0.15f+0.7f*hashUnit(gx,gy,seed^1u))*cell;
                 if(x<b[0]||x>b[2]||y<b[1]||y>b[3])continue;
                 bool inside=true;
@@ -462,28 +650,32 @@ void buildBubbles(const Uniforms &camera) {
                     Point a=poly[n],c=poly[(n+1)%poly.size()];
                     inside=(c.x-a.x)*(y-a.y)-(c.y-a.y)*(x-a.x)>=0;
                 }
-                if(!inside||std::hypot(x-camera.eye[0],y-camera.eye[1])>reach)continue;
-                auto color=gooColor(i,seed,x,y,floor,camera);
-                // The dome and the ring it leaves lie on the surface: crests,
-                // the liquid as drawn made brighter (crestOf). The droplets
-                // thrown up keep the goo's own color.
-                if(s<1.15f) {
-                    float step=s<0.3f?1:s<0.6f?2:3;
-                    pixelBlock(crestVertices,camera,x,y,floor+0.2f,1.6f*step,s<0.9f?0.6f:0.8f,crestOf(i,0.5f+0.5f*s/1.15f),true,nullptr,false,&crestCells);
-                } else {
-                    float q=(s-1.15f)/0.25f,r=2+8*q,z=floor+0.2f+5*std::sin(doomPi*q);
-                    for(int k=0;k<4;++k)
-                        pixelBlock(particleVertices,camera,x+(k&1?r:-r)*0.7f,y+(k&2?r:-r)*0.7f,z,1.2f,1,color,false,&color);
-                    auto ring=crestOf(i,1-q);
-                    for(int k=0;k<8;++k) {
-                        if(hashUnit(k,(int)seed,seed^7u)<q)continue;
-                        float angle=(k+0.5f)*doomPi/4;
-                        pixelBlock(crestVertices,camera,x+std::cos(angle)*r,y+std::sin(angle)*r,floor+0.2f,1.2f,1,ring,true,nullptr,false,&crestCells);
-                    }
-                }
+                if(!inside)continue;
+                const float cx=x-camera.eye[0],cy=y-camera.eye[1],cz=floor-camera.eye[2];
+                const float distanceSq=cx*cx+cy*cy;
+                if(distanceSq>reach*reach||R_PointInSubsector(fixed_t(x*FRACUNIT),fixed_t(y*FRACUNIT))->sector!=&sector||
+                   SV_Edited(x,y,floor-1))continue;
+                used=true;
+                const Bubble bubble{i,seed,x,y,floor,distanceSq,age,style};
+                if(!style) {drawOrdinaryBubble(bubble,camera);continue;}
+
+                // Allow for the expanding crest when testing the camera bounds.
+                constexpr float margin=28.f;
+                const float depth=cx*camera.forward[0]+cy*camera.forward[1]+cz*camera.forward[2]+margin;
+                const float side=cx*camera.right[0]+cy*camera.right[1]+cz*camera.right[2];
+                const float up=cx*camera.up[0]+cy*camera.up[1]+cz*camera.up[2];
+                if(depth>=4&&std::abs(side)<=depth/camera.projection[0]+margin&&
+                   std::abs(up)<=depth/camera.projection[1]+margin)styled.push_back(bubble);
             }
         }
     }
+    const auto end=styled.begin()+std::min(styled.size(),size_t(maxStyled));
+    std::partial_sort(styled.begin(),end,styled.end(),[](const Bubble &a,const Bubble &b) {
+        return a.distanceSq<b.distanceSq;
+    });
+    int blocks=1536;
+    for(auto it=styled.begin();it!=end&&blocks>0;++it)drawStyledBubble(*it,camera,blocks,false);
+    for(auto it=styled.begin();it!=end&&blocks>0;++it)drawStyledBubble(*it,camera,blocks,true);
 }
 void splashesShutdown() {runoffs.clear();splashWatch.clear();rings.clear();spouts.clear();plunges.clear();liquidDrops.clear();liquidRuns.clear();liquidBlasts.clear();liquidBlastLevel=~0u;liquidBlastTic=-1;}
 } // namespace doom3d

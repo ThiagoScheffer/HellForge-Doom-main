@@ -914,6 +914,8 @@ void doorDamage(line_t *line,int side,fixed_t x,fixed_t y,fixed_t z,int broken);
 bool bodySplash(float x,float y,float fall,float mass,float radius);
 void watchSplashes();
 void buildRings(Uniforms &camera);
+enum class BubbleMaterial { None, Other, Acid, Lava };
+BubbleMaterial liquidBubbleMaterial(int pic);
 float liquidLight(int sector,Image &flat,float x,float y,float z,const Uniforms &camera);
 std::array<float,3> gooColor(int sector,uint32_t seed,float x,float y,float z,const Uniforms &camera);
 void buildBubbles(const Uniforms &camera);
