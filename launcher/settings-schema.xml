@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="6a7092ff1adc7390923790c246d384e1ae15961bb8b94865d4cdd73db2ce85bd">
+<settings source="platform/settings_panel.cpp" source_sha256="75d7da05479d2c3f4af1f5a04823f25b1f166a14eed95ff9a785645a86634670">
   <option key="fullscreen" title="Fullscreen (F11)" category="Display" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Display" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Display" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -254,6 +254,7 @@
   <option key="rain_puddles" title="Dynamic rain puddles" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="rain_runoff" title="Water runoff" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="rain_dripping" title="Window and ceiling dripping" category="Atmosphere" kind="check" choices="0=Off|1=On" />
+  <option key="weather_penetration" title="Environmental penetration" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="storm_mode" title="Thunderstorms" category="Atmosphere" kind="choice" choices="0=Off|1=Subtle|2=Normal|3=Dramatic" />
   <option key="storm_strong_flashes" title="Allow strong lightning flashes" category="Atmosphere" kind="check" choices="0=Off|1=On" />
   <option key="storm_bolts" title="Visible distant lightning bolts" category="Atmosphere" kind="check" choices="0=Off|1=On" />

@@ -12,6 +12,7 @@ extern const lab::MapWorld *SV_MapWorld();
 extern "C" {
 #include "../audio/impact_synth.h"
 #include "../audio/sound_options.h"
+#include "p_solid.h"
 }
 
 namespace doom3d {
@@ -72,7 +73,8 @@ static std::vector<int> paneOfLine;
 static std::unordered_map<int,std::vector<int>> nearLines;
 static std::vector<Shard> shards;
 static std::unordered_map<const mobj_t*,MissileWatch> missileWatch;
-static unsigned glassLevelSerial=~0u;
+static unsigned windowGeometryLevel=~0u,windowGeometryRevision=0;
+static bool glassResourcesReady=false;
 // Map units per tic along the glass, deliberately visible over several frames.
 static constexpr float fractureSpeed=12;
 
@@ -101,6 +103,7 @@ static void findProbes() {
     glassProbes.clear();++glassProbeSerial;
     std::map<std::pair<int,int>,int> made;
     for(GlassPane &p:panes) {
+        p.probe[0]=p.probe[1]=-1;
         float ex=p.bx-p.ax,ey=p.by-p.ay,len=std::hypot(ex,ey);
         if(len<1)continue;
         float nx=ey/len,ny=-ex/len; // Toward the line's front side.
@@ -136,8 +139,8 @@ static void findProbes() {
 // that line specials act on are left alone: a lift is not a window. The
 // glass goes on the line facing the sky, or else the larger room, moved
 // halfway across the frame (its farthest corner from that line).
-static void findWindows() {
-    panes.clear();paneOfLine.assign(numlines,-1);nearLines.clear();
+static void discoverWindowGeometry() {
+    panes.clear();paneOfLine.assign(numlines,-1);
     std::set<int> tags;
     for(int i=0;i<numlines;++i)if(lines[i].special&&lines[i].tag)tags.insert(lines[i].tag);
     std::vector<char> excluded(numsectors,0);
@@ -195,18 +198,6 @@ static void findWindows() {
             panes.push_back(pane);
         }
     }
-    findProbes();
-    // Lines within reach of each window, for the shards that fly from it.
-    for(const GlassPane &p:panes) {
-        auto &list=nearLines[p.frame];
-        if(!list.empty())continue;
-        float cx=(p.ax+p.bx)/2,cy=(p.ay+p.by)/2;
-        for(int i=0;i<numlines;++i) {
-            float ax=units(lines[i].v1->x),ay=units(lines[i].v1->y),ex=units(lines[i].v2->x)-ax,ey=units(lines[i].v2->y)-ay;
-            float t=std::clamp(((cx-ax)*ex+(cy-ay)*ey)/std::max(ex*ex+ey*ey,1e-6f),0.0f,1.0f);
-            if(std::hypot(ax+ex*t-cx,ay+ey*t-cy)<256)list.push_back(i);
-        }
-    }
     // The windows the authored map broke before the player came: the
     // window nearest each spot, within 128 units, every pane of it.
     int broken=0;
@@ -224,6 +215,31 @@ static void findWindows() {
     }
     fprintf(stderr,"3D glass: %zu window panes%s.\n",panes.size(),broken?", some broken already":"");
 }
+static void prepareGlassResources() {
+    nearLines.clear();
+    findProbes();
+    // Lines within reach of each window, for the shards that fly from it.
+    for(const GlassPane &p:panes) {
+        auto &list=nearLines[p.frame];
+        if(!list.empty())continue;
+        float cx=(p.ax+p.bx)/2,cy=(p.ay+p.by)/2;
+        for(int i=0;i<numlines;++i) {
+            float ax=units(lines[i].v1->x),ay=units(lines[i].v1->y),ex=units(lines[i].v2->x)-ax,ey=units(lines[i].v2->y)-ay;
+            float t=std::clamp(((cx-ax)*ex+(cy-ay)*ey)/std::max(ex*ex+ey*ey,1e-6f),0.0f,1.0f);
+            if(std::hypot(ax+ex*t-cx,ay+ey*t-cy)<256)list.push_back(i);
+        }
+    }
+    for(const auto &p:panes)I_AmbienceGlaze(p.line,p.broken||p.detached?0:1);
+    glassResourcesReady=true;
+}
+
+void ensureWindowGeometry() {
+    if(gamestate!=GS_LEVEL||levelSerial!=r_levelserial||windowGeometryLevel==r_levelserial)return;
+    windowGeometryLevel=r_levelserial;
+    discoverWindowGeometry();
+    ++windowGeometryRevision;
+}
+
 // Inside the frame the opening runs from its sill to its lintel.
 static void paneHeights(const GlassPane &p,float &bottom,float &top) {
     const sector_t *frame=&sectors[p.frame];
@@ -311,7 +327,7 @@ static void checkGlassSupports() {
         shatter(p.frame,(p.ax+p.bx)*0.5f,(p.ay+p.by)*0.5f,bottom,0,0,false,true);
     }
 }
-static bool glassReady() {return settings.windowGlass&&glassLevelSerial==r_levelserial&&gamestate==GS_LEVEL;}
+static bool glassReady() {return settings.windowGlass&&glassResourcesReady&&windowGeometryLevel==r_levelserial&&gamestate==GS_LEVEL;}
 void glassShot(line_t *line,fixed_t x,fixed_t y,fixed_t z,fixed_t dx,fixed_t dy) {
     if(!line||!glassReady())return;
     int pane=paneOfLine[line-lines];
@@ -408,13 +424,14 @@ static void stepShards() {
 // Before each tic: projectiles that went through a pane since the last one
 // break it, rockets that burst near one too, and the shards move.
 void watchGlass() {
-    if(!settings.windowGlass||gamestate!=GS_LEVEL) return;
-    if(glassLevelSerial!=r_levelserial) {
-        glassLevelSerial=r_levelserial;shards.clear();missileWatch.clear();
-        findWindows();
-        // Through the glass ambience comes muffled until it breaks.
-        for(const GlassPane &p:panes)I_AmbienceGlaze(p.line,p.broken?0:1);
+    if(gamestate!=GS_LEVEL||levelSerial!=r_levelserial)return;
+    if(settings.windowGlass||settings.weather||settings.windowStreaks||settings.weatherPenetration)
+        ensureWindowGeometry();
+    if(!settings.windowGlass) {
+        suspendWindowGlass();
+        return;
     }
+    if(!glassResourcesReady)prepareGlassResources();
     if(getenv("DOOM_TEST_GLASS_SUPPORT")) {
         static unsigned tested=~0u;
         if(tested!=r_levelserial) {
@@ -577,7 +594,7 @@ static int captureKey=-1;
 static std::vector<char> captured;
 bool planGlassCaptures(const Uniforms &camera) {
     glassCaptures.clear();
-    if(!settings.windowGlass||glassLevelSerial!=r_levelserial||glassProbes.empty()||camera.effects[2]!=0)return false;
+    if(!glassReady()||glassProbes.empty()||camera.effects[2]!=0)return false;
     // The loading pass's frame is not drawn, so it captures nothing.
     if(bakesPending()||loadingOnThisThread())return false;
     int key=(int)hash32(lightBakeSerial*31u+(unsigned)bounceKey*7u+(unsigned)ambientKey*13u+(unsigned)flowKey*17u+(sunBaked?1u:0u)+
@@ -589,7 +606,7 @@ bool planGlassCaptures(const Uniforms &camera) {
 }
 void buildGlass(const Uniforms &camera) {
     glassVertices.clear();glassMirrorActive=false;
-    if(!settings.windowGlass||glassLevelSerial!=r_levelserial)return;
+    if(!glassReady())return;
     struct Draw {size_t first,count;float depth;};
     std::vector<Draw> draws;
     auto record=[&](size_t first,float x,float y,float z) {
@@ -763,8 +780,8 @@ void buildGlass(const Uniforms &camera) {
     for(const Draw &draw:draws)ordered.insert(ordered.end(),glassVertices.begin()+draw.first,glassVertices.begin()+draw.first+draw.count);
     glassVertices.swap(ordered);
 }
-unsigned windowPaneSerial() {return glassLevelSerial==r_levelserial?glassLevelSerial:~0u;}
-int windowPaneCount() {return glassLevelSerial==r_levelserial?(int)panes.size():0;}
+unsigned windowPaneSerial() {return windowGeometryLevel==r_levelserial?windowGeometryRevision:~0u;}
+int windowPaneCount() {return windowGeometryLevel==r_levelserial?int(panes.size()):0;}
 bool windowPane(int index,PaneView &out) {
     if(index<0||index>=windowPaneCount())return false;
     const GlassPane &p=panes[index];
@@ -773,9 +790,57 @@ bool windowPane(int index,PaneView &out) {
     if(len<1)return false;
     float nx=ey/len,ny=-ex/len; // Toward the line's front side...
     if(line.frontsector==&sectors[p.outer]) {nx=-nx;ny=-ny;} // ...turned to point in from the outer side.
-    out={p.line,p.frame,p.outer,p.inner,p.ax,p.ay,p.bx,p.by,0,0,nx,ny,p.broken,skySector(&sectors[p.outer]),p.seed};
+    out={p.line,p.frame,p.outer,p.inner,p.ax,p.ay,p.bx,p.by,0,0,nx,ny,p.broken||p.detached,skySector(&sectors[p.outer]),p.seed};
     paneHeights(p,out.bottom,out.top);
     return true;
 }
-void glassShutdown() {glassProbes.clear();glassCaptures.clear();captured.clear();captureKey=-1;panes.clear();paneOfLine.clear();nearLines.clear();shards.clear();missileWatch.clear();glassVertices.clear();glassLevelSerial=~0u;}
+bool weatherLineClear(int index,bool architectural) {
+    if(index<0||index>=numlines)return false;
+    const auto &line=lines[index];
+    if(!line.frontsector||!line.backsector||line.frontsector==line.backsector||
+       !(line.flags&ML_TWOSIDED)||(!architectural&&(line.flags&ML_BLOCKING)))return false;
+    for(int side:line.sidenum)if(side<0||sides[side].midtexture>0)return false;
+    return true;
+}
+
+bool weatherPaneOpen(const PaneView &p) {
+    if(!p.sky||p.inner<0||p.inner>=numsectors||!weatherLineClear(p.line,true)||
+       (settings.windowGlass&&!p.broken))return false;
+    const auto *frame=&sectors[p.frame],*outer=&sectors[p.outer],*inner=&sectors[p.inner];
+#ifdef DOOM_BOOM_SECTORS
+    if(frame->heightsec>=0||outer->heightsec>=0||inner->heightsec>=0)return false;
+#endif
+    const float lo=std::max({rawFloor(frame),rawFloor(outer),rawFloor(inner)});
+    const float hi=std::min({rawCeiling(frame),rawCeiling(outer),rawCeiling(inner)});
+    if(hi-lo<4.f)return false;
+    bool innerOpen=false;
+    for(int i=0;i<frame->linecount&&!innerOpen;++i) {
+        const auto &line=*frame->lines[i];
+        if(line.frontsector!=inner&&line.backsector!=inner)continue;
+        innerOpen=weatherLineClear(int(&line-lines),true);
+    }
+    if(!innerOpen)return false;
+    if(!SV_Active())return true;
+    const auto &line=lines[p.line];
+    const float x=(units(line.v1->x)+units(line.v2->x))*.5f;
+    const float y=(units(line.v1->y)+units(line.v2->y))*.5f;
+    const float travel=2.f+std::hypot((p.ax+p.bx)*.5f-x,(p.ay+p.by)*.5f-y);
+    return SV_Trace(x-p.inX,y-p.inY,(lo+hi)*.5f,p.inX*travel,p.inY*travel,0,nullptr,nullptr)>=1.f;
+}
+
+void suspendWindowGlass() {
+    if(!glassResourcesReady)return;
+    if(windowGeometryLevel==r_levelserial)
+        for(const auto &p:panes)I_AmbienceGlaze(p.line,0);
+    glassResourcesReady=false;
+    glassMirrorActive=lastActive=false;
+    glassProbes.clear();glassCaptures.clear();captured.clear();captureKey=-1;
+    nearLines.clear();shards.clear();missileWatch.clear();glassVertices.clear();
+}
+void glassShutdown() {
+    suspendWindowGlass();
+    lastActive=false;
+    panes.clear();paneOfLine.clear();
+    windowGeometryLevel=~0u;
+}
 } // namespace doom3d

@@ -965,6 +965,10 @@ struct PaneView { int line,frame,outer,inner; float ax,ay,bx,by,bottom,top,inX,i
 unsigned windowPaneSerial();
 int windowPaneCount();
 bool windowPane(int index,PaneView &out);
+void ensureWindowGeometry();
+bool weatherPaneOpen(const PaneView &pane);
+bool weatherLineClear(int line,bool architectural);
+void suspendWindowGlass();
 
 // weather.cpp
 // Rain under the sky (settings.weather): how hard it rains this tic (0-1),
@@ -987,6 +991,7 @@ void rainHeading(float &x,float &y);
 void bakeWetness();
 void watchWeather();
 float paneRainInput(int pane);
+bool paneAtmosphereOpen(int pane);
 float paneDripReserve(int pane);
 float outdoorWetFactor(int sector,float x,float y);
 float outdoorRainExposureAt(int sector,float x,float y);
@@ -1034,7 +1039,7 @@ struct CeilingLeak {
     bool supported=false;
 };
 struct RainPuddleSite {
-    enum class Origin { Outdoor,Window,Leak,Runoff };
+    enum class Origin { Outdoor,Window,Leak,Runoff,Portal };
     int sector;
     float x,y,maxRadius;
     uint32_t seed;
@@ -1052,10 +1057,20 @@ struct RainRunoffEdge {
     int line,upper,lower;
     float upperX,upperY,lowerX,lowerY,tx,ty;
     uint32_t seed;
+    float landingDepth=12.f,approach=0.f;
     std::array<float,4> moisture{};
     float amount=0;
     bool supported=false;
 };
+struct RainPortal {
+    int line,source,sector,pane,upstream;
+    float ax,ay,tx,ty,length,reach,x,y;
+    uint32_t seed;
+    float bottom=0,top=0,moisture=0,fresh=0,sourceDepth=1.f;
+    bool open=false,supported=false;
+};
+const std::vector<RainPortal> &rainPortals();
+bool rainPortalPath(const RainPortal &portal,float along,float reach,float z0,float z1);
 const std::vector<RainPuddleSite> &rainPuddles();
 const std::vector<WindowDripSite> &windowDripSites();
 const std::vector<RainRunoffEdge> &rainRunoffEdges();

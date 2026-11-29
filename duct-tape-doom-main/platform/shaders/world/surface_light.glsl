@@ -5,7 +5,7 @@
 // gloss, added to pulse; highlights and wet blood glints into specular.
 // glassy surfaces use the glass dome (screenNormal) for their normal.
 void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool glassy,bool blood,vec4 color,
-                  vec3 dp1,vec3 dp2,vec2 duv1,vec2 duv2,LivingShading living,inout vec3 pulse,inout vec3 specular,inout vec3 pickupTint) {
+                  vec3 dp1,vec3 dp2,vec2 duv1,vec2 duv2,LivingShading living,float water,inout vec3 pulse,inout vec3 specular,inout vec3 pickupTint) {
     uint bakeFlags=uint(c.flashlightTint.w);
     vec4 baked=lit.baked,direction=lit.direction;vec3 bounce=lit.bounce;float shownLight=lit.shown,occlusion=lit.occlusion;
     vec3 specularBefore=specular;
@@ -32,6 +32,13 @@ void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool g
         vec3 tangent,bitangent;
         textureFrame(normal,dp1,dp2,duv1,duv2,tangent,bitangent);
         bumped=normalize(bumped-living.slope.x*tangent-living.slope.y*bitangent);
+    }
+    if(water>0.015) {
+        float fade=(1.0-smoothstep(240.0,640.0,length(vWorld-c.eye.xyz)))*
+            (1.0-smoothstep(1.5,4.0,max(length(dp1.xy),length(dp2.xy))));
+        vec2 phase=vec2(dot(vWorld.xy,vec2(0.36,0.19)),dot(vWorld.xy,vec2(-0.21,0.42)))-c.fog.w*vec2(4.3,3.1);
+        vec3 waterNormal=normalize(normal-vec3(sin(phase)*0.025*fade,0.0));
+        bumped=normalize(mix(bumped,waterNormal,water));
     }
     if(calmWaterSurface())
         bumped=normalize(mix(bumped,normal,0.8*smoothstep(192.0,1024.0,length(vWorld-c.eye.xyz))));
@@ -61,6 +68,8 @@ void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool g
         gloss=mix(gloss,living.gloss,living.finish);
         shininess=mix(shininess,living.sharpness,living.finish);
     }
+    gloss=mix(gloss,0.82,water);
+    shininess=mix(shininess,46.0,water);
     vec3 view=normalize(c.eye.xyz-vWorld);
     vec3 lampSpecular=vec3(0);
     // Wet blood glints only under dynamic lights, in a brighter palette

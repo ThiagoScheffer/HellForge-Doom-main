@@ -273,8 +273,11 @@ void main() {
     SectorLit lit=sectorLighting(bakeNormal,mapped,sector,bakeFlags);
     float light=lit.light;
     // Weather and wear (world/wear.glsl): streaks and wet ground.
-    Wear wear=Wear(0.0,0.0,false,0.0,0.0);
-    if(mapped&&!blood&&!glassy&&cycleMean.a==0.0) wear=surfaceWear(vWorld,normal,sector,bakeFlags);
+    Wear wear=Wear(0.0,0.0,false,0.0,0.0,0.0,0.0);
+    bool standingWater=normal.z>0.90&&!wetPrint&&
+        (vMode&(MODE_LIQUID|MODE_MIRROR_FLOOR|MODE_EXCAVATED_FLAT|MODE_SCREEN|MODE_ROCK))==0u;
+    if(mapped&&!blood&&!glassy&&cycleMean.a==0.0) wear=surfaceWear(vWorld,normal,sector,bakeFlags,standingWater);
+    float waterFinish=(bakeFlags&FEATURE_SURFACE_DETAIL)!=0u?wear.puddle:0.0;
     // Worn plates are marked in bit 4.
     if(mapped&&!blood&&!glassy&&(surfaceMeta&16u)!=0u) {
         wear.grime=plateGrime(vUV,vWorld,normal,sector,vStatic);plateWear=wear.grime;
@@ -311,7 +314,7 @@ void main() {
         vec3 pulse=sprite?vTint*grounding:vec3(0);
         if(sprite&&(vMode&(MODE_SCREEN|MODE_RELIT))==MODE_RELIT) billboardLight(color,pulse,specular);
         if(weapon) weaponLight(relit,light,pulse,specular);
-        if(!sprite) surfaceLight(lit,mapped,normal,screenNormal,glassy,blood,color,dp1,dp2,duv1,duv2,living,pulse,specular,pickupTint);
+        if(!sprite) surfaceLight(lit,mapped,normal,screenNormal,glassy,blood,color,dp1,dp2,duv1,duv2,living,waterFinish,pulse,specular,pickupTint);
         illumination*=pickupTint;
         illumination=clamp(illumination+pulse+c.flashlightTint.rgb,vec3(0),vec3(2.2));
         // Like extralight, the classic beam brightens toward a little past
@@ -363,6 +366,12 @@ void main() {
         if(damp>0.0) color.rgb*=mix(vec3(1),vec3(0.55)*mix(vec3(1),stain,0.25),damp);
     }
     color.rgb=applyWear(color.rgb,wear,emission);
+    if(waterFinish>0.015) {
+        vec3 view=normalize(c.eye.xyz-vWorld);
+        float grazing=pow(1.0-clamp(dot(normal,view),0.0,1.0),3.0);
+        vec3 localLight=clamp(illumination,vec3(0),vec3(1));
+        specular+=localLight*vec3(0.88,0.96,1.0)*waterFinish*grazing*0.075*(1.0-clamp(emission,0.0,1.0));
+    }
     // Quantize illumination rather than albedo: the artwork keeps its colors.
     // Use shared luminance steps to avoid colored bands around moving lights.
     if(c.style.x>0.0&&c.effects.z==0.0&&(vMode&MODE_SOFT)==0u) {

@@ -350,10 +350,11 @@ void applySettings() {
     if(!settings.accelerated||!settings.greenImpactFire)resetGreenImpactFire();
     if(!settings.accelerated||!settings.fireballWallMelt||settings.fireballWallMeltIntensity<=0.f)clearThermalWallMelts();
     R_BeforeLevelReset=+[]{
-        clearMistTopology();resetTerror();stopRelight();resetReactiveDecorations();resetHellfire();resetRainWeather();wearShutdown();
+        clearMistTopology();resetTerror();stopRelight();resetReactiveDecorations();resetHellfire();resetRainWeather();wearShutdown();glassShutdown();
         resetVileEffects();resetRevenantSouls();resetWallAmbience();clearPendingFatalHeadshots();
         sprayShutdown();resetFootprints();
     };
+    if(!settings.windowGlass)suspendWindowGlass();
     if(!settings.accelerated||!settings.episodeAtmosphere)resetHellfire();
     if(!settings.accelerated) {
         if(reactiveLampBakeModified())lightBakeKey=-1;

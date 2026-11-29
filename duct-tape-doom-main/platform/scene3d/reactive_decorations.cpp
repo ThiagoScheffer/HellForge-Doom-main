@@ -113,7 +113,7 @@ Artwork *stockFrame(const mobj_t &thing,Family family,int frame)
     if(check.lump!=lump) {
         check={};
         check.lump=lump;
-        if(profile(family).material==Material::Organic) {
+        if(doom_reactive_decor::profile(family).material==Material::Organic) {
             check.valid=validatedDecorationArt(thing,lump,frame)!=nullptr;
         } else {
             const int size=W_LumpLength(lump);
@@ -202,7 +202,7 @@ Hit spriteHit(const mobj_t &thing,const Shot &shot)
 {
     if((thing.flags&MF_SHOOTABLE)||!thing.subsector||!thing.subsector->sector)return {};
     const Family family=reactiveFamily(thing);
-    if(!categoryEnabled(profile(family).material)||reactiveDecorationDestroyed(&thing))return {};
+    if(!categoryEnabled(doom_reactive_decor::profile(family).material)||reactiveDecorationDestroyed(&thing))return {};
 
     // The same camera-facing plane as geometry.cpp, using the shooter's
     // simulation yaw so pellet spread does not rotate the target artwork.
@@ -248,7 +248,7 @@ Hit spriteHit(const mobj_t &thing,const Shot &shot)
 
 void damageDecoration(const Hit &hit,int damage,const Shot &shot)
 {
-    const Profile spec=profile(hit.family);
+    const auto spec=doom_reactive_decor::profile(hit.family);
     if(statesByActor.size()>=maxStates&&!statesByActor.count(hit.thing))return;
     if(statesByActor.empty())statesByActor.reserve(32);
     auto [at,inserted]=statesByActor.try_emplace(hit.thing,State{hit.family,Stage::Damaged,spec.integrity,leveltime,nextIdentity+1});
@@ -341,13 +341,13 @@ bool reactiveLampDestroyed(const mobj_t &thing)
 {
     const auto *state=stateFor(&thing);
     return state&&state->stage==Stage::Destroyed&&
-        reactiveFamily(thing)==state->family&&profile(state->family).material==Material::Electrical;
+        reactiveFamily(thing)==state->family&&doom_reactive_decor::profile(state->family).material==Material::Electrical;
 }
 
 float reactiveDecorationRoll(const mobj_t &thing,float fraction)
 {
     const auto *state=stateFor(&thing);
-    if(!state||state->stage!=Stage::Damaged||!profile(state->family).hanging)return 0;
+    if(!state||state->stage!=Stage::Damaged||!doom_reactive_decor::profile(state->family).hanging)return 0;
     const float age=std::max(0.f,(leveltime-state->lastImpactTic+fraction)/TICRATE);
     return .025f*std::sin(age*19.f)*std::exp(-age*8.f);
 }
@@ -360,8 +360,8 @@ Image *reactiveDecorationImage(const mobj_t &thing,int lump,int &key)
     const int frame=destroyed?0:thing.frame&FF_FRAMEMASK;
     if(frame>=familyArt[static_cast<size_t>(state->family)].frames||
         frameLump(thing,frame)!=lump||!stockFrame(thing,state->family,frame))return nullptr;
-    const bool electrical=profile(state->family).material==Material::Electrical;
-    const bool removeCoverage=destroyed&&!electrical&&profile(state->family).hanging&&!(thing.flags&MF_SOLID);
+    const bool electrical=doom_reactive_decor::profile(state->family).material==Material::Electrical;
+    const bool removeCoverage=destroyed&&!electrical&&doom_reactive_decor::profile(state->family).hanging&&!(thing.flags&MF_SOLID);
     const std::array<int,3> id={lump,int(state->stage),int(removeCoverage)};
     const auto found=variants.find(id);
     if(found!=variants.end()) {key=found->second;return &images.at(key);}
@@ -399,7 +399,7 @@ Image *reactiveDecorationImage(const mobj_t &thing,int lump,int &key)
 void bindReactiveLamp(const mobj_t &thing,size_t source)
 {
     const Family family=reactiveFamily(thing);
-    if(Game_WadKind()!=DOOM_WAD_DOOM||profile(family).material!=Material::Electrical||
+    if(Game_WadKind()!=DOOM_WAD_DOOM||doom_reactive_decor::profile(family).material!=Material::Electrical||
        !otherStockFrames(thing,family))return;
     lampBindings.emplace(&thing,source);
     if(reactiveLampDestroyed(thing))pendingLampRemovals.insert(source);

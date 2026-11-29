@@ -626,7 +626,7 @@ void emitReactiveDecorationFragments(float x,float y,float z,float dx,float dy,i
         return drop.visual>=DropVisual::Flesh&&(drop.end>now||drop.reaction.touching);
     });
 
-    Burst burst;
+    hellforge::giblets::Burst burst;
     burst.origin={x,y,z};
     burst.direction={dx,dy,0};
     burst.pieces=uint8_t(std::clamp(count,0,8));

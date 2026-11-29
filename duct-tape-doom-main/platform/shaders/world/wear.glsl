@@ -21,7 +21,7 @@
 //   4 ceiling crack: (4, center, reach), (seed, -, -, -)
 //   5 puddle: (5, center, radius), (seed, -, -, amount)
 // Part of world.frag, which declares the resources these read.
-struct Wear { float wet,streak;bool rust;float crack,grime; };
+struct Wear { float wet,streak;bool rust;float crack,grime,puddle,puddleEdge; };
 float wearHash(ivec2 p,uint seed) {return float(tileHash(p,seed)&0xffffu)/65535.0;}
 float wearNoise(vec2 p,float cell,uint seed) {
     vec2 g=p/cell;ivec2 i=ivec2(floor(g));vec2 f=fract(g);f=f*f*(3.0-2.0*f);
@@ -73,8 +73,8 @@ float bakedWetness(vec2 t) {
     float a=texelFetch(flatLight,cell,0).a;
     return a>0.0?(a*255.0-1.0)/254.0:-1.0;
 }
-Wear surfaceWear(vec3 world,vec3 normal,uint sector,uint flags) {
-    Wear w=Wear(0.0,0.0,false,0.0,0.0);
+Wear surfaceWear(vec3 world,vec3 normal,uint sector,uint flags,bool standingWater) {
+    Wear w=Wear(0.0,0.0,false,0.0,0.0,0.0,0.0);
     uint base=uint(c.right.w);
     vec4 info=sectorInfo[sector];
     bool outdoors=info.w>0.0;
@@ -104,15 +104,29 @@ Wear surfaceWear(vec3 world,vec3 normal,uint sector,uint flags) {
         for(uint i=0u;i<count;++i) {
             vec4 a=sectorInfo[first+2u*i],b=sectorInfo[first+2u*i+1u];
             if(uint(a.x)==5u) {
-                float r=length(t-a.yz),edge=a.w*(0.75+0.5*wearNoise(t,4.0,uint(b.x)*0x85ebca6bu+3u));
-                if(r<edge+2.0) w.wet=max(w.wet,(r<edge?1.0:0.6)*b.w);
+                if(!standingWater||b.w<0.015) continue;
+                float r=length(t-a.yz);
+                if(r>a.w*1.25+3.0) continue;
+                float edge=a.w*(0.8+0.4*wearNoise(t,5.0,uint(b.x)*0x85ebca6bu+3u));
+                float distanceIn=edge-r;
+                w.puddle=max(w.puddle,smoothstep(-0.75,1.25,distanceIn)*b.w);
+                w.puddleEdge=max(w.puddleEdge,(1.0-smoothstep(0.0,1.75,abs(distanceIn)))*b.w);
+                w.wet=max(w.wet,smoothstep(-3.0,0.0,distanceIn)*b.w);
                 continue;
             }
             if(uint(a.x)!=3u) continue;
             vec2 edge=b.zw-b.xy;float len=length(edge);
             if(len<1.0) continue;
             vec2 dir=edge/len,d=t-b.xy;
-            float along=dot(d,dir),across=abs(dot(d,vec2(dir.y,-dir.x)));
+            float along=dot(d,dir),signedAcross=dot(d,vec2(dir.y,-dir.x));
+            if(a.z!=0.0) {
+                float across=signedAcross*sign(a.z);
+                if(along<0.0||along>len||across<0.0||across>a.y) continue;
+                float coverage=1.0-across/max(a.y,0.01);
+                w.wet=max(w.wet,a.w*coverage*coverage);
+                continue;
+            }
+            float across=abs(signedAcross);
             float limit=a.y*(0.5+0.5*wearNoise(vec2(along,0.0),10.0,seed^0x1b873593u));
             if(along<-2.0||along>len+2.0||across>limit) continue;
             float inner=1.0-across/limit;
@@ -172,6 +186,13 @@ vec3 applyWear(vec3 color,Wear w,float emission) {
     float keep=1.0-emission;
     if(w.streak>0.0) color*=mix(vec3(1),w.rust?vec3(0.78,0.5,0.32):vec3(0.5,0.52,0.46),min(w.streak,1.0)*keep);
     if(w.wet>0.0) color*=1.0-0.36*min(w.wet,1.0)*keep;
+    float water=clamp(w.puddle,0.0,1.0)*keep;
+    if(water>0.0) {
+        float luminance=dot(color,vec3(0.299,0.587,0.114));
+        vec3 tint=mix(color,vec3(luminance),0.22)*vec3(0.79,0.87,0.91);
+        color=mix(color,tint,water*0.65);
+    }
+    color*=1.0-clamp(w.puddleEdge,0.0,1.0)*keep*0.10;
     if(w.crack>0.0) color*=1.0-0.75*w.crack*keep;
     if(w.grime>0.0) color*=mix(vec3(1),vec3(0.6,0.55,0.48),w.grime*keep);
     return color;

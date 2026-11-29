@@ -22,10 +22,10 @@ feature reports are available for developers interested in how the engine works.
 > Why? Because we love DOOM. I wanted to build something personal, shaped by
 > my own taste. — Thiago Scheffer
 
-**Source update — 28 November 2026.** The latest source includes Smart
-Persistent Lighting Cache 2.0 (M1), outdoor fog coverage for sprites and
-voxels, clearer lightning bolts, and acid and lava reactions for corpses
-and fragments. See [what's new](#whats-new-in-hellforge) for controls and
+**Source update — 29 November 2026.** The latest source includes Dynamic Rain
+2.0, Reactive Decorations 1.0, Smart Persistent Lighting Cache 2.0 (M1), outdoor
+fog coverage for sprites and voxels, clearer lightning bolts, and acid and lava
+reactions for corpses and fragments. See [what's new](#whats-new-in-hellforge) for controls and
 verification. The documented build identifier is unchanged.
 
 **Documented source baseline: `2026.11.15.6`** · [Build instructions](BUILDING.md) ·
@@ -57,6 +57,8 @@ lightning, and corpse reactions.
 
 | Highlight | What changes in the game |
 | :--- | :--- |
+| **[Dynamic Rain 2.0](#rain-and-blood-effects)** | Exposed blood washes away over successive showers. Puddles, sill drips, ceiling leaks, and runoff can linger after rain stops. |
+| **[Reactive Decorations 1.0](#reactive-decorations-10)** | Direct gunfire can break selected hanging bodies and floor lamps in the accelerated renderer. |
 | **[Demons Immersion 1.0](#demons-immersion-10)** | Nearby Cacodemons leave blue saliva streaks and small floor pools, charging Cacodemons puff blue vapor, and nearby Pain Elementals shed mouth embers. |
 | **[Smart Persistent Lighting Cache 2.0](#smart-persistent-lighting-cache-20--m1)** | Compatible lighting stages restore on restart, save load, and map revisit. The loading screen distinguishes cache restoration from baking. |
 | **[Universal Atmospheric Fog](#universal-atmospheric-fog--sprite-and-voxel-coverage)** | Outdoor sprites and voxels receive the active haze at their world position. Indoor exposure follows the same sector rules as nearby geometry. |
@@ -70,6 +72,19 @@ lightning, and corpse reactions.
 | **[A living environment](#recent-atmospheric-rendering-and-cosmetic-fx-updates)** | Moving skies, soft sun shafts, animated textures, corpse scavengers and organic decay. |
 | **[Survival and encounter AI](#latest-survival-and-encounter-updates)** | Optional feeding, retreat, pursuit, infighting and encounter controls, independent of cosmetic gore. |
 | **[Modern HUD and launcher](#recent-gameplay-hud-environment-and-ai-updates)** | Configurable run statistics, reusable add-on loadouts, persistent settings and medical recovery options. |
+
+### Reactive Decorations 1.0
+
+Enable **F4 → World detail → Decorations → Reactive Decorations** in single
+player. The feature is Off by default. Supported stock GOR1, GOR4, and POL1
+decorations show damage and can shed physical fragments according to your gore
+settings. With **Shootable lights** enabled, breaking COLU, TLMP, or TLP2 fixtures
+extinguishes their dynamic, fog, and baked light. Solid decorations keep their
+original collision.
+
+Turning the feature off stops new damage. Existing damage clears when you load
+another level or a savegame. Compilation and runtime validation are pending.
+[Artwork coverage and implementation details](docs/changes/REACTIVE-DECORATIONS-1.md)
 
 ## Kinetic Horror and Physical Bodies
 
@@ -302,7 +317,7 @@ reports. Historical validation results below retain their original test scope.
 | **[Speedrun HUD 2.0](#speedrun-hud-20)** | Classic, Colored and Dynamic stats, color-coded health/armor/ammo, key indicators and optional text shadow. | Semantic and state-dependent colors, configurable intensity, existing layout and HUD-only behavior retained. |
 | **[Medical Supply Recovery](#medical-supply-recovery-10)** | Unused healing remains on the ground as a small recovery pack, available for later pickups. | Exact integer healing conservation, variable-value packs and partial consumption; classic behavior remains available. |
 | **[Corrosive Barrels 2.0](#corrosive-barrels-20--shared-liquid-effects)** | Acid splashes adhere to walls, run downward and coat exposed sprite monsters with dripping green liquid. | Shared blood-liquid physics, decals and procedural textures with independent acid material ownership; cosmetic additions. |
-| **[Rain and blood effects](#rain-and-blood-effects)** | Rain lightens and spreads exposed blood while sheltered blood retains its normal appearance. | Existing cosmetic effect uses deposit age and current rain exposure; it does not accumulate rainfall over time. |
+| **[Dynamic Rain 2.0](#rain-and-blood-effects)** | Exposed blood washes away, outdoor surfaces soak and dry, and small puddles collect around water sources. | Game-tic exposure and drying, cached puddle sites, and three presets that limit rain geometry. |
 | **[Flashlight Monster Awareness](#flashlight-monster-awareness-10)** | Idle monsters can detect the player when directly illuminated, even when facing away. | Reuses the flashlight beam, visibility checks and normal idle-to-chase transition; optional gameplay behavior. |
 | **[Imp Fireball Avoidance](#imp-fireball-avoidance-10)** | Imps can skip fireball attempts predicted to be blocked by another living Imp. | Bounded projectile-path queries, normal chase fallback and pre-spawn revalidation; geometry coverage and performance remain unverified. |
 | **Immersive Sky Environment** | Moving layered clouds and distant rocky, icy, industrial, or infernal horizons, selectable through F4. | Three parallax horizon layers; WAD-sky-tinted pseudo-volumetric clouds; continuous wind; Off/Auto/manual profiles without changing map geometry or sunlight bakes. |
@@ -475,14 +490,24 @@ Corrosive Barrels. [Design](docs/changes/INCENDIARY_BARRELS_DESIGN.md) ·
 
 #### Rain and blood effects
 
-- The existing cosmetic rain effect lightens exposed blood, spreads floor
-  pools and gradually hides the rendered deposit. It uses the deposit's age
-  while rain is currently active, including areas exposed through broken
-  windows; sheltered deposits retain their normal appearance.
-- This is an age-based rendering effect, not accumulated rainfall exposure:
-  the washout appearance is not retained while rain stops. The source does not
-  currently register separate Dynamic Rain Blood Washout, Blood Wall Runoff or
-  washout-speed settings. Configure rain using **F4 → Atmosphere → Weather → Rain**.
+Dynamic Rain 2.0 tracks how much water reaches each exposed blood mark. Rain
+gradually discolors and removes deposits. Washout persists through dry intervals,
+and fully washed corpse pools stay gone. Sheltered blood continues to age
+normally.
+
+Outdoor surfaces soak and dry gradually. Small puddles ripple in the rain and
+shrink as they dry. Broken window sills and ceiling cracks can keep dripping
+after rain stops. Runoff can collect at the bottom of exposed steps and ledges.
+These effects are cosmetic.
+
+In **F4 → Atmosphere → Weather**, **Rain** still selects **Never**, **Authored
+episodes**, or **Always**. **Rain detail** offers **Performance**, **Balanced**
+(default), and **Immersive**. All three use the same washout and drying rates.
+**Dynamic rain puddles**, **Water runoff**, and **Window and ceiling dripping**
+can each be switched off.
+
+Compilation and in-game verification are pending.
+[Implementation details and resource limits](docs/changes/DYNAMIC-RAIN-2.md)
 
 #### Flashlight Monster Awareness 1.0
 
@@ -860,8 +885,8 @@ the extensions highlighted above.
   [living liquid surfaces](#living-liquid-surfaces--acid-and-lava-bubbles).
 - Shared acid liquid effects for corrosive barrel explosions, with wall
   adhesion, runoff and cosmetic sprite contamination.
-- Rain lightens and spreads exposed blood using the existing age-based
-  rendering effect.
+- Dynamic rain accumulates blood washout and surface moisture on game tics.
+  Puddles, drips, and runoff reuse the existing wear records and particle batch.
 
 ### Weapons and bundled content
 
@@ -1093,6 +1118,10 @@ under GPLv3. Distributing the executable alone omits these accompanying files.
 
 Recent source updates for this build family:
 
+- **29 November 2026.** [Dynamic Rain 2.0](#rain-and-blood-effects) adds
+  cumulative washout, gradual drying, and rain detail controls. Manual
+  verification is pending.
+
 - **28 November 2026.** See [what's new](#whats-new-in-hellforge) for M1
   lighting cache, world-sprite fog, lightning visibility, and hazardous
   liquid contact reactions. The reports distinguish Release builds, native
@@ -1106,8 +1135,8 @@ Recent source updates for this build family:
 
 - **Recent development batch (26 November 2026):** see the
   [feature details and verification notes](#recent-gameplay-hud-environment-and-ai-updates)
-  for the HUD, medical recovery, acid, flashlight and Imp changes, as well as
-  the existing rain effect. The documented build identifier is unchanged.
+  for the HUD, medical recovery, acid, flashlight and Imp changes. The
+  documented build identifier is unchanged.
 
 - **Sunder 2308 MAP01 shutdown.** Closing the game during a background lighting
   update now cancels the remaining work. The in-game probe went from at least
