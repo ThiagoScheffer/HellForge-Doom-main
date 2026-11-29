@@ -42,6 +42,7 @@ extern "C" int sv_chain_collapses,sv_hanging_fragments,sv_collapse_size;
 extern "C" int p_player_surface_damage,p_monster_surface_damage,p_breakablewalls,p_throughwalls,p_breachdoors,p_wall_damage,p_deeperdig;
 extern "C" {
 #include "p_fluid.h"
+#include "p_ammunition.h"
 void I_SetFluidSoundAddon(int enabled);
 void I_SetNearMissSounds(int enabled);
 void I_SetAtmosphereExtras(int hidden,int adjacent);
@@ -422,6 +423,19 @@ void applySettings() {
     R_WeaponAttack=settings.accelerated?fluidWeaponAttack:nullptr;
     R_SawHit=settings.accelerated?fluidSawHit:nullptr;
     R_WeaponAux=settings.accelerated&&P_FluidWeaponsEnabled()?fluidWeaponAux:nullptr;
+    settings.fluidAmmoAssets=fluidAmmoAssetsAvailable();
+    p_fluid_ammo_assets=settings.accelerated&&settings.fluidAmmoAssets;
+    p_fluid_ammunition=settings.fluidAmmunition;
+    p_fluid_ammo_hud=settings.fluidAmmoHud;
+    p_fluid_ammo_notices=settings.fluidAmmoNotices;
+    p_fluid_ammo_artwork=settings.fluidAmmoArtwork;
+    p_fluid_ammo_sound=settings.fluidAmmoSound && settings.fluidSounds;
+    p_fluid_slug_chance=std::clamp(int(std::lround(settings.fluidSlugChance)),0,25);
+    if(!P_FluidAmmoEnabled()){
+        P_FluidAmmoLevelChanged();
+        updateFluidAmmoPresentation(&players[consoleplayer]);
+    }
+    R_FluidAmmoPresentation=p_fluid_ammo_assets&&p_fluid_ammunition?updateFluidAmmoPresentation:nullptr;
     p_destructibledoors=settings.breakableWalls&&settings.doorBlowout;
     p_keyarena=settings.keyArena;p_arenaradius=settings.arenaRadius;p_monsterrecovery=settings.monsterRecovery;
       P_SwarmConfigure(settings.monsterHibernation,settings.swarmDebug);
@@ -457,6 +471,7 @@ void applySettings() {
     P_WeakpointConfigureEyes(settings.accelerated&&settings.eyeInjuries);
     P_CombatConfigureDot(settings.accelerated&&settings.elementalDot);
     P_HudConfigure(settings.accelerated&&settings.combatMessages&&!speedrunOnlyHud(settings));
+    P_HudConfigureAmmo(R_FluidAmmoPresentation&&p_fluid_ammo_notices&&!speedrunOnlyHud(settings));
     P_SevereBloodTint=settings.accelerated?monsterBloodTint:nullptr;
     P_FatalHeadshotVisual=settings.fatalHeadshotEffects&&ragdollDeathsEnabled(settings)?captureFatalHeadshot:nullptr;
     P_SevereBloodBurst=settings.accelerated?severeBloodBurst:nullptr;
@@ -537,13 +552,16 @@ static void clearLevelGeometry() {
     translucentWorld.clear();transferredSkies.clear();rubbleEmissionVertices.clear();
 }
 void sceneShutdown() {
+    p_fluid_ammo_assets=0;
+    R_FluidAmmoPresentation=nullptr;
+    P_FluidAmmoLevelChanged();
     R_PlayerTerrorDamage=nullptr;resetTerror();
     R_RevenantDeath=nullptr;resetRevenantSouls();
     R_VileHurt=nullptr;R_VileImpact=nullptr;resetVileEffects();
     P_WeakpointImpact=nullptr;P_WeakpointBleedVisual=nullptr;P_WeakpointBulletLocate=nullptr;P_WeakpointConfigureExtras(0,0);
     P_WeakpointConfigureFeeding(0);
     P_WeakpointConfigureEyes(0);
-    P_CombatConfigureDot(0);P_HudConfigure(0);P_CombatConfigure(0,0);P_CombatVisual=nullptr;
+    P_CombatConfigureDot(0);P_HudConfigure(0);P_HudConfigureAmmo(0);P_CombatConfigure(0,0);P_CombatVisual=nullptr;
     P_SevereBloodTint=nullptr;P_SevereBloodBurst=nullptr;P_SevereBloodOwner=nullptr;P_FatalHeadshotVisual=nullptr;
     P_WeakpointLocate=nullptr;P_WeakpointTargetAllowed=nullptr;P_WeakpointConfigure(0,0,0);
     P_CriticalBegin=nullptr;P_CriticalThing=nullptr;p_critical_trace=0;

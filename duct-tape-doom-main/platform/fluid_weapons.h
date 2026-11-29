@@ -17,6 +17,12 @@ struct Layer {
     bool mirror=false;
     bool addWeapon=true;
     int bloodTint=-1;
+    bool slugArtwork=false;
+};
+struct AmmoPresentation {
+    int selected=0,pending=0,age=0,duration=0;
+    unsigned serial=0;
+    bool enabled=false,switching=false;
 };
 // Native port of MR's overlay animation arithmetic. This deliberately lives
 // outside the Doom simulation: its random choices cannot change demo RNG.
@@ -71,9 +77,13 @@ class Weapons {
     doomweapon::Transform catchBullet;
     doomweapon::Motion catchBulletMotion;
     float catchDirection=0;
-    struct Shell { int life=0,kind=0; float direction=0,zMult=0,speed=1; doomweapon::Transform pose; doomweapon::Motion motion; };
+    struct Shell { int life=0,kind=0; bool slug=false; float direction=0,zMult=0,speed=1; doomweapon::Transform pose; doomweapon::Motion motion; };
     std::vector<Shell> shells;
     void ejectShell();
+    AmmoPresentation ammoPresentation;
+    unsigned seenAmmoTransition=0;
+    int seenAmmoAge=-1, ejectedAmmo=0, firedAmmo=0;
+    void tickAmmoSwitch();
     void ejectCasing(int kind,int barrel=0);
     void tickShells();
     int shotgunCatchAge=-1,shotgunReturnWait=0;
@@ -122,7 +132,8 @@ public:
     void switchWeapon(int weapon);
     std::vector<FireEmitter> takeFireSmoke(){auto out=std::move(fireSmoke);fireSmoke.clear();return out;}
     void adoptSwitchPose(const std::vector<Layer>& layers);
-    void shot(int weapon,float shotPower=.5f);
+    void shot(int weapon,float shotPower=.5f,int ammo=0);
+    void ammunition(const AmmoPresentation &presentation);
     void attack(int weapon);
     void ammoEmpty(bool empty){if(weapon==1)emptyPistol=empty;}
     void tick(int weapon);

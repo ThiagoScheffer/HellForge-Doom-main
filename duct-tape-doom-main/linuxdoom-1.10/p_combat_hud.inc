@@ -2,7 +2,7 @@
 namespace {
 combat_stats_t sessionStats{};
 combat_notice_t combatNotices[3]{};
-int noticeCount=0,noticeEnabled=0;
+int noticeCount=0,noticeEnabled=0,ammoNoticeEnabled=0;
 bool freshVisit=false,attemptAlive=true;
 void expireNotices(){for(int i=0;i<noticeCount;)if(combatNotices[i].expires<=sessionStats.runtimeTics){for(int j=i+1;j<noticeCount;++j)combatNotices[j-1]=combatNotices[j];--noticeCount;}else ++i;}
 const char *combatName(int type){
@@ -11,9 +11,18 @@ const char *combatName(int type){
     case MT_TROOP:return "IMP";case MT_SERGEANT:return "PINKY";default:return "MONSTER";}
 }
 }
-void P_HudConfigure(int enabled){noticeEnabled=enabled!=0;if(!enabled)noticeCount=0;}
+static void removeNotices(bool ammunition){
+    for(int i=0;i<noticeCount;){
+        if((combatNotices[i].kind==HUD_AMMUNITION)!=ammunition){++i;continue;}
+        for(int j=i+1;j<noticeCount;++j)combatNotices[j-1]=combatNotices[j];
+        --noticeCount;
+    }
+}
+void P_HudConfigure(int enabled){noticeEnabled=enabled!=0;if(!enabled)removeNotices(false);}
+void P_HudConfigureAmmo(int enabled){ammoNoticeEnabled=enabled!=0;if(!enabled)removeNotices(true);}
 void P_HudNotify(combat_notice_kind_t kind,const char *text,unsigned color,int priority,int duration,uint64_t key){
-    if(!noticeEnabled||!P_WeakpointActive()||!text||duration<=0)return;
+    if(!(kind==HUD_AMMUNITION?ammoNoticeEnabled:noticeEnabled)||
+        !P_WeakpointActive()||!text||duration<=0)return;
     char normalized[96];std::snprintf(normalized,sizeof(normalized),"%s",text);
     for(char *p=normalized;*p;++p)if(*p>='a'&&*p<='z')*p-=32;text=normalized;
     expireNotices();
@@ -31,7 +40,12 @@ void P_HudNotify(combat_notice_kind_t kind,const char *text,unsigned color,int p
     auto &n=combatNotices[slot];n={};n.kind=kind;n.priority=priority;n.color=color;n.key=key;n.expires=until;
     std::snprintf(n.text,sizeof(n.text),"%s",text);
 }
-int P_HudNotices(combat_notice_t out[3]){expireNotices();if(!noticeEnabled||!P_WeakpointActive())return 0;for(int i=0;i<noticeCount;++i)out[i]=combatNotices[i];return noticeCount;}
+int P_HudAmmoNotice(const char *text,unsigned color,int duration){
+    if(!ammoNoticeEnabled)return 0;
+    P_HudNotify(HUD_AMMUNITION,text,color,1,duration,0);
+    return 1;
+}
+int P_HudNotices(combat_notice_t out[3]){expireNotices();if(!P_WeakpointActive())return 0;for(int i=0;i<noticeCount;++i)out[i]=combatNotices[i];return noticeCount;}
 void P_CombatMessage(combat_notice_kind_t kind,mobj_t *actor,uint64_t event){
     if(!noticeEnabled||!actor)return;
     const char *title=kind==HUD_CRITICAL_BLEED?"CRITICAL BLEEDING":kind==HUD_FRENZY?"FRENZY TRIGGERED":kind==HUD_EYE_RAGE?"EYE RAGE":"EYE INJURY";

@@ -38,6 +38,7 @@ rcsid[] = "$Id: p_inter.c,v 1.4 1997/02/03 22:45:11 b1 Exp $";
 #include "sounds.h"
 
 #include "doomstat.h"
+#include "p_ammunition.h"
 
 #include "m_random.h"
 #include "i_system.h"
@@ -791,10 +792,16 @@ P_TouchSpecialThing
 	break;
 	
       case SPR_SBOX:
-	if (!P_GiveAmmo (player, am_shell,5))
-	    return;
-	player->message = DEH_String (GOTSHELLBOX);
-	break;
+      {
+        const int bonus = P_FluidAmmoBoxBonus(special);
+        const int shells = P_GiveAmmo(player, am_shell, 5);
+        const int slugs = bonus ? P_FluidAmmoGive(player, bonus) : 0;
+        if (!shells && !slugs)
+            return;
+        player->message = DEH_String(GOTSHELLBOX);
+        P_FluidAmmoNotifyPickup(player, slugs);
+        break;
+      }
 	
       case SPR_BPAK:
 	if (!player->backpack)
@@ -807,6 +814,7 @@ P_TouchSpecialThing
 	for (i=0 ; i<NUMAMMO ; i++)
 	    P_GiveAmmo (player, i, 1);
 	player->message = DEH_String (GOTBACKPACK);
+	P_FluidAmmoNotifyPickup(player, P_FluidAmmoGive(player, 30));
 	break;
 	
 	// weapons

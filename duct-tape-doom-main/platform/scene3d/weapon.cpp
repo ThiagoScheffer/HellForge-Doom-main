@@ -13,6 +13,7 @@ extern "C" {
 #include "d_items.h"
 int P_FluidShotDamage(void);
 #include "p_fluid.h"
+#include "p_ammunition.h"
 #include "i_sound.h"
 }
 
@@ -34,21 +35,57 @@ static int playFluidSound(const std::string&event,int volume=127) {
     if(ModSounds_Has(sound.c_str()))return I_StartNamedSound(sound.c_str(),event=="FistSwing"?38:volume,128,128,64);
     return 0;
 }
-static void initializeFluidTextures() {
-    if(fluidTextures||!fluidEnabled())return;
+static void loadFluidTextures() {
+    if(fluidTextures)return;
     int arg=M_CheckParm((char*)"-fluidweapons");
-    if(arg+1>=myargc)I_Error((char*)"-fluidweapons needs the main Fluid Weapons PK3");
-    try {
-        auto palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
-        auto bank=std::make_unique<doommod::TextureBank>(palette,[](const std::string&name){
-            if(name.size()>8)return std::vector<uint8_t>{};
-            int lump=W_CheckNumForName((char*)name.c_str());if(lump<0)return std::vector<uint8_t>{};
-            auto p=(const byte*)W_CacheLumpNum(lump,PU_CACHE);
-            return std::vector<uint8_t>(p,p+W_LumpLength(lump));
-        });
-        bank->addArchive(myargv[arg+1]);
-        fluidTextures=std::move(bank);
-    }catch(const std::exception&e){I_Error((char*)"Fluid Weapons resources: %s",e.what());}
+    if(!arg||arg+1>=myargc)throw std::runtime_error("Missing Fluid Weapons PK3");
+
+    auto palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
+    auto bank=std::make_unique<doommod::TextureBank>(palette,[](const std::string&name){
+        if(name.size()>8)return std::vector<uint8_t>{};
+        int lump=W_CheckNumForName((char*)name.c_str());if(lump<0)return std::vector<uint8_t>{};
+        auto p=(const byte*)W_CacheLumpNum(lump,PU_CACHE);
+        return std::vector<uint8_t>(p,p+W_LumpLength(lump));
+    });
+    bank->addArchive(myargv[arg+1]);
+    fluidTextures=std::move(bank);
+}
+static void initializeFluidTextures() {
+    if(!fluidEnabled())return;
+    try {loadFluidTextures();}
+    catch(const std::exception &e){I_Error((char*)"Fluid Weapons resources: %s",e.what());}
+}
+bool fluidAmmoAssetsAvailable() {
+    static int available=-1;
+    if(available<0){
+        available=0;
+        if(M_CheckParm((char*)"-fluidweapons")){
+            try {
+                loadFluidTextures();
+                for(const char *frame:{"SH1GA0","SH1GB0","SH1GC0","SH1GE0","SH1GF0",
+                                      "SH1GG0","SH1GH0","SHTCA0","MRD1I0","MRD1J0"})
+                    if(fluidTextures->image(frame).pixels.empty())return false;
+                available=1;
+            } catch(const std::exception &) {return false;}
+        }
+    }
+    return available!=0;
+}
+void updateFluidAmmoPresentation(const player_t *player) {
+    if(player!=&players[displayplayer])return;
+    fa_transition_t transition{};
+    doomfluid::AmmoPresentation presentation{};
+    if(player->health>0&&P_FluidAmmoGetTransition(player,&transition)){
+        presentation={transition.selected,transition.pending,transition.age,transition.duration,
+                      transition.serial,true,transition.switching!=0};
+    }
+    fluidAnimation.ammunition(presentation);
+    if(presentation.switching){
+        for(const auto &sound:fluidAnimation.takeSounds()){
+            if(p_fluid_ammo_sound)playFluidSound(sound);
+            else if(sound=="ShotgunPumpDown")I_StartNamedSound("MRIntW/ShotgunPump",127,128,128,64);
+        }
+    }
 }
 void fluidWeaponShot(mobj_t*origin,int weapon,int flash) {
     muzzleFlash(origin,weapon,flash);
@@ -59,7 +96,7 @@ void fluidWeaponShot(mobj_t*origin,int weapon,int flash) {
         if(weapon==wp_pistol||weapon==wp_chaingun)strength=(damage-5)/10.f;
         else if(weapon==wp_shotgun)strength=(damage-35)/65.f;
         else if(weapon==wp_supershotgun)strength=(damage-145)/110.f;
-        fluidAnimation.shot(weapon,strength);
+        fluidAnimation.shot(weapon,strength,P_FluidAmmoUsingSlug(origin->player)?FA_SLUG:FA_BUCKSHOT);
         if(weapon==wp_pistol)fluidAnimation.ammoEmpty(players[displayplayer].ammo[am_clip]==0);
     }
 }
@@ -104,7 +141,8 @@ void snapshotWeaponPositions() {
         fluidAnimation.effects(settings.fluidFiringSmoke,settings.fluidReloadSmoke,settings.fluidHotSmoke,
             settings.fluidSawSmoke,settings.fluidSawBlood,settings.fluidIdleGestures);
         fluidAnimation.barrelSmokeDuration(settings.fluidSmokeDuration);
-        fluidAnimation.input(fluidAlt,fluidReload,ready);
+        const bool ownsAlt=P_FluidAmmoEnabled()&&weaponType==wp_shotgun;
+        fluidAnimation.input(!ownsAlt&&fluidAlt,fluidReload,ready);
         fluidAnimation.movement(player.cmd.angleturn,tourpitch,units(player.bob),units(player.mo->momz),player.mo->z>player.mo->floorz,player.cmd.forwardmove||player.cmd.sidemove,leveltime);
         fluidAnimation.tick(weaponType);
         const auto state=player.psprites[ps_weapon].state;
@@ -113,7 +151,7 @@ void snapshotWeaponPositions() {
         bool wasSwitching=fluidSwitch.active();
         auto switchEnd=wasSwitching&&weaponType==wp_chaingun?fluidSwitch.layers(1,settings.fluidBareHands):std::vector<doomfluid::Layer>{};
         fluidSwitch.tick(weaponType,switchPhase,player.health<=0||
-            (!switchPhase&&(state!=&states[weaponinfo[weaponType].readystate]||fluidAlt||fluidReload)));
+            (!switchPhase&&(state!=&states[weaponinfo[weaponType].readystate]||(!ownsAlt&&fluidAlt)||fluidReload)));
         if(wasSwitching&&!fluidSwitch.active())fluidAnimation.adoptSwitchPose(switchEnd);
         if(!fluidSwitch.active()&&player.health>0)
             for(const auto&e:fluidAnimation.barrelEmitters())fluidBarrelSmoke(&players[displayplayer],e.stream,e.x,e.y,e.scale,e.alpha,e.speed,e.fire);
@@ -176,7 +214,7 @@ static Image &pickupHandImage(int card,bool relit){
     return relit?relitWeaponImage(key-100,found->second):found->second;
 }
 static Image &weaponImage(int lump) {return relitWeaponImage(INT_MIN/2-lump,lumpImage(lump,false));}
-static Image &fluidImage(const std::string&name,bool relit,int bloodTint=-1) try {
+static Image &fluidImage(const std::string&name,bool relit,int bloodTint=-1,bool slugArtwork=false) try {
     static std::array<float,7> gloveSettings{};
     std::array<float,7> current={(float)settings.fluidGloves,settings.fluidGloveRed,settings.fluidGloveGreen,settings.fluidGloveBlue,settings.fluidShadeRed,settings.fluidShadeGreen,settings.fluidShadeBlue};
     if(current!=gloveSettings) {
@@ -184,13 +222,23 @@ static Image &fluidImage(const std::string&name,bool relit,int bloodTint=-1) try
         for(const auto&entry:fluidImageKeys){images.erase(entry.second);images.erase(entry.second-100000);}
         gloveSettings=current;
     }
-    const std::string cacheName=name+(bloodTint>=0?"#"+std::to_string(bloodTint):"");
+    const bool slug=slugArtwork&&name=="SHTCA0"&&p_fluid_ammo_artwork&&P_FluidAmmoEnabled();
+    const std::string cacheName=name+(bloodTint>=0?"#"+std::to_string(bloodTint):"")+(slug?"#slug":"");
     auto found=fluidImageKeys.find(cacheName);
     int key=found==fluidImageKeys.end()?fluidImageKeys.emplace(cacheName,-2000000-(int)fluidImageKeys.size()).first->second:found->second;
     auto cached=images.find(key);
     if(cached==images.end()) {
         const auto&source=fluidTextures->image(name);
         auto pixels=source.pixels;
+        if(slug){
+            const auto *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
+            const byte *table=V_BlueAmmoTranslation();
+            for(size_t p=0;p<pixels.size();p+=2){
+                // Only the red casing on the standalone round is tinted.
+                const byte *rgb=palette+3*pixels[p];
+                if(rgb[1]==rgb[2] && rgb[0]>rgb[1]*2)pixels[p]=table[pixels[p]];
+            }
+        }
         int translation=doomfluid::spriteTranslation(name);
         bool pistolPalette=translation==2;
         if(translation) {
@@ -343,7 +391,7 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
         // the normal sprite path still applies sector and dynamic world light.
         bool relit=settings.weaponLighting&&!bright&&!modded;
         int lump=firstspritelump+sf.lump[0];
-        Image &image=modded?fluidImage(fluid[i].sprite,relit,fluid[i].bloodTint):(relit?weaponImage(lump):lumpImage(lump,false));
+        Image &image=modded?fluidImage(fluid[i].sprite,relit,fluid[i].bloodTint,fluid[i].slugArtwork):(relit?weaponImage(lump):lumpImage(lump,false));
         doomweapon::Transform position;position.x=units(psp.sx);position.y=units(psp.sy);
         // Opt-in while the Fluid Weapons runtime is being ported. Only the
         // visual position changes; state timing, firing and ammo stay in C.

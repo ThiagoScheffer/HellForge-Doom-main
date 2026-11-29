@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="c0c842c43a20fa2c553e37ac9c8253246c1150b37fc8c2574259bd008828284a">
+<settings source="platform/settings_panel.cpp" source_sha256="b072a6fb1f823ad9724b96b878ceb2776d23e5aae5415e9425f9c414ce914dc0">
   <option key="fullscreen" title="Fullscreen (F11)" category="Display" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Display" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Display" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -173,6 +173,12 @@
   <option key="mod_fluid_weapons" title="FluidWeapons" category="Bundled mods" kind="check" choices="0=Off|1=On" />
   <option key="mod_fluid_sounds" title="FluidWeapons SFX add-on" category="Bundled mods" kind="check" choices="0=Off|1=On" />
   <option key="mod_fluid_monsters" title="FluidMonsters" category="Bundled mods" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_ammunition" title="Alternative shotgun ammunition" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_ammo_hud" title="Blue slug ammunition HUD" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_ammo_notices" title="Colored ammunition notifications" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_ammo_artwork" title="Distinct ammunition artwork" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_ammo_sound" title="Enhanced ammunition sound" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_slug_chance" title="Slug box bonus chance" category="Fluid Weapons" kind="slider" min="0" max="25" step="1" />
   <option key="fluid_firing_smoke" title="Muzzle smoke" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
   <option key="fluid_reload_smoke" title="Reload smoke" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />
   <option key="fluid_hot_smoke" title="Hot barrel smoke" category="Fluid Weapons" kind="check" choices="0=Off|1=On" />

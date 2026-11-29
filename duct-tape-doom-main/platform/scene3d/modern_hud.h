@@ -2,6 +2,7 @@
 #ifndef DOOM_MODERN_HUD_H
 #define DOOM_MODERN_HUD_H
 #include "../hud_screen_position.h"
+#include "../../linuxdoom-1.10/p_ammunition.h"
 extern "C" { int ST_FaceIndex(void); int Arcade_MenuOpen(void); extern int arcade_active; }
 extern "C" { const unsigned char *ST_HelmetFace(int index); }
 namespace doom3d {
@@ -52,9 +53,23 @@ inline void modernHud(unsigned *out) {
     auto bar=[&](int x,int value,unsigned color){rect(x,190,32,2,hudBackdrop(0x344650,settings.hudBackgroundOpacity));rect(x,190,std::clamp(value,0,100)*32/100,2,color);if(value>100)rect(x,193,std::min(value-100,100)*32/100,1,color);};
     bar(hx,p.health,red);bar(ax,p.armorpoints,blue);
     int ammo=weaponinfo[p.readyweapon].ammo;
-    text("AMMO",256,167,1,muted);
-    if(ammo>=0&&ammo<NUMAMMO){text(std::to_string(p.ammo[ammo]),256,176,2,white);text("/"+std::to_string(p.maxammo[ammo]),282,188,1,muted);}
-    else text(p.readyweapon==wp_chainsaw?"SAW":"FIST",256,177,1,white);
+    fa_hud_t ammoHud{};
+    if(P_FluidAmmoGetHud(&p,&ammoHud)){
+        const bool slug=ammoHud.selected==FA_SLUG;
+        const unsigned color=slug&&p_fluid_ammo_hud?0xff78b2f5u:white;
+        text(slug?"SLUG":"BUCKSHOT",256,167,1,color);
+        text(std::to_string(ammoHud.reserve),256,176,2,color);
+        text("/"+std::to_string(ammoHud.maximum),282,176,1,muted);
+        if(tactical)text(std::string(slug?"BUCK ":"SLUG ")+std::to_string(ammoHud.alternateReserve),256,188,1,muted);
+    }else if(ammo>=0&&ammo<NUMAMMO){
+        text("AMMO",256,167,1,muted);
+        text(std::to_string(p.ammo[ammo]),256,176,2,white);
+        text("/"+std::to_string(p.maxammo[ammo]),282,188,1,muted);
+    }
+    else {
+        text("AMMO",256,167,1,muted);
+        text(p.readyweapon==wp_chainsaw?"SAW":"FIST",256,177,1,white);
+    }
     for(int key=0;key<NUMCARDS;++key)if(p.cards[key]){char name[9];snprintf(name,sizeof(name),"STKEYS%d",key);art(name,256+(key%3)*18,151-(key/3)*9,14,8);}
     // Fixed top-right statistics, independent of the bottom-panel scale/dock.
     const char* statNames[]={"KILLS","SECRETS","ITEMS"};
@@ -199,6 +214,10 @@ inline unsigned speedrunMetricColor(int line,const player_t &p,
                                     bool secretsDone,bool itemsDone) {
     const int mode=settings.speedrunColorMode;
     if(line==SpeedrunMapMetric)return speedrunOrange;
+    fa_hud_t ammoHud{};
+    const bool fluidAmmo=line==SpeedrunAmmoMetric&&P_FluidAmmoGetHud(&p,&ammoHud);
+    const bool blueSlug=fluidAmmo&&ammoHud.selected==FA_SLUG&&p_fluid_ammo_hud;
+    if(blueSlug&&mode!=2)return 0xff78b2f5u;
     // Preserve the original low-health warning in Classic mode.
     if(mode!=1&&mode!=2)return line==SpeedrunHealthMetric&&p.health<=25?speedrunRed:speedrunNeutral;
     const bool dynamic=mode==2;
@@ -222,12 +241,12 @@ inline unsigned speedrunMetricColor(int line,const player_t &p,
             const int weapon=p.readyweapon;
             const int ammo=weapon>=0&&weapon<NUMWEAPONS?weaponinfo[weapon].ammo:am_noammo;
             if(ammo<0||ammo>=NUMAMMO)break; // melee: neutral
-            color=speedrunYellow;
+            color=blueSlug?0xff78b2f5u:speedrunYellow;
             if(dynamic) {
                 // Nominal stock shot cost; HUD warning only, never gameplay logic.
                 const int cost=weapon==wp_bfg?40:weapon==wp_supershotgun?2:1;
-                const int rounds=std::max(0,p.ammo[ammo]);
-                const int capacity=std::max(0,p.maxammo[ammo]);
+                const int rounds=std::max(0,fluidAmmo?ammoHud.reserve:p.ammo[ammo]);
+                const int capacity=std::max(0,fluidAmmo?ammoHud.maximum:p.maxammo[ammo]);
                 if(rounds<cost||rounds<=cost*2)color=0xffff5555u;
                 else if(rounds<=cost*5||(capacity>0&&rounds<=capacity/10))color=speedrunOrange;
             }
@@ -298,7 +317,9 @@ inline SpeedrunPanel speedrunPanel(const char (&lines)[N][48],const int *visible
     out.y=std::clamp(y,3,SCREENHEIGHT-out.height+3);return out;
 }
 inline void combatWidgets(unsigned *out,bool fixed=false,bool localPanel=false){
-    if((!settings.speedrunHUD&&!settings.combatMessages)||!worldPending||menuactive||automapactive||Arcade_MenuOpen()||(fixed&&speedrunOnlyHud(settings)))return;
+    const bool ammoNotices=fixed&&P_FluidAmmoEnabled()&&p_fluid_ammo_notices;
+    if((!settings.speedrunHUD&&!settings.combatMessages&&!ammoNotices)||!worldPending||
+        menuactive||automapactive||Arcade_MenuOpen()||(fixed&&speedrunOnlyHud(settings)))return;
     const unsigned background=fixed?0xd0141010u:hudBackdrop(0x141010,settings.speedrunBackgroundOpacity);
     auto box=[&](int x,int y,int w,int h){if(!(background>>24))return;for(int yy=std::max(0,y);yy<std::min(SCREENHEIGHT,y+h);++yy)for(int xx=std::max(0,x);xx<std::min(SCREENWIDTH,x+w);++xx)out[yy*SCREENWIDTH+xx]=background;};
     auto text=[&](const char *value,int x,int y,unsigned color){for(int n=0;value[n]&&n<76;++n,x+=4)if(const char *bits=hudGlyph(value[n]))for(int row=0;row<5;++row)for(int col=0;col<3;++col)if(bits[row*3+col]=='1'&&x+col>=0&&x+col<SCREENWIDTH&&y+row>=0&&y+row<SCREENHEIGHT)out[(y+row)*SCREENWIDTH+x+col]=color;};
@@ -348,7 +369,10 @@ inline void combatWidgets(unsigned *out,bool fixed=false,bool localPanel=false){
         }
         if(settings.speedrunAmmo) {
             int ammo=p.readyweapon>=0&&p.readyweapon<NUMWEAPONS?weaponinfo[p.readyweapon].ammo:am_noammo;
-            if(ammo>=0&&ammo<NUMAMMO)std::snprintf(lines[SpeedrunAmmoMetric],48,"AMMO %d/%d",p.ammo[ammo],p.maxammo[ammo]);
+            fa_hud_t ammoHud{};
+            if(P_FluidAmmoGetHud(&p,&ammoHud))
+                std::snprintf(lines[SpeedrunAmmoMetric],48,"%s %d/%d",ammoHud.selected==FA_SLUG?"SLUG":"BUCKSHOT",ammoHud.reserve,ammoHud.maximum);
+            else if(ammo>=0&&ammo<NUMAMMO)std::snprintf(lines[SpeedrunAmmoMetric],48,"AMMO %d/%d",p.ammo[ammo],p.maxammo[ammo]);
             else std::snprintf(lines[SpeedrunAmmoMetric],48,"AMMO -");
             std::snprintf(compact[SpeedrunAmmoMetric],48,"%s",lines[SpeedrunAmmoMetric]);
         }
@@ -394,7 +418,7 @@ inline void combatWidgets(unsigned *out,bool fixed=false,bool localPanel=false){
             draw(1,SpeedrunPlayerStart,SpeedrunMetricCount);
         } else draw(0,0,SpeedrunMetricCount);
     }
-    if(settings.combatMessages&&fixed){combat_notice_t notices[3];int count=P_HudNotices(notices);
+    if(fixed&&(settings.combatMessages||ammoNotices)){combat_notice_t notices[3];int count=P_HudNotices(notices);
         for(int i=0;i<count;++i){char value[61];std::snprintf(value,sizeof(value),"%s",notices[i].text);int width=(int)std::strlen(value)*4,x=(SCREENWIDTH-width)/2,y=28+i*8;box(x-2,y-1,width+3,7);text(value,x,y,notices[i].color);}
     }
 }

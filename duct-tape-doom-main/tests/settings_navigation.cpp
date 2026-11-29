@@ -35,6 +35,24 @@ static void run(){
   }
  }
  check(seen.size()==registry.size(),"all settings reachable exactly once");
+ Settings ammunition;
+ check(!ammunition.fluidAmmunition&&ammunition.fluidAmmoHud&&ammunition.fluidAmmoNotices&&
+       ammunition.fluidAmmoArtwork&&ammunition.fluidAmmoSound&&ammunition.fluidSlugChance==5,
+       "older profiles default to Fluid Ammunition off with a five-percent box chance");
+ const auto &ammoMaster=registry.at("fluid_ammunition");
+ const auto &ammoHud=registry.at("fluid_ammo_hud");
+ const auto &ammoSound=registry.at("fluid_ammo_sound");
+ check(!ammoMaster.isEnabled(ammunition),"ammunition requires the artwork pack");
+ ammunition.fluidAmmoAssets=true;
+ ammunition.accelerated=1;
+ check(ammoMaster.isEnabled(ammunition)&&!ammoHud.isEnabled(ammunition),"ammunition children depend on the master");
+ readOption(ammunition,"fluid_ammunition",1);
+ readOption(ammunition,"fluid_ammo_artwork",0);
+ readOption(ammunition,"fluid_slug_chance",25);
+ check(ammoHud.isEnabled(ammunition)&&ammoSound.isEnabled(ammunition)&&
+       !ammunition.fluidAmmoArtwork&&ammunition.fluidSlugChance==25,"ammunition settings deserialize");
+ ammunition.fluidSounds=0;
+ check(!ammoSound.isEnabled(ammunition)&&ammoHud.isEnabled(ammunition),"audio also requires Fluid Weapons SFX");
  Settings footprintDefaults;
  check(!footprintDefaults.environmentalFootprints&&footprintDefaults.footprintWater&&
        footprintDefaults.footprintBlood&&footprintDefaults.footprintMud&&footprintDefaults.footprintPersistence==1,

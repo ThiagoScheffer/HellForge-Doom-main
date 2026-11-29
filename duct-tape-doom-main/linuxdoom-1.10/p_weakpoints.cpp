@@ -130,6 +130,7 @@ struct Pellets {int total=0,face=0;bool frenzyHead=false,eye=false;};
 std::unordered_map<mobj_t*,Pellets> pellets;
 mobj_t *shotSource=nullptr;
 weapontype_t shotWeapon=wp_pistol;
+bool slugShot=false;
 uint64_t serial=0,shotId=0;
 bool allowed(const mobj_t *target) {
     return P_WeakpointActive()&&target&&!target->player&&target->health>0&&
@@ -172,7 +173,7 @@ int P_WeakpointCaptureFatalHeadshot(const wp_damage_event_t *event,const mobj_t 
        (!P_WeakpointHuman(target->type)&&!P_WeakpointProfile(target->type))||
        !event->source||!event->source->player||event->inflictor!=event->source||
        !P_WeakpointActive()||p_wp_dot_damage||p_wp_bleed_damage||
-       (event->kind!=WP_BULLET&&event->kind!=WP_SHOTGUN_PELLET))return 0;
+       (event->kind!=WP_BULLET&&event->kind!=WP_SHOTGUN_PELLET&&event->kind!=WP_SHOTGUN_SLUG))return 0;
     const auto &hit=event->impact;
     if(hit.region!=WP_HEAD||hit.confidence!=100||!std::isfinite(hit.x)||
        !std::isfinite(hit.y)||!std::isfinite(hit.z))return 0;
@@ -276,7 +277,7 @@ int P_WeakpointProfile(int type) {
 int P_WeakpointRegionPercent(int type,wp_damage_kind_t kind,wp_region_t region,int confidence) {
     if(!p_wp_enhanced||confidence<100)return 100;
     bool shotgun=kind==WP_SHOTGUN_PELLET;
-    if(kind!=WP_BULLET&&!shotgun)return 100;
+    if(kind!=WP_BULLET&&kind!=WP_SHOTGUN_SLUG&&!shotgun)return 100;
     if(region==WP_HEAD) {
         if(type==MT_FATSO)return p_wp_balance.heavyHead;
         if(type==MT_CYBORG)return p_wp_balance.cyberHead;
@@ -302,12 +303,13 @@ void P_WeakpointConfigure(int enhanced,int vulnerabilities,int injuries) {
     if(!enhanced&&p_wp_frenzy)P_WeakpointConfigureExtras(p_wp_bleeding,p_wp_frenzy);
     if(!enhanced)P_WeakpointConfigureEyes(p_wp_eyes);
 }
-wp_damage_kind_t P_WeakpointBulletKind(void){return shotSource&&(shotWeapon==wp_shotgun||shotWeapon==wp_supershotgun)?WP_SHOTGUN_PELLET:WP_BULLET;}
+wp_damage_kind_t P_WeakpointBulletKind(void){if(slugShot&&shotSource)return WP_SHOTGUN_SLUG;return shotSource&&(shotWeapon==wp_shotgun||shotWeapon==wp_supershotgun)?WP_SHOTGUN_PELLET:WP_BULLET;}
 uint64_t P_WeakpointDischarge(const mobj_t *source){return source==shotSource?shotId:0;}
 void P_WeakpointResolve(wp_damage_event_t *e) {
     if(e->resolved)return;e->resolved=1;e->eventId=++serial;if(!e->dischargeId)e->dischargeId=shotId;e->finalDamage=e->baseDamage;
     e->weapon=wp_nochange;e->projectileType=-1;
-    if((e->kind==WP_BULLET||e->kind==WP_SHOTGUN_PELLET)&&e->source==shotSource)e->weapon=shotWeapon;
+    if(e->kind==WP_SHOTGUN_SLUG)e->weapon=wp_shotgun;
+    else if((e->kind==WP_BULLET||e->kind==WP_SHOTGUN_PELLET)&&e->source==shotSource)e->weapon=shotWeapon;
     else if(e->kind==WP_PLASMA_DIRECT){e->weapon=wp_plasma;e->projectileType=MT_PLASMA;}
     else if(e->kind==WP_ROCKET_DIRECT||e->kind==WP_ROCKET_SPLASH){e->weapon=wp_missile;e->projectileType=MT_ROCKET;}
     else if(e->kind==WP_BFG_DIRECT||e->kind==WP_BFG_TRACER){e->weapon=wp_bfg;e->projectileType=MT_BFG;}
@@ -317,9 +319,15 @@ void P_WeakpointResolve(wp_damage_event_t *e) {
     int region=std::max(100,e->regionPercent),weapon=100;bool fatal=false;
     if(e->eligible) {
         region=std::max(region,P_WeakpointRegionPercent(e->target->type,e->kind,e->impact.region,e->impact.confidence));
+        if(p_wp_enhanced&&e->kind==WP_SHOTGUN_SLUG&&e->impact.region==WP_HEAD&&e->impact.confidence==100&&
+           e->target->info&&P_WeakpointHuman(e->target->type)&&!e->target->target&&!e->target->threshold&&
+           !(e->target->flags&(MF_JUSTHIT|MF_JUSTATTACKED))&&
+           e->target->state==&states[e->target->info->spawnstate])
+            region=std::max(region,p_wp_balance.humanoidHead);
         if(p_wp_vulnerabilities) {
             int type=e->target->type;
             if(e->kind==WP_CHAINSAW&&(type==MT_SERGEANT||type==MT_SHADOWS))weapon=200;
+            if(e->kind==WP_SHOTGUN_SLUG&&type==MT_SKULL)fatal=true;
             if(e->kind==WP_PLASMA_DIRECT) {
                 if(type==MT_FATSO)weapon=p_wp_balance.heavyPlasma;
                 else if(type==MT_CYBORG)weapon=p_wp_balance.cyberPlasma;
@@ -358,17 +366,19 @@ void P_WeakpointAfterDamage(const wp_damage_event_t *e) {
         (e->kind==WP_BULLET||e->kind==WP_SHOTGUN_PELLET)&&e->impact.confidence==100&&
         (floating(e->target->type)||e->target->type==MT_SPIDER)&&
         e->impact.eyeContact)pellets[e->target].eye=true;
-    if(p_wp_bleeding&&e->weapon!=wp_nochange&&(e->kind==WP_BULLET||e->kind==WP_SHOTGUN_PELLET)&&
-        (e->target->type==MT_TROOP||e->target->type==MT_KNIGHT||e->target->type==MT_FATSO||e->target->type==MT_SERGEANT||e->target->type==MT_BRUISER||e->target->type==MT_VILE)) {
+    const bool slug=e->kind==WP_SHOTGUN_SLUG;
+    const bool arachnotron=slug&&p_wp_enhanced&&p_wp_vulnerabilities&&e->target->type==MT_BABY;
+    if(p_wp_bleeding&&e->weapon!=wp_nochange&&(slug||e->kind==WP_BULLET||e->kind==WP_SHOTGUN_PELLET)&&
+        (arachnotron||e->target->type==MT_TROOP||e->target->type==MT_KNIGHT||e->target->type==MT_FATSO||e->target->type==MT_SERGEANT||e->target->type==MT_BRUISER||e->target->type==MT_VILE)) {
         bool critical=p_wp_enhanced&&e->impact.confidence==100&&
             P_WeakpointRegionPercent(e->target->type,e->kind,e->impact.region,100)>100;
-        if(critical||roll(p_wp_balance.bleedChance)) {
+        if(arachnotron||critical||roll(p_wp_balance.bleedChance)) {
             auto &r=runtime[e->target];int oldTier=r.bleedUntil>=leveltime?r.bleedTier:0;
             uint64_t discharge=e->dischargeId?e->dischargeId:e->eventId;
             if(r.bleedUntil<leveltime||!r.bleedTier) {
-                r.bleedTier=1;r.bleedNext=leveltime+TICRATE;r.attackCredit=0;
+                r.bleedTier=slug?2:1;r.bleedNext=leveltime+TICRATE;r.attackCredit=0;
                 r.bleedVoiceNext=leveltime+p_wp_balance.bleedVoice2;
-            } else if(r.bleedDischarge!=discharge)r.bleedTier=std::min(3,r.bleedTier+1);
+            } else if(r.bleedDischarge!=discharge)r.bleedTier=std::min(3,r.bleedTier+(slug?2:1));
             r.bleedDischarge=discharge;
             if(critical&&r.bleedTier>oldTier)P_CombatMessage(HUD_CRITICAL_BLEED,e->target,discharge);
             int duration=r.bleedTier==3?p_wp_balance.bleedDuration3:r.bleedTier==2?p_wp_balance.bleedDuration2:p_wp_balance.bleedDuration;
@@ -399,10 +409,14 @@ void P_WeakpointApply(wp_damage_event_t *e) {
     e->resolved=2;
 }
 void P_WeakpointBeginShot(mobj_t *source,weapontype_t weapon) {
-    severeCount=0;pellets.clear();shotSource=source;shotWeapon=weapon;shotId=++serial;
+    severeCount=0;pellets.clear();shotSource=source;shotWeapon=weapon;shotId=++serial;slugShot=false;
+}
+void P_WeakpointBeginSlugShot(mobj_t *source) {
+    P_WeakpointBeginShot(source,wp_shotgun);
+    slugShot=true;
 }
 void P_WeakpointEndShot(void) {
-    if(p_wp_enhanced&&P_WeakpointActive()) {
+    if(!slugShot&&p_wp_enhanced&&P_WeakpointActive()) {
         // Move aside: death cleanup can erase the live bookkeeping map.
         auto completed=std::move(pellets);pellets.clear();
         int quota=shotWeapon==wp_supershotgun?p_wp_balance.ssgQuota:p_wp_balance.shotgunQuota;
@@ -434,7 +448,7 @@ void P_WeakpointEndShot(void) {
     }
     if(totalkills<200)for(size_t i=0;i<severeCount;++i)
         if(severeHits[i].remaining>0)emitSevereHit(severeHits[i].burst,severeHits[i].targetId!=0);
-    severeCount=0;pellets.clear();shotSource=nullptr;shotId=0;
+    severeCount=0;pellets.clear();shotSource=nullptr;shotId=0;slugShot=false;
 }
 void P_WeakpointProjectileSpawn(mobj_t *projectile,mobj_t *source,wp_damage_kind_t kind) {
     if(!P_WeakpointActive()||!source||!source->player||kind==WP_OTHER)return;

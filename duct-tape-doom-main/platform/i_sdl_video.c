@@ -175,7 +175,11 @@ void I_StartTic(void)
             if(event.type==SDL_EVENT_KEY_DOWN&&!event.key.repeat)I_PhotoKey(event.key.scancode);
             else if(event.type==SDL_EVENT_MOUSE_MOTION)I_PhotoMove(event.motion.xrel,event.motion.yrel);
             else if(event.type==SDL_EVENT_MOUSE_WHEEL)I_PhotoZoom(event.wheel.y);
-            if(was!=r_photoactive){for(int i=0;i<SDL_SCANCODE_COUNT;++i)if(keys[i]){post(ev_keyup,keys[i],0,0);keys[i]=0;}buttons=0;post(ev_mouse,0,0,0);dx=0;}
+            if(was!=r_photoactive){
+                for(int i=0;i<SDL_SCANCODE_COUNT;++i)if(keys[i]){post(ev_keyup,keys[i],0,0);keys[i]=0;}
+                buttons=0;post(ev_mouse,0,0,0);dx=0;
+                post(ev_ammo_input_block,SDL_GetMouseState(NULL,NULL)&SDL_BUTTON_RMASK,0,0);
+            }
             if(event.type!=SDL_EVENT_WINDOW_FOCUS_LOST)continue;
         }
 #endif
@@ -208,7 +212,9 @@ void I_StartTic(void)
                 for(int i=0;i<SDL_SCANCODE_COUNT;++i)if(keys[i]==KEY_RCTRL||keys[i]=='r'){
                     post(ev_keyup,keys[i],0,0);keys[i]=0;
                 }
-                buttons=0;post(ev_mouse,0,0,0);dx=0;continue;
+                buttons=0;post(ev_mouse,0,0,0);dx=0;
+                post(ev_ammo_input_block,SDL_GetMouseState(NULL,NULL)&SDL_BUTTON_RMASK,0,0);
+                continue;
             }
             if(accel&&I_Render3DWheelOpen()&&event.type==SDL_EVENT_KEY_DOWN&&
                 (scan==SDL_SCANCODE_ESCAPE||scan==SDL_SCANCODE_F4||scan==SDL_SCANCODE_PAUSE))I_Render3DWheelKey(-1);
@@ -248,6 +254,7 @@ void I_StartTic(void)
                             if (keys[i]) { post(ev_keyup, keys[i], 0, 0); keys[i] = 0; }
                         buttons = 0; post(ev_mouse, 0, 0, 0);
                         I_Render3DSettings();
+                        post(ev_ammo_input_block,SDL_GetMouseState(NULL,NULL)&SDL_BUTTON_RMASK,0,0);
                     }
                 }
                 continue;
@@ -271,6 +278,11 @@ void I_StartTic(void)
             buttons = 0;
             capture_mouse(false);
             post(ev_mouse, 0, 0, 0);
+            post(ev_ammo_input_block,1,0,0);
+        }
+        else if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED)
+        {
+            post(ev_ammo_input_block,SDL_GetMouseState(NULL,NULL)&SDL_BUTTON_RMASK,0,0);
         }
         else if (event.type == SDL_EVENT_MOUSE_MOTION && captured)
         {
@@ -288,6 +300,8 @@ void I_StartTic(void)
         else if (accel && I_Render3DSettingsOpen() &&
                  (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP))
         {
+            if (event.button.button == SDL_BUTTON_RIGHT)
+                post(ev_ammo_input_block,event.type == SDL_EVENT_MOUSE_BUTTON_DOWN,0,0);
             if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
                 I_Render3DSettingsMouse(event.button.x, event.button.y,
                                         event.button.button == SDL_BUTTON_RIGHT ? 3 : 1);
@@ -301,7 +315,12 @@ void I_StartTic(void)
         else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP)
         {
 #ifdef DOOM_RENDER3D
-            if(accel&&I_Render3DWheelOpen()){buttons=0;post(ev_mouse,0,0,0);continue;}
+            if(accel&&I_Render3DWheelOpen()){
+                buttons=0;
+                post(ev_mouse,0,0,0);
+                post(ev_ammo_input_block,SDL_GetMouseState(NULL,NULL)&SDL_BUTTON_RMASK,0,0);
+                continue;
+            }
 #endif
             int mask = event.button.button == SDL_BUTTON_LEFT ? 1
                      : event.button.button == SDL_BUTTON_RIGHT ? 2

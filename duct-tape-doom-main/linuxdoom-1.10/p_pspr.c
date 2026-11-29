@@ -1,6 +1,7 @@
 #include "i_lan.h"
 #include "m_arcade.h"
 #include "p_fluid.h"
+#include "p_ammunition.h"
 // Emacs style mode select   -*- C++ -*- 
 //-----------------------------------------------------------------------------
 //
@@ -193,7 +194,19 @@ boolean P_CheckAmmo (player_t* player)
 
     // Some do not need ammunition anyway.
     // Return if current ammunition sufficient.
-    if (ammo == am_noammo || player->ammo[ammo] >= count)
+    if (P_FluidAmmoEnabled() && player->readyweapon == wp_shotgun)
+    {
+        if (P_FluidAmmoBlocksAttack(player))
+            return false;
+        if (P_FluidAmmoSelectedAvailable(player))
+            return true;
+        if (P_FluidAmmoShotgunAvailable(player))
+        {
+            P_FluidAmmoNotifyEmpty(player);
+            return false;
+        }
+    }
+    else if (ammo == am_noammo || player->ammo[ammo] >= count)
 	return true;
 		
     // Out of ammo, pick a weapon to change to.
@@ -217,8 +230,8 @@ boolean P_CheckAmmo (player_t* player)
 	{
 	    player->pendingweapon = wp_chaingun;
 	}
-	else if (player->weaponowned[wp_shotgun]
-		 && player->ammo[am_shell])
+	else if (P_FluidAmmoEnabled() ? P_FluidAmmoShotgunAvailable(player)
+                 : player->weaponowned[wp_shotgun] && player->ammo[am_shell])
 	{
 	    player->pendingweapon = wp_shotgun;
 	}
@@ -266,7 +279,7 @@ void P_FireWeapon (player_t* player)
 {
     statenum_t	newstate;
 	
-    if (!P_CheckAmmo (player))
+    if (P_FluidAmmoBlocksAttack(player) || !P_CheckAmmo (player))
 	return;
 	
     romeroAlt[player-players]=(player->cmd.buttons&BT_ROMERO_ALT)!=0;
@@ -299,6 +312,9 @@ void P_FireWeapon (player_t* player)
 //
 void P_DropWeapon (player_t* player)
 {
+    P_FluidAmmoCancel(player);
+    if (R_FluidAmmoPresentation && player == &players[consoleplayer])
+        R_FluidAmmoPresentation(player);
     P_SetPsprite (player,
 		  ps_weapon,
 		  weaponinfo[player->readyweapon].downstate);
@@ -347,7 +363,7 @@ A_WeaponReady
     
     // check for fire
     //  the missile launcher and bfg do not auto fire
-    if (player->cmd.buttons & BT_ATTACK)
+    if (!P_FluidAmmoBlocksAttack(player) && (player->cmd.buttons & BT_ATTACK))
     {
 	if ( !player->attackdown
 	     || (player->readyweapon != wp_missile
@@ -380,6 +396,9 @@ void A_ReFire
   pspdef_t*	psp )
 {
     
+    if (P_FluidAmmoBlocksAttack(player))
+        return;
+
     // check for fire
     //  (if a weaponchange is pending, let it go through instead)
     if ( (player->cmd.buttons & BT_ATTACK) 
@@ -766,22 +785,39 @@ A_FireShotgun
 
     int		i;
 	
+    const int slug = P_FluidAmmoUsingSlug(player);
+    if (P_FluidAmmoBlocksAttack(player) || (slug && !P_FluidAmmoConsume(player)))
+        return;
+
     S_StartSound (player->mo, sfx_shotgn);
     P_SetMobjState (player->mo, S_PLAY_ATK2);
 
     P_PhotoEvent(1,player->mo);
     Arcade_Shot(player);
-    player->ammo[weaponinfo[player->readyweapon].ammo]--;
+    if (!slug)
+        player->ammo[weaponinfo[player->readyweapon].ammo]--;
 
     P_SetPsprite (player,
 		  ps_flash,
 		  weaponinfo[player->readyweapon].flashstate);
 
-    P_WeakpointBeginShot(player->mo,wp_shotgun);
+    if (slug)
+        P_WeakpointBeginSlugShot(player->mo);
+    else
+        P_WeakpointBeginShot(player->mo,wp_shotgun);
     P_BulletSlope (player->mo);
-	
-    for (i=0 ; i<7 ; i++)
-	P_GunShot (player->mo, false);
+
+    if (slug)
+    {
+        /* Twice the standard seven-pellet discharge's mean damage. */
+        enum { slugDamage = 2 * 7 * 10 };
+        fluidShotDamage = slugDamage;
+        la_freeaim = bulletfree;
+        P_BulletAttack(player->mo, player->mo->angle, MISSILERANGE, bulletslope, slugDamage);
+    }
+    else
+        for (i=0 ; i<7 ; i++)
+            P_GunShot (player->mo, false);
     P_EndShotgunDischarge(player->mo);
     Arcade_EndShot();
     if (R_MuzzleFlash) R_MuzzleFlash(player->mo, player->readyweapon, -1);

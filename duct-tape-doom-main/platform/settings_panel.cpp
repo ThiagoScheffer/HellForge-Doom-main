@@ -29,6 +29,12 @@ bool validPeekBinding(int code) {
     }
 }
 namespace {
+bool fluidAmmoOptionAvailable(const Settings &s) {
+    return s.accelerated&&s.fluidWeapons&&s.fluidAmmoAssets;
+}
+bool fluidAmmoChildAvailable(const Settings &s) {
+    return s.fluidAmmunition&&fluidAmmoOptionAvailable(s);
+}
 const char *solidMapText(const char* mapped,const char* legacy){
     return M_CheckParm((char*)"-solidmaps")?mapped:legacy;
 }
@@ -541,6 +547,21 @@ std::vector<OptionTab> optionTabs(Settings &s) {
                 check("mod_fluid_sounds","FluidWeapons SFX add-on",&s.fluidSounds,"Toggle the enhanced weapon sounds independently. Applies immediately."),
                 check("mod_fluid_monsters","FluidMonsters",&s.fluidMonsters,"Toggle smooth monster walking. Applies immediately; demos keep original movement.")}}}},
         {"Fluid Weapons",{
+            {"Fluid Ammunition",{
+                check("fluid_ammunition","Alternative shotgun ammunition",&s.fluidAmmunition,
+                    "Adds a separate slug reserve, backpack rewards, shell-box bonuses and right-button switching. Single-player only.",
+                    fluidAmmoOptionAvailable),
+                check("fluid_ammo_hud","Blue slug ammunition HUD",&s.fluidAmmoHud,
+                    "Color the selected slug count blue.",fluidAmmoChildAvailable),
+                check("fluid_ammo_notices","Colored ammunition notifications",&s.fluidAmmoNotices,
+                    "Show messages for slug rewards, mode changes and empty reserves.",fluidAmmoChildAvailable),
+                check("fluid_ammo_artwork","Distinct ammunition artwork",&s.fluidAmmoArtwork,
+                    "Use blue artwork for slug rounds.",fluidAmmoChildAvailable),
+                check("fluid_ammo_sound","Enhanced ammunition sound",&s.fluidAmmoSound,
+                    "Use available Fluid Weapons SFX for the ammunition change.",
+                    [](const Settings &d){return fluidAmmoChildAvailable(d)&&d.fluidSounds;}),
+                slider("fluid_slug_chance","Slug box bonus chance",&s.fluidSlugChance,0,25,1,
+                    "Percentage chance that a map-placed shell box also contains slugs.",fluidAmmoChildAvailable)}},
             {"Smoke and details",{
                 check("fluid_firing_smoke","Muzzle smoke",&s.fluidFiringSmoke,"Original smoke artwork after shots."),
                 check("fluid_reload_smoke","Reload smoke",&s.fluidReloadSmoke,"Smoke from shotgun chambers and open super-shotgun barrels."),

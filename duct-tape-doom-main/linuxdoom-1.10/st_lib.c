@@ -88,10 +88,7 @@ STlib_initNum
 //  based on differences from the old number.
 // Note: worth the trouble?
 //
-void
-STlib_drawNum
-( st_number_t*	n,
-  boolean	refresh )
+static void STlib_drawNum(st_number_t *n, const byte *translation)
 {
 
     int		numdigits = n->width;
@@ -133,13 +130,13 @@ STlib_drawNum
 
     // in the special case of 0, you draw 0
     if (!num)
-	V_DrawPatch(x - w, n->y, FG, n->p[ 0 ]);
+	V_DrawPatchTranslated(x - w, n->y, FG, n->p[0], translation);
 
     // draw the new number
     while (num && numdigits--)
     {
 	x -= w;
-	V_DrawPatch(x, n->y, FG, n->p[ num % 10 ]);
+	V_DrawPatchTranslated(x, n->y, FG, n->p[num % 10], translation);
 	num /= 10;
     }
 
@@ -155,7 +152,12 @@ STlib_updateNum
 ( st_number_t*		n,
   boolean		refresh )
 {
-    if (*n->on) STlib_drawNum(n, refresh);
+    STlib_updateNumTranslated(n, NULL);
+}
+
+void STlib_updateNumTranslated(st_number_t *n, const byte *translation)
+{
+    if (*n->on) STlib_drawNum(n, translation);
 }
 
 

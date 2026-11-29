@@ -39,6 +39,8 @@ rcsid[] = "$Id: v_video.c,v 1.5 1997/02/03 22:45:13 b1 Exp $";
 #include "m_swap.h"
 
 #include "v_video.h"
+#include "w_wad.h"
+#include "z_zone.h"
 
 
 // Each screen is [SCREENWIDTH*SCREENHEIGHT]; 
@@ -273,11 +275,12 @@ DrawClippedPatch
 // Masks a column based masked pic to the screen. 
 //
 void
-V_DrawPatch
+V_DrawPatchTranslated
 ( int		x,
   int		y,
   int		scrn,
-  patch_t*	patch ) 
+  patch_t*	patch,
+  const byte*   translation )
 { 
 
     int w=SHORT(patch->width), h=SHORT(patch->height);
@@ -301,7 +304,7 @@ V_DrawPatch
             byte *source=(byte*)column+3;
             for(row=first<0?0:first;row<end && row<SCREENHEIGHT;++row) {
                 int at=row*SCREENWIDTH+x+col;
-                screens[scrn][at]=source[row-first];
+                screens[scrn][at]=translation ? translation[source[row-first]] : source[row-first];
                 if(v_overlayactive && !scrn) v_overlaymask[at]=255;
             }
             column=(column_t*)((byte*)column+column->length+4);
@@ -311,6 +314,57 @@ V_DrawPatch
 } 
  
 //
+void V_DrawPatch(int x, int y, int scrn, patch_t *patch)
+{
+    V_DrawPatchTranslated(x, y, scrn, patch, NULL);
+}
+
+static boolean V_AmmoBlueSwatch(const byte *rgb)
+{
+    return 4 * rgb[2] > 5 * rgb[0] && 4 * rgb[2] > 5 * rgb[1];
+}
+
+const byte *V_BlueAmmoTranslation(void)
+{
+    static byte translation[256];
+    static boolean initialized;
+    if (!initialized)
+    {
+        const byte *palette = W_CacheLumpName("PLAYPAL", PU_CACHE);
+        boolean hasBlue = false;
+        for (int j = 0; j < 256; ++j)
+            if (V_AmmoBlueSwatch(palette + j * 3))
+                hasBlue = true;
+        for (int i = 0; i < 256; ++i)
+        {
+            const byte *rgb = palette + i * 3;
+            // Preserve the red artwork's shading without crushing it to luminance.
+            int shade = rgb[0] > rgb[1] ? rgb[0] : rgb[1];
+            if (rgb[2] > shade)
+                shade = rgb[2];
+            const int red = 85 * shade / 255;
+            const int green = 154 * shade / 255;
+            const int blue = shade;
+            int best = 3 * 256 * 256;
+            for (int j = 0; j < 256; ++j)
+            {
+                const byte *candidate = palette + j * 3;
+                if (shade >= 64 && hasBlue && !V_AmmoBlueSwatch(candidate))
+                    continue;
+                const int r = red - candidate[0], g = green - candidate[1], b = blue - candidate[2];
+                const int distance = r*r + g*g + b*b;
+                if (distance < best)
+                {
+                    best = distance;
+                    translation[i] = j;
+                }
+            }
+        }
+        initialized = true;
+    }
+    return translation;
+}
+
 // V_DrawPatchFlipped 
 // Masks a column based masked pic to the screen.
 // Flips horizontally, e.g. to mirror face.

@@ -37,6 +37,7 @@ rcsid[] = "$Id: p_user.c,v 1.3 1997/01/28 22:08:29 b1 Exp $";
 #include "g_game.h"
 
 #include "doomstat.h"
+#include "p_ammunition.h"
 
 #include <math.h>
 
@@ -312,6 +313,8 @@ void P_DeathThink (player_t* player)
 
     P_MovePsprites (player);
 	
+    P_FluidAmmoCancel(player);
+
     // fall to the ground
     if (player->viewheight > 6*FRACUNIT)
 	player->viewheight -= FRACUNIT;
@@ -446,7 +449,9 @@ void P_PlayerThink (player_t* player)
 	if ( (gamemode == commercial)
 	    && newweapon == wp_shotgun 
 	    && player->weaponowned[wp_supershotgun]
-	    && player->readyweapon != wp_supershotgun)
+	    && player->readyweapon != wp_supershotgun
+	    && (!P_FluidAmmoEnabled() || player->ammo[am_shell] >= 2
+	        || !P_FluidAmmoShotgunAvailable(player)))
 	{
 	    newweapon = wp_supershotgun;
 	}
@@ -479,7 +484,10 @@ void P_PlayerThink (player_t* player)
 	player->usedown = false;
     
     // cycle psprites
+    P_FluidAmmoTick(player);
     P_MovePsprites (player);
+    if (R_FluidAmmoPresentation && player == &players[consoleplayer])
+        R_FluidAmmoPresentation(player);
     
     // Counters, time dependend power ups.
 

@@ -57,6 +57,7 @@ static const char
 
 // State.
 #include "doomstat.h"
+#include "p_ammunition.h"
 
 // Data.
 #include "dstrings.h"
@@ -347,6 +348,8 @@ static patch_t *arms[6][2];
 
 // ready-weapon widget
 static st_number_t w_ready;
+static int fluidReadyAmmo;
+static boolean fluidReadyBlue;
 
 // in deathmatch only, summary of frags stats
 static st_number_t w_frags;
@@ -948,7 +951,15 @@ void ST_updateWidgets(void)
 	// must redirect the pointer if the ready weapon has changed.
 	//  if (w_ready.data != plyr->readyweapon)
 	//  {
-	if (weaponinfo[plyr->readyweapon].ammo == am_noammo)
+	fa_hud_t ammoHud;
+	fluidReadyBlue = false;
+	if (P_FluidAmmoGetHud(plyr, &ammoHud))
+	{
+		fluidReadyAmmo = ammoHud.reserve;
+		fluidReadyBlue = p_fluid_ammo_hud && ammoHud.selected == FA_SLUG;
+		w_ready.num = &fluidReadyAmmo;
+	}
+	else if (weaponinfo[plyr->readyweapon].ammo == am_noammo)
 		w_ready.num = &largeammo;
 	else
 		w_ready.num = &plyr->ammo[weaponinfo[plyr->readyweapon].ammo];
@@ -1076,7 +1087,7 @@ void ST_drawWidgets(boolean refresh)
 	// used by w_frags widget
 	st_fragson = deathmatch && st_statusbaron;
 
-	STlib_updateNum(&w_ready, refresh);
+	STlib_updateNumTranslated(&w_ready, fluidReadyBlue ? V_BlueAmmoTranslation() : NULL);
 
 	for (i = 0; i < 4; i++)
 	{

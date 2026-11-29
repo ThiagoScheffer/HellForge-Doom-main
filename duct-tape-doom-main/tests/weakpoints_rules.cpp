@@ -9,6 +9,7 @@ extern "C" {
 #include "p_local.h"
 #include "p_hazard.h"
 #include "doomstat.h"
+state_t states[NUMSTATES]={};
 extern int wp_test_sight,wp_test_block_visits,wp_test_block_cells;
 extern mobj_t *wp_test_hidden;
 extern mobj_t *wp_test_last_source;

@@ -142,6 +142,8 @@ void fluidSawHit(player_t *player,mobj_t *victim);
 void fluidIndoorSmoke(mobj_t *source,int weapon);
 void fluidBarrelSmoke(player_t *player,int stream,float x,float y,float scale,float alpha,float speed,float fire);
 void fluidWeaponAux(int alt,int reload);
+bool fluidAmmoAssetsAvailable();
+void updateFluidAmmoPresentation(const player_t *player);
 void resetWeaponPositions();
 
 // config.cpp

@@ -487,7 +487,9 @@ rw33_2 - eletric walltexture: add a emissive red soft blinking effect to the red
 optimization:
 whem monster respawn or ressurect - clean blood to free memory
 
-
+texture lightint emissive:
+add small light emmisive on these textures:
+STEP04 - a small stairstep with a soft lighing spot
 
 
 immerison liquid:

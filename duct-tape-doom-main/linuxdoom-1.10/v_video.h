@@ -114,6 +114,9 @@ V_MarkRect
   int		width,
   int		height );
 
+void V_DrawPatchTranslated(int x, int y, int scrn, patch_t *patch, const byte *translation);
+const byte *V_BlueAmmoTranslation(void);
+
 #endif
 //-----------------------------------------------------------------------------
 //

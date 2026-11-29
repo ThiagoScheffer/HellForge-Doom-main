@@ -77,6 +77,7 @@ set(DOOM_SOURCES
     linuxdoom-1.10/p_enemy.c
     linuxdoom-1.10/p_floor.c
     linuxdoom-1.10/p_fluid.c
+    linuxdoom-1.10/p_ammunition.cpp
     linuxdoom-1.10/p_notices.c
     linuxdoom-1.10/p_inter.c
     linuxdoom-1.10/p_lights.c
@@ -215,6 +216,10 @@ if(BUILD_TESTING)
     target_compile_features(doom-boom-carry-tests PRIVATE cxx_std_17)
     target_link_libraries(doom-boom-carry-tests PRIVATE doom_headless_platform)
     add_test(NAME boom-conveyor-contacts COMMAND doom-boom-carry-tests)
+    add_executable(doom-fluid-ammunition-tests tests/fluid_ammunition_rules.cpp)
+    target_compile_features(doom-fluid-ammunition-tests PRIVATE cxx_std_17)
+    target_link_libraries(doom-fluid-ammunition-tests PRIVATE doom_headless_platform)
+    add_test(NAME fluid-ammunition-rules COMMAND doom-fluid-ammunition-tests)
     add_executable(doom-sight-sector-tests tests/sight_sectors.cpp)
     target_compile_features(doom-sight-sector-tests PRIVATE cxx_std_17)
     target_link_libraries(doom-sight-sector-tests PRIVATE doom_headless_platform)
@@ -246,6 +251,14 @@ endif()
           file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/encounter-ctest")
           add_test(NAME encounter-fixture COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/encounter_fixture.py" "${CMAKE_CURRENT_BINARY_DIR}/encounter-ctest/fixture.wad")
           set_tests_properties(encounter-fixture PROPERTIES FIXTURES_SETUP encounter)
+          set(ammo_test_dir "${CMAKE_CURRENT_BINARY_DIR}/fluid-ammunition-test")
+          file(MAKE_DIRECTORY "${ammo_test_dir}")
+          add_test(NAME fluid-ammunition-fixture COMMAND "${Python3_EXECUTABLE}"
+              "${CMAKE_CURRENT_SOURCE_DIR}/tests/encounter_fixture.py" "${ammo_test_dir}/fixture.wad" --boom)
+          set_tests_properties(fluid-ammunition-fixture PROPERTIES FIXTURES_SETUP ammo_fixture)
+          add_test(NAME fluid-ammunition-native COMMAND doom-fluid-ammunition-tests "${DOOM_COMPAT_TEST_IWAD}" "${ammo_test_dir}/fixture.wad")
+          set_tests_properties(fluid-ammunition-native PROPERTIES
+              FIXTURES_REQUIRED ammo_fixture WORKING_DIRECTORY "${ammo_test_dir}" TIMEOUT 30)
           add_test(NAME encounter-native-contract COMMAND doom-encounter-tests "${DOOM_COMPAT_TEST_IWAD}" "${CMAKE_CURRENT_BINARY_DIR}/encounter-ctest/fixture.wad")
           set_tests_properties(encounter-native-contract PROPERTIES FIXTURES_REQUIRED encounter WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/encounter-ctest" TIMEOUT 30)
       endif()

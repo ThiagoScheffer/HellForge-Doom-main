@@ -1,4 +1,5 @@
 #include "../platform/fluid_weapons.h"
+#include "../linuxdoom-1.10/p_ammunition.h"
 #include "../platform/fluid_gloves.h"
 #include <iostream>
 #include <stdexcept>
@@ -319,6 +320,41 @@ int main(){try{
     for(int weapon:{1,2}){doomfluid::Weapons w;w.reset(weapon);w.effects(false,false,true,false,false);
         int visible=0;for(int shot=0;shot<12;++shot){w.shot(weapon);for(int tic=0;tic<(weapon==1?14:35);++tic){w.tick(weapon);if(!w.barrelEmitters().empty())++visible;}}
         check(visible>40,"normal cadence failed to produce barrel fumes");
+    }
+    {
+        doomfluid::Weapons w;
+        w.reset(wp_shotgun);
+        int pumpDown=0,pumpUp=0,catchSound=0;
+        bool ejectedBuckshot=false,pendingSlug=false;
+        for(int age=0;age<FA_SWITCH_DURATION;++age){
+            const int mode=age<FA_SWITCH_COMMIT?FA_BUCKSHOT:FA_SLUG;
+            w.input(false,true); // Holding manual reload cannot extend the game-tic gesture.
+            w.tick(wp_shotgun);
+            const doomfluid::AmmoPresentation ammo={mode,FA_SLUG,age,FA_SWITCH_DURATION,1,true,true};
+            w.ammunition(ammo);
+            w.ammunition(ammo);
+            for(const auto &sound:w.takeSounds()){
+                pumpDown+=sound=="ShotgunPumpDown";pumpUp+=sound=="ShotgunPumpUp";catchSound+=sound=="ShotgunCatch";
+            }
+            for(const auto &layer:w.layers(1)){
+                if(layer.sprite!="SHTCA0")check(!layer.slugArtwork,"slug tint reached a weapon or hand layer");
+                else if(age<FA_SWITCH_COMMIT-1)ejectedBuckshot|=!layer.slugArtwork;
+                else pendingSlug|=layer.slugArtwork;
+            }
+        }
+        check(pumpDown==1&&pumpUp==1&&catchSound==1,"switch sounds must run once per native timeline");
+        check(ejectedBuckshot&&pendingSlug,"old and pending shell artwork are independent");
+        w.ammunition({FA_SLUG,FA_SLUG,0,FA_SWITCH_DURATION,1,true,false});
+        check(w.layers(1).front().sprite=="SH1GA0","switch did not return to ready");
+        w.input(false,false);w.tick(wp_shotgun);
+        w.input(false,true);w.tick(wp_shotgun);
+        check(w.layers(1).front().sprite=="SH1GB0","R no longer starts manual reload");
+        w.shot(wp_shotgun,.5f,FA_SLUG);
+        w.ammunition({FA_BUCKSHOT,FA_BUCKSHOT,0,FA_SWITCH_DURATION,1,true,false});
+        for(int tic=0;tic<18;++tic)w.tick(wp_shotgun);
+        bool firedSlug=false;
+        for(const auto &layer:w.layers(1))if(layer.sprite=="SHTCA0")firedSlug|=layer.slugArtwork;
+        check(firedSlug,"confirmed discharge artwork must retain its original ammunition");
     }
     if(std::getenv("DOOM_TEST_HAND_TRACE")){doomfluid::Weapons s;s.reset(2);for(int t=0;t<30;++t){s.input(true,false);s.tick(2);for(const auto&l:s.layers(1))if(l.sprite=="MRD1I0"||l.sprite=="SHTCA0")std::cout<<t<<" "<<l.sprite<<" "<<l.transform.x<<" "<<l.transform.y<<" "<<l.transform.rotation<<"\n";}}
     std::cout<<"Fluid animation, movement, shell and glove translation tests passed\n";return 0;

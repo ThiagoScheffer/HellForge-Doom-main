@@ -285,6 +285,9 @@ struct Settings {
     int spriteFiltering=0;
     int ambushSightReuse=0;
     int fluidWeapons=1,fluidSounds=1,fluidMonsters=1;
+    int fluidAmmunition=0,fluidAmmoHud=1,fluidAmmoNotices=1,fluidAmmoArtwork=1,fluidAmmoSound=1;
+    float fluidSlugChance=5;
+    bool fluidAmmoAssets=false;
     int fireballWallMelt=1;
     float fireballWallMeltIntensity=75.f;
     int greenImpactFire=0;

@@ -10,7 +10,7 @@
 extern "C" {
 #endif
 typedef enum { WP_OTHER,WP_BULLET,WP_SHOTGUN_PELLET,WP_ROCKET_DIRECT,WP_ROCKET_SPLASH,
-    WP_PLASMA_DIRECT,WP_BFG_DIRECT,WP_BFG_TRACER,WP_CHAINSAW } wp_damage_kind_t;
+    WP_PLASMA_DIRECT,WP_BFG_DIRECT,WP_BFG_TRACER,WP_CHAINSAW,WP_SHOTGUN_SLUG } wp_damage_kind_t;
 typedef enum { WP_UNKNOWN,WP_BODY,WP_HEAD,WP_FACE,WP_EYE,WP_BRAIN,WP_LEGS,WP_CHASSIS } wp_region_t;
 typedef struct {
     wp_region_t region;
@@ -73,10 +73,12 @@ extern int p_wp_enhanced,p_wp_vulnerabilities,p_wp_injuries;
 extern int p_wp_elemental,p_wp_reactions,p_wp_dot,p_wp_dot_damage;
 void P_CombatConfigureDot(int enabled);
 int P_CombatDotKind(mobj_t*);
-typedef enum { HUD_CRITICAL_BLEED,HUD_FRENZY,HUD_EYE,HUD_EYE_RAGE,HUD_CUSTOM,HUD_SEVERE_CRITICAL } combat_notice_kind_t;
+typedef enum { HUD_CRITICAL_BLEED,HUD_FRENZY,HUD_EYE,HUD_EYE_RAGE,HUD_CUSTOM,HUD_SEVERE_CRITICAL,HUD_AMMUNITION } combat_notice_kind_t;
 typedef struct {int kind,priority;unsigned color;uint64_t key,expires;char text[96];} combat_notice_t;
 typedef struct {uint64_t attempts,deaths,streak,attemptTics,runtimeTics,dealt,taken;int episode,map;} combat_stats_t;
 void P_HudConfigure(int messages);
+void P_HudConfigureAmmo(int enabled);
+int P_HudAmmoNotice(const char*,unsigned,int);
 void P_HudNotify(combat_notice_kind_t,const char*,unsigned,int,int,uint64_t);
 int P_HudNotices(combat_notice_t out[3]);
 void P_CombatMessage(combat_notice_kind_t,mobj_t*,uint64_t);
@@ -158,6 +160,7 @@ void P_WeakpointResolve(wp_damage_event_t*);
 void P_WeakpointAfterDamage(const wp_damage_event_t*);
 void P_WeakpointApply(wp_damage_event_t*);
 void P_WeakpointBeginShot(mobj_t*,weapontype_t);
+void P_WeakpointBeginSlugShot(mobj_t*);
 void P_WeakpointEndShot(void);
 wp_damage_kind_t P_WeakpointBulletKind(void);
 void P_WeakpointProjectileSpawn(mobj_t*,mobj_t*,wp_damage_kind_t);

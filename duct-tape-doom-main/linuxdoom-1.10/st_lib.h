@@ -169,6 +169,8 @@ STlib_updateNum
   boolean		refresh );
 
 
+void STlib_updateNumTranslated(st_number_t *n, const byte *translation);
+
 // Percent widget routines
 void
 STlib_initPercent
