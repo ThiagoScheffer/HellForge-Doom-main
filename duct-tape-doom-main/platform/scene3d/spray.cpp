@@ -500,9 +500,9 @@ void testFatalCeilingLifecycle(float x,float y) {
 }
 #endif
 
-void wallBloodDrop(float x,float y,float z,float nx,float ny,uint32_t seed) {
+void wallBloodDrop(float x,float y,float z,float nx,float ny,uint32_t seed,int bloodTint) {
     checkSprayLevel();
-    const BloodSourceScope red(0);
+    const BloodSourceScope tint(std::clamp(bloodTint,0,2));
     throwDrop(x,y,z,4.f*nx,4.f*ny,-6.f,.62f,3.4f,BLOOD_SPECK,nullptr,&seed,
               DropVisual::Blood,sprayGravity,nullptr,LiquidMaterial::Blood,LiquidSource::Environment);
 }

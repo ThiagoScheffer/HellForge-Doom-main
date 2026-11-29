@@ -24,6 +24,8 @@ struct Artwork {
     std::array<Rect,4> regions{};
     EyePair eyes{};
     std::array<PaintedLight,6> lights{};
+    int bloodTint=0;
+    bool chainedBaron=false;
 };
 
 using E=Effect;
@@ -36,6 +38,7 @@ inline constexpr Artwork artworks[]={
     {"WALL50_2",E::CorpseAmbience,128,128,0xc0a337f8, {{{57,44,75,70}}}},
     {"WALL51_2",E::CorpseAmbience,64,128,0x2be92aa0, {{{26,51,40,91}}}},
     {"WALL51_3",E::CorpseAmbience,64,128,0x7f91e78b, {{{28,69,39,94}}}},
+    {"W108_1", E::BleedingBody,64,128,0xa8fd0b2a, {{{32,45,33,46},{33,73,34,74}}}, {}, {}, 2, true},
     {"W108_2", E::SkullEyes,16,24,0x2b0f9e6e, {{{5,15,6,16},{11,15,12,16}}}},
     {"W108_3", E::SkullEyes,16,24,0x9f2b865a, {{{5,14,6,15},{11,14,12,15}}}},
     {"W108_4", E::SkullEyes,16,24,0x308112b5, {{{5,14,6,15},{11,14,12,15}}}},

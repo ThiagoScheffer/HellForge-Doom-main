@@ -555,6 +555,8 @@ struct PanelPlacement {
     WallSpan span;
     float length,tx,ty,loU,hiU,loZ,hiZ;
     const sector_t *sector;
+    int bloodTint=0;
+    bool chainedBaron=false;
     std::array<float,3> point(float u,float z,float lift) const {
         return {span.a.x+tx*u+ty*lift,span.a.y+ty*u-tx*lift,z};
     }
@@ -563,7 +565,7 @@ struct PanelPlacement {
 std::vector<WallPanel> bleedingPanels,corpsePanels;
 std::unordered_set<int> ordinaryWallTextures;
 int wallScanTic=-1;
-bool wallBloodWasOn=false,wallCrittersWereOn=false;
+bool wallBloodWasOn=false,wallCrittersWereOn=false,chainedBaronWasOn=false;
 bool wallEffectsOn() {
     return settings.accelerated&&settings.livingSurfaces&&levelSerial==r_levelserial&&
            gamestate==GS_LEVEL&&totalkills<int(doom_decor::monsterLimit);
@@ -586,13 +588,16 @@ const Image *ambienceImage(int texture) {
 }
 
 bool placePanel(const WallPanel &panel,PanelPlacement &p,bool simulation) {
+    const auto image=images.find(panel.texture);
+    if(image==images.end()||panel.region<0||panel.region>=int(image->second.wallAmbience.size()))return false;
+    const auto &art=image->second;
+    const auto &region=art.wallAmbience[panel.region];
+    p.bloodTint=region.bloodTint;
+    p.chainedBaron=region.chainedBaron;
+    if(p.chainedBaron&&!settings.textureChainedBaron)return false;
     if(!wallAmbienceSpan(panel.hit,p.span,simulation)||p.span.texture!=panel.texture)return false;
     const side_t &side=sides[lines[panel.hit.line].sidenum[panel.hit.side]];
     if(side.textureoffset!=panel.offset)return false;
-    const auto image=images.find(panel.texture);
-    if(image==images.end()||panel.region>=int(image->second.wallAmbience.size()))return false;
-    const auto &art=image->second;
-    const auto &region=art.wallAmbience[panel.region];
     p.sector=side.sector;
     p.tx=p.span.b.x-p.span.a.x;p.ty=p.span.b.y-p.span.a.y;
     p.length=std::hypot(p.tx,p.ty);
@@ -677,7 +682,9 @@ void scanWallPanels(const mobj_t &player,bool blood,bool critters) {
                 const int left=int(std::floor((u0+scroll)/image->width)),right=int(std::floor((u1+scroll)/image->width));
                 const int top=int(std::floor((span.anchor-z1)/image->height)),bottom=int(std::floor((span.anchor-z0)/image->height));
                 for(int i=0;i<int(image->wallAmbience.size());++i) {
-                    const bool bleed=image->wallAmbience[i].bleeding;
+                    const auto &region=image->wallAmbience[i];
+                    if(region.chainedBaron&&!settings.textureChainedBaron)continue;
+                    const bool bleed=region.bleeding;
                     if(bleed?!blood:!critters)continue;
                     for(int v=top;v<=bottom;++v)for(int u=left;u<=right;++u) {
                         WallPanel panel{hit,span.texture,i,u,v,offset,0,0};
@@ -701,7 +708,7 @@ void scanWallPanels(const mobj_t &player,bool blood,bool critters) {
 bool wallBloodEnabled() {return wallEffectsOn()&&settings.textureWallBlood&&settings.blood;}
 void resetWallAmbience() {
     bleedingPanels.clear();corpsePanels.clear();ordinaryWallTextures.clear();
-    wallScanTic=-1;wallBloodWasOn=wallCrittersWereOn=false;
+    wallScanTic=-1;wallBloodWasOn=wallCrittersWereOn=chainedBaronWasOn=false;
     clearWallAmbienceBlood();
 }
 
@@ -711,6 +718,16 @@ void syncWallAmbienceSettings() {
         if(blood!=wallBloodWasOn) {bleedingPanels.clear();clearWallAmbienceBlood();}
         if(critters!=wallCrittersWereOn)corpsePanels.clear();
         wallBloodWasOn=blood;wallCrittersWereOn=critters;wallScanTic=-1;
+    }
+    const bool baronOn=blood&&settings.textureChainedBaron;
+    if(baronOn!=chainedBaronWasOn) {
+        bleedingPanels.erase(std::remove_if(bleedingPanels.begin(),bleedingPanels.end(),[](const WallPanel &panel) {
+            const auto it=images.find(panel.texture);
+            if(it==images.end())return true;
+            const auto &regions=it->second.wallAmbience;
+            return panel.region<0||panel.region>=int(regions.size())||regions[panel.region].chainedBaron;
+        }),bleedingPanels.end());
+        chainedBaronWasOn=baronOn;wallScanTic=-1;
     }
 }
 
@@ -726,20 +743,33 @@ void tickWallAmbience(const mobj_t &player) {
     for(auto &panel:bleedingPanels) {
         if(leveltime<panel.nextDrip&&(!panel.detach||leveltime<panel.detach))continue;
         PanelPlacement p;
-        if(!placePanel(panel,p,true))continue;
+        if(!placePanel(panel,p,true)) {
+            if(p.chainedBaron)panel.detach=0;
+            continue;
+        }
         const float u=(p.loU+p.hiU)*.5f,height=(p.loZ+p.hiZ)*.5f;
         const auto at=p.point(u,height,0.f);
+        const float dx=x-at[0],dy=y-at[1],dz=z-at[2];
+        const float distance2=dx*dx+dy*dy+dz*dz;
+        const bool nearby=distance2<=wallActivate*wallActivate&&dx*p.ty-dy*p.tx>=0.f;
         if(panel.detach&&leveltime>=panel.detach) {
             panel.detach=0;
-            const auto release=p.point(u,std::max(p.span.bottom+.5f,height-8.f),.7f);
-            wallBloodDrop(release[0],release[1],release[2],p.ty,-p.tx,panel.dropSeed);
+            if(!p.chainedBaron||nearby) {
+                const auto release=p.point(u,std::max(p.span.bottom+.5f,height-8.f),.7f);
+                wallBloodDrop(release[0],release[1],release[2],p.ty,-p.tx,panel.dropSeed,p.bloodTint);
+            }
         }
-        const float dx=x-at[0],dy=y-at[1],dz=z-at[2];
-        if(leveltime<panel.nextDrip||dx*dx+dy*dy+dz*dz>wallActivate*wallActivate||dx*p.ty-dy*p.tx<0.f)continue;
+        if(leveltime<panel.nextDrip||!nearby)continue;
         const uint32_t seed=doom_decor::hash(panel.seed^uint32_t(leveltime));
-        panel.nextDrip=leveltime+TICRATE*3/2+int(seed%(TICRATE*5/2+1));
-        const BloodSourceScope red(0);
-        if(bloodWallSplat(panel.hit,at[0],at[1],at[2],3.3f,1.f,leveltime/float(TICRATE),
+        if(p.chainedBaron) {
+            float awake=std::clamp((wallActivate-std::sqrt(distance2))/(wallActivate-48.f),0.f,1.f);
+            awake=awake*awake*(3.f-2.f*awake);
+            const float variation=float(seed&255u)/255.f;
+            const float interval=5.f+variation*3.f-(2.5f+variation)*awake;
+            panel.nextDrip=leveltime+int(interval*TICRATE);
+        } else panel.nextDrip=leveltime+TICRATE*3/2+int(seed%(TICRATE*5/2+1));
+        const BloodSourceScope tint(p.bloodTint);
+        if(bloodWallSplat(panel.hit,at[0],at[1],at[2],p.chainedBaron?2.6f:3.3f,1.f,leveltime/float(TICRATE),
                           BLOOD_SPECK,true,false,LiquidMaterial::Blood,&seed)&&(seed&3u)==0u) {
             panel.detach=leveltime+TICRATE*6/5;panel.dropSeed=seed;
         }

@@ -102,6 +102,7 @@ struct Settings {
     int detail=1; // Derived normal maps and palette gloss.
     int livingSurfaces=0,livingIntensity=2,livingMorph=1,livingPulse=1,livingWetness=1;
     int textureWallBlood=1,textureWallAmbience=1,textureSkullEyes=1,textureReactiveEyes=1;
+    int textureChainedBaron=1;
     int textureAcidBubbles=1,textureLavaBubbles=1;
     int variedHighlights=1; // Gloss highlights tighten on smooth artwork and spread on busy artwork, per palette ramp.
     int unevenTiles=1; // Tiles painted into floors each lie a little crooked, with a lit or shadowed lip where they meet.
@@ -351,6 +352,8 @@ enum class SkyArtwork {
 struct WallAmbienceRegion {
     std::array<int,4> bounds; // Half-open composite texel rectangle.
     bool bleeding;
+    int bloodTint=0;
+    bool chainedBaron=false;
 };
 struct Image { bool opaque=true; SkyArtwork skyArtwork=SkyArtwork::Unknown; uint64_t skyPalette=0,skyFingerprint=0; unsigned livingProfile=0,livingVariant=0; std::array<int,4> livingBounds{}; std::vector<byte> pixels; GpuTextureRef texture,glassFrame,relief; int width=0,height=0,left=0,top=0; std::array<float,3> glow={1,1,1}; float glowWeight=0,glowHeight=0.85f; std::array<float,3> emissionColor={}; float emissionWeight=0,emissionCoverage=0,emissionU=0,emissionV=0; std::vector<byte> emission,screens,eyeDamageMask; std::vector<WallAmbienceRegion> wallAmbience; bool wallEyes=false; std::array<float,3> average={},brightest={}; bool averaged=false,brightened=false; bool leaded=false,liquidEmitter=false,switchIndicator=false;
     doom_material_light::Kind lightMaterial=doom_material_light::Kind::None;

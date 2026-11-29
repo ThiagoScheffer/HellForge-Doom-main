@@ -659,6 +659,7 @@ static void setWallImmersion(Image &image,const std::vector<ImmersivePatch> &pat
     std::vector<byte> eyes;
     for(const auto &patch:patches) {
         const auto &art=*patch.art;
+        if(art.chainedBaron&&(image.livingProfile!=LS_PINNED_BODY||image.livingVariant!=LS_BARON_VARIANT))continue;
         if(art.effect==Effect::BleedingBody||art.effect==Effect::CorpseAmbience||art.effect==Effect::SkullEyes) {
             for(const Rect &region:art.regions) {
                 Rect bounds=clippedArtwork(patch,region,w,h);
@@ -676,7 +677,7 @@ static void setWallImmersion(Image &image,const std::vector<ImmersivePatch> &pat
                         bounds=visibleCrawlerBounds(bounds,patch.part,w,owners);
                         if(bounds[2]<=bounds[0])continue;
                     }
-                    image.wallAmbience.push_back({bounds,blood});
+                    image.wallAmbience.push_back({bounds,blood,art.bloodTint,art.chainedBaron});
                 }
             }
         } else if(art.effect==Effect::ReactiveEyes) {
@@ -837,6 +838,7 @@ static LivingMaterial livingSurfaceProfile(const char *name) {
         {"W103_1",{LS_DRY_SKIN}}, {"W103_2",{LS_DRY_SKIN}},
         {"W102_1",{LS_DRY_SKIN,1}}, {"W102_2",{LS_DRY_SKIN,1}},
         {"WALL25_1",{LS_TORTURED_FACES}},
+        {"W108_1",{LS_PINNED_BODY,LS_BARON_VARIANT}},
         {"MWALL4_1",{LS_MARBLE_FACES}}, {"MWALL4_2",{LS_MARBLE_FACES,1}}, {"MWALL5_1",{LS_MARBLE_FACES,2}},
         {"GATE1",{LS_TELEPORT}}, {"GATE2",{LS_TELEPORT}}, {"GATE3",{LS_TELEPORT}}, {"GATE4",{LS_TELEPORT,1}},
         {"RP2_1",{LS_BLOOD_FLOW}}, {"RP2_2",{LS_BLOOD_FLOW}}, {"RP2_3",{LS_BLOOD_FLOW}}, {"RP2_4",{LS_BLOOD_FLOW}},
@@ -860,9 +862,12 @@ static LivingMaterial livingSurfaceProfile(const char *name) {
     return {};
 }
 // The new eye landmarks use texel coordinates on the complete patch.
+static bool chainedBaronMaterial(LivingMaterial material) {
+    return material.profile==LS_PINNED_BODY&&material.variant==LS_BARON_VARIANT;
+}
 static bool livingArtworkFits(LivingMaterial material,int width,int height) {
     if(material.profile==LS_MARBLE_FACES)return width==128&&height==128;
-    if(material.profile==LS_INTESTINES)return width==64&&height==128;
+    if(material.profile==LS_INTESTINES||chainedBaronMaterial(material))return width==64&&height==128;
     if(material.profile!=LS_SKULL_SWITCH)return true;
     if(material.variant<2)return width==36&&height==38;
     if(material.variant<4)return width==22&&height==26;
@@ -870,10 +875,11 @@ static bool livingArtworkFits(LivingMaterial material,int width,int height) {
 }
 // Adjacent patches with the same material can animate as one wall. Leave
 // unrelated or ambiguous overlapping composites on the normal path.
-static void setLivingWallProfile(Image &image,int index,const char *name) {
+static void setLivingWallProfile(Image &image,int index,const char *name,const std::vector<ImmersivePatch> &patches) {
     LivingMaterial material=livingSurfaceProfile(name);
     const bool fixedSkull=material.profile==LS_SKULL_SWITCH&&material.variant<4;
-    if(!fixedSkull&&material.profile!=LS_NONE&&livingArtworkFits(material,image.width,image.height)) {
+    if(!fixedSkull&&!chainedBaronMaterial(material)&&material.profile!=LS_NONE&&
+       livingArtworkFits(material,image.width,image.height)) {
         image.livingProfile=material.profile;image.livingVariant=material.variant;
         image.livingBounds={0,0,image.width,image.height};
         return;
@@ -884,6 +890,16 @@ static void setLivingWallProfile(Image &image,int index,const char *name) {
         LivingMaterial candidate=livingSurfaceProfile(patchName);
         if(candidate.profile==LS_NONE||bounds[0]>=bounds[2]||bounds[1]>=bounds[3]||
            !livingArtworkFits(candidate,bounds[2]-bounds[0],bounds[3]-bounds[1]))continue;
+        if(chainedBaronMaterial(candidate)) {
+            // immersivePatches already verified the raw lump and original dimensions.
+            const auto baron=std::find_if(patches.begin(),patches.end(),[](const ImmersivePatch &patch) {
+                return patch.art->chainedBaron;
+            });
+            if(baron==patches.end()||baron->part!=part)continue;
+            if(std::any_of(baron+1,patches.end(),[](const ImmersivePatch &patch) {
+                return patch.art->chainedBaron;
+            }))return;
+        }
         if(candidate.profile==LS_SKULL_SWITCH&&candidate.variant<4) {
             int rect[4];
             int lump=R_TexturePatchPlacement(index,part,patchName,rect);
@@ -959,6 +975,7 @@ Image &wallImage(int index) {
             led*std::min(.45f,led*8.f)+diffuse*.5f*std::clamp(diffuse*8.f,.25f,1.f))/total;
     }
     int frameWidth=w,frameHeight=h;
+    setLivingWallProfile(image,index,name,patches);
     setWallImmersion(image,patches,owners,frame,frameWidth,frameHeight);
     image.switchIndicator=doom_switch_texture(name);
     classifyEmission(image,name,false,explicitHash,patchEmission);
@@ -1015,7 +1032,6 @@ Image &wallImage(int index) {
     }
     if(settings.doom2DeepSky&&settings.immersiveSky>0&&gamemode!=commercial&&skyTerrainProfile(image))
         skyDepthScene(image);
-    setLivingWallProfile(image,index,name);
     withGlassFrame(image,frame,frameWidth,frameHeight);
     if(image.leaded)return withLeadedRelief(image);
     return withRelief(image,image.opaque&&!animated?wallTiles:nullptr);

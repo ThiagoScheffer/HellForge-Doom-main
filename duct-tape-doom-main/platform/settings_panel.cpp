@@ -114,6 +114,7 @@ namespace doom3d
                 {"destructible_organic_decorations", "EVENT-DRIVEN COST. Uses shared damaged artwork and bounded physical fragments."},
                 {"destructible_light_fixtures", "EVENT-DRIVEN COST. Uses existing electrical effects and regional background relighting."},
                 {"decoration_ambience", "BOUNDED COST: only maps with fewer than 200 spawned monsters; 12 bodies, 48 flies and 24 worms maximum."},
+                {"texture_chained_baron", "LOW LOCALIZED GPU / BOUNDED CPU COST: Animates one verified wall-art family and reuses the nearby wall blood emitters."},
                 {"corpse_decomposition", "BOUNDED COST: under 200 map monsters, up to 199 corpse ages and 8 MiB estimated cached sprite variants."},
                 {"reflections", "HIGH GPU COST: renders the reflected scene again."},
                 {"glass_reflections", "HIGH GPU COST: another reflected scene when visible."},
@@ -473,6 +474,8 @@ namespace doom3d
                                                           check("texture_skull_eyes", "Glowing Skull Eyes", &s.textureSkullEyes, "Adds tiny red emissive dots to selected skull sockets.", [](const Settings &d)
                                                                 { return d.livingSurfaces != 0; }),
                                                           check("texture_reactive_eyes", "Reactive Demon Eyes", &s.textureReactiveEyes, "Selected demon faces open their eyes as the player approaches.", [](const Settings &d)
+                                                                { return d.livingSurfaces != 0; }),
+                                                          check("texture_chained_baron", "Chained Baron", &s.textureChainedBaron, "The restrained Baron in selected hell walls reacts to nearby players with subtle movement, irregular breathing and green blood dripping.", [](const Settings &d)
                                                                 { return d.livingSurfaces != 0; })}},
                           {"Glow", {check("emissive", "Emissive textures", &s.emissive, "Lamp strips, computer displays, lava and nukage glow with soft bloom and colored light on nearby surfaces."), check("glossy_screens", "Glossy monitor screens", &s.glossyScreens, "Screens found in computer textures get curved CRT glass: the picture bends and shifts behind it as you move, "
                                                                                                                                                                                                                                                                            "and it catches sharp highlights from lamps, shots and the flashlight."),

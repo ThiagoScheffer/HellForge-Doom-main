@@ -558,7 +558,7 @@ void syncWallAmbienceSettings();
 bool wallBloodEnabled();
 void tickWallAmbienceBlood();
 void clearWallAmbienceBlood();
-void wallBloodDrop(float x,float y,float z,float nx,float ny,uint32_t seed);
+void wallBloodDrop(float x,float y,float z,float nx,float ny,uint32_t seed,int bloodTint=0);
 void clearWallBloodDrops();
 void wallImpact(line_t *line,int side,fixed_t fx,fixed_t fy,fixed_t fz);
 void barrelBlast(const mobj_t &thing,float x,float y,float z);

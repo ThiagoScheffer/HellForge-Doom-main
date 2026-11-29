@@ -17,3 +17,9 @@ The starting workspace contained an uncommitted Living Surfaces Lite implementat
 The shader applies the selected material's shading after coverage and before lighting and palette conversion. Surface Detail follows its existing flag, while the selected profile can contribute additional relief. Worn plates retain their existing finish. The game clock drives the motion, and the render calculation uses no gameplay RNG. The project and IWAD artwork files need no changes to use the effect.
 
 See [design](SELECTED_TEXTURE_IMMERSION_DESIGN.md) and [verification](SELECTED_TEXTURE_IMMERSION_TESTS.md) for the WAD mapping, limits, and test evidence.
+
+## The Chained Baron
+
+Verified `W108_1` wall artwork reacts to nearby players with a slight head lift, irregular breathing, and brief contractions. Green blood runs down the painted wounds, and the existing environmental wall-blood system carries the same tint into falling droplets and their landing marks. Wet areas catch the flashlight and nearby lights through the existing material shading.
+
+**F4 → World detail → Living → Chained Baron** controls the effect under Selected Texture Immersion. Morph, Organic pulse, and Wetness control the visual layers. Environmental Wall Blood and Blood control physical dripping. Shader compilation and in-game verification are pending.

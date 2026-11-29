@@ -752,8 +752,10 @@ SurfaceBinding surfaceBinding(int key) {
     }
     if(image.wallEyes)metadata|=LS_WALL_EYE_MAP;
     const bool fixedSkull=image.livingProfile==LS_SKULL_SWITCH&&image.livingVariant!=4;
+    const bool chainedBaron=settings.textureChainedBaron&&image.livingProfile==LS_PINNED_BODY&&
+                            image.livingVariant==LS_BARON_VARIANT;
     if(next==&image&&settings.livingSurfaces&&
-       (fixedSkull||(image.wallEyes&&(settings.textureSkullEyes||settings.textureReactiveEyes)))) {
+       (chainedBaron||fixedSkull||(image.wallEyes&&(settings.textureSkullEyes||settings.textureReactiveEyes)))) {
         const player_t &viewer=players[consoleplayer];
         if(const mobj_t *player=viewer.mo)
             binding.wallEyeViewer={units(player->x),units(player->y),units(viewer.viewz),1};
@@ -858,6 +860,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         mapFlags|=LS_ENABLED|(settings.textureSkullEyes?LS_SKULL_DOTS:0u)|
             (settings.textureReactiveEyes?LS_REACTIVE_EYES:0u)|(settings.livingMorph?LS_MORPH:0u)|
             (settings.livingPulse?LS_PULSE:0u)|(settings.livingWetness?LS_WETNESS:0u)|
+            (settings.textureChainedBaron?LS_CHAINED_BARON:0u)|
             ((unsigned)std::clamp(settings.livingIntensity,1,3)<<LS_INTENSITY_SHIFT);
     }
     camera.map[3]=(float)mapFlags;

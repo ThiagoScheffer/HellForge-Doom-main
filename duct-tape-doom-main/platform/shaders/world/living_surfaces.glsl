@@ -42,15 +42,17 @@ LivingShading livingSurface(uint profile,uint flags,vec2 uv,vec2 pixel,float lod
                             vec3 normal,vec3 dp1,vec3 dp2,vec2 duv1,vec2 duv2,inout vec3 rgb) {
     LivingShading result=LivingShading(vec2(0),0.0,0.0,0.0,1.0);
     if(profile==LS_NONE||(flags&(LS_MORPH|LS_PULSE|LS_WETNESS))==0u)return result;
+    uint variant=uint(cycleMean.g);
+    bool baron=profile==LS_PINNED_BODY&&variant==LS_BARON_VARIANT;
+    if(baron&&((flags&LS_CHAINED_BARON)==0u||weaponProbe[0].w<=0.0))return result;
     float strength=(1.0-smoothstep(200.0,680.0,length(vWorld-c.eye.xyz)))*
                    (1.0-smoothstep(0.75,1.8,footprint));
     if(strength<=0.0)return result;
     bool eyes=profile==LS_MARBLE_FACES||profile==LS_SKULL_SWITCH;
-    uint variant=uint(cycleMean.g);
     vec2 size=vec2(textureSize(image,0));
     vec4 bounds=vec4(frameMean.rgb,cycleMean.r);
     // Fixed skull sockets are registered in the original texture coordinates.
-    vec2 at=mod(profile==LS_SKULL_SWITCH&&variant!=4u?vUV:uv,size);
+    vec2 at=mod(baron||(profile==LS_SKULL_SWITCH&&variant!=4u)?vUV:uv,size);
     vec2 extent=bounds.zw-bounds.xy;
     vec2 room=mix(min(at-bounds.xy,bounds.zw-at),vec2(9.0),equal(extent,size));
     strength*=eyes?smoothstep(0.0,1.5,min(room.x,room.y)):smoothstep(4.5,8.0,min(room.x,room.y));
@@ -58,6 +60,24 @@ LivingShading livingSurface(uint profile,uint flags,vec2 uv,vec2 pixel,float lod
     strength*=0.15+0.40*float((flags>>LS_INTENSITY_SHIFT)&LS_INTENSITY_MASK);
 
     vec2 tile=at-bounds.xy;
+    if(baron) {
+        if(any(notEqual(extent,vec2(64.0,128.0)))||tile.x<12.0||tile.x>52.0||tile.y<33.0||tile.y>105.0)
+            return result;
+        float determinant=duv1.x*duv2.y-duv1.y*duv2.x;
+        if(abs(determinant)<1e-8)return result;
+        vec3 worldU=(dp1*duv2.y-dp2*duv1.y)/determinant;
+        vec3 worldV=(dp2*duv1.x-dp1*duv2.x)/determinant;
+        if(dot(worldU,worldU)<1e-8)return result;
+        vec2 offset=tile-vec2(32.0,65.0);
+        vec3 center=vWorld-worldU*offset.x-worldV*offset.y;
+        vec3 toward=weaponProbe[0].xyz-center;
+        float awake=1.0-smoothstep(48.0,256.0,length(toward));
+        float gaze=clamp(dot(toward,normalize(worldU))/96.0,-1.0,1.0);
+        // The center and phase belong to the artwork repeat, even across triangles.
+        ivec3 panel=ivec3(floor(center+vec3(0.37)));
+        float panelSeed=float(tileHash(panel.xy,uint(panel.z))&65535u)/8192.0;
+        return livingChainedBaron(flags,vUV,tile,pixel,lod,panelSeed,awake,gaze,strength,rgb);
+    }
     float seed=dot(vWorld,vec3(0.007,0.009,0.006));
     if(profile>=LS_PINNED_BODY&&profile<=LS_FIRE)
         return livingHazard(profile,uint(cycleMean.g),flags,uv,tile,extent,pixel,lod,seed,strength,rgb);

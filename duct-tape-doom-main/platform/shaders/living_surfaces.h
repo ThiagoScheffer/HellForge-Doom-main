@@ -18,8 +18,9 @@
 #define LS_SKY          13u
 #define LS_SKULL_SWITCH 14u
 #define LS_INTESTINES   15u
+#define LS_BARON_VARIANT 6u // LS_PINNED_BODY variant.
 
-// Camera map.w: flags in bits 0-4 and 8-9, intensity (1-3) in bits 6-7.
+// Camera map.w: flags in bits 0-4 and 8-10, intensity (1-3) in bits 6-7.
 #define WORLD_SOFT_LIGHT   1u
 #define LS_ENABLED        2u
 #define LS_MORPH          4u
@@ -29,6 +30,7 @@
 #define LS_INTENSITY_MASK  3u
 #define LS_SKULL_DOTS    256u
 #define LS_REACTIVE_EYES 512u
+#define LS_CHAINED_BARON 1024u
 
 // frameMean.a: bit 9 marks a wall-eye map in the surface detail sampler.
 #define LS_WALL_EYE_MAP 512u
