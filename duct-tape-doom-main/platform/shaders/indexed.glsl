@@ -41,6 +41,17 @@ float maskAt(sampler2D image,vec2 uv,bool filtered) {
     return texelFetch(image,wrapTexel(ivec2(floor(uv)),textureSize(image,0)),0).b;
 }
 
+float weaponEmission(sampler2D image,vec2 uv,uint mode) {
+    const uint flags=MODE_SCREEN|MODE_SPRITE|MODE_WEAPON_EMISSION;
+    if((mode&(flags|MODE_FUZZ))!=flags)return 0.0;
+    ivec2 size=textureSize(image,0);
+    bool relit=(mode&MODE_RELIT)!=0u;
+    int width=relit?(size.x-2)/2:size.x;
+    ivec2 p=clamp(ivec2(floor(uv)),ivec2(0),ivec2(width,size.y)-1);
+    if(relit)return texelFetch(image,p+ivec2(width+2,0),0).g;
+    return texelFetch(image,p,0).b;
+}
+
 float signalMaskTexel(sampler2D image,ivec2 p,ivec2 size,float pulse) {
     vec4 sampleColor=texelFetch(image,wrapTexel(p,size),0);
     int index=int(round(sampleColor.r*255.0));

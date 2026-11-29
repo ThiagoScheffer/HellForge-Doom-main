@@ -355,6 +355,11 @@ void main() {
         color.rgb=mix(color.rgb,paint,amount);
     }
     float emission=edgeGlow;
+    if(sprite&&c.materials.x>0.0&&c.effects.z==0.0) {
+        float weaponGlow=weaponEmission(image,uv,vMode);
+        emission=max(emission,weaponGlow);
+        illumination=max(illumination,vec3(weaponGlow));
+    }
     // MODE_GLOWING_EYES: a monster's painted eyes shine a little past full
     // brightness whatever light falls on it.
     if(sprite&&!wound&&(vMode&MODE_GLOWING_EYES)!=0u&&c.effects.z==0.0) {

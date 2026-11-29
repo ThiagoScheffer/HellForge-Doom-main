@@ -31,6 +31,7 @@ void main() {
     // Glowing eyes bloom; a spectre's stay hidden.
     float eyes=(vMode&(MODE_GLOWING_EYES|MODE_FUZZ))==MODE_GLOWING_EYES?eyeGlow(image,vUV)*0.6:0.0;
     float e=sprite?((vMode&MODE_PICKUP)!=0u?0.3:eyes):maskAt(image,vUV,true);
+    if(sprite&&c.materials.x>0.0&&c.effects.z==0.0)e=max(e,weaponEmission(image,vUV,vMode));
     if(!sprite&&signalLED>0.0&&e>0.0)e=signalMaskAt(image,vUV,true,c.fog.w);
     if(!sprite&&blend>0.0)e=mix(e,maskAt(nextImage,vUV,true),blend);
     if(!sprite&&(vMode&(MODE_DEAD_GLOW|MODE_LAMP_OFF))!=0u) e=0.0; // A shot-out lamp or screen.

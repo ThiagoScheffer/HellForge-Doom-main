@@ -35,5 +35,6 @@
 #define MODE_WOUND           8192u // sprites only: blood paint from the WAD palette, preserving coverage and normals
 #define MODE_WOUND_PALETTE_SHIFT 14
 #define MODE_WOUND_STAIN     (1u<<22) // blend blood into the source paint instead of replacing it
+#define MODE_WEAPON_EMISSION (1u<<23) // screen sprites only: painted weapon lights
 
 #endif

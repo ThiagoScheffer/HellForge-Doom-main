@@ -175,8 +175,8 @@ void snapshotWeaponPositions() {
 }
 // Weapon frames to relight (weapon_lighting.h), keyed below the WAD lumps:
 // the de-lit artwork with its normals in B/A, two transparent columns, then
-// its gloss in R.
-static Image &relitWeaponImage(int key,const Image &source) {
+// its gloss in R and any emissive mask in G.
+static Image &relitWeaponImage(int key,const Image &source,const std::vector<byte> &emission={}) {
     auto found=images.find(key); if(found!=images.end()) return found->second;
     int w=source.width,h=source.height,stride=2*w+2;
     const byte *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
@@ -185,9 +185,15 @@ static Image &relitWeaponImage(int key,const Image &source) {
     for(int y=0;y<h;++y)for(int x=0;x<w;++x) {
         size_t i=(size_t)y*w+x;byte *art=&packed[((size_t)y*stride+x)*4];
         art[0]=maps.pixels[2*i];art[1]=maps.pixels[2*i+1];art[2]=maps.normals[2*i];art[3]=maps.normals[2*i+1];
-        packed[((size_t)y*stride+w+2+x)*4]=maps.gloss[i];
+        byte *detail=&packed[((size_t)y*stride+w+2+x)*4];
+        detail[0]=maps.gloss[i];
+        if(!emission.empty()&&emission[i]) {
+            art[0]=source.pixels[2*i];
+            detail[1]=emission[i];
+        }
     }
     Image image;image.pixels=std::move(maps.pixels);image.opaque=false;
+    image.emission=emission;
     image.width=w;image.height=h;image.left=source.left;image.top=source.top;
     image.texture=gpuCreateTexture(GpuFormat::RGBA8,stride,h,packed.data(),stride*4);
     if(!image.texture) I_Error((char*)"Could not allocate a GPU texture");
@@ -213,7 +219,32 @@ static Image &pickupHandImage(int card,bool relit){
     }
     return relit?relitWeaponImage(key-100,found->second):found->second;
 }
-static Image &weaponImage(int lump) {return relitWeaponImage(INT_MIN/2-lump,lumpImage(lump,false));}
+static Image &weaponImage(int lump,bool relit) {
+    const int key=relit?INT_MIN/2-lump:INT_MIN/2+lump;
+    auto found=images.find(key);if(found!=images.end())return found->second;
+    Image &source=lumpImage(lump,false);
+    std::vector<byte> emission;
+    if(source.width==170&&source.height==84&&std::memcmp(lumpinfo[lump].name,"BFGGA0",7)==0) {
+        emission.resize((size_t)source.width*source.height);
+        auto markStrip=[&](int row,int left,int right) {
+            for(int x=left;x<right;++x) {
+                const size_t i=(size_t)row*source.width+x;
+                const byte index=source.pixels[2*i];
+                if(source.pixels[2*i+1]&&((index>=176&&index<=190)||index==45))emission[i]=255;
+            }
+        };
+        markStrip(17,73,97);
+        for(int row:{24,25,28}) {
+            markStrip(row,60,68);
+            markStrip(row,102,110);
+        }
+        if(std::none_of(emission.begin(),emission.end(),[](byte value){return value!=0;}))emission.clear();
+    }
+    if(relit)return relitWeaponImage(key,source,emission);
+    if(emission.empty())return source;
+    return images.emplace(key,upload(source.width,source.height,source.pixels.data(),source.left,source.top,
+        emission.data())).first->second;
+}
 static Image &fluidImage(const std::string&name,bool relit,int bloodTint=-1,bool slugArtwork=false) try {
     static std::array<float,7> gloveSettings{};
     std::array<float,7> current={(float)settings.fluidGloves,settings.fluidGloveRed,settings.fluidGloveGreen,settings.fluidGloveBlue,settings.fluidShadeRed,settings.fluidShadeGreen,settings.fluidShadeBlue};
@@ -391,7 +422,7 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
         // the normal sprite path still applies sector and dynamic world light.
         bool relit=settings.weaponLighting&&!bright&&!modded;
         int lump=firstspritelump+sf.lump[0];
-        Image &image=modded?fluidImage(fluid[i].sprite,relit,fluid[i].bloodTint,fluid[i].slugArtwork):(relit?weaponImage(lump):lumpImage(lump,false));
+        Image &image=modded?fluidImage(fluid[i].sprite,relit,fluid[i].bloodTint,fluid[i].slugArtwork):weaponImage(lump,relit);
         doomweapon::Transform position;position.x=units(psp.sx);position.y=units(psp.sy);
         // Opt-in while the Fluid Weapons runtime is being ported. Only the
         // visual position changes; state timing, firing and ammo stay in C.
@@ -410,7 +441,8 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
                 flowLightAt(camera.eye[0],camera.eye[1],player->mo->subsector->sector,
                 seamLightAt(camera.eye[0],camera.eye[1],player->mo->subsector->sector,lighting(player->mo->subsector->sector))));
         screenQuad(weapon,x/160-1,1-y/100,image.width/160.0f,image.height/100.0f,u0,0,u1,image.height,light,
-            MODE_SCREEN|MODE_SPRITE|(invisible?MODE_FUZZ:0u)|(relit?MODE_RELIT|(flipped?MODE_FLIPPED:0u):0u));
+            MODE_SCREEN|MODE_SPRITE|(invisible?MODE_FUZZ:0u)|(relit?MODE_RELIT|(flipped?MODE_FLIPPED:0u):0u)|
+            (image.emission.empty()?0u:MODE_WEAPON_EMISSION));
         if(modded) {
             const auto&source=fluidTextures->image(fluid[i].sprite);
             auto transform=fluid[i].transform;
