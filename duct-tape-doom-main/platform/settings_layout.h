@@ -30,6 +30,8 @@ inline std::pair<const char*,const char*> settingLocation(const Option &o,const 
     if(!strcmp(tab,"Performance"))return {"Performance","Lights"};
     if(!strcmp(tab,"Display")&&!strcmp(section,"Terror Immersion"))return {tab,section};
     if(!strcmp(tab,"Display"))return {"Display",!strcmp(section,"Retro look")?"Filters":settingIs(k,{"fov","widescreen"})?"View":"Video"};
+    if(settingIs(k,{"demons_immersion","cacodemon_saliva","cacodemon_attack_vapor","pain_elemental_embers"}))
+        return {"Monsters","Demons Immersion"};
     if(settingIs(k,{"monster_recovery","flashlight_monster_awareness"})||!strcmp(tab,"Monster AI"))return {"Monsters","AI"};
     if(settingIs(k,{"monster_feeding","headshot_frenzy"}))return {"Monsters","Survival"};
     if(!strcmp(k,"glowing_eyes"))return {"Monsters","Appearance"};
@@ -87,7 +89,7 @@ inline std::vector<OptionTab> settingsLayout(std::vector<OptionTab> source) {
         {"HUD",{},{{"Layout",{}},{"Portrait",{}},{"Feedback",{}},{"Speedrun",{}},{"Run stats",{}}}},
         {"Gameplay",{},{{"Weapons",{}},{"Balance",{}},{"Arenas",{}}}},
         {"Combat",{},{{"Hits",{}},{"Injuries",{}},{"Blood",{}},{"Gore",{}},{"Deaths",{}},{"Feedback",{}},{"Barrels",{}}}},
-        {"Monsters",{},{{"AI",{}},{"Survival",{}},{"Appearance",{}}}},
+        {"Monsters",{},{{"Appearance",{}},{"Demons Immersion",{}},{"AI",{}},{"Survival",{}}}},
         {"ENCOUNTER DIRECTOR",{},{{"Overview",{}},{"Monsters",{}},{"Reinforcements",{}},{"Items",{}},{"Population",{}},{"Advanced",{}}}},
         {"Destruction",{},{{"Surfaces",{}},{"Doors",{}},{"Collapses",{}},{"Debris",{}},{"Lights",{}},{"Effects",{}}}},
         {"World detail",{},{{"Filtering",{}},{"Surfaces",{}},{"Glass",{}},{"Living",{}},{"Screens",{}},{"Liquids",{}},{"Caustics",{}}}},

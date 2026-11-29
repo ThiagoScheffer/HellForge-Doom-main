@@ -4,6 +4,7 @@
 #include "internal.h"
 #include "../performance_trace.h"
 #include "../decoration_ambience_rules.h"
+#include "../sprite_mouth_stock.h"
 #include "frame_workers.h"
 #include "../sprite_frustum.h"
 #include "../sprite_visibility.h"
@@ -980,6 +981,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                (actor->type == MT_HEAD || actor->type == MT_PAIN) && P_WeakpointBlind(actor);
     }
 
+#include "demon_immersion.inc"
+
     // One thing in sector i: its shadows, light, liquid footclip and sprite
     // quad. Things the flashlight beam can outline join casters. With mirror,
     // also its quad for the glass mirror (mirrorBatches), from the same light:
@@ -1362,6 +1365,10 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             }
             if(art&&collar)
                 queueDecorationCritter(*thing,*art,baseImage,x,y,top,rx,ry,roll,pivotDown,flipped(seen));
+            if (settings.demonsImmersion && collar && !self && !reaction &&
+                !death.fall.active && !death.fall.rig && !posed && !wounded && roll == 0.f)
+                drawDemonImmersion(*thing, lump, sourceImage, image, &sectors[i], camera, fraction,
+                                   x, y, left, right, top, bottom, rx, ry, flipImage);
             finish(vertices, first);
         };
         if (!self)
@@ -1810,6 +1817,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         collectSurfaceLights();
         timing(5);
         buildImpacts(camera);
+        resetDemonImmersionFrame();
         buildGlass(camera);
         timing(6);
         static std::vector<Caster> casters;

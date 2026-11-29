@@ -218,6 +218,10 @@ struct Settings {
     int glossyScreens=1; // Monitor glass found in computer textures bulges, refracts the screen behind it and catches light.
     int liveReadouts=1; // The LED readouts painted into computer textures change their cells now and then (doom_screen_readouts).
     int glowingEyes=1; // The eyes painted into monster artwork glow in the dark, with bloom (sprite_eyes.h).
+    int demonsImmersion=0;
+    int cacodemonSaliva=1;
+    int cacodemonAttackVapor=1;
+    int painElementalEmbers=1;
     int windowGlass=1; // Windows found in the map get glass that reflects and shatters when shot through.
     int gunImpacts=1;
     int criticalParts=0; // Single-player sprite-based human headshots, player bullets only.
@@ -334,6 +338,7 @@ struct Image { bool opaque=true; SkyArtwork skyArtwork=SkyArtwork::Unknown; uint
     doom_material_light::Kind lightMaterial=doom_material_light::Kind::None;
     uint64_t explicitEmissionHash=0;
     bool signalLED=false;
+    int demonMouthEntry=-2; // Original sprite artwork: -2 unchecked, -1 unsupported, otherwise a stock table index.
 };
 
 // Frame profiling for the performance smoke test (I_Render3DProfile).

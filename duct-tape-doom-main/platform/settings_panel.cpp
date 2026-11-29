@@ -34,7 +34,14 @@ const char *solidMapText(const char* mapped,const char* legacy){
 }
 const char *effectCost(const char *key) {
     struct Cost {const char *key,*note;};
+    static constexpr char demonCost[] =
+        "BOUNDED CPU / GEOMETRY COST: Nearby supported demons only. "
+        "Reuses existing pixel particles and environmental lighting without persistent simulation or new lights.";
     static const Cost costs[]={
+        {"demons_immersion",demonCost},
+        {"cacodemon_saliva",demonCost},
+        {"cacodemon_attack_vapor",demonCost},
+        {"pain_elemental_embers",demonCost},
         {"baked_lights","CPU / LOAD COST: builds static lighting and traces light for items and monsters. Moving sectors can start local re-bakes."},
         {"window_light","CPU / LOAD COST: maps with many openings can create many window emitters, increasing sprite lookup and re-lighting work."},
         {"moving_relight","CPU COST: local updates run in the background; large affected regions can still cause frame-time spikes."},
@@ -494,7 +501,19 @@ std::vector<OptionTab> optionTabs(Settings &s) {
                     "change now and then, cell by cell, each taking the light of another in its row."),
                 check("glowing_eyes","Glowing eyes",&s.glowingEyes,
                     "The eyes painted into monster artwork glow in the dark: the zombies' and imp's red, the demon's yellow, "
-                    "the cacodemon's and mancubus's green, the arachnotron's blue. Picked by hand for stock monsters, searched for in other artwork; bloom needs emissive textures.")}}}},
+                    "the cacodemon's and mancubus's green, the arachnotron's blue. Picked by hand for stock monsters, searched for in other artwork; bloom needs emissive textures."),
+                check("demons_immersion","Demons Immersion",&s.demonsImmersion,
+                    "Adds subtle organic mouth effects to supported living demons. Cosmetic only.",
+                    [](const Settings &d){return d.accelerated!=0;}),
+                check("cacodemon_saliva","Cacodemon saliva",&s.cacodemonSaliva,
+                    "Viscous blue saliva hangs and drips from the mouth of living Cacodemons between attacks.",
+                    [](const Settings &d){return d.accelerated&&d.demonsImmersion;}),
+                check("cacodemon_attack_vapor","Cacodemon attack vapor",&s.cacodemonAttackVapor,
+                    "Small blue vapor puffs escape the mouth while the Cacodemon charges its attack.",
+                    [](const Settings &d){return d.accelerated&&d.demonsImmersion;}),
+                check("pain_elemental_embers","Pain Elemental mouth embers",&s.painElementalEmbers,
+                    "Small sparks and intermittent flames escape between the Pain Elemental's teeth.",
+                    [](const Settings &d){return d.accelerated&&d.demonsImmersion;})}}}},
         {"Monster AI",{
             {"Navigation",{
                 check("advanced_tactics","Advanced tactics",&s.advancedTactics,"WARNING: Can make the game hard, and very hard with pistol starts. Adds monster-specific movement, cover, suppression and predictive attacks. Single-player only."),
