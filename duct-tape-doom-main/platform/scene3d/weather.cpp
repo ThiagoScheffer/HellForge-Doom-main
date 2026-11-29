@@ -7,11 +7,12 @@
    debris, falling from the sky ceiling and splashing where they land; on
    liquids they ring. Through a broken window the wind blows it in, and the
    floor and wall under the window soak (wear.cpp draws them wet). The ground
-   under the sky lies wet in steps baked once (bakeWetness), the same all
-   map long. The glass draws its drops itself (glass.frag), the ground its
+   under the sky soaks and dries using shelter baked once (bakeWetness). The glass draws its drops itself (glass.frag), the ground its
    wetness (wear.glsl), the ambience its sound. Render-only, with its own
    random numbers. */
 #include "internal.h"
+#include "rain_rules.h"
+#include <type_traits>
 #include "storm_audio.h"
 #include "../storm_atmosphere.h"
 #include "../episode_atmosphere.h"
@@ -80,7 +81,7 @@ unsigned strikeOrder=0;
 doom_strike::CloseThunder treeCloseThunder{};
 float windSpeed=0;
 int weatherTic=-1;
-std::vector<float> soak;
+std::vector<float> soak,paneInputs,sillReserve;
 bool rainy() {return settings.weather==2||(settings.weather==1&&levelMood().rain);}
 // Conservative authored gate: use the existing game-profile authority rather
 // than guessing from sky color or assigning a custom PWAD the classic E3 look.
@@ -169,8 +170,8 @@ void newLevel() {
     episodeAtmosphereNow=static_cast<int>(episodeProfile());
     storm_audio::muteQueued();
     windSpeed=90+50*hashUnit(3,4,weatherSeed);
-    rainNow=rainy()?downpour(0):0;wetNow=rainNow>0?1:0;glassWetNow=rainNow;
-    soak.clear();soakPaneSerial=~0u;
+    rainNow=rainy()?downpour(0):0;wetNow=rainNow>rainfx::rainThreshold?.45f:0.f;glassWetNow=rainNow;
+    soak.clear();paneInputs.clear();sillReserve.clear();soakPaneSerial=~0u;
     fprintf(stderr,"3D weather: %s.\n",rainy()?levelMood().rain?"authored rain":"rain everywhere":"dry");
 }
 // A broken pane's share of the wind blowing in through it: none when the
@@ -181,7 +182,13 @@ float inward(const PaneView &p) {
     if(speed<1) return 0;
     return std::max(0.0f,(rainWind[0]*p.inX+rainWind[1]*p.inY)/speed);
 }
-bool letsRainIn(const PaneView &p) {return p.broken&&p.sky&&rainNow>0.02f&&inward(p)>0.05f;}
+bool letsRainIn(const PaneView &p,float inwardWind) {
+    if(!settings.windowGlass||!p.broken||!p.sky||rainNow<=rainfx::rainThreshold||
+       inwardWind<=.05f||p.inner<0||p.inner>=numsectors)return false;
+    const auto &inner=sectors[p.inner],&frame=sectors[p.frame];
+    return units(std::min(frame.ceilingheight,inner.ceilingheight))>
+        units(std::max(frame.floorheight,inner.floorheight))+4.f;
+}
 // Map-local eligibility. Trees already alight or burned to charcoal must
 // never receive another local strike. Normal sky lightning continues if no
 // untouched tree is available. These tests are deliberately type-aware.
@@ -364,7 +371,15 @@ bool infernoTreeCharred(const mobj_t *thing) {
     return false;
 }
 
-float paneSoak(int pane) {return pane>=0&&(size_t)pane<soak.size()?soak[pane]:0.0f;}
+static float paneWeatherValue(const std::vector<float> &values,int pane) {
+    return settings.weather&&levelSerial==r_levelserial&&weatherLevelSerial==r_levelserial&&
+        soakPaneSerial==windowPaneSerial()&&pane>=0&&size_t(pane)<values.size()?values[pane]:0.f;
+}
+float paneSoak(int pane) {return paneWeatherValue(soak,pane);}
+float paneRainInput(int pane) {
+    return rainNow>rainfx::rainThreshold?paneWeatherValue(paneInputs,pane):0.f;
+}
+float paneDripReserve(int pane) {return paneWeatherValue(sillReserve,pane);}
 
 // Where the rain blows (unit): the episode mood's rain angle, or else the
 // level's own, picked by its hash. Never the sun's: the two are apart.
@@ -375,12 +390,28 @@ void rainHeading(float &x,float &y) {
 }
 
 namespace {
-// The ground's wetness per map cell under the sky (1 + wetness * 254; 0:
+// The ground's wetness susceptibility per map cell under the sky (1 + wetness * 254; 0:
 // not open to the sky), for the level and rain heading it was baked for.
 std::vector<uint8_t> wetCells;
 unsigned wetLevelSerial=~0u;
 float wetHeading[2]={0,0};
 }
+float outdoorWetFactor(int sector,float x,float y) {
+    if(levelSerial!=r_levelserial||sector<0||sector>=numsectors||
+       sectors[sector].ceilingpic!=skyflatnum)return 0;
+    if(wetLevelSerial!=r_levelserial||mapCell<=0||mapWidth<=0||mapHeight<=0)return 1;
+    const float cx=(x-mapOrigin[0])/mapCell,cy=(y-mapOrigin[1])/mapCell;
+    if(cx<0||cx>=mapWidth||cy<0||cy>=mapHeight)return 1;
+    const size_t cell=size_t(cy)*mapWidth+size_t(cx);
+    if(cell>=wetCells.size()||cell>=seamCells.size()||seamCells[cell].own!=sector||!wetCells[cell])return 1;
+    return (wetCells[cell]-1)/254.f;
+}
+
+float outdoorRainExposureAt(int sector,float x,float y) {
+    if(!settings.weather||weatherLevelSerial!=r_levelserial||rainNow<=rainfx::rainThreshold)return 0;
+    return rainfx::unit(rainNow*outdoorWetFactor(sector,x,y));
+}
+
 // Bakes the wetness of the ground under the sky into the floor light's
 // spare alpha (bake_atlas.cpp's floorLight layer; wear.glsl reads it). The
 // rain comes in slanted on the wind, falling about four and a half units for
@@ -493,17 +524,24 @@ void watchWeather() {
         gpuUpdateTexture(flatLightTexture,GpuFormat::RGBA8,{{0,floorLight*mapHeight,mapWidth,mapHeight}},flatLightCells.data(),mapWidth*4);
     }
     constexpr float tic=1.0f/TICRATE;
-    wetNow=rainNow>0?1:0;
+    wetNow=rainfx::approach(wetNow,rainNow,tic,rainfx::soakSeconds,rainfx::drySeconds);
     glassWetNow=rainNow>glassWetNow?glassWetNow+(rainNow-glassWetNow)*tic/6:std::max(rainNow,glassWetNow-tic/60);
-    if(soakPaneSerial!=windowPaneSerial()) {
-        soakPaneSerial=windowPaneSerial();soak.assign(windowPaneCount(),0);
-        for(size_t i=0;i<soak.size();++i) {PaneView p;soak[i]=windowPane((int)i,p)&&letsRainIn(p)?1.0f:0.0f;}
+    if(soakPaneSerial!=windowPaneSerial()||soak.size()!=size_t(windowPaneCount())) {
+        soakPaneSerial=windowPaneSerial();
+        soak.assign(windowPaneCount(),0);
+        paneInputs.assign(soak.size(),0);
+        sillReserve.assign(soak.size(),0);
     }
     for(size_t i=0;i<soak.size();++i) {
         PaneView p;
-        if(!windowPane((int)i,p)) continue;
-        if(letsRainIn(p)) soak[i]=std::min(1.0f,soak[i]+rainNow*(0.4f+0.6f*inward(p))*tic/8);
-        else soak[i]=std::max(0.0f,soak[i]-tic/240);
+        float supply=0;
+        if(settings.weather&&rainNow>rainfx::rainThreshold&&windowPane(int(i),p)) {
+            const float wind=inward(p);
+            if(letsRainIn(p,wind))supply=rainfx::unit(rainNow*(.4f+.6f*wind));
+        }
+        paneInputs[i]=supply;
+        soak[i]=rainfx::approach(soak[i],supply,tic,rainfx::windowSoak,rainfx::windowDry);
+        sillReserve[i]=rainfx::approach(sillReserve[i],supply,tic,rainfx::windowSoak,rainfx::sillDrain);
     }
     I_AmbienceRain(settings.accelerated?rainNow:0);
     // Thunder lives on the game-tic clock, not camera distance or wall time.
@@ -616,35 +654,40 @@ void streak(const Uniforms &camera,float x,float y,float z,float vx,float vy,flo
         pixelBlock(particleVertices,camera,x-dx*back,y-dy*back,z-dz*back,0.55f,step/0.55f,color,false,&albedo,true,nullptr,alpha);
     }
 }
+bool reserveRainBlocks(int *remaining,int cost) {
+    if(!remaining)return true;
+    if(cost>*remaining)return false;
+    *remaining-=cost;
+    return true;
+}
 // A drop landing at (x, y, z): on a floor two specks jump aside over three
 // tics; on a liquid (or a puddle) a ring of pixels grows round it.
-void splash(const Uniforms &camera,float x,float y,float z,float tics,const sector_t &sector,uint32_t seed,bool puddle=false) {
-    size_t index=&sector-sectors;
-    bool liquid=puddle||(index<sectorMist.size()&&sectorMist[index].liquid);
-    auto color=rainColor(sector,x,y,z);
-    int tic=(int)tics;
+bool splash(const Uniforms &camera,float x,float y,float z,float tics,const sector_t &sector,uint32_t seed,
+            bool puddle=false,float alpha=1.f,int *remaining=nullptr,float maxRadius=6.f) {
+    const size_t index=&sector-sectors;
+    const bool liquid=puddle||(index<sectorMist.size()&&sectorMist[index].liquid);
+    if(tics<0.f)return false;
+    const int tic=int(tics);
+    if(tic>(liquid?3:2)||!reserveRainBlocks(remaining,liquid?4+2*tic:2))return false;
+    const auto color=rainColor(sector,x,y,z);
     if(liquid) {
-        if(tic>3) return;
-        float radius=1.5f+1.5f*tic;
-        int count=4+2*tic;
+        const float radius=std::min(maxRadius,1.5f+1.5f*tic);
+        const int count=4+2*tic;
         for(int n=0;n<count;++n) {
-            float a=(n+hashUnit(n,tic,seed)*0.5f)*2*(float)doomPi/count;
-            pixelBlock(particleVertices,camera,x+std::cos(a)*radius,y+std::sin(a)*radius,z+0.3f,0.5f,1,color,true,nullptr,true,nullptr,0.55f-0.1f*tic);
+            const float a=(n+hashUnit(n,tic,seed)*.5f)*2*float(doomPi)/count;
+            pixelBlock(particleVertices,camera,x+std::cos(a)*radius,y+std::sin(a)*radius,z+.3f,
+                       .5f,1,color,true,nullptr,true,nullptr,alpha*(.55f-.1f*tic));
         }
-        return;
+    } else {
+        const float angle=hashUnit(5,6,seed)*2*float(doomPi),out=1.f+1.2f*tic,up=tic==1?1.5f:.5f;
+        for(int side=-1;side<=1;side+=2)
+            pixelBlock(particleVertices,camera,x+std::cos(angle)*out*side,y+std::sin(angle)*out*side,z+up,
+                       .5f,1,color,true,nullptr,true,nullptr,alpha*.6f);
     }
-    if(tic>2) return;
-    float angle=hashUnit(5,6,seed)*2*(float)doomPi,out=1.0f+1.2f*tic,up=tic==1?1.5f:0.5f;
-    for(int side=-1;side<=1;side+=2)
-        pixelBlock(particleVertices,camera,x+std::cos(angle)*out*side,y+std::sin(angle)*out*side,z+up,0.5f,1,color,true,nullptr,true,nullptr,0.6f);
+    return true;
 }
 }
 
-// The rain around the eye: one drop per 16-unit cell in a share of the
-// cells as heavy as the rain (the same cells first as it thickens, so it
-// grows rather than shuffles), out to 640 units, in sky sectors only, each
-// falling from the sky down its sector's height and splashing. Then the
-// broken windows the wind blows it in by.
 // World-anchored short gusts: no persistent actors or accumulating particles.
 // Check the full drift path so specks fade instead of passing through shelter.
 void buildOutdoorWind(const Uniforms &camera) {
@@ -773,60 +816,160 @@ static void buildStormCurtains(const Uniforms &camera,float now) {
     }
 }
 
-void buildRain(const Uniforms &camera) {
-    if(rainNow<=0.01f||camera.effects[2]!=0||seamCells.empty()||levelSerial!=r_levelserial||!settings.weather) return;
-    constexpr float cell=16,reach=640;
-    float now=std::floor(gameSeconds()*TICRATE)/TICRATE;
-    float density=0.7f*rainNow;
-    int gx0=(int)std::floor((camera.eye[0]-reach)/cell),gx1=(int)std::floor((camera.eye[0]+reach)/cell);
-    int gy0=(int)std::floor((camera.eye[1]-reach)/cell),gy1=(int)std::floor((camera.eye[1]+reach)/cell);
-    float flat=std::hypot(camera.forward[0],camera.forward[1]);
-    float fx=flat>1e-3f?camera.forward[0]/flat:0,fy=flat>1e-3f?camera.forward[1]/flat:0;
-    for(int gy=gy0;gy<=gy1;++gy)for(int gx=gx0;gx<=gx1;++gx) {
-        if(hashUnit(gx,gy,weatherSeed)>=density) continue;
-        float x0=(gx+hashUnit(gx,gy,weatherSeed^1u))*cell,y0=(gy+hashUnit(gx,gy,weatherSeed^2u))*cell;
-        float dx=x0-camera.eye[0],dy=y0-camera.eye[1],distance=std::hypot(dx,dy);
-        // Behind the eye only near it, where a glance down still shows them.
-        if(distance>reach||(distance>96&&(dx*fx+dy*fy)<-0.3f*distance&&flat>0.5f)) continue;
-        const sector_t *sector=sectorAt(x0,y0);
-        if(!sector||sector->ceilingpic!=skyflatnum) continue;
-        float floor=floorZ(sector),top=std::max(ceilZ(sector),camera.eye[2]+160),height=top-floor;
-        if(height<8) continue;
-        uint32_t seed=hash32((uint32_t)gx*73856093u^(uint32_t)gy*19349663u^weatherSeed);
-        float speed=520*(0.85f+0.3f*hashUnit(gx,gy,weatherSeed^3u)),fall=height/speed,period=fall+0.15f;
-        float clock=now+hashUnit(gx,gy,weatherSeed^4u)*period*7;
-        int cycle=(int)std::floor(clock/period);
-        float age=clock-cycle*period;
-        uint32_t own=seed^(uint32_t)cycle*2654435761u;
-        // It lands in its cell, coming in on the wind from upwind of it; on
-        // the way it may cross other open sky, or pass over a roof, never
-        // through a room.
-        float lx=x0+(hashUnit(cycle,1,own)-0.5f)*cell*0.5f,ly=y0+(hashUnit(cycle,2,own)-0.5f)*cell*0.5f;
-        float early=std::min(age,fall)-fall;
-        float x=lx+rainWind[0]*early,y=ly+rainWind[1]*early;
-        const sector_t *landing=sectorAt(lx,ly);
-        if(landing!=sector) continue;
-        const sector_t *at=sectorAt(x,y);
-        float zHere=top-speed*std::min(age,fall);
-        if(!at||(at!=sector&&at->ceilingpic!=skyflatnum&&zHere<ceilZ(at))) continue;
-        if(age<fall) {
-            float z=zHere;
-            if(z<floor+1) continue;
-            float alpha=0.32f+0.25f*hashUnit(cycle,3,own);
-            streak(camera,x,y,z,rainWind[0],rainWind[1],-speed,10,distance<320?3:distance<520?2:1,rainColor(*sector,x,y,z),alpha*std::min(1.0f,rainNow*2));
-        }
-        else if(distance<384) splash(camera,lx,ly,floor,(age-fall)*TICRATE,*sector,own);
+namespace {
+struct RainDetailFrame {
+    int blocks;
+    bool hasNearbyPuddles=false;
+    std::array<bool,rainfx::maxPuddles> nearby{},hit{};
+};
+
+struct NearbySource { int index; float distance2; };
+template<int Max,class Sites,class Eligible>
+auto nearbySources(const Uniforms &camera,const Sites &sites,int limit,float reach,int &count,Eligible eligible) {
+    std::array<NearbySource,Max> order{};
+    count=0;
+    for(size_t i=0;i<sites.size();++i) {
+        const auto &site=sites[i];
+        if(!eligible(site))continue;
+        const auto position=[](const auto &source) {
+            if constexpr(std::is_same_v<std::decay_t<decltype(source)>,RainRunoffEdge>)
+                return std::array<float,2>{source.lowerX,source.lowerY};
+            else return std::array<float,2>{source.x,source.y};
+        }(site);
+        const float dx=position[0]-camera.eye[0],dy=position[1]-camera.eye[1],d2=dx*dx+dy*dy;
+        if(d2>reach*reach)continue;
+        if(d2>96.f*96.f&&dx*camera.forward[0]+dy*camera.forward[1]<-.3f*std::sqrt(d2))continue;
+        if(count==limit&&d2>=order[count-1].distance2)continue;
+        int at=std::min(count,limit-1);
+        for(;at>0&&d2<order[at-1].distance2;--at)order[at]=order[at-1];
+        order[at]={int(i),d2};
+        count=std::min(limit,count+1);
     }
-    // A capped, distant rain layer adds depth only while advanced storms
-    // are enabled; existing window/rain effects retain their normal behavior.
-    buildStormCurtains(camera,now);
+    return order;
+}
+
+int animatedPuddle(const RainDetailFrame &frame,int sector,float x,float y) {
+    int site;
+    return frame.hasNearbyPuddles&&rainPuddleContains(sector,x,y,&site)&&frame.nearby[site]?site:-1;
+}
+
+void rainImpact(const Uniforms &camera,float x,float y,float z,float tics,const sector_t &sector,
+                uint32_t seed,float alpha,RainDetailFrame &frame) {
+    const int site=animatedPuddle(frame,int(&sector-sectors),x,y);
+    if(site>=0&&!frame.hit[site]&&splash(camera,x,y,z,tics,sector,seed,true,alpha,&frame.blocks)) {
+        frame.hit[site]=true;
+        return;
+    }
+    splash(camera,x,y,z,tics,sector,seed,false,alpha);
+}
+
+void drawWeatherDrip(const Uniforms &camera,int sector,float x,float y,float top,float floor,
+                     float strength,float now,uint32_t seed,RainDetailFrame &frame,float dx=0,float dy=0) {
+    if(strength<.03f||top<=floor+2.f||top>ceilZ(&sectors[sector])+.05f)return;
+    constexpr float gravity=800.f,impact=.12f;
+    const auto &room=sectors[sector];
+    const float fall=std::sqrt(2.f*(top-floor)/gravity);
+    // Fixed per-source cadence. Moisture changes opacity and admits a staggered
+    // second leak phase in heavy rain without retiming an in-flight drop.
+    const float hang=.45f+.75f*hashUnit(3,0,seed);
+    const float period=hang+fall+impact,clock=now+hashUnit(4,0,seed)*period;
+    const float age=clock-std::floor(clock/period)*period;
+    const float alpha=.6f*std::sqrt(rainfx::unit(strength));
+    if(age<hang) {
+        if(age>hang*.45f&&reserveRainBlocks(&frame.blocks,1))
+            pixelBlock(particleVertices,camera,x-dx,y-dy,top-.6f,.5f,1,
+                       rainColor(room,x-dx,y-dy,top),false,nullptr,true,nullptr,alpha);
+    } else if(age<hang+fall) {
+        const float t=age-hang,z=top-.5f*gravity*t*t;
+        const float px=x-dx*(1.f-t/fall),py=y-dy*(1.f-t/fall);
+        const int pieces=z<top-4.f?2:1;
+        if(reserveRainBlocks(&frame.blocks,pieces))
+            streak(camera,px,py,z,dx/fall,dy/fall,-gravity*t-1.f,std::min(4.f,top-z+.5f),
+                   pieces,rainColor(room,px,py,z),alpha);
+    } else {
+        const int site=animatedPuddle(frame,sector,x,y);
+        if(site>=0&&frame.hit[site])return;
+        const bool drew=splash(camera,x,y,floor,(age-hang-fall)*TICRATE,room,seed,site>=0,alpha,&frame.blocks);
+        if(drew&&site>=0)frame.hit[site]=true;
+    }
+}
+
+void drawRainCell(const Uniforms &camera,int gx,int gy,float now,float density,float lodAlpha,
+                  float fx,float fy,bool cullBehind,RainDetailFrame &frame) {
+    constexpr float cell=16.f;
+    if(hashUnit(gx,gy,weatherSeed)>=density)return;
+    float x0=(gx+hashUnit(gx,gy,weatherSeed^1u))*cell,y0=(gy+hashUnit(gx,gy,weatherSeed^2u))*cell;
+    const float dx=x0-camera.eye[0],dy=y0-camera.eye[1],d2=dx*dx+dy*dy;
+    if(d2>640.f*640.f)return;
+    const float distance=std::sqrt(d2);
+    // Behind the eye only near it, where a glance down still shows them.
+    if(distance>96&&(dx*fx+dy*fy)<-.3f*distance&&cullBehind)return;
+    const sector_t *sector=sectorAt(x0,y0);
+    if(!sector||sector->ceilingpic!=skyflatnum) return;
+    float floor=floorZ(sector),top=std::max(ceilZ(sector),camera.eye[2]+160),height=top-floor;
+    if(height<8) return;
+    uint32_t seed=hash32((uint32_t)gx*73856093u^(uint32_t)gy*19349663u^weatherSeed);
+    float speed=520*(0.85f+0.3f*hashUnit(gx,gy,weatherSeed^3u)),fall=height/speed,period=fall+0.15f;
+    float clock=now+hashUnit(gx,gy,weatherSeed^4u)*period*7;
+    int cycle=(int)std::floor(clock/period);
+    float age=clock-cycle*period;
+    uint32_t own=seed^(uint32_t)cycle*2654435761u;
+    // It lands in its cell, coming in on the wind from upwind of it; on
+    // the way it may cross other open sky, or pass over a roof, never
+    // through a room.
+    float lx=x0+(hashUnit(cycle,1,own)-0.5f)*cell*0.5f,ly=y0+(hashUnit(cycle,2,own)-0.5f)*cell*0.5f;
+    float early=std::min(age,fall)-fall;
+    float x=lx+rainWind[0]*early,y=ly+rainWind[1]*early;
+    const sector_t *landing=sectorAt(lx,ly);
+    if(landing!=sector) return;
+    const sector_t *at=sectorAt(x,y);
+    float zHere=top-speed*std::min(age,fall);
+    if(!at||(at!=sector&&at->ceilingpic!=skyflatnum&&zHere<ceilZ(at))) return;
+    if(age<fall) {
+        float z=zHere;
+        if(z<floor+1) return;
+        float alpha=0.32f+0.25f*hashUnit(cycle,3,own);
+        streak(camera,x,y,z,rainWind[0],rainWind[1],-speed,10,distance<320?3:distance<520?2:1,rainColor(*sector,x,y,z),alpha*lodAlpha*std::min(1.0f,rainNow*2));
+    }
+    else if(distance<384)rainImpact(camera,lx,ly,floor,(age-fall)*TICRATE,*sector,own,lodAlpha,frame);
+}
+
+void drawOutdoorRain(const Uniforms &camera,float now,int detail,RainDetailFrame &frame) {
+    constexpr float cell=32.f,reach=640.f,padding=23.f;
+    const int x0=int(std::floor((camera.eye[0]-reach)/cell)),x1=int(std::floor((camera.eye[0]+reach)/cell));
+    const int y0=int(std::floor((camera.eye[1]-reach)/cell)),y1=int(std::floor((camera.eye[1]+reach)/cell));
+    const float flat=std::hypot(camera.forward[0],camera.forward[1]);
+    const float fx=flat>1e-3f?camera.forward[0]/flat:0,fy=flat>1e-3f?camera.forward[1]/flat:0;
+    constexpr std::array<float,3> first{128.f,256.f,448.f},second{128.f,448.f,704.f};
+    for(int gy=y0;gy<=y1;++gy)for(int gx=x0;gx<=x1;++gx) {
+        const float dx=(gx+.5f)*cell-camera.eye[0],dy=(gy+.5f)*cell-camera.eye[1],d2=dx*dx+dy*dy;
+        if(d2>(reach+padding)*(reach+padding))continue;
+        const float distance=std::sqrt(d2);
+        if(flat>.5f&&distance>96.f+padding&&dx*fx+dy*fy<-.3f*distance-padding)continue;
+        const float inner=rainfx::unit((first[detail]+64.f-distance)/64.f);
+        const float middle=rainfx::unit((second[detail]+64.f-distance)/64.f);
+        const int rotation=int(hashUnit(gx,gy,weatherSeed^0x21cae2u)*4.f)&3;
+        // Far rain keeps one stable 16-unit trajectory from each 32-unit
+        // cell. The other samples fade out without relocating visible drops.
+        for(int rank=0;rank<4;++rank) {
+            const float alpha=rank==0?1.f:rank==1?middle:inner;
+            if(alpha<.015f)break;
+            const int local=(rank+rotation)&3;
+            drawRainCell(camera,2*gx+(local&1),2*gy+(local>>1),now,.7f*rainNow,alpha,fx,fy,flat>.5f,frame);
+        }
+    }
+}
+
+void drawWindowPenetration(const Uniforms &camera,float now,RainDetailFrame &frame) {
+    constexpr float reach=640.f;
     // Through broken windows: drops blown in across the opening, slow at
     // first and falling ever faster, to splash on the sill or the floor
     // inside. As many as the window is wide, the rain heavy and the wind
     // blowing in; none through a window the rain slants away from.
     for(int i=0;i<windowPaneCount();++i) {
+        if(paneRainInput(i)<=0.f)continue;
         PaneView p;
-        if(!windowPane(i,p)||!letsRainIn(p)||p.top-p.bottom<4) continue;
+        if(!windowPane(i,p)||p.top-p.bottom<4)continue;
         float ex=p.bx-p.ax,ey=p.by-p.ay,len=std::hypot(ex,ey);
         float mx=(p.ax+p.bx)/2,my=(p.ay+p.by)/2;
         if(len<4||std::hypot(mx-camera.eye[0],my-camera.eye[1])>reach) continue;
@@ -852,26 +995,91 @@ void buildRain(const Uniforms &camera) {
             float landed=(-60+std::sqrt(3600+1800*std::max(0.0f,z0-floor)))/900;
             float lx=p.ax+ex/len*u+p.inX*speed*landed,ly=p.ay+ey/len*u+p.inY*speed*landed;
             const sector_t *under=sectorAt(lx,ly);
-            if(under)splash(camera,lx,ly,floorZ(under),(age-landed)*TICRATE,*under,own);
+            if(under)rainImpact(camera,lx,ly,floorZ(under),(age-landed)*TICRATE,*under,own,1.f,frame);
         }
     }
-    // Leaks (wear.cpp): a drop swells at the crack, lets go, falls and
-    // rings the puddle below, one about every second.
-    for(const CeilingLeak &l:ceilingLeaks()) {
-        if(std::hypot(l.x-camera.eye[0],l.y-camera.eye[1])>reach)continue;
-        const sector_t &sector=sectors[l.sector];
-        float top=ceilZ(&sector),floor=floorZ(&sector),fall=std::sqrt(2*std::max(0.0f,top-floor)/800);
-        float period=0.8f+0.5f*hashUnit(3,0,l.seed)+fall,clock=now+hashUnit(4,0,l.seed)*period,age=clock-std::floor(clock/period)*period;
-        float hang=period-fall-0.15f;
-        auto color=rainColor(sector,l.x,l.y,top);
-        if(age<hang) {
-            if(age>hang*0.4f)pixelBlock(particleVertices,camera,l.x,l.y,top-0.6f,0.5f,1,color,false,nullptr,true,nullptr,0.6f);
+}
+} // namespace
+
+void buildRain(const Uniforms &camera) {
+    if(!settings.accelerated||!settings.weather||gamestate!=GS_LEVEL||camera.effects[2]!=0||seamCells.empty()||
+       levelSerial!=r_levelserial||weatherLevelSerial!=r_levelserial)return;
+    const int detail=std::clamp(settings.rainDetail,0,2);
+    const auto &limit=rainfx::detailBudgets[detail];
+    RainDetailFrame frame{limit.blocks};
+    const bool raining=rainNow>rainfx::rainThreshold;
+    const float now=float(leveltime)/TICRATE;
+    const auto &puddles=rainPuddles();
+    int puddleCount=0;
+    const auto nearPuddles=nearbySources<rainfx::maxPuddles>(camera,puddles,limit.puddles,384.f,puddleCount,
+        [](const auto &p){return settings.rainPuddles&&p.amount>rainfx::moistureThreshold;});
+    frame.hasNearbyPuddles=puddleCount>0;
+    for(int n=0;n<puddleCount;++n)frame.nearby[nearPuddles[n].index]=true;
+
+    if(settings.rainDripping) {
+        const auto &windows=windowDripSites();
+        int count=0;
+        const auto nearWindows=nearbySources<rainfx::maxWindowDrips>(camera,windows,limit.windowDrips,384.f,count,
+            [](const auto &d){return d.supported&&paneDripReserve(d.pane)>.03f;});
+        for(int n=0;n<count;++n) {
+            const auto &d=windows[nearWindows[n].index];
+            const auto *room=&sectors[d.sector],*sill=&sectors[d.frame];
+            const float top=floorZ(sill),floor=floorZ(room);
+            if(std::min(ceilZ(sill),ceilZ(room))<=top+4.f)continue;
+            drawWeatherDrip(camera,d.sector,d.x,d.y,top,floor,paneDripReserve(d.pane),now,d.seed,frame,d.dx,d.dy);
         }
-        else if(age<hang+fall) {
-            float t=age-hang,z=top-400*t*t;
-            streak(camera,l.x,l.y,z,0,0,-800*t-1,3,1,rainColor(sector,l.x,l.y,z),0.6f);
+        const auto &leaks=ceilingLeaks();
+        const auto nearLeaks=nearbySources<rainfx::maxLeaks>(camera,leaks,limit.leaks,384.f,count,
+            [](const auto &l){return l.supported&&l.dripReserve>.03f;});
+        for(int n=0;n<count;++n) {
+            const auto &l=leaks[nearLeaks[n].index];
+            const auto *sector=&sectors[l.sector];
+            const float top=ceilZ(sector),floor=floorZ(sector);
+            drawWeatherDrip(camera,l.sector,l.x,l.y,top,floor,l.dripReserve,now,l.seed,frame);
+            if(rainNow>.8f&&l.dripReserve>.65f&&hashUnit(leveltime/(2*TICRATE),0,l.seed)<.45f)
+                drawWeatherDrip(camera,l.sector,l.x,l.y,top,floor,l.dripReserve*.6f,now,l.seed^0xe8f241u,frame);
         }
-        else splash(camera,l.x,l.y,floor,(age-hang-fall)*TICRATE,sector,l.seed,true);
+    }
+
+    if(raining) {
+        drawOutdoorRain(camera,now,detail,frame);
+        buildStormCurtains(camera,now);
+        drawWindowPenetration(camera,now,frame);
+        for(int n=0;n<puddleCount;++n) {
+            const int index=nearPuddles[n].index;
+            const auto &p=puddles[index];
+            if(frame.hit[index]||p.origin!=RainPuddleSite::Origin::Outdoor||
+               outdoorRainExposureAt(p.sector,p.x,p.y)<=rainfx::rainThreshold)continue;
+            const float period=.35f+.55f*hashUnit(0,0,p.seed);
+            const float clock=now+period*hashUnit(1,0,p.seed);
+            const int cycle=int(std::floor(clock/period));
+            const float age=clock-cycle*period;
+            const float angle=hashUnit(cycle,0,p.seed)*2.f*float(doomPi);
+            const float offset=p.radius*.30f*hashUnit(cycle,1,p.seed);
+            const auto &sector=sectors[p.sector];
+            splash(camera,p.x+offset*std::cos(angle),p.y+offset*std::sin(angle),floorZ(&sector),
+                   age*TICRATE,sector,p.seed,true,rainNow,&frame.blocks,p.radius*.45f);
+        }
+    }
+    if(settings.rainRunoff) {
+        const auto &edges=rainRunoffEdges();
+        int count=0;
+        // Use the same nearest admission as puddles, at the receiving floor.
+        const auto nearRunoff=nearbySources<rainfx::maxRunoff>(camera,edges,limit.runoff,384.f,count,
+            [](const auto &e){return e.supported&&e.amount>.035f;});
+        for(int n=0;n<count;++n) {
+            const auto &e=edges[nearRunoff[n].index];
+            const auto *upper=&sectors[e.upper],*lower=&sectors[e.lower];
+            const float top=floorZ(upper),floor=floorZ(lower);
+            if(top-floor<4.f||top-floor>32.f||std::min(ceilZ(upper),ceilZ(lower))<top+4.f||
+               lines[e.line].flags&ML_BLOCKING)continue;
+            const float phase=std::fmod(now*1.6f+hashUnit(0,0,e.seed),1.f);
+            if(phase<.55f&&reserveRainBlocks(&frame.blocks,2)) {
+                const float x=e.upperX+e.ty*2.f*(1.f-phase),y=e.upperY-e.tx*2.f*(1.f-phase);
+                streak(camera,x,y,top+.5f,-e.ty,e.tx,0,3.f,2,rainColor(*upper,x,y,top),.4f*e.amount);
+            }
+            drawWeatherDrip(camera,e.lower,e.lowerX,e.lowerY,top,floor,e.amount,now,e.seed,frame,-11.f*e.ty,11.f*e.tx);
+        }
     }
 }
 
@@ -1729,18 +1937,26 @@ void buildHellfire(const Uniforms &camera) {
     }
 }
 
+void resetRainWeather() {
+    rainNow=wetNow=glassWetNow=0;
+    soak.clear();paneInputs.clear();sillReserve.clear();
+    wetCells.clear();wetLevelSerial=~0u;
+    weatherTic=-1;weatherLevelSerial=soakPaneSerial=~0u;
+    I_AmbienceRain(0);
+}
+
 void weatherShutdown() {
     resetHellfire();
-    rainNow=wetNow=glassWetNow=stormFlashNow=stormBoltNow=stormBoltAzimuthNow=stormBoltSeedNow=0;
+    resetRainWeather();
+    stormFlashNow=stormBoltNow=stormBoltAzimuthNow=stormBoltSeedNow=0;
     stormCurtainNow=stormHazeNow=0;
     deimosBlizzardNow=deimosGustNow=0;
     starportDustNow=starportGustNow=0;
     citySmokeNow=bloodHellMistNow=0;
     episodeAtmosphereNow=0;
-    soak.clear();weatherLevelSerial=~0u;soakPaneSerial=~0u;
     doom_storm::reset(stormState);treeStrike=TreeStrike{};treeFires={};
     charredTrees={};charredCount=0;treeHistory={};historyCount=0;strikeOrder=0;
     treeCloseThunder={};
-    storm_audio::stop();I_AmbienceRain(0);
+    storm_audio::stop();
 }
 } // namespace doom3d

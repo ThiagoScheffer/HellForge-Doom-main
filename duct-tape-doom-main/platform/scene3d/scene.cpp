@@ -258,6 +258,8 @@ static void beforeTic() {
     watchGlass();
     watchWeather();
     watchWear();
+    tickCorpseBloodPools();
+    tickRainBloodWashout();
     watchShotLights();
     corpseDecayTick(); // Map-wide corpse aging; never dependent on camera visibility.
 }
@@ -347,7 +349,11 @@ void applySettings() {
     if(!settings.accelerated||!settings.blood||!advancedGoreMode(settings)||!settings.goreFragments)clearGiblets();
     if(!settings.accelerated||!settings.greenImpactFire)resetGreenImpactFire();
     if(!settings.accelerated||!settings.fireballWallMelt||settings.fireballWallMeltIntensity<=0.f)clearThermalWallMelts();
-    R_BeforeLevelReset=+[]{clearMistTopology();resetTerror();stopRelight();resetHellfire();resetVileEffects();resetRevenantSouls();resetWallAmbience();clearPendingFatalHeadshots();sprayShutdown();resetFootprints();};
+    R_BeforeLevelReset=+[]{
+        clearMistTopology();resetTerror();stopRelight();resetHellfire();resetRainWeather();wearShutdown();
+        resetVileEffects();resetRevenantSouls();resetWallAmbience();clearPendingFatalHeadshots();
+        sprayShutdown();resetFootprints();
+    };
     if(!settings.accelerated||!settings.episodeAtmosphere)resetHellfire();
     if(!settings.accelerated)stopRelight();
     fitGame(settings);

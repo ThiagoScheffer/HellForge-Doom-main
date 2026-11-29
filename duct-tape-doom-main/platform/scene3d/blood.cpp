@@ -1,5 +1,6 @@
 /* Blood splats on floors, walls and ceilings from hits, and pools under corpses. */
 #include "internal.h"
+#include "rain_rules.h"
 #include "footprint_rules.h"
 #include "../material_light_coverage.h"
 #include "../../../map_world.h"
@@ -248,10 +249,10 @@ static int variantOf(int kind,const uint32_t *seed=nullptr) {
     int pick=seed?int(hash32(*seed)&3u):int(randomRange(0,4));
     return kind==BLOOD_SPECK?bloodSpeckFirst+pick%bloodSpecks:kind==BLOOD_SMEAR?bloodSmear:1+pick%bloodSplats;
 }
-struct BloodFloor { float x,y,born,size,angle,stretch;int sector,variant;bool flip,ceiling;bool decoration=false;uint64_t markId=0;CorpseLifetime lifetime=0; };
+struct BloodFloor { float x,y,born,size,angle,stretch;int sector,variant;bool flip,ceiling;bool decoration=false;uint64_t markId=0;CorpseLifetime lifetime=0; float rainExposure=0; };
 static uint64_t nextBloodMarkId;
-struct BloodWall { int line,side,section;float along,dz,born,size,stretch;int variant;bool flip;int drips;float dripU[2],dripLength[2]; int texture=0; fixed_t offset=0; bool thickDeposit=false;CorpseLifetime lifetime=0; };
-struct BloodPool { float x,y,born,size,angle;int sector,tint;const mobj_t *owner=nullptr;CorpseLifetime lifetime=0; };
+struct BloodWall { int line,side,section;float along,dz,born,size,stretch;int variant;bool flip;int drips;float dripU[2],dripLength[2]; int texture=0; fixed_t offset=0; bool thickDeposit=false;CorpseLifetime lifetime=0; float rainExposure=0; };
+struct BloodPool { float x,y,born,size,angle;int sector,tint;const mobj_t *owner=nullptr;CorpseLifetime lifetime=0; float rainExposure=0; };
 static std::vector<BloodFloor> environmentFloors;
 static std::vector<BloodWall> environmentWalls;
 static std::vector<BloodFloor> bloodFloors;static std::vector<BloodWall> bloodWalls;static std::vector<BloodPool> bloodPools;
@@ -279,6 +280,7 @@ struct Footprint {
     bool flip;
     fixed_t supportHeight;
     unsigned supportRevision;
+    float rainExposure=0;
 };
 static footprint::Tracker footsteps;
 static std::vector<Footprint> footprints;
@@ -552,11 +554,13 @@ void tickWallAmbienceBlood() {
         return SV_Edited(x,y,z)||SV_Edited(x+dy/len,y-dx/len,z)||SV_Edited(x-dy/len,y+dx/len,z);
     }),environmentWalls.end());
 }
+static int washTic=-1,corpsePoolTic=-1;
 static void checkBloodLevel() {
     if(bloodLevelSerial==r_levelserial)return;
     clearFatalCeilingDrips();
     bloodFloors.clear();bloodWalls.clear();acidFloors.clear();acidWalls.clear();bloodPools.clear();pooledCorpses.clear();
     clearWallAmbienceBlood();
+    washTic=corpsePoolTic=-1;
     resetFootprints();bloodLevelSerial=r_levelserial;
 }
 void dryCorpseBlood(const mobj_t *thing,CorpseLifetime lifetime) {
@@ -751,21 +755,18 @@ static void bloodAge(float age,float wetFor,float dryOver,float &wet,float &dark
 // rain soak), blood never dries dark: it pales over 6 seconds, its red
 // fading toward a dull grey in four steps (never brighter), on the floor
 // spreading as it thins (spread: up to 1.6 times as big), then the rain
-// takes it texel by texel, all gone 21 seconds after it was spilled. Not a
+// takes it texel by texel, all gone after 21 full-intensity exposure seconds. Not a
 // simulation: exaggerated, so it shows. Returns what the shader reads
 // (world.frag): the pale step (0-4) times two plus how much is washed away
 // (in eighths, below 1); 2 or more with the wash at 1: gone.
-static bool rainedOn(int sector,float x,float y) {
-    if(!settings.weather||rainNow<=0.01f)return false;
-    return sectors[sector].ceilingpic==skyflatnum||rainSoaked(sector,x,y);
-}
-static float rainWash(bool rained,float age,float &dark,float &spread) {
+static float rainWash(float exposure,float &dark,float &spread) {
     spread=1;
-    if(!rained)return 0;
-    float pale=std::ceil(std::clamp(age/6,0.0f,1.0f)*4);
-    dark=1;spread=1+0.15f*pale;
-    float wash=std::clamp(std::floor((age-6)/15*8)/8,0.0f,1.0f);
-    return wash>=1?-1:pale*2+wash;
+    if(exposure<=0)return 0;
+    if(exposure>=rainfx::washComplete)return -1;
+    const float pale=std::ceil(rainfx::unit(exposure/rainfx::washPale)*4.f);
+    const float removed=rainfx::unit((exposure-rainfx::washPale)/rainfx::washRemove);
+    dark=1;spread=1+.15f*pale;
+    return pale*2.f+std::floor(removed*8.f)*.125f;
 }
 // Test the live base flat. Animation frame translation is a rendering detail.
 struct FootprintFloor {
@@ -837,9 +838,11 @@ static Contact corpsePoolContact(float x,float y,float z,float now) {
         if(surface->floorpic==skyflatnum||std::abs(floorZ(surface)-z)>2.f)continue;
         float grow=.3f+.7f*std::min(1.f,std::floor(age*2.f)/8.f);
         float wet,dark,spread;bloodAge(age,4,6,wet,dark);
-        if(rainWash(rainedOn(pool.sector,pool.x,pool.y),age,dark,spread)<0)continue;
+        const float wash=rainWash(pool.rainExposure,dark,spread);
+        if(wash<0)continue;
+        const float coverage=1.f-rainfx::unit((pool.rainExposure-rainfx::washPale)/rainfx::washRemove);
         float px=pool.x-x,py=pool.y-y,distance=std::hypot(px,py);
-        if(distance>pool.size*grow*spread*.4f+4.f||distance>=nearest)continue;
+        if(distance>pool.size*grow*spread*.4f*std::sqrt(coverage)+4.f||distance>=nearest)continue;
         WallHit wall;
         if(distance>.01f&&firstSolidWall(x,y,z+2,px/distance,py/distance,0,distance,wall))continue;
         if(SV_Active()&&distance>.01f&&SV_Trace(x,y,z+2,px,py,0,nullptr,nullptr)<1.f)continue;
@@ -990,6 +993,80 @@ static void updateCorpsePools(float now) {
     }
 }
 
+void tickCorpseBloodPools() {
+    if(gamestate!=GS_LEVEL||levelSerial!=r_levelserial||!settings.accelerated||!settings.blood)return;
+    checkBloodLevel();
+    if(corpsePoolTic>=0&&leveltime>=corpsePoolTic&&leveltime-corpsePoolTic<4)return;
+    corpsePoolTic=leveltime;
+    updateCorpsePools(float(leveltime)/TICRATE);
+}
+
+static float wallRainSupply(const BloodWall &d,bool environment) {
+    if(d.line<0||d.line>=numlines||d.side<0||d.side>1)return 0;
+    const auto &line=lines[d.line];
+    if(line.sidenum[d.side]<0)return 0;
+    const auto *sector=sides[line.sidenum[d.side]].sector;
+    if(!sector)return 0;
+    const WallHit hit={d.line,d.side,d.section};
+    WallSpan span;
+    if(!(environment?wallAmbienceSpan(hit,span):wallSpan(line,d.side,d.section,span)))return 0;
+    const float z=span.anchor+d.dz;
+    if((environment&&(span.texture!=d.texture||sides[line.sidenum[d.side]].textureoffset!=d.offset))||
+       (d.thickDeposit&&span.texture!=d.texture)||!goreWallSupport(hit,span,d.along,z))return 0;
+    const float ex=span.b.x-span.a.x,ey=span.b.y-span.a.y,len=std::hypot(ex,ey);
+    const float nx=ey/len,ny=-ex/len;
+    const float x=span.a.x+ex*d.along/len+nx*1.5f,y=span.a.y+ey*d.along/len+ny*1.5f;
+    if(std::abs(x)>=32767.f||std::abs(y)>=32767.f||severeSectorAt(x,y)!=sector)return 0;
+    const float supply=wallRainExposureAt(int(sector-sectors),d.line*2+d.side,x,y,z);
+    if(sector->ceilingpic!=skyflatnum)return supply;
+    const float wind=std::hypot(rainWind[0],rainWind[1]);
+    return supply*(wind<.001f?.6f:.25f+.75f*rainfx::unit(-(rainWind[0]*nx+rainWind[1]*ny)/wind));
+}
+
+void tickRainBloodWashout() {
+    if(gamestate!=GS_LEVEL||levelSerial!=r_levelserial||!settings.accelerated)return;
+    checkBloodLevel();
+    if(washTic==leveltime)return;
+    washTic=leveltime;
+    if(!settings.blood||!settings.weather||rainNow<=rainfx::rainThreshold)return;
+    const float now=float(leveltime)/TICRATE;
+    constexpr float dt=1.f/TICRATE;
+    auto advance=[&](auto &mark,float supply) {
+        mark.rainExposure=std::min(rainfx::washComplete,
+            mark.rainExposure+std::clamp(now-mark.born,0.f,dt)*rainfx::unit(supply));
+        return mark.rainExposure>=rainfx::washComplete;
+    };
+    auto erase=[&](auto &marks,auto predicate) {
+        marks.erase(std::remove_if(marks.begin(),marks.end(),predicate),marks.end());
+    };
+    for(auto *marks:{&bloodFloors,&environmentFloors})erase(*marks,[&](BloodFloor &d) {
+        if(d.ceiling||d.born>=now||d.variant/32==LIQUID_TINT_ACID||
+           !advance(d,rainExposureAt(d.sector,d.x,d.y)))return false;
+        if(d.markId)forgetFatalCeilingDrip(d.markId);
+        return true;
+    });
+    // The pool is removed independently of its owner's already-pooled marker.
+    erase(bloodPools,[&](BloodPool &d) {
+        return d.born<now&&advance(d,rainExposureAt(d.sector,d.x,d.y));
+    });
+    if(severeLevel==r_levelserial)erase(severePools,[&](BloodPool &d) {
+        return d.born<now&&advance(d,rainExposureAt(d.sector,d.x,d.y));
+    });
+    auto walls=[&](auto &marks,bool environment) {
+        erase(marks,[&](BloodWall &d) {
+            return d.born<now&&d.variant/32!=LIQUID_TINT_ACID&&advance(d,wallRainSupply(d,environment));
+        });
+    };
+    walls(bloodWalls,false);
+    if(severeLevel==r_levelserial)walls(severeWallMarks,false);
+    walls(environmentWalls,true);
+    erase(footprints,[&](Footprint &p) {
+        return p.source.material==Material::Blood&&p.born<now&&
+            (footprint::legacy(p.source)||(environmentalEnabled()&&settings.footprintBlood))&&
+            advance(p,rainExposureAt(p.sector,p.x,p.y));
+    });
+}
+
 #ifdef DOOM_TEST_DRIVER
 void testUpdateCorpsePools() {
     checkBloodLevel();
@@ -1084,11 +1161,12 @@ static void buildFootprints(const Uniforms &camera,float now,bool showBlood) {
             if(!showBlood||totalkills>=200)continue;
             float wet,dark,spread;
             bloodAge(age,0,3,wet,dark);
-            const float wash=rainWash(rainedOn(p.sector,p.x,p.y),age,dark,spread);
+            const float wash=rainWash(p.rainExposure,dark,spread);
             if(wash>=0)flatBlood(bloodFootHeavy+p.stage+32*p.source.tint,p.sector,p.x,p.y,
                 footprintLength*spread,p.angle,1,p.flip,false,wet,dark,wash,camera);
             continue;
         }
+        if(p.source.material==Material::Blood&&!settings.blood)continue;
         const int key=footprintImageKey(p.source,p.stage);
         const Image *image=footprintImage(key,p.source.material,p.stage);
         if(!image)continue;
@@ -1098,8 +1176,10 @@ static void buildFootprints(const Uniforms &camera,float now,bool showBlood) {
             shine=footprint::waterShine(p.stage,age,p.lifetime);
             dark=-footprint::waterOpacity(p.stage,age,p.lifetime);
             wash=0;
-        } else if(p.source.material==Material::Blood&&settings.bloodShine) {
-            shine=std::max(0.f,1.f-age/3.f);
+        } else if(p.source.material==Material::Blood) {
+            const float coverage=1.f-rainfx::unit(p.rainExposure/rainfx::washComplete);
+            wash=1.f-(1.f-wash)*coverage;
+            if(settings.bloodShine)shine=std::max(0.f,1.f-age/3.f);
         }
         emitFloorDecal(*image,batches[key],p.sector,p.x,p.y,footprintLength,p.angle,1,
                        p.flip,false,shine,dark,wash,camera);
@@ -1122,7 +1202,6 @@ void buildBlood(const Uniforms &camera) {
         return;
     }
     if(showBlood) {
-    updateCorpsePools(now);
     for(auto it=bloodPools.begin();it!=bloodPools.end();) {
         if(suppressHazardFloorBlood(it->sector)) {
             it=bloodPools.erase(it);
@@ -1133,18 +1212,18 @@ void buildBlood(const Uniforms &camera) {
         // The pool spreads over four seconds in eight steps.
         float grow=0.3f+0.7f*std::min(1.0f,std::floor(age*2)/8);
         float wet,dark;bloodAge(age,4,6,wet,dark);
-        float spread,wash=rainWash(rainedOn(pool.sector,pool.x,pool.y),age,dark,spread);
+        float spread,wash=rainWash(pool.rainExposure,dark,spread);
         if(wash<0)continue;
         flatBlood(bloodPool+32*pool.tint,pool.sector,pool.x,pool.y,pool.size*grow*spread,pool.angle,1,false,false,wet,dark,wash,camera);
     }
     severePools.erase(std::remove_if(severePools.begin(),severePools.end(),
-        [&](const BloodPool &pool){return now<pool.born||now-pool.born>45.f||suppressHazardFloorBlood(pool.sector);}),severePools.end());
+        [&](const BloodPool &pool){return now-pool.born>45.f||suppressHazardFloorBlood(pool.sector);}),severePools.end());
     for(const auto &pool:severePools) {
         const float age=now-pool.born;
-        if(camera.eye[2]<floorZ(&sectors[pool.sector]))continue;
+        if(age<0||camera.eye[2]<floorZ(&sectors[pool.sector]))continue;
         const float grow=.45f+.55f*std::min(1.f,age*1.5f);
         float wet,dark;bloodAge(age,2,6,wet,dark);
-        float spread,wash=rainWash(rainedOn(pool.sector,pool.x,pool.y),age,dark,spread);
+        float spread,wash=rainWash(pool.rainExposure,dark,spread);
         if(wash>=0)flatBlood(bloodPool+32*pool.tint,pool.sector,pool.x,pool.y,
             pool.size*grow*spread,pool.angle,1,false,false,wet,dark,wash,camera);
     }
@@ -1161,7 +1240,7 @@ void buildBlood(const Uniforms &camera) {
         if(now<d.born||(!d.ceiling&&marks!=&acidFloors&&suppressHazardFloorBlood(d.sector)))continue;
         if(d.ceiling?camera.eye[2]>ceilZ(&sectors[d.sector]):camera.eye[2]<floorZ(&sectors[d.sector]))continue; // Back of the flat.
         float wet,dark;bloodAge(now-d.born,0,3,wet,dark);
-        float spread,wash=rainWash(!d.ceiling&&rainedOn(d.sector,d.x,d.y),now-d.born,dark,spread);
+        float spread,wash=rainWash(d.rainExposure,dark,spread);
         if(wash<0)continue;
         flatBlood(d.variant,d.sector,d.x,d.y,d.size*spread,d.angle,d.stretch,d.flip,d.ceiling,d.ceiling?0:wet,dark,wash,camera);
     }
@@ -1170,7 +1249,7 @@ void buildBlood(const Uniforms &camera) {
     bloodWalls.erase(std::remove_if(bloodWalls.begin(),bloodWalls.end(),[&](const BloodWall &d){return now-d.born>180;}),bloodWalls.end());
     acidWalls.erase(std::remove_if(acidWalls.begin(),acidWalls.end(),[&](const BloodWall &d){return now-d.born>30;}),acidWalls.end());
     severeWallMarks.erase(std::remove_if(severeWallMarks.begin(),severeWallMarks.end(),
-        [&](const BloodWall &d){return now<d.born||now-d.born>45;}),severeWallMarks.end());
+        [&](const BloodWall &d){return now-d.born>45;}),severeWallMarks.end());
     for(const auto *wallMarks:{&bloodWalls,&severeWallMarks,&acidWalls,&environmentWalls})for(const auto &d:*wallMarks) {
         if((wallMarks==&acidWalls&&!showAcid)||(wallMarks!=&acidWalls&&!showBlood))continue;
         if(now<d.born)continue;
@@ -1201,7 +1280,7 @@ void buildBlood(const Uniforms &camera) {
         float wallWet=d.thickDeposit&&horrorGoreEnabled(settings)&&settings.goreWetDeposits&&settings.goreWallBlood&&settings.bloodShine?
             .35f*std::clamp(wet,0.f,1.f):0.f;
         const line_t &line=lines[d.line];const sector_t *front=sides[line.sidenum[d.side]].sector;
-        float spread,wash=rainWash(settings.weather&&rainNow>0.01f&&front->ceilingpic==skyflatnum,now-d.born,dark,spread);
+        float spread,wash=rainWash(d.rainExposure,dark,spread);
         if(wash<0)continue;
         float light=lighting(front);
         if(std::abs(ey)<0.01f)light=std::max(0.1f,light-0.04f);
@@ -1245,6 +1324,7 @@ void buildBlood(const Uniforms &camera) {
     buildSpray(camera);
 }
 void bloodShutdown() {
+    washTic=corpsePoolTic=-1;
     footprintRampsReady=false;
     clearWallAmbienceBlood();
     resetFootprints();

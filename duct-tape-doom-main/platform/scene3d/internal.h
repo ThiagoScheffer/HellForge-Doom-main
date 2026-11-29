@@ -946,7 +946,7 @@ bool windowPane(int index,PaneView &out);
 
 // weather.cpp
 // Rain under the sky (settings.weather): how hard it rains this tic (0-1),
-// whether the ground and walls outside are wet (1 while it rains), how wet
+// outdoor saturation as it soaks and dries, how wet
 // the windows (following the rain, drying slower than they soak), the wind carrying it
 // (units a second). Per pane, how much rain a broken window has let in.
 extern float rainNow,wetNow,glassWetNow;
@@ -964,6 +964,16 @@ float paneSoak(int pane);
 void rainHeading(float &x,float &y);
 void bakeWetness();
 void watchWeather();
+float paneRainInput(int pane);
+float paneDripReserve(int pane);
+float outdoorWetFactor(int sector,float x,float y);
+float outdoorRainExposureAt(int sector,float x,float y);
+float rainExposureAt(int sector,float x,float y);
+float wallRainExposureAt(int sector,int wallKey,float x,float y,float z);
+float surfaceWetnessAt(int sector,float x,float y);
+bool rainPuddleContains(int sector,float x,float y,int *site=nullptr);
+void tickCorpseBloodPools();
+void tickRainBloodWashout();
 void tickHellfire();
 void resetHellfire();
 void buildHellfire(const Uniforms &camera);
@@ -983,6 +993,7 @@ void buildEpisodeAtmosphere(const Uniforms &camera);
 void buildInfernoTreeStrikes(const Uniforms &camera);
 // D3.2: true after the original outdoor tree finished burning; coordinates only.
 bool infernoTreeCharred(const mobj_t *thing);
+void resetRainWeather();
 void weatherShutdown();
 
 // wear.cpp
@@ -991,9 +1002,41 @@ void weatherShutdown();
 // buffer from wearBase() on (0: none this frame).
 float wearBase();
 void appendWear(std::vector<std::array<float,4>> &info);
-// Cracks in a few ceilings beside the sky, dripping while it rains (none
-// otherwise): the room and the crack's center.
-struct CeilingLeak { int sector; float x,y; uint32_t seed; };
+// Cracks in a few ceilings beside the sky retain dampness and drip reserves.
+struct CeilingLeak {
+    int sector;
+    float x,y;
+    uint32_t seed;
+    int skySource;
+    float moisture=0,dripReserve=0;
+    bool supported=false;
+};
+struct RainPuddleSite {
+    enum class Origin { Outdoor,Window,Leak,Runoff };
+    int sector;
+    float x,y,maxRadius;
+    uint32_t seed;
+    Origin origin;
+    int source=-1;
+    float amount=0,radius=0;
+};
+struct WindowDripSite {
+    int pane,frame,sector;
+    float x,y,dx,dy;
+    uint32_t seed;
+    bool supported=false;
+};
+struct RainRunoffEdge {
+    int line,upper,lower;
+    float upperX,upperY,lowerX,lowerY,tx,ty;
+    uint32_t seed;
+    std::array<float,4> moisture{};
+    float amount=0;
+    bool supported=false;
+};
+const std::vector<RainPuddleSite> &rainPuddles();
+const std::vector<WindowDripSite> &windowDripSites();
+const std::vector<RainRunoffEdge> &rainRunoffEdges();
 const std::vector<CeilingLeak> &ceilingLeaks();
 // Whether rain blown in through a broken window has soaked the floor at (x, y) in a sector.
 bool rainSoaked(int sector,float x,float y);

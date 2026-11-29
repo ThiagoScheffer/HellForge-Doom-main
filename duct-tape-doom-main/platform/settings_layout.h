@@ -67,6 +67,7 @@ inline std::pair<const char*,const char*> settingLocation(const Option &o,const 
     }
     if(settingIs(k,{"environmental_footprints","footprint_water","footprint_blood",
                     "footprint_mud","footprint_persistence"}))return {"Atmosphere","Footprints"};
+    if(settingIs(k,{"rain_detail","rain_puddles","rain_runoff","rain_dripping"}))return {"Atmosphere","Weather"};
     if(!strcmp(tab,"Atmosphere")) {
         if(!strcmp(section,"Liquids"))return {"World detail",!strncmp(k,"caustics_",9)||!strcmp(k,"ceiling_caustics")?"Caustics":"Liquids"};
         if(!strcmp(k,"storm_volume"))return {"Audio","World"};

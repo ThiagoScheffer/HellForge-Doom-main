@@ -177,6 +177,10 @@ struct Settings {
     int stormStrongFlashes=1; // Reduce lightning intensity for photosensitivity.
     int stormBolts=1; // World-anchored procedural sky bolts, Off for simple flashes.
     float stormVolume=75; // Thunder sample gain percentage, also respects SFX volume.
+    int rainDetail=1; // Performance, Balanced, Immersive.
+    int rainPuddles=1;
+    int rainRunoff=1;
+    int rainDripping=1;
     int stormAtmosphere=1; // Milestone C: gradual fronts, gusts, distant rain curtains and outdoor haze.
     int episodeAtmosphere=1; // 0 Off, 1 authored, 2 Inferno, 3 Deimos, 4 follow SKY1/2/3, 5 Starport, 6 City, 7 Blood Hell.
     int episodeParticles=1; // 0 Low, 1 Normal, 2 High; capped episode particle budgets.
