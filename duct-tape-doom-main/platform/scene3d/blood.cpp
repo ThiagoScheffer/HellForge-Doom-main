@@ -784,9 +784,10 @@ static FootprintFloor footprintFloor(int index) {
     char name[9]={};
     std::memcpy(name,lumpinfo[firstflat+pic].name,8);
     for(char &c:name)if(c>='a'&&c<='z')c=char(c-'a'+'A');
-    if(!name[0]||Game_HotFlat(name)||P_HazardSectorDamage(&sector)>0||suppressHazardFloorBlood(index))return {};
-    auto material=footprint::doomFlatMaterial(name);
+    if(!name[0]||Game_HotFlat(name))return {};
+    const auto material=footprint::doomFlatMaterial(name);
     if(material!=Material::None)return {pic,material,false};
+    if(P_HazardSectorDamage(&sector)>0||suppressHazardFloorBlood(index))return {};
     int next;
     const bool animatedLiquid=Game_LiquidFlat(name)!=GAME_LIQUID_NONE&&P_PicAnimationNext(false,pic,&next)>0;
     const bool sludge=!std::strncmp(name,"SLIME",5)&&
@@ -880,13 +881,30 @@ void tickBloodFootsteps() {
     if((footprint::legacy(trail.carry)&&!legacy)||
        (trail.carry.origin==Origin::Flat&&(!environmental||!materialEnabled(trail.carry.material))))trail={};
 
+    constexpr float contactTolerance=2.f,stepHeight=24.f;
+    const float base=units(sectors[currentIndex].floorheight),collisionFloor=units(mo->floorz);
+    const bool carryingFlat=trail.carry.origin==Origin::Flat;
+    // A drop within Doom's walking step height briefly leaves the player
+    // above the floor. Start this exception only when walking off support.
+    const bool steppingDown=carryingFlat&&!grounded&&mo->momz<=0&&z<=footsteps.z&&
+        std::abs(collisionFloor-base)<=contactTolerance&&
+        (footsteps.steppingDown||(footsteps.grounded&&moved>=.001f))&&footsteps.z-base<=stepHeight;
+    footsteps.z=z;
+    footsteps.grounded=grounded;
+    footsteps.steppingDown=steppingDown;
+
     Contact source;
     bool blocked=false;
-    if(environmental&&grounded) {
+    if(environmental&&(grounded||steppingDown)) {
         const auto floor=footprintFloor(currentIndex);
-        const float base=units(sectors[currentIndex].floorheight);
-        blocked=floor.blocked||std::abs(z-base)>2.f||std::abs(units(mo->floorz)-base)>2.f||
-                editedSupport(x,y,base);
+        blocked=floor.blocked||editedSupport(x,y,base);
+        // The player's collision box can rest on a higher floor before its
+        // center crosses the step. Wait for flat contact before stamping.
+        const bool onStepEdge=carryingFlat&&grounded&&mo->momz==0&&
+            std::abs(z-collisionFloor)<=contactTolerance&&collisionFloor>base+contactTolerance&&
+            collisionFloor-base<=stepHeight;
+        if(!blocked&&(steppingDown||onStepEdge))return;
+        blocked=blocked||std::abs(z-base)>contactTolerance||std::abs(collisionFloor-base)>contactTolerance;
         if(!blocked&&floor.material!=Material::None) {
             if(materialEnabled(floor.material))source={floor.material,Origin::Flat,0};
             else blocked=true;

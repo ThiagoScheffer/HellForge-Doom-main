@@ -36,6 +36,7 @@ inline Material doomFlatMaterial(std::string_view name) {
         if(name==water||numbered(name,water,'4'))return Material::Water;
     if(name=="BLOOD"||numbered(name,"BLOOD",'3'))return Material::Blood;
     if(name=="MUD"||numbered(name,"MUD",'8',true))return Material::Mud;
+    if(numbered(name,"SLIME",'8',true))return Material::Mud;
     return Material::None;
 }
 
@@ -50,7 +51,7 @@ struct Trail {
     bool advance(Contact source,bool blocked,bool grounded,int tic,int rate,float moved) {
         if(blocked) {*this={};return false;}
         if(source.origin!=Origin::None) {*this={};carry=source;inside=true;return false;}
-        // Airborne exits from map flats discard the load.
+        // Walking steps are handled by the caller before advancing the trail.
         if(!grounded&&inside&&!legacy(carry)) {*this={};return false;}
         if(inside) {inside=false;start=tic;stride=0;return false;}
         if(!grounded) {stride=0;return false;}
@@ -73,7 +74,8 @@ struct Tracker {
     Trail trail;
     const void *actor=nullptr; // Identity only.
     int player=-1,lastTic=-1;
-    float x=0,y=0;
+    float x=0,y=0,z=0;
+    bool grounded=false,steppingDown=false;
 
     bool sample(const void *identity,int displayed,int tic,float px,float py,float &dx,float &dy) {
         dx=dy=0;
