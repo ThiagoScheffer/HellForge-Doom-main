@@ -54,6 +54,49 @@ inline std::array<int,3> hudMapCounts() {
     }
     return counts;
 }
+// Measure and place the ammunition panel in final HUD pixels, not in the
+// source atlas. A 3x5 glyph never becomes smaller than one pixel per cell.
+struct ModernAmmoLayout {
+    int x,y,width,height,pad=2;
+    int titleY,reserveY,maximumX,maximumY,detailY,barY,reserveSize;
+    bool splitMaximum;
+};
+inline int modernAmmoTextWidth(const std::string &text,int size=1) {
+    return text.empty()?0:(int(text.size())*4-1)*size;
+}
+inline ModernAmmoLayout modernAmmoLayout(float scale,int dock,
+        const std::string &title,const std::string &reserve,const std::string &maximum,
+        const std::string &detail,bool charging,bool melee=false) {
+    constexpr int maxWidth=64,gap=2;
+    ModernAmmoLayout l{}; l.pad=2;
+    const int available=maxWidth-2*l.pad;
+    l.reserveSize=melee?1:std::max(1,int(std::round(2*scale)));
+    const int maxText=modernAmmoTextWidth(maximum);
+    auto numberWidth=[&](){return modernAmmoTextWidth(reserve,l.reserveSize);};
+    auto rowWidth=[&](){return numberWidth()+(maximum.empty()?0:gap+maxText);};
+    if(rowWidth()>available)l.reserveSize=1;
+    l.splitMaximum=!maximum.empty()&&rowWidth()>available;
+    const int valuesWidth=l.splitMaximum?std::max(numberWidth(),maxText):rowWidth();
+    const int keyWidth=2*int(std::round(18*scale))+std::max(1,int(std::round(14*scale)));
+    l.width=std::min(maxWidth,std::max({int(std::round(60*scale)),
+        2*l.pad+std::max({modernAmmoTextWidth(title),valuesWidth,
+            modernAmmoTextWidth(detail),keyWidth})}));
+    const int right=dock==1?242:312;
+    l.x=right-l.width;
+    int cursor=l.pad;
+    l.titleY=cursor;cursor+=5+gap;
+    l.reserveY=cursor;cursor+=5*l.reserveSize;
+    if(l.splitMaximum){cursor+=gap;l.maximumY=cursor;l.maximumX=l.pad;cursor+=5;}
+    else {l.maximumY=l.reserveY+5*(l.reserveSize-1);l.maximumX=l.pad+numberWidth()+gap;}
+    l.detailY=-1;l.barY=-1;
+    if(!detail.empty()){cursor+=gap;l.detailY=cursor;cursor+=5;}
+    if(charging){cursor+=gap;l.barY=cursor;cursor+=2;}
+    l.height=std::max(cursor+l.pad,int(std::round(31*scale)));
+    // Top docking preserves space for both key rows and the fixed statistics.
+    // Bottom docking grows upward instead of clipping the final text row.
+    l.y=dock==2?int(std::round(38+24*scale)):195-l.height;
+    return l;
+}
 inline void modernHud(unsigned *out) {
     if(speedrunOnlyHud(settings)||!worldPending||menuactive||automapactive||Arcade_MenuOpen())return;
     std::vector<unsigned> hud(SCREENWIDTH*SCREENHEIGHT,0);
@@ -66,56 +109,51 @@ inline void modernHud(unsigned *out) {
     struct Label {std::string value;int x,y,size;unsigned color;bool fixed=false;};
     std::vector<Label> labels;
     auto text=[&](const std::string& value,int x,int y,int size,unsigned color){labels.push_back({value,x,y,size,color});};
-    auto art=[&](const char* name,int x,int y,int maxW,int maxH){
+    auto artTo=[&](auto &&paint,const char* name,int x,int y,int maxW,int maxH){
         int lump=W_CheckNumForName((char*)name);if(lump<0)return;
         const auto& img=lumpImage(lump,false);if(img.width<=0||img.height<=0)return;
         const byte* palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
         float scale=std::min(float(maxW)/img.width,float(maxH)/img.height);
         int w=std::max(1,int(img.width*scale)),h=std::max(1,int(img.height*scale));
         for(int yy=0;yy<h;++yy)for(int xx=0;xx<w;++xx){int sx=std::min(img.width-1,int(xx/scale)),sy=std::min(img.height-1,int(yy/scale));size_t at=(sy*img.width+sx)*2;
-            if(at+1<img.pixels.size()&&img.pixels[at+1]){const byte* rgb=palette+img.pixels[at]*3;rect(x+xx,y+yy,1,1,(unsigned(img.pixels[at+1])<<24)|(unsigned(gammatable[usegamma][rgb[0]])<<16)|(unsigned(gammatable[usegamma][rgb[1]])<<8)|gammatable[usegamma][rgb[2]]);}}
+            if(at+1<img.pixels.size()&&img.pixels[at+1]){const byte* rgb=palette+img.pixels[at]*3;paint(x+xx,y+yy,1,1,(unsigned(img.pixels[at+1])<<24)|(unsigned(gammatable[usegamma][rgb[0]])<<16)|(unsigned(gammatable[usegamma][rgb[1]])<<8)|gammatable[usegamma][rgb[2]]);}}
     };
+    auto art=[&](const char* name,int x,int y,int w,int h){artTo(rect,name,x,y,w,h);};
     const bool tactical=settings.hudStyle==2;
     const unsigned white=0xffedf3f3,muted=0xff9aafb7,red=p.health<=25?0xffff5d4c:0xffeead72,blue=0xff6ed6dc,back=hudBackdrop(0x142028,settings.hudBackgroundOpacity);
     int hx=12,ax=tactical?76:88;
     if(settings.hudFace==1){hx=52;ax=tactical?100:98;}
-    rect(hx-4,164,tactical?42:40,31,back);rect(ax-4,164,40,31,back);rect(252,164,60,31,back);
+    rect(hx-4,164,tactical?42:40,31,back);rect(ax-4,164,40,31,back);
     text("HEALTH",hx,167,1,muted);text(std::to_string(std::max(0,p.health)),hx,176,2,red);
     text("ARMOR",ax,167,1,muted);text(std::to_string(std::max(0,p.armorpoints)),ax,176,2,blue);
     auto bar=[&](int x,int value,unsigned color){rect(x,190,32,2,hudBackdrop(0x344650,settings.hudBackgroundOpacity));rect(x,190,std::clamp(value,0,100)*32/100,2,color);if(value>100)rect(x,193,std::min(value-100,100)*32/100,1,color);};
     bar(hx,p.health,red);bar(ax,p.armorpoints,blue);
-    int ammo=weaponinfo[p.readyweapon].ammo;
+    const int ammo=p.readyweapon>=0&&p.readyweapon<NUMWEAPONS?weaponinfo[p.readyweapon].ammo:am_noammo;
     fa_hud_t ammoHud{};
+    fp_presentation_t plasma{};
+    std::string ammoTitle="AMMO",ammoReserve,ammoMaximum,ammoDetail;
+    unsigned ammoColor=white,titleColor=muted,detailColor=muted;
+    bool charging=false,melee=false;
     if(P_FluidAmmoGetHud(&p,&ammoHud)){
         const bool slug=ammoHud.selected==FA_SLUG;
-        const unsigned color=slug&&p_fluid_ammo_hud?0xff78b2f5u:white;
-        text(slug?"SLUG":"BUCKSHOT",256,167,1,color);
-        text(std::to_string(ammoHud.reserve),256,176,2,color);
-        text("/"+std::to_string(ammoHud.maximum),282,176,1,muted);
-        if(tactical)text(std::string(slug?"BUCK ":"SLUG ")+std::to_string(ammoHud.alternateReserve),256,188,1,muted);
-    }else if(fp_presentation_t plasma{}; p_fluid_plasma_hud&&P_FluidPlasmaPresentation(&p,&plasma)){
-        const unsigned color=plasma.activeProfile==FP_ION?0xff81baffu:0xfff38d4au;
-        text(plasma.activeProfile==FP_ION?"ION":"THERMAL",256,167,1,color);
-        text(std::to_string(p.ammo[am_cell]),256,176,2,color);
-        text("/"+std::to_string(p.maxammo[am_cell]),282,176,1,muted);
-        if(plasma.phase==FP_CHARGING){
-            text(std::to_string(plasma.cellCost),292,167,1,color);
-            int limit=50*plasma.affordableMaximum/plasma.maximumAge;
-            rect(256,190,50,2,0xff23242bu);
-            rect(256,190,limit,2,0xff545765u);
-            rect(256,190,50*plasma.age/plasma.maximumAge,2,color);
-            if(limit>0)rect(255+limit,189,1,1,white);
-        }
+        ammoColor=titleColor=slug&&p_fluid_ammo_hud?0xff78b2f5u:white;
+        ammoTitle=slug?"SLUG":"BUCKSHOT";
+        ammoReserve=std::to_string(ammoHud.reserve);
+        ammoMaximum="/"+std::to_string(ammoHud.maximum);
+        if(tactical)ammoDetail=std::string(slug?"BUCK ":"SLUG ")+std::to_string(ammoHud.alternateReserve);
+    }else if(p_fluid_plasma_hud&&P_FluidPlasmaPresentation(&p,&plasma)){
+        ammoColor=titleColor=plasma.activeProfile==FP_ION?0xff81baffu:0xfff38d4au;
+        ammoTitle=plasma.activeProfile==FP_ION?"ION":"THERMAL";
+        ammoReserve=std::to_string(p.ammo[am_cell]);
+        ammoMaximum="/"+std::to_string(p.maxammo[am_cell]);
+        charging=plasma.phase==FP_CHARGING||plasma.phase==FP_RELEASE_PENDING;
+        if(charging){ammoDetail="CHG "+std::to_string(plasma.cellCost);detailColor=ammoColor;}
     }else if(ammo>=0&&ammo<NUMAMMO){
-        text("AMMO",256,167,1,muted);
-        text(std::to_string(p.ammo[ammo]),256,176,2,white);
-        text("/"+std::to_string(p.maxammo[ammo]),282,188,1,muted);
+        ammoReserve=std::to_string(p.ammo[ammo]);
+        ammoMaximum="/"+std::to_string(p.maxammo[ammo]);
+    }else{
+        melee=true;ammoReserve=p.readyweapon==wp_chainsaw?"SAW":"FIST";
     }
-    else {
-        text("AMMO",256,167,1,muted);
-        text(p.readyweapon==wp_chainsaw?"SAW":"FIST",256,177,1,white);
-    }
-    for(int key=0;key<NUMCARDS;++key)if(p.cards[key]){char name[9];snprintf(name,sizeof(name),"STKEYS%d",key);art(name,256+(key%3)*18,151-(key/3)*9,14,8);}
     // Fixed top-right statistics, independent of the bottom-panel scale/dock.
     const char* statNames[]={"KILLS","SECRETS","ITEMS"};
     const auto counts=hudMapCounts();
@@ -224,6 +262,47 @@ inline void modernHud(unsigned *out) {
             x+=4*size;
         }
     }
+    if(settings.hudStyle){
+        const auto l=modernAmmoLayout(scale,settings.hudLayout,ammoTitle,ammoReserve,
+            ammoMaximum,ammoDetail,charging,melee);
+        auto paint=[&](int x,int y,int w,int h,unsigned color){
+            for(int yy=std::max(0,y);yy<std::min(SCREENHEIGHT,y+h);++yy)
+                for(int xx=std::max(0,x);xx<std::min(SCREENWIDTH,x+w);++xx)
+                    out[yy*SCREENWIDTH+xx]=color;
+        };
+        auto drawText=[&](const std::string &value,int x,int y,int size,unsigned color){
+            for(char c:value){
+                if(const char *bits=hudGlyph(c))for(int row=0;row<5;++row)for(int col=0;col<3;++col)
+                    if(bits[row*3+col]=='1')paint(x+col*size,y+row*size,size,size,color);
+                x+=4*size;
+            }
+        };
+        paint(l.x,l.y,l.width,l.height,back);
+        const int left=l.x+l.pad;
+        drawText(ammoTitle,left,l.y+l.titleY,1,titleColor);
+        drawText(ammoReserve,left,l.y+l.reserveY,l.reserveSize,ammoColor);
+        drawText(ammoMaximum,l.x+l.maximumX,l.y+l.maximumY,1,muted);
+        if(l.detailY>=0)drawText(ammoDetail,left,l.y+l.detailY,1,detailColor);
+        if(l.barY>=0&&plasma.maximumAge>0){
+            const int width=l.width-2*l.pad;
+            const int limit=int(int64_t(width)*std::clamp(plasma.affordableMaximum,0,plasma.maximumAge)/plasma.maximumAge);
+            const int progress=int(int64_t(width)*std::clamp(plasma.age,0,plasma.maximumAge)/plasma.maximumAge);
+            const int y=l.y+l.barY;
+            paint(left,y,width,2,0xff23242bu);
+            paint(left,y,limit,2,0xff545765u);
+            paint(left,y,progress,2,ammoColor);
+            if(limit>0)paint(left+limit-1,y,1,1,white);
+        }
+        // Keep keys attached to the ammo panel as its row count changes.
+        const int keyW=std::max(1,int(std::round(14*scale)));
+        const int keyH=std::max(1,int(std::round(8*scale)));
+        const int keyStep=int(std::round(18*scale));
+        for(int key=0;key<NUMCARDS;++key)if(p.cards[key]){
+            char name[9];snprintf(name,sizeof(name),"STKEYS%d",key);
+            artTo(paint,name,left+(key%3)*keyStep,l.y-3-keyH-(key/3)*(keyH+1),keyW,keyH);
+        }
+    }
+
 }
 // Geometry in the fixed HUD viewport: a movable row must never span the
 // independently docked modern-HUD atlas sections in widescreen.
