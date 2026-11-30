@@ -4,7 +4,7 @@
 
 **Windows x64 · C / C++ / C# · SDL3 · Vulkan · GPLv3**
 
-[Play and configure](#download-and-play) · [Latest features](#whats-new-in-hellforge) · [Combat immersion](#kinetic-horror-and-physical-bodies) · [Feature catalog](#feature-catalog) · [Build from source](#building) · [Developer resources](#developer-resources) · [Credits](#source-and-credits)
+[Play and configure](#download-and-play) · [Latest features](#whats-new-in-hellforge) · [Combat immersion](#kinetic-horror-and-physical-bodies) · [Feature catalog](#feature-catalog) · [Build from source](#building) · [Developer resources](#developer-resources) · [Credits](#source-and-credits) · [Visual showcase](#visual-showcase)
 
 ![HELLFORGE launcher artwork](launcher/hero.png)
 
@@ -22,11 +22,15 @@ feature reports are available for developers interested in how the engine works.
 > Why? Because we love DOOM. I wanted to build something personal, shaped by
 > my own taste. — Thiago Scheffer
 
-**Source update — 29 November 2026.** The latest source includes Dynamic Rain
-2.0, Reactive Decorations 1.0, Smart Persistent Lighting Cache 2.0 (M1), outdoor
-fog coverage for sprites and voxels, clearer lightning bolts, and acid and lava
-reactions for corpses and fragments. See [what's new](#whats-new-in-hellforge) for controls and
-verification. The documented build identifier is unchanged.
+**Source update — 1 December 2026.** Recent work expands Fluid Ammunition and
+Fluid Plasma with charged weapon animation, embedded dynamic audio, animated
+Thermal pixel fire, monster pain reactions, and corrected Modern HUD layout.
+The F4 weapon settings have been reorganized, and a launcher settings parity
+patch is available. Rain 2.2 adds fine surface-bound water and Blood Hell runoff
+and drainage from authored roof openings. Earlier lighting, atmospheric and
+corpse-reaction improvements remain included. See [what's new](#whats-new-in-hellforge)
+for controls and validation status, or jump to the [visual showcase](#visual-showcase).
+The documented build identifier is unchanged.
 
 **Documented source baseline: `2026.11.15.6`** · [Build instructions](BUILDING.md) ·
 [Documentation](docs/README.md) · [Change history](docs/changes) · [Bug and debugging log](Log-Status.md)
@@ -51,15 +55,17 @@ launcher in `Screenshots`.
 
 ## What's new in HELLFORGE
 
-Recent updates improve level reloads, storm visibility, and the way bodies,
-fragments, and hazardous liquids interact. F4 controls the disk cache, visible
-lightning, and corpse reactions.
+Recent updates focus on weapon presentation, readable HUDs, settings consistency,
+and more natural environmental liquid flow. The table also retains the recent
+lighting, atmosphere and combat-immersion milestones. Source patches and reported
+test acceptance are distinguished from packaged releases.
 
 | Highlight | What changes in the game |
 | :--- | :--- |
-| **[Fluid Ammunition 1.0](docs/changes/Fluid-Ammunition-1.0.md)** | The standard shotgun can carry a separate slug reserve. Enable it under F4 → Fluid Weapons, collect slugs from backpacks and bonus shell boxes, and switch with the right mouse button. Requires the Fluid Weapons pack in single-player. |
-| **[Fluid Plasma 1.0](docs/changes/Fluid-Plasma-1.0.md)** | Hold the right mouse button with the plasma gun to charge Ion Discharge or Thermal Overcharge. Enable it under F4 → Fluid Weapons → Fluid Plasma. Uses the existing cell reserve and requires the Fluid Weapons pack and accelerated rendering in single-player. |
-| **[Dynamic Rain 2.0](#rain-and-blood-effects)** | Exposed blood washes away over successive showers. Puddles, sill drips, ceiling leaks, and runoff can linger after rain stops. |
+| **[Fluid Ammunition 1.0](#fluid-ammunition-and-plasma)** | Separate buckshot and slug reserves, alternative ammunition pickups and right-button switching; corrected Modern HUD alignment. Find it under F4 → Mods → Weapons. |
+| **[Fluid Plasma 1.0–1.4.1](#fluid-ammunition-and-plasma)** | Charged Ion and Thermal profiles, integrated muzzle energy, dynamic charging audio, animated pixel fire, burning monster pain sounds and non-overlapping charge HUD. |
+| **[Settings and HUD consistency](#settings-and-hud-consistency)** | Both weapon features move to Mods → Weapons; a launcher schema patch restores the profile binding and organizes persistent F4 controls. Modern HUD ammo rows use measured text bounds. |
+| **[Rain 2.2 — Natural Surface Flow & Roof Drainage](#rain-and-blood-effects)** | Fine wall-aligned streams, wet trails, smaller drips, roof-edge drainage and independent crimson runoff in Blood Hell, extending Dynamic Rain 2.0. |
 | **[Reactive Decorations 1.0](#reactive-decorations-10)** | Direct gunfire can break selected hanging bodies and floor lamps in the accelerated renderer. |
 | **[Demons Immersion 1.0](#demons-immersion-10)** | Nearby Cacodemons leave blue saliva streaks and small floor pools, charging Cacodemons puff blue vapor, and nearby Pain Elementals shed mouth embers. |
 | **[Smart Persistent Lighting Cache 2.0](#smart-persistent-lighting-cache-20--m1)** | Compatible lighting stages restore on restart, save load, and map revisit. The loading screen distinguishes cache restoration from baking. |
@@ -74,6 +80,68 @@ lightning, and corpse reactions.
 | **[A living environment](#recent-atmospheric-rendering-and-cosmetic-fx-updates)** | Moving skies, soft sun shafts, animated textures, corpse scavengers and organic decay. |
 | **[Survival and encounter AI](#latest-survival-and-encounter-updates)** | Optional feeding, retreat, pursuit, infighting and encounter controls, independent of cosmetic gore. |
 | **[Modern HUD and launcher](#recent-gameplay-hud-environment-and-ai-updates)** | Configurable run statistics, reusable add-on loadouts, persistent settings and medical recovery options. |
+
+### Fluid Ammunition and Plasma
+
+Two optional weapon extensions build on the Fluid Weapons pack. Enable them in
+**F4 → Mods → Weapons → Fluid Ammunition / Fluid Plasma** in supported
+single-player sessions. The original primary attacks remain available.
+
+- **Fluid Ammunition 1.0:** the shotgun has a separate slug reserve. Backpacks and
+  bonus shell boxes supply slugs; the right mouse button changes ammunition mode.
+  Blue slug artwork, colored notifications and enhanced ammunition audio are
+  individually configurable. [Original implementation](docs/changes/Fluid-Ammunition-1.0.md).
+- **Fluid Plasma 1.0:** hold alternate fire, then release to discharge using
+  5–15 cells from the existing reserve. Ion can briefly interrupt eligible
+  monsters and arc between contacts; Thermal can apply burning damage over time.
+  Select Ion, Thermal or Selectable and configure the profile-switch key.
+  [Original implementation](docs/changes/Fluid-Plasma-1.0.md).
+
+| Increment | Player-facing improvement | Engineering |
+| :--- | :--- | :--- |
+| **1.1 — Integrated Energy Charging** | Visible energy buildup at the plasma muzzle, with electric arcs and soft glow. | Existing weapon presentation consumes the native charge snapshot; no change to the charge rules. |
+| **1.2 — Native Dynamic Charging Audio** | Continuous charging hum changes pitch and volume with stored energy; charged release has a distinct sound. | Build-time embedded WAVs, cached decoding, circular sinc interpolation, a dedicated SDL3 mixer voice and scoped native release callback with original-sound fallback. |
+| **1.3 — Pixel Fire & Burning Reactions** | Irregular six-frame flames, hot cores, embers, smoke and positional monster pain audio replace the earlier geometric Thermal particles. | Dedicated five-second visual envelope, bounded particle emission and audio-only cooldowns; no added stun or damage. |
+| **1.3.1 — Linker compatibility** | Same visual and audio behavior. | Optional thermal-voice callback avoids linking the full sound/settings system into isolated weakpoint and wound tests. |
+| **1.4 — Settings integration** | Both weapon sections appear together on Mods → Weapons. | Existing keys and persistence retained; launcher parity patch supplied separately. |
+| **1.4.1 — HUD ammo alignment** | Buckshot, Slug, Ion and Thermal text, reserve/capacity, charge cost and charge bar use separate measured rows. | Actual pixel-font metrics drive layout at 50–100% scale, including all three Modern HUD placements. |
+
+**Dependencies:** Fluid Plasma requires the Fluid Weapons pack and accelerated
+rendering. The native charging/discharge and burning pain audio currently
+requires FluidWeapons SFX and the Fluid Plasma Sound switch. Thermal pixel flames
+require Elemental Combat FX; periodic burn damage independently requires Elemental
+Damage Over Time. The enhanced visual/audio work does not change the existing
+charge or damage balance.
+
+**Verification:** the developer reported passing tests for the 1.1 charging
+presentation and 1.2 audio update, then confirmed all tests passed and committed
+the 1.3.1 linker repair. The 1.4 and 1.4.1 patches were supplied with focused
+layout tests; complete local runtime acceptance of those patches has not been
+reported in this update.
+
+### Settings and HUD consistency
+
+The F4 layout now routes Fluid Ammunition and Fluid Plasma to **Mods → Weapons**
+instead of Mods → Smoke. All 13 controls, including the profile key binding,
+retain their existing configuration identities.
+
+The launcher settings audit found that the XML schema was generated from the
+current panel but flattened many categories and omitted the plasma profile key.
+A corrected schema and launcher navigation patch restores the persistent F4
+controls to their corresponding categories and pages, with config-only numeric
+tuning separated from ordinary settings. The audit counted 413 native persistent
+controls and 73 additional config-only tuning keys in the supplied snapshot.
+These counts describe that snapshot, not a permanent limit.
+
+The permanent schema generator correction, Monster Weapon Drops choice
+verification and a Windows launcher build/navigation check remain open. The
+corrected schema must not be overwritten by a stale extraction workflow.
+
+The Modern Compact and Modern Tactical ammo panels now measure each text row
+before placing reserve/capacity, alternate ammunition or charge cost, and the
+progress bar. Key icons and the background follow the block dimensions. Classic
+and Speedrun HUD presentation are unaffected. Focused geometry/raster checks
+passed; full in-game widescreen coverage remains to be confirmed.
 
 ### Reactive Decorations 1.0
 
@@ -319,7 +387,8 @@ reports. Historical validation results below retain their original test scope.
 | **[Speedrun HUD 2.0](#speedrun-hud-20)** | Classic, Colored and Dynamic stats, color-coded health/armor/ammo, key indicators and optional text shadow. | Semantic and state-dependent colors, configurable intensity, existing layout and HUD-only behavior retained. |
 | **[Medical Supply Recovery](#medical-supply-recovery-10)** | Unused healing remains on the ground as a small recovery pack, available for later pickups. | Exact integer healing conservation, variable-value packs and partial consumption; classic behavior remains available. |
 | **[Corrosive Barrels 2.0](#corrosive-barrels-20--shared-liquid-effects)** | Acid splashes adhere to walls, run downward and coat exposed sprite monsters with dripping green liquid. | Shared blood-liquid physics, decals and procedural textures with independent acid material ownership; cosmetic additions. |
-| **[Dynamic Rain 2.0](#rain-and-blood-effects)** | Exposed blood washes away, outdoor surfaces soak and dry, and small puddles collect around water sources. | Game-tic exposure and drying, cached puddle sites, and three presets that limit rain geometry. |
+| **[Rain 2.2](#rain-and-blood-effects)** | Water and crimson streams follow walls, ledges and exposed roof lips; exposed combat blood washes away in normal rain. | Shared surface-flow geometry, independent liquid reserves, cached support validation and bounded detail budgets. |
+| **[Fluid Ammunition and Plasma](#fluid-ammunition-and-plasma)** | Alternative shotgun ammunition, charged plasma, dynamic sound, pixel flames and readable HUD indicators. | Native charge state, embedded WAV resources, dedicated mixer voice, bounded cosmetic particles and isolated audio callbacks. |
 | **[Flashlight Monster Awareness](#flashlight-monster-awareness-10)** | Idle monsters can detect the player when directly illuminated, even when facing away. | Reuses the flashlight beam, visibility checks and normal idle-to-chase transition; optional gameplay behavior. |
 | **[Imp Fireball Avoidance](#imp-fireball-avoidance-10)** | Imps can skip fireball attempts predicted to be blocked by another living Imp. | Bounded projectile-path queries, normal chase fallback and pre-spawn revalidation; geometry coverage and performance remain unverified. |
 | **Immersive Sky Environment** | Moving layered clouds and distant rocky, icy, industrial, or infernal horizons, selectable through F4. | Three parallax horizon layers; WAD-sky-tinted pseudo-volumetric clouds; continuous wind; Off/Auto/manual profiles without changing map geometry or sunlight bakes. |
@@ -339,7 +408,7 @@ reports. Historical validation results below retain their original test scope.
 | 🗺️ **[Large-WAD compatibility](docs/changes/BIG-WAD-COMPATIBILITY.md)** | Larger textures and maps can load beyond original engine limits. | 32-bit texture offsets, uncompressed XNOD support, checked allocations, blockmap rebuilding, and configurable zone memory. |
 | ⚙️ **[Settings that stay saved](docs/changes/F4-SETTINGS-PERSISTENCE.md)** | Applied F4 choices survive quitting, Low-FX launches, and settings export/import. | A comment-tolerant config reader and same-directory temporary writes that preserve the previous file on failure. |
 | ↩️ **[Use-to-load after death](docs/changes/DEATH-SAVE-RECOVERY.md)** | Press Use after dying to return to the last save written or loaded in the current session. | An optional death-flow hook into the normal loader, with ordinary map restart when no usable save is available. |
-| **[Launcher tools & settings tabs](docs/changes/LAUNCHER-TOOLS-AND-SETTINGS.md)** | New forge icon, animated Arch-vile/fire, log/config shortcuts, backed-up fresh start and tabbed preferences. | 355 F4/balance controls, config-preserving edits and IWAD-sourced animation; saves remain intact. |
+| **[Launcher tools & settings tabs](docs/changes/LAUNCHER-TOOLS-AND-SETTINGS.md)** | New forge icon, animated Arch-vile/fire, log/config shortcuts, backed-up fresh start and tabbed preferences. | Historical launcher report: 355 F4/balance controls, config-preserving edits and IWAD-sourced animation; saves remain intact. |
 | **Launcher map and add-on loadout** | Keep a reusable add-on selection while switching between separately listed map WADs. | Map WADs are detected from map markers; only the selected map is launched before the ordered add-ons. Existing mixed lists migrate automatically. |
 | **Organized F4 settings** | Browse settings through 16 categories with focused sub-tabs, or find a setting by name/help text. | Preserves the existing settings registry and persistence; Q/E cycles sub-tabs, F opens Find, and search results edit the same settings draft. |
 | **Original Doom monster preview** | The launcher shows a Baron of Hell in the selected place for original Doom and Final Doom IWADs, and an Arch-vile for Doom II. | Uses the selected IWAD's sprite and palette for the preview; this is launcher artwork selection and does not change gameplay actors. |
@@ -508,8 +577,30 @@ episodes**, or **Always**. **Rain detail** offers **Performance**, **Balanced**
 **Dynamic rain puddles**, **Water runoff**, and **Window and ceiling dripping**
 can each be switched off.
 
-Compilation and in-game verification are pending.
-[Implementation details and resource limits](docs/changes/DYNAMIC-RAIN-2.md)
+[Dynamic Rain 2.0 implementation details and resource limits](docs/changes/DYNAMIC-RAIN-2.md).
+
+**Rain 2.2 — Natural Surface Flow & Roof Drainage** extends this foundation:
+
+- Fine wall-aligned runoff replaces oversized camera-facing blocks. Tapered
+  streams, wet trails, moving beads and smaller window/ceiling drops retain
+  the pixel-art presentation.
+- Selected authored sky openings and exposed roof lips provide new drainage
+  sites; geometry checks reject blocked or invalid supports. Automatic discovery
+  of newly destroyed roof openings is not implemented.
+- Blood Hell precipitation creates slower, darker crimson runoff with an
+  independent cosmetic reserve, even when normal Rain is set to Never.
+  It does not create combat blood decals, damage, or water puddles. Crimson
+  takes visual priority for surface streams when both precipitation modes coexist.
+- Existing **Water runoff**, **Window and ceiling dripping**, **Environmental
+  penetration**, **Rain detail** and **Episode atmosphere particles** controls
+  govern the feature without new configuration keys.
+- Nearby stair/roof source caps are 4/2, 8/4 and 16/8 for Performance,
+  Balanced and Immersive, sharing respective detail budgets of 128, 256 and
+  512 geometry blocks. These are resource limits, not measured performance gains.
+
+**Verification:** focused C++17 geometry and reserve tests were reported for
+the Rain 2.2 source patch. Full engine compilation, visual tuning and roof
+coverage on real maps remain pending. No new gameplay effects are introduced.
 
 #### Flashlight Monster Awareness 1.0
 
@@ -853,7 +944,11 @@ restoring saved player state**. These results belong to the builds and test
 conditions recorded in their linked reports; loading coverage does not imply
 full campaign or performance certification.
 
-The 26 November feature batch retains the individual verification notes above.
+The 1 December weapon, settings and rain updates retain their individual
+verification scopes above. The developer reported passing tests and a commit
+through Fluid Plasma 1.3.1; later patches have focused harness checks, not
+confirmed full local runtime acceptance. The 26 November feature batch retains
+the individual verification notes above.
 For 27 November, Kinetic Horror and Physical Bodies M1/M2 have developer-reported
 runtime acceptance; the latest Deep Wounds / giblet batch has developer-reported
 passing tests. These newer results are not independently reproduced here, and no
@@ -1013,6 +1108,12 @@ HUD bloom masking), run
 powershell -ExecutionPolicy Bypass -File launcher/build.ps1
 ```
 
+Fluid Plasma 1.2 introduces build-time generation of embedded WAV resources.
+Reconfigure CMake when first applying that change; the source WAVs live in
+`duct-tape-doom-main/assets/hellforgesounds/plasma/`. Later WAV edits should
+trigger regeneration through the build dependencies. The HUD, Thermal pixel fire
+and Rain 2.2 patches do not require new shader compilation.
+
 The default output is `dist/DOOM-Hellforge.exe`. Native tests and optional GPU
 checks are documented in [BUILDING.md](BUILDING.md). No commercial IWAD is
 bundled with the source or launcher.
@@ -1070,6 +1171,11 @@ for source-level behavior and validation status.
 | Physical fragments and rendering | [`gore_giblets.h`](duct-tape-doom-main/platform/gore_giblets.h) · [`giblet_scene.cpp`](duct-tape-doom-main/platform/scene3d/giblet_scene.cpp) |
 | Ragdoll simulation and sprite reconstruction | [`ragdoll.cpp`](duct-tape-doom-main/platform/scene3d/ragdoll.cpp) · [`ragdoll_body.cpp`](duct-tape-doom-main/platform/scene3d/ragdoll_body.cpp) |
 | Original giblet assets and packer | [`assets/gibs/`](duct-tape-doom-main/assets/gibs) · [`pack_giblets.py`](tools/pack_giblets.py) |
+| Fluid Plasma rules and status | [`p_fluid_plasma.cpp`](duct-tape-doom-main/linuxdoom-1.10/p_fluid_plasma.cpp) · [`p_elemental.inc`](duct-tape-doom-main/linuxdoom-1.10/p_elemental.inc) |
+| Native plasma audio | [`native_sounds.cpp`](duct-tape-doom-main/platform/native_sounds.cpp) · [`i_sdl_sound.c`](duct-tape-doom-main/platform/i_sdl_sound.c) · [`resample.c`](duct-tape-doom-main/platform/audio/resample.c) |
+| Weapon and HUD presentation | [`weapon.cpp`](duct-tape-doom-main/platform/scene3d/weapon.cpp) · [`modern_hud.h`](duct-tape-doom-main/platform/scene3d/modern_hud.h) |
+| Rain and runoff | [`weather.cpp`](duct-tape-doom-main/platform/scene3d/weather.cpp) · [`wear.cpp`](duct-tape-doom-main/platform/scene3d/wear.cpp) · [`rain_rules.h`](duct-tape-doom-main/platform/scene3d/rain_rules.h) |
+| Settings layout | [`settings_layout.h`](duct-tape-doom-main/platform/settings_layout.h) |
 | Launcher | [`launcher/`](launcher) |
 | Tests and technical reports | [Build and tests](BUILDING.md) · [Physical Bodies validation](docs/physical-bodies-validation.md) · [Documentation](docs/README.md) · [Change reports](docs/changes) |
 
@@ -1126,6 +1232,15 @@ under GPLv3. Distributing the executable alone omits these accompanying files.
   Notifications independently of the spray toggle.
 
 Recent source updates for this build family:
+
+- **1 December 2026 (Auckland).** Fluid Plasma 1.1–1.3.1 adds charge visuals,
+  native audio and Thermal fire/pain reactions, with developer-reported passing
+  tests through the committed linker repair. The 1.4 settings and 1.4.1 HUD
+  patches address misplaced settings and text overlap. Rain 2.2 adds surface
+  flow and authored roof drainage for water and atmospheric blood. See
+  [weapon updates](#fluid-ammunition-and-plasma),
+  [settings and HUD](#settings-and-hud-consistency) and
+  [rain effects](#rain-and-blood-effects) for the separate validation scopes.
 
 - **29 November 2026.** [Dynamic Rain 2.0](#rain-and-blood-effects) adds
   cumulative washout, gradual drying, and rain detail controls. Manual
@@ -1272,3 +1387,81 @@ are opt-in build configurations and are compiled out of the normal launcher
 engine. Historical reports retain their original builds, dates and coverage
 limitations; see the current release notes for the integration checks and
 outstanding manual coverage.
+
+## Visual showcase
+
+A gallery of HELLFORGE's visual systems, organized by feature so that players
+can see the experience and developers can connect the presentation to its
+implementation. Browse the [screenshot assets](docs/assets/) as they are added.
+Captures should show actual gameplay or clearly identified diagnostic comparisons,
+not concept renders. Some optional combat effects contain stylized pixel-art gore.
+
+<!-- Gallery maintenance: insert verified relative image links from docs/assets/
+     beneath the matching heading. Prefer one strong capture or a labeled
+     before/after pair; use descriptive alt text, preserve aspect ratio, and
+     avoid duplicate or near-identical frames. Do not add placeholder filenames.
+     For animated effects, a short linked clip or compact GIF can complement
+     screenshots. Include map, relevant settings and build when known. -->
+
+### Atmosphere, skies and storms
+
+Layered skies, outdoor fog, lightning, sun shafts and episode-specific
+atmosphere. [Atmospheric rendering details](#recent-atmospheric-rendering-and-cosmetic-fx-updates).
+
+<!-- Add verified sky, fog, storm and sunlight captures here. -->
+
+### Rain, roof drainage and living liquids
+
+Surface-adhering runoff, skylight drips, Blood Hell rain, puddles, acid and lava
+surface activity. [Rain and blood effects](#rain-and-blood-effects) ·
+[Living liquids](#living-liquid-surfaces--acid-and-lava-bubbles).
+
+<!-- Add verified water and crimson runoff comparisons and liquid surface captures here. -->
+
+### Physical lighting and materials
+
+Source-driven illumination, emissive fixtures, shadows, window light and
+selected texture immersion. [Lighting architecture](#physical-environment-lighting-10).
+
+<!-- Add verified lighting comparisons and material close-ups here. -->
+
+### Destructible environments and reactive decorations
+
+Broken surfaces, debris, extinguished fixtures and environmental reactions.
+[Reactive decorations](#reactive-decorations-10) · [Feature catalog](#feature-catalog).
+
+<!-- Add verified environmental before/after captures here. -->
+
+### Weapon presentation and elemental effects
+
+Fluid Ammunition, charged Ion and Thermal plasma, muzzle energy, projectile
+lighting and pixel flames. [Weapon features and controls](#fluid-ammunition-and-plasma).
+
+<!-- Add verified weapon charge, discharge and pixel-fire captures here. -->
+
+### Monsters, injuries and physical bodies
+
+Monster skin damage, visible eye injuries, ragdoll poses, physical impacts
+and corpse reactions. [Combat immersion](#kinetic-horror-and-physical-bodies) ·
+[Monster presentation](#demons-immersion-10).
+
+<!-- Add selected verified combat-presentation captures here. -->
+
+### Living environment and creature details
+
+Cacodemon saliva and attack vapor, Pain Elemental embers, organic decoration
+ambience and progressive corpse appearance.
+[Demons Immersion](#demons-immersion-10) · [Atmospheric and cosmetic FX](#recent-atmospheric-rendering-and-cosmetic-fx-updates).
+
+<!-- Add verified close-up creature and environmental captures here. -->
+
+### Launcher, settings and HUD
+
+The launcher, organized F4 pages, Modern HUD ammunition/charge presentation,
+and configurable Speedrun HUD.
+[Settings and HUD consistency](#settings-and-hud-consistency) ·
+[Speedrun HUD](#speedrun-hud-20).
+
+<!-- Add verified launcher, F4 and HUD screenshots here. -->
+
+[Back to top](#doom-hellforge-by-thiago-scheffer)

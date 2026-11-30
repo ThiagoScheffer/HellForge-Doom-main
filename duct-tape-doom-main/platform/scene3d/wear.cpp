@@ -11,6 +11,7 @@
    entries each (kind, three numbers; four more). */
 #include "internal.h"
 #include "rain_rules.h"
+#include "../episode_atmosphere.h"
 #include "footprint_rules.h"
 #include "../material_light_coverage.h"
 #include <deque>
@@ -43,6 +44,8 @@ std::vector<std::vector<int>> insideBySector,puddlesBySector,runoffIntoSector;
 std::vector<RainPuddleSite> puddles;
 std::vector<WindowDripSite> windowDrips;
 std::vector<RainRunoffEdge> runoff;
+std::vector<RoofRunoffSite> roofRunoff;
+bool roofSitesBuilt=false;
 std::vector<RainPortal> portals;
 std::vector<std::vector<int>> portalsIntoSector;
 bool portalsBuilt=false;
@@ -63,6 +66,7 @@ struct Support {
 std::array<Support,rainfx::maxPuddles> puddleSupport;
 std::array<Support,rainfx::maxWindowDrips> windowSupport;
 std::array<Support,rainfx::maxRunoff> runoffSupport;
+std::array<Support,rainfx::maxRoofRunoff> roofSupport;
 std::array<Support,rainfx::maxPortals> portalSupport;
 std::array<Support,rainfx::maxLeaks> leakSupport;
 
@@ -272,6 +276,94 @@ bool windowOpening(const Inside &in) {
     const auto &inner=sectors[in.inner],&frame=sectors[in.frame];
     return units(std::min(frame.ceilingheight,inner.ceilingheight))>
         units(std::max(frame.floorheight,inner.floorheight))+4.f;
+}
+
+bool bloodRainActive() {
+    return episodeAtmosphereNow==int(doom_episode::Profile::BloodHell);
+}
+
+// Validate the actual wall, not only the adjacent open column. A destroyed
+// lower/upper wall must not retain a floating wet streak.
+bool runoffWall(int index,int sector,int part,float x,float y,float nx,float ny,float bottom,float top) {
+    const int side=sideFacing(lines[index],sector);
+    WallSpan span;
+    if(side<0||!wallSpan(lines[index],side,part,span,true)||span.texture<=0||top<=bottom)return false;
+    if(!SV_Active())return true;
+    for(float u:{.2f,.5f,.8f}) {
+        const float z=bottom+(top-bottom)*u;
+        if(SV_Edited(x,y,z)||SV_Trace(x+nx,y+ny,z,-nx*2.f,-ny*2.f,0,nullptr,nullptr)>=1.f)return false;
+    }
+    return SV_Trace(x+nx*rainfx::surfaceOffset,y+ny*rainfx::surfaceOffset,top-.25f,0,0,
+                    bottom+.25f-top+.25f,nullptr,nullptr)>=1.f;
+}
+
+bool roofOpen(const RoofRunoffSite &e) {
+    const auto &sky=sectors[e.sky],&covered=sectors[e.covered];
+    if(sky.ceilingpic!=skyflatnum||covered.ceilingpic==skyflatnum||
+       !weatherLineClear(e.line,false)||windowPaneForLine(e.line)>=0)return false;
+#ifdef DOOM_BOOM_SECTORS
+    if(sky.heightsec>=0||covered.heightsec>=0)return false;
+#endif
+    return rainfx::roofOpening(units(sky.floorheight),units(sky.ceilingheight),
+                              units(covered.floorheight),units(covered.ceilingheight));
+}
+
+void buildRoofRunoff() {
+    roofRunoff.clear();roofSupport={};roofRunoff.reserve(rainfx::maxRoofRunoff);
+    std::vector<int> order;
+    for(int i=0;i<numlines;++i) {
+        if(!weatherLineClear(i,false)||windowPaneForLine(i)>=0)continue;
+        const auto &l=lines[i];
+        if((l.frontsector->ceilingpic==skyflatnum)!=(l.backsector->ceilingpic==skyflatnum))order.push_back(i);
+    }
+    std::sort(order.begin(),order.end(),[](int a,int b){return hash32(uint32_t(a))<hash32(uint32_t(b));});
+    for(int i:order) {
+        if(roofRunoff.size()>=rainfx::maxRoofRunoff)break;
+        const auto &l=lines[i];
+        const bool front=l.frontsector->ceilingpic==skyflatnum;
+        const int sky=int((front?l.frontsector:l.backsector)-sectors);
+        const int covered=int((front?l.backsector:l.frontsector)-sectors);
+        const auto *a=front?l.v1:l.v2,*b=front?l.v2:l.v1;
+        const float dx=units(b->x)-units(a->x),dy=units(b->y)-units(a->y),len=std::hypot(dx,dy);
+        if(len<12.f)continue;
+        const uint32_t seed=hash32(uint32_t(i)^0x6ae3421bu);
+        const float u=.25f+.5f*hashUnit(i,0,seed);
+        RoofRunoffSite e{i,sky,covered,units(a->x)+dx*u,units(a->y)+dy*u,dx/len,dy/len,seed};
+        // Admit currently closed/moving edges too; their support is evaluated each tic.
+        if(!ownsFloor(sky,e.x+e.ty*rainfx::roofDropOffset,e.y-e.tx*rainfx::roofDropOffset)||
+           !ownsFloor(covered,e.x-e.ty,e.y+e.tx))continue;
+        roofRunoff.push_back(e);
+    }
+    roofSitesBuilt=true;
+}
+
+void advanceRoofRunoff() {
+    constexpr float dt=1.f/TICRATE;
+    const bool blood=bloodRainActive();
+    for(size_t i=0;i<roofRunoff.size();++i) {
+        auto &e=roofRunoff[i];
+        const auto &sky=sectors[e.sky],&covered=sectors[e.covered];
+        const float top=units(covered.ceilingheight),floor=units(sky.floorheight);
+        const float nx=e.ty,ny=-e.tx;
+        e.supported=roofOpen(e)&&cachedSupport(roofSupport[i],e.sky,e.covered,[&] {
+            e.wallSupported=false;
+            const float x=e.x+nx*rainfx::roofDropOffset,y=e.y+ny*rainfx::roofDropOffset;
+            if(!solidFloorPoint(e.sky,x,y))return false;
+            if(SV_Active()) {
+                const float rx=e.x-nx,ry=e.y-ny;
+                if(SV_Edited(rx,ry,top)||SV_Trace(rx,ry,top-1.f,0,0,2.f,nullptr,nullptr)>=1.f||
+                   SV_Trace(x,y,top-.25f,0,0,floor+.5f-top+.25f,nullptr,nullptr)<1.f)return false;
+            }
+            const float wallTop=std::min(units(sky.ceilingheight),top+18.f);
+            e.wallSupported=runoffWall(e.line,e.sky,1,e.x,e.y,nx,ny,top,wallTop);
+            return true;
+        });
+        if(!e.supported) {e.water=e.blood=0;continue;}
+        const float exposure=outdoorWetFactor(e.sky,e.x+nx*2.f,e.y+ny*2.f);
+        const bool enabled=settings.weatherPenetration&&(settings.rainRunoff||settings.rainDripping);
+        e.water=rainfx::approach(e.water,enabled&&settings.weather?rainNow*exposure:0.f,dt,rainfx::roofSoak,rainfx::roofDry);
+        e.blood=blood?rainfx::approach(e.blood,enabled?bloodHellMistNow*exposure:0.f,dt,rainfx::roofSoak,rainfx::bloodDrain):0.f;
+    }
 }
 
 bool runoffOpening(const RainRunoffEdge &edge) {
@@ -726,8 +818,11 @@ void advanceSources() {
         auto &e=runoff[i];
         e.supported=runoffOpening(e)&&floorAllowed(e.upper)&&floorAllowed(e.lower,true)&&
             cachedSupport(runoffSupport[i],e.upper,e.lower,[&] {
-                e.approach=0.f;
+                e.approach=0.f;e.wallSupported=false;
                 if(!runoffPath(e))return false;
+                const float x=e.upperX-e.ty*3.f,y=e.upperY+e.tx*3.f;
+                e.wallSupported=runoffWall(e.line,e.lower,2,x,y,-e.ty,e.tx,
+                    units(sectors[e.lower].floorheight),units(sectors[e.upper].floorheight));
                 // Bound the full damp channel on the upper side of the lip.
                 const float lipX=e.upperX-e.ty*2.f,lipY=e.upperY+e.tx*2.f;
                 for(float depth:{14.f,8.f,4.f}) {
@@ -745,7 +840,10 @@ void advanceSources() {
     }
     if(leveltime%rainfx::runoffInterval==0) {
         std::array<std::array<float,rainfx::runoffHops>,rainfx::maxRunoff> previous{};
-        for(size_t i=0;i<runoff.size();++i)if(runoff[i].supported)previous[i]=runoff[i].moisture;
+        std::array<std::array<float,rainfx::runoffHops>,rainfx::maxRunoff> previousBlood{};
+        for(size_t i=0;i<runoff.size();++i)if(runoff[i].supported) {
+            previous[i]=runoff[i].moisture;previousBlood[i]=runoff[i].bloodMoisture;
+        }
         for(size_t i=0;i<runoff.size();++i) {
             auto &e=runoff[i];
             std::array<float,rainfx::runoffHops> input{};
@@ -767,6 +865,26 @@ void advanceSources() {
                 e.moisture[hop]=rainfx::approach(e.moisture[hop],input[hop],
                     dt*rainfx::runoffInterval,rainfx::runoffSoak,rainfx::runoffDry);
             e.amount=*std::max_element(e.moisture.begin(),e.moisture.end());
+            // Independent atmospheric blood reserve: never feeds water puddles,
+            // surface wetness, blood washout or the native combat blood system.
+            std::array<float,rainfx::runoffHops> bloodInput{};
+            if(bloodRainActive()&&e.supported&&settings.rainRunoff) {
+                bloodInput[0]=bloodHellMistNow*outdoorWetFactor(e.upper,e.upperX,e.upperY);
+                for(const auto &link:runoffLinks[i]) {
+                    if(link.index<0)break;
+                    const auto &up=runoff[link.index];
+                    const auto &stored=previousBlood[link.index];
+                    if(*std::max_element(stored.begin(),stored.end())<=rainfx::rainThreshold)continue;
+                    const float z=units(sectors[e.upper].floorheight)+.5f;
+                    if(SV_Active()&&SV_Trace(up.lowerX,up.lowerY,z,e.upperX-up.lowerX,e.upperY-up.lowerY,0,nullptr,nullptr)<1.f)continue;
+                    for(size_t hop=1;hop<bloodInput.size();++hop)
+                        bloodInput[hop]=std::max(bloodInput[hop],stored[hop-1]*rainfx::runoffTransfer*link.proximity);
+                }
+            }
+            for(size_t hop=0;hop<bloodInput.size();++hop)
+                e.bloodMoisture[hop]=bloodRainActive()?rainfx::approach(e.bloodMoisture[hop],bloodInput[hop],
+                    dt*rainfx::runoffInterval,rainfx::roofSoak,rainfx::bloodDrain):0.f;
+            e.bloodAmount=*std::max_element(e.bloodMoisture.begin(),e.bloodMoisture.end());
         }
     }
     using Origin=RainPuddleSite::Origin;
@@ -877,7 +995,7 @@ void watchWear() {
         wearPaneSerial=windowPaneSerial();
         built=true;
         buildStreaks();
-        leaksFound=sitesBuilt=portalsBuilt=false;
+        leaksFound=sitesBuilt=portalsBuilt=roofSitesBuilt=false;
         packedTic=-1;
         dynamicRecords.reserve(insides.size()*3+rainfx::maxPuddles+rainfx::maxRunoff+rainfx::maxLeaks);
     }
@@ -886,11 +1004,13 @@ void watchWear() {
     supportRevision=geometryRevision();
     advancePortals();
     const size_t cells=size_t(mapWidth)*mapHeight;
-    if(settings.weather&&cells&&seamCells.size()>=cells&&contactCells.size()>=cells*4) {
+    if((settings.weather||bloodRainActive())&&cells&&seamCells.size()>=cells&&contactCells.size()>=cells*4) {
         if(!leaksFound)findLeaks();
         if(!sitesBuilt) {buildRainSites();sitesBuilt=true;}
+        if(!roofSitesBuilt)buildRoofRunoff();
     }
     advanceSources();
+    advanceRoofRunoff();
 }
 
 float rainExposureAt(int sector,float x,float y) {
@@ -990,7 +1110,12 @@ const std::vector<WindowDripSite> &windowDripSites() {
 }
 const std::vector<RainRunoffEdge> &rainRunoffEdges() {
     static const std::vector<RainRunoffEdge> none;
-    return settings.weather&&wearReady()&&supportRevision==geometryRevision()?runoff:none;
+    return (settings.weather||bloodRainActive())&&wearReady()&&supportRevision==geometryRevision()?runoff:none;
+}
+const std::vector<RoofRunoffSite> &roofRunoffSites() {
+    static const std::vector<RoofRunoffSite> none;
+    return settings.weatherPenetration&&(settings.weather||bloodRainActive())&&wearReady()&&
+        supportRevision==geometryRevision()?roofRunoff:none;
 }
 
 float wearBase() {return wearOn()?float(numsectors):0.f;}
@@ -1004,7 +1129,7 @@ void appendWear(std::vector<std::array<float,4>> &info) {
 }
 
 void wearShutdown() {
-    streaks.clear();insides.clear();leaks.clear();puddles.clear();windowDrips.clear();runoff.clear();
+    streaks.clear();insides.clear();leaks.clear();puddles.clear();windowDrips.clear();runoff.clear();roofRunoff.clear();roofSitesBuilt=false;
     insideBySector.clear();puddlesBySector.clear();runoffIntoSector.clear();runoffLinks.clear();
     portals.clear();portalsIntoSector.clear();portalsBuilt=false;
     dynamicRecords.clear();wearCounts.clear();newCounts.clear();writeOffsets.clear();packedWear.clear();

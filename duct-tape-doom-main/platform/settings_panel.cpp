@@ -645,10 +645,10 @@ namespace doom3d
                                                          { return d.accelerated && d.weather; }),
                                                   check("rain_puddles", "Dynamic rain puddles", &s.rainPuddles, "Standing water collects on supported floors, with irregular edges, environmental sheen and impact ripples.", [](const Settings &d)
                                                         { return d.accelerated && d.weather; }),
-                                                  check("rain_runoff", "Water runoff", &s.rainRunoff, "Visible water streams follow wet stairs and ledges and collect on supported lower surfaces.", [](const Settings &d)
-                                                        { return d.accelerated && d.weather; }),
-                                                  check("rain_dripping", "Window and ceiling dripping", &s.rainDripping, "Rain-soaked sills and ceiling cracks release visible droplets for a while after rain stops.", [](const Settings &d)
-                                                        { return d.accelerated && d.weather; }),
+                                                  check("rain_runoff", "Water runoff", &s.rainRunoff, "Fine surface-aligned streams follow wet steps, ledges and exposed roof lips. Blood Hell uses independent crimson runoff; no combat blood decals.", [](const Settings &d)
+                                                        { return d.accelerated && (d.weather || d.episodeAtmosphere); }),
+                                                  check("rain_dripping", "Window and ceiling dripping", &s.rainDripping, "Fine droplets from rain-soaked sills, ceiling cracks and exposed roof openings. Roof-edge blood rain uses separate cosmetic drainage.", [](const Settings &d)
+                                                        { return d.accelerated && (d.weather || d.episodeAtmosphere); }),
                                                   check("weather_penetration", "Environmental penetration", &s.weatherPenetration, "Rain, wind and dust can enter through valid openings. Works without Window Glass. Intact glass blocks incoming weather.", [](const Settings &d)
                                                         { return d.accelerated && (d.weather || d.outdoorWind || d.episodeAtmosphere); }),
                                                   choice("storm_mode", "Thunderstorms", &s.stormMode, {"Off", "Subtle", "Normal", "Dramatic"}, {0, 1, 2, 3}, "Optional lightning and delayed close, medium or distant thunder with active rain, "

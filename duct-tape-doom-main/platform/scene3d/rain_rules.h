@@ -14,6 +14,16 @@ constexpr float runoffSoak=8.f, runoffDry=20.f, runoffTransfer=.65f;
 constexpr float washPale=6.f, washRemove=15.f, washComplete=washPale+washRemove;
 constexpr int maxPuddles=128, maxRunoff=128, maxWindowDrips=64, maxLeaks=4, maxPortals=128;
 constexpr int maxRecordsPerSector=4, runoffHops=4, runoffInterval=4;
+constexpr int maxRoofRunoff=128;
+constexpr float surfaceOffset=.25f, roofDropOffset=.8f;
+constexpr float roofSoak=2.f, roofDry=12.f, bloodDrain=30.f;
+inline int roofBudget(int detail) { return 2 << std::clamp(detail,0,2); }
+struct FlowMaterial {float width,beadWidth,trailAlpha,beadAlpha,speed;};
+inline constexpr FlowMaterial waterFlow{.34f,.56f,.22f,.49f,1.f};
+inline constexpr FlowMaterial bloodFlow{.46f,.70f,.34f,.60f,.73f};
+inline bool roofOpening(float skyFloor,float skyCeil,float roofFloor,float roofCeil) {
+    return roofCeil<=skyCeil&&roofCeil-std::max(skyFloor,roofFloor)>=6.f;
+}
 
 struct DetailBudget { int puddles,runoff,windowDrips,indoorParticles,leaks,blocks; };
 inline constexpr std::array<DetailBudget,3> detailBudgets{{

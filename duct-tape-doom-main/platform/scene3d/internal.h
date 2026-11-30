@@ -1086,7 +1086,19 @@ struct RainRunoffEdge {
     std::array<float,4> moisture{};
     float amount=0;
     bool supported=false;
+    bool wallSupported=false;
+    std::array<float,4> bloodMoisture{};
+    float bloodAmount=0;
 };
+// Authored sky-to-covered edge; normals point into the open sky sector.
+struct RoofRunoffSite {
+    int line,sky,covered;
+    float x,y,tx,ty;
+    uint32_t seed;
+    float water=0,blood=0;
+    bool supported=false,wallSupported=false;
+};
+const std::vector<RoofRunoffSite> &roofRunoffSites();
 struct RainPortal {
     int line,source,sector,pane,upstream;
     float ax,ay,tx,ty,length,reach,x,y;

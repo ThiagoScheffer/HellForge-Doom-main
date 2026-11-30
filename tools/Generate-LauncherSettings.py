@@ -27,7 +27,7 @@ for m in re.finditer(r'\b(check|choice|slider|key)\(\s*"',s):
     a=args(m.end()-1)
     if len(a)<3: continue
     key=strings(a[0])[0]
-    if key in seen: continue
+    if not key or key in seen: continue
     seen.add(key)
     prior=[x for x in markers if x.start()<m.start()]
     category=next((g for g in prior[-1].groups() if g),'Advanced') if prior else 'Advanced'

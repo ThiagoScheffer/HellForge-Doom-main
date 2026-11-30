@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="9102943f0f9ed3a2dfcbbaf6bf1d373af7a45214b49ffc23469825170c3e6f4b">
+<settings source="platform/settings_panel.cpp" source_sha256="3c2115693b7996fd99649f5438a41fc1e39e7820a6e06b8b9f7e21366a71d614">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -323,7 +323,6 @@
   <option key="encounter_randomize_monsters" title="Initial Monster Randomization" category="ENCOUNTER DIRECTOR" kind="check" choices="0=Off|1=On" />
   <option key="encounter_reinforcements_enabled" title="Dynamic Reinforcements" category="ENCOUNTER DIRECTOR" kind="check" choices="0=Off|1=On" />
   <option key="encounter_randomize_items" title="Item Randomization" category="ENCOUNTER DIRECTOR" kind="check" choices="0=Off|1=On" />
-  <option key="" title="Original Monster Streaming" category="ENCOUNTER DIRECTOR" kind="check" choices="0=Off|1=On" />
   <option key="encounter_randomization_strength" title="Randomization Strength (%)" category="ED Monsters" kind="slider" min="0" max="100" step="1" />
   <option key="encounter_preserve_bosses" title="Preserve Bosses" category="ED Monsters" kind="choice" choices="0=Off|1=Bosses|2=Strict" />
   <option key="encounter_threat_weighted" title="Threat-Weighted Selection" category="ED Monsters" kind="check" choices="0=Off|1=On" />
