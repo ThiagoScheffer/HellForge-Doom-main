@@ -39,6 +39,7 @@ rcsid[] = "$Id: p_inter.c,v 1.4 1997/02/03 22:45:11 b1 Exp $";
 
 #include "doomstat.h"
 #include "p_ammunition.h"
+#include "p_weakpoints.h"
 
 #include "m_random.h"
 #include "i_system.h"
@@ -1172,6 +1173,8 @@ damageMobj
     {
 	target->flags |= MF_JUSTHIT;	// fight back!
 	
+        if (target->info->painsound)
+            P_WeakpointThermalPainOccurred(target);
 	P_SetMobjState (target, target->info->painstate);
     }
 			

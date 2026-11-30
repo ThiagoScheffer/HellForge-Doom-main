@@ -43,6 +43,7 @@ rcsid[] = "$Id: s_sound.c,v 1.6 1997/02/03 22:45:12 b1 Exp $";
 #include "doomdef.h"
 #include "p_local.h"
 #include "p_fluid_plasma.h"
+#include "p_weakpoints.h"
 
 #include "doomstat.h"
 int (*S_WeaponSound)(int,int,int,int,int,int) = NULL;
@@ -163,6 +164,16 @@ void S_StopChannel(int cnum);
 // Sets channels, SFX and music volume,
 //  allocates channel buffer, sets S_sfx lookup.
 //
+/* Keep audio dependencies out of the isolated weakpoint rules targets. */
+static int S_ThermalPainVoice(mobj_t *actor)
+{
+    if (!p_fluid_plasma_sound || snd_SfxVolume <= 0 || !actor ||
+        actor->health <= 0 || !actor->info || !actor->info->painsound ||
+        (actor->flags & MF_CORPSE)) return 0;
+    S_StartSound(actor, actor->info->painsound);
+    return 1;
+}
+
 void S_Init
 ( int		sfxVolume,
   int		musicVolume )
@@ -188,6 +199,8 @@ void S_Init
   for (i=0 ; i<numChannels ; i++)
     channels[i].sfxinfo = 0;
   
+  P_WeakpointThermalVoice = S_ThermalPainVoice;
+
   // no sounds are playing, and they are not mus_paused
   mus_paused = 0;
 

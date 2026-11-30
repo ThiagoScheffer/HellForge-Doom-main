@@ -2,10 +2,12 @@
 // drawing interpolates it without consuming the gameplay random stream.
 struct ImpactParticle {
     float x,y,z,ox,oy,oz,vx,vy,vz,age,life,size,spin;
-    int sector,kind; // 0 streak, 1 fragment, 2 dust, 3 flame, 4 rocket voxel chunk
+    int sector,kind; // 0 streak, 1 fragment, 2 dust, 3 flame, 4 rocket voxel chunk, 5/6 legacy elemental, 7/8/9 thermal
     std::array<float,3> color;
 };
 static std::vector<ImpactParticle> impactParticles;
+constexpr int thermalFlameParticle=7,thermalEmberParticle=8,thermalSmokeParticle=9;
+constexpr int thermalParticleLimit=128; // Bound the extra mask geometry within the shared 512-particle limit.
 
 struct GunPuff {float x,y,z;int tic;};
 static std::vector<GunPuff> gunPuffs;
@@ -87,7 +89,8 @@ void tickImpactParticles() {
         float drag=1.f;p.vx*=drag;p.vy*=drag;
         moveImpactParticle(p,dt);
     }
-    impactParticles.erase(std::remove_if(impactParticles.begin(),impactParticles.end(),[](const auto &p){return p.age>=p.life||(p.kind==4&&!settings.rocketChunks);}),impactParticles.end());
+    const bool thermalVisible=p_fluid_plasma_pixels&&p_wp_elemental&&P_FluidPlasmaEnabled();
+    impactParticles.erase(std::remove_if(impactParticles.begin(),impactParticles.end(),[thermalVisible](const auto &p){return p.age>=p.life||(p.kind==4&&!settings.rocketChunks)||(p.kind>=thermalFlameParticle&&!thermalVisible);}),impactParticles.end());
 
 }
 
@@ -147,6 +150,38 @@ static void drawImpactParticles(const Uniforms &camera) {
                     quad(particleVertices,vertex(face[0]),vertex(face[1]),vertex(face[2]),vertex(face[3]));
                 }
             }
+        }else if(p.kind>=thermalFlameParticle){
+            // Upright, camera-facing pixel masks; no texture filtering or new assets.
+            if(!p_fluid_plasma_pixels||!p_wp_elemental)continue;
+            const float life=std::clamp(t/p.life,0.f,1.f);
+            const float fade=doom_pixel_fx::smooth((1.f-life)/.32f);
+            const float size=p.size*(p.kind==thermalSmokeParticle?(.75f+.55f*life):(.85f+.15f*doom_pixel_fx::smooth(life/.25f)));
+            const auto run=[&](float left,float right,float bottom,float top,const std::array<float,3> &color,float alpha){
+                auto v=[&](float u,float h){Vertex o={x+camera.right[0]*u*size,y+camera.right[1]*u*size,z+h*size,0,0,alpha,0};
+                    o.red=color[0];o.green=color[1];o.blue=color[2];return o;};
+                quad(particleVertices,v(left,bottom),v(right,bottom),v(right,top),v(left,top));
+            };
+            if(p.kind==thermalFlameParticle){
+                static constexpr std::array<float,3> colors[]={{0,0,0},{.67f,.12f,.025f},{1.f,.29f,.035f},{1.f,.65f,.09f},{1.f,.94f,.50f}};
+                const unsigned phase=unsigned(p.spin*10000.f);
+                const unsigned frame=(unsigned(t*12.f)+phase)%6u;
+                doom_pixel_fx::thermalFlameRuns(frame,(phase&1u)!=0,[&](int a,int b,int row,unsigned color){
+                    constexpr float h=1.f/doom_pixel_fx::thermalFlameHeight;
+                    run((a-4.5f)*h,(b-4.5f)*h,1.f-(row+1)*h,1.f-row*h,colors[color],.94f*fade);
+                });
+            }else if(p.kind==thermalEmberParticle){
+                run(-.5f,.5f,0.f,1.f,p.color,fade);
+            }else{
+                // Two irregular smoke silhouettes, never the legacy trapezoid.
+                static constexpr const char *masks[2][5]={{"01100","11210","12221","01221","00110"},{"00110","01211","12221","11210","01100"}};
+                const auto &mask=masks[(unsigned(t*8.f)+unsigned(p.spin*10000.f))&1u];
+                for(int row=0;row<5;++row)for(int a=0;a<5;){
+                    const char c=mask[row][a];int b=a+1;while(b<5&&mask[row][b]==c)++b;
+                    if(c!='0')run((a-2.5f)/5.f,(b-2.5f)/5.f,(4-row)/5.f,(5-row)/5.f,
+                        c=='1'?std::array<float,3>{.11f,.09f,.085f}:std::array<float,3>{.24f,.19f,.16f},.34f*fade);
+                    a=b;
+                }
+            }
         }else if(p.kind>=5){
             float fade=std::clamp(1-t/p.life,0.f,1.f),size=p.size*(p.kind==6?1+t:fade);
             auto v=[&](float u,float h){Vertex o={x+camera.right[0]*u*size,y+camera.right[1]*u*size,z+h*size,0,0,fade,0};
@@ -185,40 +220,62 @@ void combatElemental(mobj_t *actor,int kind) {
     if (plasma && !p_fluid_plasma_pixels) return;
     bool minimal=kind>=4&&!plasma;if(minimal)kind-=3;
     static int tic=-1,budget=0,lights=0;
-    if(tic!=leveltime){tic=leveltime;budget=lights=0;}
+    static unsigned serial=0;
+    resetImpactLevel();
+    if(tic!=leveltime||serial!=r_levelserial){tic=leveltime;serial=r_levelserial;budget=lights=0;}
     if((!ion&&leveltime%(minimal?6:3))||budget>=(minimal?8:32)||impactParticles.size()>=512)return;
     auto *viewer=players[displayplayer].mo;
     if(!viewer||std::hypot(units(actor->x-viewer->x),units(actor->y-viewer->y))>1200)return;
-    if (plasma) {
-        if (ion && leveltime%4==0 && P_FluidIonRemaining(actor)>0) {
+    if (thermal) {
+        const int remaining=P_FluidThermalRemaining(actor);
+        if(remaining<=0)return;
+        const auto fire=doom_pixel_fx::thermalFireVisual(FP_THERMAL_TICS-std::min(remaining,int(FP_THERMAL_TICS)),FP_THERMAL_TICS,TICRATE);
+        const auto seed=std::uint32_t(actor->spawnpoint.x)*0x9e3779b9u ^
+            std::uint32_t(actor->spawnpoint.y)*0x85ebca6bu ^ std::uint32_t(actor->type);
+        const bool metal=actor->type==MT_BABY||actor->type==MT_SPIDER||actor->type==MT_CYBORG;
+        const bool floating=actor->type==MT_HEAD||actor->type==MT_PAIN||actor->type==MT_SKULL;
+        int thermalCount=int(std::count_if(impactParticles.begin(),impactParticles.end(),[](const auto &p){return p.kind>=thermalFlameParticle;}));
+        const auto emit=[&](int i,int particleKind,float intensity){
+            if(intensity<=0||budget>=32||impactParticles.size()>=512||thermalCount>=thermalParticleLimit)return;
+            const std::uint32_t hash=seed^(std::uint32_t(leveltime/3)*0x27d4eb2du)^(std::uint32_t(i+1)*0x85ebca6bu);
+            const auto rnd=[&](std::uint32_t salt){return doom_pixel_fx::random01(hash^salt);};
+            const float angle=rnd(0x12a3f5b1u)*2.f*doomPi;
+            const float radius=units(actor->radius)*(.48f+.40f*rnd(0x65d200ceu));
+            const float x=units(actor->x)+std::cos(angle)*radius,y=units(actor->y)+std::sin(angle)*radius;
+            const float z=units(actor->z)+((floating?.08f:.12f)+(floating?.45f:.65f)*rnd(0x35fc4d77u))*units(actor->height);
+            const float vx=(rnd(0x1e35a7bdu)-.5f)*12.f,vy=(rnd(0x91e10da5u)-.5f)*12.f;
+            const bool flame=particleKind==thermalFlameParticle,smoke=particleKind==thermalSmokeParticle;
+            const float base=metal?5.f:floating?6.f:8.f,span=metal?4.f:floating?5.f:6.f;
+            const float size=flame?(base+span*rnd(0xa511e9b3u))*(.60f+.40f*intensity):smoke?4.f+3.f*rnd(0xa511e9b3u):.8f+1.f*rnd(0xa511e9b3u);
+            const float life=flame?.35f+.30f*rnd(0x7f4a7c15u):smoke?.45f+.20f*rnd(0x7f4a7c15u):.25f+.20f*rnd(0x7f4a7c15u);
+            impactParticle(x,y,z,vx,vy,flame?11.f+8.f*rnd(0x94d049bbu):smoke?14.f:26.f+16.f*rnd(0x94d049bbu),
+                life,size,particleKind,{1.f,.69f,.16f});
+            ++budget;++thermalCount;
+        };
+        // Lower emission at ignition/decay. A small independent ember and
+        // occasional smoke cluster continue as the flame subsides.
+        const int flames=fire.flame>=.75f?3:fire.flame>=.20f?2:fire.flame>.035f?1:0;
+        for(int i=0;i<flames;++i)emit(i,thermalFlameParticle,fire.flame);
+        if(doom_pixel_fx::random01(seed^std::uint32_t(leveltime)*0x9e3779b9u)<fire.ember)emit(4,thermalEmberParticle,fire.ember);
+        if(!metal&&leveltime%6==0&&doom_pixel_fx::random01(seed^std::uint32_t(leveltime)*0x85ebca6bu)<fire.smoke)emit(5,thermalSmokeParticle,fire.smoke);
+        return;
+    }
+    if (ion) {
+        if (leveltime%4==0 && P_FluidIonRemaining(actor)>0) {
             fluidIonBody(*actor);
             budget+=3;
         }
-        const auto color=plasmaEnergyColor(ion?FP_ION:FP_THERMAL);
+        const auto color=plasmaEnergyColor(FP_ION);
         const auto seed=std::uint32_t(actor->spawnpoint.x)*0x9e3779b9u ^
             std::uint32_t(actor->spawnpoint.y)*0x85ebca6bu ^ std::uint32_t(actor->type);
-        const bool metal=actor->type==MT_BABY || actor->type==MT_SPIDER || actor->type==MT_CYBORG;
-        const bool floating=actor->type==MT_HEAD || actor->type==MT_PAIN || actor->type==MT_SKULL;
-        const int remaining=thermal?P_FluidThermalRemaining(actor):P_FluidIonRemaining(actor);
-        const auto fire=doom_pixel_fx::fireVisual(FP_THERMAL_TICS-std::min(remaining,int(FP_THERMAL_TICS)),TICRATE);
-        const float fade=ion?std::clamp(remaining/float(FP_ION_TICS),.35f,1.f):fire.flame;
-        const int count=ion?2:6;
-        for (int i=0;i<count&&budget<32&&impactParticles.size()<512;++i) {
+        const int remaining=P_FluidIonRemaining(actor);
+        const float fade=std::clamp(remaining/float(FP_ION_TICS),.35f,1.f);
+        for(int i=0;i<2&&budget<32&&impactParticles.size()<512;++i) {
             const std::uint32_t hash=seed^(std::uint32_t(leveltime/3)*0x27d4eb2du)^(std::uint32_t(i)*0x85ebca6bu);
             const float x=units(actor->x)+(doom_pixel_fx::random01(hash)-.5f)*units(actor->radius);
             const float y=units(actor->y)+(doom_pixel_fx::random01(hash^0x65d200ceu)-.5f)*units(actor->radius);
             const float z=units(actor->z)+(.2f+.6f*doom_pixel_fx::random01(hash^0x35fc4d77u))*units(actor->height);
-            const bool smoke=thermal && !metal && i==1 && leveltime%6==0;
-            const auto surface=doom_pixel_fx::burningWoodTexel(
-                int(doom_pixel_fx::random01(hash)*16),int(doom_pixel_fx::random01(hash+1)*24),
-                16,24,unsigned(fire.stage),fire.frame,seed);
-            const bool hot=surface==doom_pixel_fx::SurfaceMark::HotEmber ||
-                           surface==doom_pixel_fx::SurfaceMark::Ember;
-            const float size=ion?1.6f:smoke?5.f:metal?2.f:floating?2.7f:4.f;
-            const float drift=thermal&&floating?5.f:0.f;
-            impactParticle(x,y,z,drift,0,ion?18.f:20.f+18.f*fire.ember,
-                ion?.12f:smoke?.65f:.38f,size*fade,smoke?6:5,
-                smoke?std::array<float,3>{.21f,.15f,.13f}:thermal&&hot?std::array<float,3>{1.f,.78f,.15f}:color);
+            impactParticle(x,y,z,0,0,18.f,.12f,1.6f*fade,5,color);
             ++budget;
         }
         return;

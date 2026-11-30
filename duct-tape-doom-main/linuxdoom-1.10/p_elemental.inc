@@ -18,6 +18,28 @@ bool elementalEligible(mobj_t *m) {
 bool dotEligible(mobj_t *m){return allowed(m)&&m->info&&((m->flags&MF_COUNTKILL)||m->type==MT_SKULL)&&!(m->flags&(MF_MISSILE|MF_ARENA|MF_ARENAOLD));}
 void clearDot(Runtime &r){r.dotUntil=r.dotNext=r.dotKind=r.dotDamage=0;r.dotSource=nullptr;r.dotPlayer=-1;}
 constexpr int thermalDuration = FP_THERMAL_TICS, thermalDamage = 12;
+bool thermalVoiceActive(const Runtime &r) {
+    return (p_wp_elemental&&r.burnKind==COMBAT_THERMAL&&r.burnUntil>leveltime)||
+        (p_wp_dot&&r.dotKind==COMBAT_THERMAL&&r.dotUntil>leveltime);
+}
+// Cosmetic timing only; never draw from P_Random or change actor states.
+unsigned thermalVoiceJitter(const mobj_t *actor) {
+    uint32_t h=uint32_t(actor->spawnpoint.x)*0x9e3779b9u ^
+        uint32_t(actor->spawnpoint.y)*0x85ebca6bu ^ uint32_t(actor->type)*0x27d4eb2du ^ uint32_t(leveltime);
+    h^=h>>16;h*=0x7feb352du;h^=h>>15;return h;
+}
+void tickThermalVoice(mobj_t *actor,Runtime &r) {
+    if(!thermalVoiceActive(r)||!P_WeakpointThermalVoice||!P_FluidPlasmaEnabled()||!dotEligible(actor)||
+       !actor->info->painsound||(actor->flags&MF_CORPSE)) {r.thermalVoiceNext=0;return;}
+    if(!r.thermalVoiceNext){r.thermalVoiceNext=leveltime+12+int(thermalVoiceJitter(actor)%7u);return;}
+    if(leveltime<r.thermalVoiceNext)return;
+    // An existing bleeding voice is about to play; do not interrupt it.
+    if(P_WeakpointPainVoice&&r.bleedTier>=2&&P_WeakpointBleeding(actor)&&r.bleedVoiceNext<=leveltime+12) {
+        r.thermalVoiceNext=leveltime+18;return;
+    }
+    r.thermalVoiceNext=leveltime+30+int(thermalVoiceJitter(actor)%16u);
+    if(!P_WeakpointThermalVoice(actor)) r.thermalVoiceNext=0;
+}
 void applyElementStatus(mobj_t *actor,mobj_t *source,int element,int duration,int damage) {
     auto &r=runtime[actor];
     const bool active=r.dotKind && r.dotUntil>=leveltime;
@@ -32,12 +54,17 @@ void applyElementStatus(mobj_t *actor,mobj_t *source,int element,int duration,in
             if(source->player==&players[i]){r.dotPlayer=i;break;}
 }
 void applyThermal(mobj_t *actor,mobj_t *source) {
+    if(!p_wp_dot&&!p_wp_elemental)return;
+    auto &status=runtime[actor];
+    const bool alreadyBurning=thermalVoiceActive(status);
     if (p_wp_dot) applyElementStatus(actor,source,COMBAT_THERMAL,thermalDuration,thermalDamage);
     if (p_wp_elemental) {
         auto &r=runtime[actor];
         r.burnKind=COMBAT_THERMAL;
         r.burnUntil=leveltime+thermalDuration;
     }
+    if(!alreadyBurning&&thermalVoiceActive(status))
+        status.thermalVoiceNext=std::max(status.thermalVoiceNext,leveltime+12+int(thermalVoiceJitter(actor)%7u));
 }
 void applyIonChain(mobj_t *actor) {
     // Follow the nearest new contact on each hop. Cooldown prevents revisits.
@@ -70,6 +97,12 @@ void applyIonChain(mobj_t *actor) {
 }
 bool compatible(mobj_t *m){return P_CombatCompatible&&P_CombatCompatible(m);}
 }
+
+void P_WeakpointThermalPainOccurred(mobj_t *actor) {
+    const auto it=runtime.find(actor);
+    if(it!=runtime.end()&&thermalVoiceActive(it->second))
+        it->second.thermalVoiceNext=std::max(it->second.thermalVoiceNext,leveltime+TICRATE);
+}
 int P_WeakpointThermalPass(mobj_t *projectile,mobj_t *target) {
     fp_projectile_t plasma{};
     if (!P_FluidPlasmaProjectile(projectile,&plasma) || plasma.profile!=FP_THERMAL ||
@@ -98,6 +131,7 @@ void P_FluidPlasmaClearStatuses(void) {
     for (auto &entry:runtime) {
         auto &r=entry.second;
         r.ionUntil=r.ionCooldownUntil=0;
+        r.thermalVoiceNext=0;
         if (r.dotKind==COMBAT_THERMAL) clearDot(r);
         if (r.burnKind==COMBAT_THERMAL) r.burnKind=r.burnUntil=r.charred=0;
     }
@@ -219,7 +253,7 @@ void P_CombatConfirmed(mobj_t *actor,mobj_t *source,int kind,int actual,int prev
 static void combatExpansionTick(mobj_t *actor) {
     if(!p_wp_elemental&&!p_wp_reactions&&!p_wp_dot&&!p_fluid_plasma)return;
     auto it=runtime.find(actor);
-    if(!P_WeakpointActive()){if(it!=runtime.end()){clearDot(it->second);it->second.burnUntil=it->second.burnKind=it->second.charred=0;}return;}
+    if(!P_WeakpointActive()){if(it!=runtime.end()){clearDot(it->second);it->second.burnUntil=it->second.burnKind=it->second.charred=it->second.thermalVoiceNext=0;}return;}
     if (it!=runtime.end() && (it->second.dotKind==COMBAT_THERMAL ||
         it->second.burnKind==COMBAT_THERMAL) && !P_FluidPlasmaEnabled()) {
         if (it->second.dotKind==COMBAT_THERMAL) clearDot(it->second);
@@ -237,6 +271,8 @@ static void combatExpansionTick(mobj_t *actor) {
         }
         it=runtime.find(actor);
     }
+    if(it!=runtime.end()&&(it->second.thermalVoiceNext||thermalVoiceActive(it->second)))
+        tickThermalVoice(actor,it->second);
     if(it!=runtime.end()&&P_CombatVisualKind(actor)&&P_CombatVisual){int visual=P_CombatVisualKind(actor);if(visual!=COMBAT_THERMAL||p_wp_elemental)P_CombatVisual(actor,p_wp_elemental?visual:visual+3);}
     if (P_CombatVisual && p_fluid_plasma_fx && it!=runtime.end() && it->second.ionUntil>leveltime && P_FluidIonRemaining(actor))
         P_CombatVisual(actor,COMBAT_ION);

@@ -30,6 +30,7 @@ void (*P_WeakpointFoodAnimate)(mobj_t*)=nullptr;
 void (*P_WeakpointFoodWake)(mobj_t*)=nullptr;
 void (*P_WeakpointFoodConsume)(mobj_t*)=nullptr;
 void (*P_WeakpointPainVoice)(mobj_t*)=nullptr;
+int (*P_WeakpointThermalVoice)(mobj_t*)=nullptr;
 void (*P_WeakpointImpact)(const wp_damage_event_t*)=nullptr;
 void (*P_WeakpointBleedVisual)(mobj_t*,int)=nullptr;
 int (*P_WeakpointBulletLocate)(mobj_t*,mobj_t*,fixed_t,fixed_t,fixed_t,fixed_t,fixed_t,fixed_t,wp_impact_t*)=nullptr;
@@ -104,6 +105,7 @@ struct Runtime {
     int dotUntil=0,dotNext=0,dotKind=0,dotDamage=0,dotPlayer=-1;
     mobj_t *dotSource=nullptr;
     int burnUntil=0,burnKind=0,charred=0;
+    int thermalVoiceNext=0; // Audio-only sidecar; not part of the save record.
     int plasmaCharge=0,ionUntil=0,ionCooldownUntil=0;
     uint64_t thermalPassShot=0;
     int staggerUntil=0,staggerCooldown=0,baronUntil=0;
@@ -730,7 +732,10 @@ void P_WeakpointTick(mobj_t *actor) {
         it=runtime.find(actor);
         if(it!=runtime.end()&&it->second.bleedTier>=2&&leveltime>=it->second.bleedVoiceNext) {
             it->second.bleedVoiceNext=leveltime+(it->second.bleedTier==3?p_wp_balance.bleedVoice3:p_wp_balance.bleedVoice2);
-            if(P_WeakpointPainVoice)P_WeakpointPainVoice(actor);
+            if(P_WeakpointPainVoice){
+                P_WeakpointThermalPainOccurred(actor);
+                P_WeakpointPainVoice(actor);
+            }
         }
         if(P_WeakpointBleedVisual&&it!=runtime.end()&&it->second.bleedNext!=leveltime+TICRATE)
             P_WeakpointBleedVisual(actor,0);

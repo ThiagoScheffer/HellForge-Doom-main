@@ -131,6 +131,10 @@ extern void (*P_WeakpointFoodAnimate)(mobj_t*);
 extern void (*P_WeakpointFoodWake)(mobj_t*);
 extern void (*P_WeakpointFoodConsume)(mobj_t*);
 extern void (*P_WeakpointPainVoice)(mobj_t*);
+/* Optional native burning voice. Returns nonzero when playback is enabled. */
+extern int (*P_WeakpointThermalVoice)(mobj_t*);
+/* Defer supplemental Thermal voice after an ordinary pain reaction. */
+void P_WeakpointThermalPainOccurred(mobj_t*);
 void P_WeakpointInitFeedingHooks(void);
 void P_WeakpointFeedingReset(void);
 void P_WeakpointConfigureFeeding(int);

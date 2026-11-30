@@ -66,6 +66,49 @@ inline FireVisual fireVisual(int age,int rate) {
     return {FireStage::Cooling,0.f,.50f*t,.20f*t,0};
 }
 
+// Thermal plasma is a short actor burn, not the 24-second wood effect.
+inline FireVisual thermalFireVisual(int age,int duration,int rate) {
+    if(age<0||duration<=0||rate<=0||age>=duration)return {};
+    const float t=float(age)/duration;
+    const unsigned frame=(unsigned(age)*12u/unsigned(rate))%6u;
+    if(t<.10f) {
+        const float a=smooth(t/.10f);
+        return {FireStage::Ignition,.25f+.75f*a,.50f+.35f*a,.05f+.15f*a,frame};
+    }
+    if(t<.70f)return {FireStage::Burning,1.f,.85f,.20f+.30f*(t-.10f)/.60f,frame};
+    if(t<.90f) {
+        const float a=smooth((t-.70f)/.20f);
+        return {FireStage::Smouldering,1.f-.90f*a,.85f-.35f*a,.50f+.15f*a,frame};
+    }
+    const float a=1.f-smooth((t-.90f)/.10f);
+    return {FireStage::Cooling,.10f*a,.50f*a,.65f*a,frame};
+}
+
+// Top-to-bottom 9x11 masks: 0 transparent, 1 red, 2 orange,
+// 3 yellow-orange, 4 hot core. Fixed masks, no per-frame allocation.
+inline constexpr int thermalFlameWidth=9,thermalFlameHeight=11;
+inline constexpr const char *thermalFlameMasks[6][thermalFlameHeight]={
+    {"000100000","000110000","001110010","001221010","011232110","012333210","012343210","123444321","123443321","012333210","001222100"},
+    {"000001000","000011000","001012000","001122000","001232100","011233110","012343210","123444321","123444321","012333210","001221100"},
+    {"010000000","011000000","012000100","012101100","012222100","012332210","123343210","123444321","123443210","012332100","001221000"},
+    {"000010000","000010000","000121000","001121000","001232010","011233110","012343210","123444321","123443321","012333210","001222100"},
+    {"000000100","000001100","000012100","010122100","011232100","012333210","012343210","123444321","123444321","012333210","001222100"},
+    {"000100000","001100000","001210010","001210110","011222110","012333210","012343210","123444321","123444321","012333210","001222100"}
+};
+// Merge neighboring pixels with identical color into a single horizontal run.
+template<class Emit> inline void thermalFlameRuns(unsigned frame,bool mirrored,Emit emit) {
+    const auto &mask=thermalFlameMasks[frame%6u];
+    for(int row=0;row<thermalFlameHeight;++row) {
+        const auto at=[&](int x){return mask[row][mirrored?thermalFlameWidth-1-x:x];};
+        for(int x=0;x<thermalFlameWidth;) {
+            const char color=at(x);int end=x+1;
+            while(end<thermalFlameWidth&&at(end)==color)++end;
+            if(color!='0')emit(x,end,row,unsigned(color-'0'));
+            x=end;
+        }
+    }
+}
+
 enum class SurfaceMark : std::uint8_t { Original,Scorch,Warm,Ember,HotEmber };
 inline SurfaceMark burningWoodTexel(int x,int y,int width,int height,
                                     unsigned stage,unsigned frame,std::uint32_t seed) {
