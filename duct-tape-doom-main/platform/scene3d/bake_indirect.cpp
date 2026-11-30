@@ -315,7 +315,7 @@ static void bakeSpread(BakeCache &cache,int step,FlatSample flatSample,FlatWrite
 }
 bool refreshSkyLevel() {
     std::vector<float> skyLights;
-    for(int i=0;i<numsectors;++i)if(sectors[i].ceilingpic==skyflatnum)skyLights.push_back(lighting(&sectors[i]));
+    for(int i=0;i<numsectors;++i)if(sectors[i].ceilingpic==skyflatnum)skyLights.push_back(lighting(&sectors[i],false,false));
     skyLevel=0;
     if(!skyLights.empty()) {
         std::nth_element(skyLights.begin(),skyLights.begin()+skyLights.size()/2,skyLights.end());

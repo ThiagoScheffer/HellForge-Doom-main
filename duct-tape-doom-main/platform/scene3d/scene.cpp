@@ -910,17 +910,22 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
             trace->preparation[performance::Relight]=float((diag-traceRelightStart)/1e6);
         }
         bool sun=settings.sun&&sunLevel>0;
+        // Keep authored sky art visible, but remove its daylight brightness
+        // when the master solar source is disabled. Sky lightning is composited
+        // after this mood multiplier and remains visible.
+        if(!settings.sun)camera.mood[0]*=0.18f;
         const float weatherSun=std::clamp(sunWeatherFactor,0.35f,1.0f);
         for(int c=0;c<3;++c)camera.sun[c]=sun?sunTint[c]:0;
         // One runtime transmission drives world, sprite, material and sky
         // direct-sun terms. The underlying bake remains clear-weather data.
         camera.sun[3]=sun?sunLevel*weatherSun:0;
         camera.fx2[2]=sunYaw;camera.fx2[3]=sun&&settings.sunDisc?sunGlow*weatherSun:0;
-        // outdoor: weather-scaled shade/gain, sky color share, and the canonical sun elevation.
-        // Diffuse skylight remains independent so overcast scenes do not go black.
+        // outdoor: weather-scaled shade/gain, sky color share, and canonical elevation.
+        // A negative sky-share marks the master daylight switch OFF without
+        // changing the 400-byte Camera uniform or adding a descriptor.
         game_sun game;Game_Sun(&game);
         camera.outdoor[0]=sunShade*weatherSun;camera.outdoor[1]=sunGain*weatherSun;
-        camera.outdoor[2]=game.skyCast;camera.outdoor[3]=sunDiscElevation;
+        camera.outdoor[2]=settings.sun?game.skyCast:-1.0f;camera.outdoor[3]=sunDiscElevation;
         bakedLightsActive=settings.bakedLights&&lightBakeKey==lightBakeInputs();
         bakeOnlyActive=bakedLightsActive&&(lightBakeKey&2);
         // bake.z: 1 bake-only lights (directions and flicker groups), -1
@@ -1069,7 +1074,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         camera.bake[1]=settings.bounce&&bounceKey>=0?bounceStrength:0;
         camera.bake[3]=camera.bake[1]>0?settings.bounceTint:0;
         bool ambient=ambientKey==bakeThingsKey;
-        camera.fx2[1]=settings.skyLight&&ambient?skyLevel:0;
+        camera.fx2[1]=settings.sun&&settings.skyLight&&ambient?skyLevel:0;
         // The fog haze takes the sky's color too, so it follows the sky without the sky-light bake.
         static int tintedSky=-1;
         static std::array<float,3> horizon;

@@ -37,12 +37,12 @@ const std::vector<int> &bakeGridLights(float x,float y) {
     return bakeGrid[(size_t)gy*bakeGridWidth+gx];
 }
 
-// The light bake's inputs: 1 emissive textures, 2 bake-only lights.
-int lightBakeInputs() {return (1<<15)| // Lighting model v2: invalidate old light-bake input identities.
+// The light bake's low bits: 1 emissive textures, 2 bake-only lights; upper bits version and qualify the bake inputs.
+int lightBakeInputs() {return (2<<15)| // Lighting model v3: solar daylight is a bake input even without diffuse window emitters.
     (settings.emissive?1:0)|(settings.bakeOnlyLights?2:0)|(settings.windowLight?4:0)|(settings.dimLitRooms?8:0)|
     (settings.windowLight?(int)std::lround(settings.windowStrength*4)<<4:0)|
-    (settings.dimLitRooms?(int)std::lround(settings.unlitDarkening*20)<<8:0)|(settings.windowLight&&settings.sun?1<<14:0)|
-    (effectiveLightingModel(settings)<<16);}
+    (settings.dimLitRooms?(int)std::lround(settings.unlitDarkening*20)<<8:0)|(settings.sun?1<<14:0)|
+    (effectiveLightingModel(settings)<<17);}
 // Bake-only lights: glowing liquid floors and ceilings (lava, nukage, slime,
 // magma, or flats that mostly glow) light as pools; lamps and panels stay
 // point lights.
@@ -398,6 +398,10 @@ static std::vector<std::array<float,3>> nightRoomColors(const std::vector<BakeLi
 static void addWindowLights(std::vector<BakeLight> &sources) {
     bool sunny=settings.sun&&sunBaked&&sunLevel>0&&!contactCells.empty()&&!seamCells.empty();
     const game_mood &mood=levelMood();
+    // Inward window panels are diffuse daylight. Do not leave them glowing
+    // when the global solar source is disabled; authored night maps whose
+    // room lamps shine outward keep their separate shineOut path.
+    if(!settings.sun&&!mood.shineOut)return;
     std::array<float,3> tint=skyColor();
     for(float &c:tint)c=0.5f+0.5f*c;
     float peak=std::max({tint[0],tint[1],tint[2]});

@@ -128,8 +128,8 @@ void bakeSun() {
     sunLevel=levelMood().sun?level:0;
     BakeCache cache("sun",{cacheChannel(contactCells,2,(size_t)mapWidth*mapHeight),
         cacheWallChannel(wallBakeCells,atlasHeight,3,1)},[](BakeKeyHash &hash) {
-        // Version the changed wall-alpha meaning: visibility only, no facing.
-        hash.text("sun-wall-alpha-visibility-v2");
+        // Version the visibility-only wall alpha and tighter aperture penumbra.
+        hash.text("sun-aperture-penumbra-v3");
     });
     if(!cache.restore()) {
 

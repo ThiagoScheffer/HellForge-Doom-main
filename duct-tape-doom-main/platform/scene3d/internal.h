@@ -204,7 +204,8 @@ float sectorHeight(const sector_t *sector,bool ceiling);
 // The level's mood: the authored episode's (Game_Mood, with settings.authored) or the plain derived one:
 // outdoor light, sun, window light turned round, rain and its angle.
 const game_mood &levelMood();
-float lighting(const sector_t *sector,bool bright=false);
+// applyNight=false returns the authored outdoor level for sky-level derivation.
+float lighting(const sector_t *sector,bool bright=false,bool applyNight=true);
 
 // caustics.cpp
 void causticsShutdown();

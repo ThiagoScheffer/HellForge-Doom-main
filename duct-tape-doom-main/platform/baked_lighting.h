@@ -183,15 +183,18 @@ inline bool traceRay(const BakeMap &map,int sector,float x,float y,float z,const
 inline bool sunReachesSky(const BakeMap &map,int sector,float x,float y,float z,const float direction[3]) {
     return traceRay(map,sector,x,y,z,direction,INFINITY,SkyCeiling::escape);
 }
-// Fraction of four rays, spread over a few degrees of sun disc on a rotated
-// grid, that reach the sky: a stepped five-level penumbra that widens with
-// distance from the occluder. Rays start at the cell center so they never
-// begin outside their sector.
+// Four rays sample a small solar disc. Their paths traverse real linedef
+// openings, masked middle textures, upper/lower gaps and static decoration
+// silhouettes, so sunlight patches retain window-frame and column shapes.
+// The tightened angular spread keeps narrow apertures crisp without adding
+// rays or increasing the CPU bake cost; the resulting five visibility steps
+// widen naturally with distance from an occluder.
 inline float sunVisibility(const BakeMap &map,int sector,float x,float y,float z,const float direction[3]) {
     static const float offsets[4][2]={{-0.125f,-0.375f},{0.375f,-0.125f},{0.125f,0.375f},{-0.375f,0.125f}};
+    constexpr float solarSpread=0.035f;
     int open=0;
     for(const auto &o:offsets) {
-        float d[3]={direction[0]+o[0]*0.1f,direction[1]+o[1]*0.1f,direction[2]};
+        float d[3]={direction[0]+o[0]*solarSpread,direction[1]+o[1]*solarSpread,direction[2]};
         float length=std::sqrt(d[0]*d[0]+d[1]*d[1]+d[2]*d[2]);
         for(float &c:d)c/=length;
         open+=sunReachesSky(map,sector,x,y,z,d);

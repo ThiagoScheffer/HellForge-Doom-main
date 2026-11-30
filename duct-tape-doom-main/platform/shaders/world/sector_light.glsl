@@ -141,6 +141,10 @@ float flowLight(vec3 world,vec3 normal,uint sector,float light) {
 struct SectorLit { float light,shown,sunShare,skyShare,occlusion,sunTransmission; vec4 baked,direction; vec3 bounce; };
 SectorLit sectorLighting(vec3 normal,bool mapped,uint sector,uint bakeFlags) {
     float light=vLight,sunShare=0.0;
+    // With global daylight disabled, cap sky-sector base illumination at
+    // night ambient even if a cached vertex still carries its daytime value.
+    // Seam/flow lighting runs afterwards, so real nearby lamp spill can remain.
+    if(mapped&&c.outdoor.z<0.0&&sectorInfo[sector].w>0.0)light=min(light,0.12);
     if(mapped&&(uint(c.map.w)&WORLD_SOFT_LIGHT)!=0u&&abs(normal.z)>0.5) light=seamLight(vWorld.xy,sector,normal.z<0.0,light);
     if(mapped&&(bakeFlags&FEATURE_LIGHT_FLOW)!=0u) light=flowLight(vWorld,normal,sector,light);
     // Static light fills the headroom above this light, which seams and flow

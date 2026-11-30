@@ -331,7 +331,7 @@ const game_mood &levelMood() {
     }
     return mood;
 }
-float lighting(const sector_t *sector,bool bright) {
+float lighting(const sector_t *sector,bool bright,bool applyNight) {
     if(bright) return 1;
     const int model=effectiveLightingModel(settings);
     const bool outdoor=sector->ceilingpic==skyflatnum;
@@ -341,8 +341,14 @@ float lighting(const sector_t *sector,bool bright) {
         level=doom_lighting_model::interiorAmbient(level,model);
     } else {
         if(bakedLightsActive&&lampDrop.size()==(size_t)numsectors)level-=lampDrop[index];
-        // The episode's mood (Game_Mood) can darken the outdoors.
-        if(outdoor)level*=levelMood().outdoor;
+        // Game_Mood scales daylight normally. With the user-facing solar
+        // master switch off, outdoor sector light falls to the engine's
+        // minimum night baseline; local baked/dynamic lights are still added
+        // separately by the lighting pipeline.
+        if(outdoor) {
+            if(applyNight&&!settings.sun)level=0.12f;
+            else level*=levelMood().outdoor;
+        }
         level=std::clamp(level,0.12f,1.0f);
     }
     if(index<shotDim.size())level*=shotDim[index]; // Rooms whose lamps were shot out (shot_lights.cpp).
