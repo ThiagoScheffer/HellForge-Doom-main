@@ -32,14 +32,29 @@ void Weapons::switchWeapon(int w){
     reset(w);sawStains=retainedStains;heatEvents=pendingHeat;std::copy(values,values+9,storedHeat);storedBarrels=saved;rocketHeat=savedRocketHeat;
     if(w>=0&&w<9)heat=storedHeat[w];if(w==3)hotBarrels=saved;
 }
-void Weapons::reset(int w){plasmaPresentation={};ammoPresentation={};seenAmmoAge=-1;seenAmmoTransition=0;ejectedAmmo=firedAmmo=FA_BUCKSHOT;sawStains.clear();heatEvents.clear();std::fill(storedHeat,storedHeat+9,0.f);storedBarrels.clear();fireSmoke.clear();thirdIdleAge=-1;idleHand={};idleHandMotion.reset();smoke.clear();hotBarrels.clear();heat=blood=rocketHeat=0;smokeClock=0;rocketFlash={};displayedSwayX=0;alternatePunch=true;ssgCatchAge=-1;reloadVariant=0;reloadSplitHeld=false;shotgunCatchAge=-1;shotgunReturnWait=0;shotgunCatchMotion.reset();bumpHand={};bumpMotion.reset();fistEnd=-1;shells.clear();movementPose={};idlePose={};movementMotion.reset();idleMotion.reset();swayX=swayY=swayVX=swayVY=returnSpeed=bounce=bounceSpeed=0;bobState=0;idleDelay=0;idleStep=-1;idleWait=0;weapon=w;age=-1;pose={};pose.pivotX=pose.pivotY=.5f;motion.reset();motion.set(pose,false);frame=w==7?'C':'A';muzzle=oldMuzzle=0;plasmaFrame=0;spin=oldSpin=30;spinSpeed=gunFrame=0;soundEvents.clear();sawHold=0;charging=emptyPistol=rocketDontClose=false;hand={};handMotion.reset();auxAction=0;auxAge=gripAge=-1;gripHand={};gripMotion.reset();auxHand={};auxHandMotion.reset();altHeld=reloadHeld=oldAlt=oldReload=bfgIdle=manualReload=false;}
+void Weapons::reset(int w){plasmaPresentation={};plasmaChargeClock=0;ammoPresentation={};seenAmmoAge=-1;seenAmmoTransition=0;ejectedAmmo=firedAmmo=FA_BUCKSHOT;sawStains.clear();heatEvents.clear();std::fill(storedHeat,storedHeat+9,0.f);storedBarrels.clear();fireSmoke.clear();thirdIdleAge=-1;idleHand={};idleHandMotion.reset();smoke.clear();hotBarrels.clear();heat=blood=rocketHeat=0;smokeClock=0;rocketFlash={};displayedSwayX=0;alternatePunch=true;ssgCatchAge=-1;reloadVariant=0;reloadSplitHeld=false;shotgunCatchAge=-1;shotgunReturnWait=0;shotgunCatchMotion.reset();bumpHand={};bumpMotion.reset();fistEnd=-1;shells.clear();movementPose={};idlePose={};movementMotion.reset();idleMotion.reset();swayX=swayY=swayVX=swayVY=returnSpeed=bounce=bounceSpeed=0;bobState=0;idleDelay=0;idleStep=-1;idleWait=0;weapon=w;age=-1;pose={};pose.pivotX=pose.pivotY=.5f;motion.reset();motion.set(pose,false);frame=w==7?'C':'A';muzzle=oldMuzzle=0;plasmaFrame=0;spin=oldSpin=30;spinSpeed=gunFrame=0;soundEvents.clear();sawHold=0;charging=emptyPistol=rocketDontClose=false;hand={};handMotion.reset();auxAction=0;auxAge=gripAge=-1;gripHand={};gripMotion.reset();auxHand={};auxHandMotion.reset();altHeld=reloadHeld=oldAlt=oldReload=bfgIdle=manualReload=false;}
 void Weapons::attack(int w){if(w==6||w==7){auxAction=0;auxAge=-1;bfgIdle=false;pose={};}if(w==0){shot(w);return;}if(w==7){if(weapon!=w)switchWeapon(w);sawHold=10;if(age<0){age=0;chainsaw();motion.set(pose);}return;}if(w==6){if(weapon!=w)switchWeapon(w);age=0;charging=true;power=0;pose.pivotX=.5f;pose.pivotY=0;bfg();motion.set(pose);}}
-void Weapons::shot(int w,float strength,int ammo){if(weapon!=w)switchWeapon(w);firedAmmo=ammo;thirdIdleAge=-1;if(w!=0&&w!=7){float gain=w==1?float(int(effectRandom(1,3))):w==2?float(int(effectRandom(2,4))):w==3?effectRandom(1,1.1f):w==4?effectRandom(7,9):w==8?effectRandom(2,2.3f):0;
+void Weapons::shot(int w,float strength,int ammo){if(weapon!=w)switchWeapon(w);if(w==5&&plasmaPresentation.charging)plasmaCharge({});firedAmmo=ammo;thirdIdleAge=-1;if(w!=0&&w!=7){float gain=w==1?float(int(effectRandom(1,3))):w==2?float(int(effectRandom(2,4))):w==3?effectRandom(1,1.1f):w==4?effectRandom(7,9):w==8?effectRandom(2,2.3f):0;
 gain*=smokeDuration;
 if(w==1||w==2)heatEvents.push_back({w,w==1?6:17,gain});
 else heat=std::min((w==4?35.f:w==8?105.f:525.f)*smokeDuration,heat+gain);
 if(w==3){int barrel=int(std::floor(spin/60));if(hotBarrels.size()<3)hotBarrels.push_back(barrel);else hotBarrels[0]=barrel;}}auxAction=0;auxAge=-1;manualReload=false;ssgCatchAge=-1;bfgIdle=false;if(w==6){charging=false;age=25;bfg();motion.set(pose);return;}age=0;power=std::clamp(strength,0.f,1.f);if(w!=3)pose={};frame='A';if(w==1){pose.pivotX=random(secondGrip?.35f:0,.5f);pose.pivotY=random(0,secondGrip?.3f:.4f);rotation=(pose.pivotX-.5f)*power;pistol();}else if(w==2){pose.pivotX=.5f;pose.pivotY=.5f;shotgun();}else if(w==3)chaingun();else if(w==4)rocket();else if(w==5){muzzle=-1.5f;plasma();}else if(w==8)superShotgun();else if(w==0)fist();else if(w==7){sawHold=10;chainsaw();}emitFireSmoke();motion.set(pose);}
-void Weapons::tick(int w){if(weapon!=w)switchWeapon(w);motion.beforeTick();handMotion.beforeTick();auxHandMotion.beforeTick();bumpMotion.beforeTick();catchBulletMotion.beforeTick();tickShells();if(sawHold>0)--sawHold;oldMuzzle=muzzle;oldSpin=spin;if(age>=0&&!ammoPresentation.switching){++age;if(w==1)pistol();else if(w==2)shotgun();else if(w==3)chaingun();else if(w==4)rocket();else if(w==5)plasma();else if(w==6)bfg();else if(w==8)superShotgun();else if(w==0)fist();else if(w==7)chainsaw();}else if(w==7&&auxAction!=4)chainsaw();if(w==3){if(auxReady&&altHeld&&std::abs(spinSpeed)<10.f)--spinSpeed;if((age<0||age>4)&&!(auxReady&&altHeld))spinSpeed*=.85f;if(std::abs(spinSpeed)<.001f)spinSpeed=0;spin-=spinSpeed;gunFrame=std::abs(std::fmod(gunFrame+spinSpeed*.03f,4.f));frame='A'+int(gunFrame);}auxiliary();if(!ammoPresentation.switching)tickShotgunCatch();tickSmoke();if(movementActive)tickMovement();motion.set(pose,!(w==5&&(age==4||age==7||age==17||age==22)));}
+void Weapons::plasmaCharge(PlasmaPresentation value){
+    const bool chargingNow=value.active&&value.charging;
+    const bool newCharge=chargingNow&&(!plasmaPresentation.charging||
+        value.serial!=plasmaPresentation.serial);
+    if(!chargingNow||newCharge)plasmaChargeClock=0;
+    if(newCharge&&weapon==5&&(age>=0||auxAction!=0)){
+        // Native ready can precede the end of the cosmetic recovery/inspection.
+        // A new charge owns the ready muzzle, not the previous firing flash.
+        age=-1;frame='A';muzzle=oldMuzzle=0;
+        auxAction=0;auxAge=-1;pose={};pose.pivotX=pose.pivotY=.5f;
+        motion.set(pose,false);
+    }
+    value.charging=chargingNow;
+    plasmaPresentation=value;
+}
+void Weapons::tick(int w){if(weapon!=w)switchWeapon(w);if(w==5&&plasmaPresentation.charging)plasmaChargeClock=(plasmaChargeClock+1u)%4u;else plasmaChargeClock=0;motion.beforeTick();handMotion.beforeTick();auxHandMotion.beforeTick();bumpMotion.beforeTick();catchBulletMotion.beforeTick();tickShells();if(sawHold>0)--sawHold;oldMuzzle=muzzle;oldSpin=spin;if(age>=0&&!ammoPresentation.switching){++age;if(w==1)pistol();else if(w==2)shotgun();else if(w==3)chaingun();else if(w==4)rocket();else if(w==5)plasma();else if(w==6)bfg();else if(w==8)superShotgun();else if(w==0)fist();else if(w==7)chainsaw();}else if(w==7&&auxAction!=4)chainsaw();if(w==3){if(auxReady&&altHeld&&std::abs(spinSpeed)<10.f)--spinSpeed;if((age<0||age>4)&&!(auxReady&&altHeld))spinSpeed*=.85f;if(std::abs(spinSpeed)<.001f)spinSpeed=0;spin-=spinSpeed;gunFrame=std::abs(std::fmod(gunFrame+spinSpeed*.03f,4.f));frame='A'+int(gunFrame);}auxiliary();if(!ammoPresentation.switching)tickShotgunCatch();tickSmoke();if(movementActive)tickMovement();motion.set(pose,!(w==5&&(age==4||age==7||age==17||age==22)));}
 void Weapons::tickMovement(){
     movementMotion.beforeTick();idleMotion.beforeTick();idleHandMotion.beforeTick();
     static const float mults[]={-.6f,-.5f,.8f,.4f,.5f,.8f,.1f,.6f,1.f};
@@ -338,7 +353,7 @@ std::vector<Layer> Weapons::baseLayers(float f,bool bareHands)const{
     }
     if(weapon==5){
         const auto &charge=plasmaPresentation;
-        float energy=charge.active?float(charge.age)/doomcharge::maxChargeTics:0.f;
+        float energy=charge.active?std::clamp(float(charge.age)/doomcharge::maxChargeTics,0.f,1.f):0.f;
         if(charge.recovery>0)energy*=float(charge.recovery)/doomcharge::recoveryTics;
         const float glow=energy*energy*(3.f-2.f*energy);
         bool reload=age>=4&&age<=21;
@@ -349,6 +364,13 @@ std::vector<Layer> Weapons::baseLayers(float f,bool bareHands)const{
             if(age>=0&&age<=3) {
                 result.insert(result.begin(),{std::string("PL1F")+frame+"0",front,true,1,true});
                 if(charge.active)result.front().plasmaProfile=charge.profile;
+            }else if(charge.charging){
+                // Clock is independent of charge.age, which stops at the ammo cap.
+                Layer arc{plasmaChargeClock<2u?"PL1FB0":"PL1FC0",front,true,
+                    .25f+.55f*glow,true};
+                arc.plasmaProfile=charge.profile;
+                arc.plasmaChargeEnergy=glow;
+                result.insert(result.begin(),arc);
             }
         }return result;
     }

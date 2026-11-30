@@ -76,7 +76,7 @@ bool fluidPlasmaAssetsAvailable() {
         if (!M_CheckParm((char*)"-fluidweapons")) return false;
         try {
             loadFluidTextures();
-            for (const char *frame:{"PL1GA0","PLSOA0","PL1FB0","PLSRA0"})
+            for (const char *frame:{"PL1GA0","PLSOA0","PL1FB0","PL1FC0","PLSRA0"})
                 if (fluidTextures->image(frame).pixels.empty()) return false;
             return true;
         } catch(const std::exception &) {
@@ -84,6 +84,10 @@ bool fluidPlasmaAssetsAvailable() {
         }
     }();
     return available;
+}
+static doomfluid::PlasmaPresentation plasmaWeaponPresentation(const fp_presentation_t &snapshot) {
+    return {snapshot.activeProfile,snapshot.age,snapshot.recovery,snapshot.phase!=FP_IDLE,
+        snapshot.phase==FP_CHARGING,snapshot.serial};
 }
 void updateFluidPlasmaPresentation(const player_t *player) {
     static unsigned chargeSerial=0;
@@ -95,8 +99,7 @@ void updateFluidPlasmaPresentation(const player_t *player) {
         full=false;
         return;
     }
-    fluidAnimation.plasmaCharge({snapshot.activeProfile,snapshot.age,snapshot.recovery,snapshot.phase!=FP_IDLE});
-    if (snapshot.phase==FP_CHARGING) fluidPlasmaMuzzle(*player,snapshot);
+    fluidAnimation.plasmaCharge(plasmaWeaponPresentation(snapshot));
     if (snapshot.phase==FP_CHARGING && snapshot.serial!=chargeSerial) {
         chargeSerial=snapshot.serial;
         full=false;
@@ -135,7 +138,7 @@ void fluidWeaponShot(mobj_t*origin,int weapon,int flash) {
         fp_presentation_t plasma{};
         if (weapon==wp_plasma && P_FluidPlasmaPresentation(origin->player,&plasma) && plasma.phase==FP_RECOVERY) {
             strength=std::min(1.f,.65f+.35f*plasma.chargePercent/100.f);
-            fluidAnimation.plasmaCharge({plasma.activeProfile,plasma.age,plasma.recovery,true});
+            fluidAnimation.plasmaCharge(plasmaWeaponPresentation(plasma));
             if (p_fluid_plasma_sound) playFluidSound("PlasmaChargeRelease",92);
         }
         fluidAnimation.shot(weapon,strength,P_FluidAmmoUsingSlug(origin->player)?FA_SLUG:FA_BUCKSHOT);
@@ -185,7 +188,11 @@ void snapshotWeaponPositions() {
         fluidAnimation.barrelSmokeDuration(settings.fluidSmokeDuration);
         const bool ownsAlt=(P_FluidAmmoEnabled()&&weaponType==wp_shotgun)||P_FluidPlasmaOwnsAlt(&player);
         fp_presentation_t plasma{};
-        const bool plasmaBusy=P_FluidPlasmaPresentation(&player,&plasma)&&plasma.phase!=FP_IDLE;
+        const bool hasPlasma=P_FluidPlasmaPresentation(&player,&plasma)!=0;
+        const bool plasmaBusy=hasPlasma&&plasma.phase!=FP_IDLE;
+        // Also synchronize after weapon resets/switches; duplicate snapshots
+        // never advance the cosmetic clock or restart the same charge.
+        fluidAnimation.plasmaCharge(hasPlasma?plasmaWeaponPresentation(plasma):doomfluid::PlasmaPresentation{});
         fluidAnimation.input(!ownsAlt&&fluidAlt,fluidReload&&!plasmaBusy,ready&&!plasmaBusy);
         fluidAnimation.movement(player.cmd.angleturn,tourpitch,units(player.bob),units(player.mo->momz),player.mo->z>player.mo->floorz,player.cmd.forwardmove||player.cmd.sidemove,leveltime);
         fluidAnimation.tick(weaponType);
@@ -493,7 +500,15 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
             const auto&source=fluidTextures->image(fluid[i].sprite);
             auto transform=fluid[i].transform;
             float w=image.width/source.scaleX,h=image.height/source.scaleY;
-            transform.pivotX*=w;transform.pivotY*=h;
+            const bool chargeArc=fluid[i].plasmaChargeEnergy>=0.f;
+            if(chargeArc){
+                // PL1FB/C share the original PLSOA canvas, but are trimmed
+                // independently. Transform around the original muzzle pivot.
+                transform.pivotX=(transform.pivotX*source.width-(source.left-image.left))/source.scaleX;
+                transform.pivotY=(transform.pivotY*source.height-(source.top-image.top))/source.scaleY;
+            }else{
+                transform.pivotX*=w;transform.pivotY*=h;
+            }
             transform.x+=position.x-image.left/source.scaleX;
             transform.y+=viewwindowy+viewheight/2.f-100+position.y-image.top/source.scaleY;
             if(!fluid[i].addWeapon){transform.x-=position.x;transform.y-=position.y;}
@@ -506,6 +521,26 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
                 auto point=doomweapon::point(transform,localX/source.scaleX,localY/source.scaleY);
                 v.x=point[0]/160-1;v.y=1-point[1]/100;
                 v.sunU=-2;v.sunV=fluid[i].alpha;
+            }
+            if(chargeArc&&!invisible){
+                // One cached Soft Glow quad, behind the flash and physical
+                // muzzle. Convert the shared 85x80 canvas anchor into the
+                // trimmed flash's local space before the exact same transform.
+                const float energy=fluid[i].plasmaChargeEnergy;
+                const float width=(36.f+12.f*energy)/source.scaleX;
+                const float height=(24.f+8.f*energy)/source.scaleY;
+                const float cx=(42.5f-(source.left-image.left))/source.scaleX;
+                const float cy=(19.f-(source.top-image.top))/source.scaleY;
+                Image &glow=fluidPlasmaChargeGlowImage(fluid[i].plasmaProfile);
+                std::vector<Vertex> vertices;
+                screenQuad(vertices,0,0,1,1,0,0,glow.width,glow.height,1.f,MODE_SCREEN|MODE_SPRITE);
+                for(auto &v:vertices){
+                    const auto point=doomweapon::point(transform,
+                        cx+width*(v.u/glow.width-.5f),cy+height*(v.v/glow.height-.5f));
+                    v.x=point[0]/160-1;v.y=1-point[1]/100;
+                    v.sunU=-2;v.sunV=.15f+.40f*energy;
+                }
+                draws.push_back({&glow,std::move(vertices),true});
             }
         }
         // The weapon takes a restrained, capped share of the light around the

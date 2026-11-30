@@ -373,6 +373,64 @@ int main(){try{
         weapon.plasmaCharge({});
         check(!hasEnergy(1),"cleared charge no longer colors a plasma flash");
     }
+    {
+        // Sustained plasma charging uses existing firing artwork without
+        // advancing the discharge sequence or depending on capped charge age.
+        doomfluid::Weapons w;w.reset(wp_plasma);
+        auto arc=[&](float fraction=1.f){
+            const auto layers=w.layers(fraction);
+            doomfluid::Layer result;
+            int count=0;
+            for(size_t i=0;i<layers.size();++i){
+                const auto &l=layers[i];
+                if(l.plasmaChargeEnergy<0.f)continue;
+                ++count;result=l;
+                check(l.bright&&l.additive,"charge flash not fullbright additive");
+                check(i+1<layers.size()&&layers[i+1].sprite.rfind("PLSO",0)==0,
+                    "charge flash must precede physical muzzle");
+                const auto &a=l.transform,&b=layers[i+1].transform;
+                check(a.x==b.x&&a.y==b.y&&a.scaleX==b.scaleX&&a.scaleY==b.scaleY&&
+                    a.rotation==b.rotation&&a.pivotX==b.pivotX&&a.pivotY==b.pivotY,
+                    "charge flash lost interpolated muzzle transform");
+            }
+            check(count<=1,"duplicate charge flash");
+            return result;
+        };
+        check(arc().sprite.empty(),"idle plasma shows charge flash");
+        for(int profile:{0,1})for(int cap:{doomcharge::minChargeTics,doomcharge::maxChargeTics}){
+            w.reset(wp_plasma);
+            const doomfluid::PlasmaPresentation charge{profile,cap,0,true,true,1};
+            w.plasmaCharge(charge);
+            for(int tic=0;tic<24;++tic){
+                w.plasmaCharge(charge);w.plasmaCharge(charge);
+                const auto l=arc(.5f);
+                check(l.sprite==(tic%4<2?"PL1FB0":"PL1FC0"),"capped charge loop cadence changed");
+                check(l.plasmaProfile==profile,"charge lost locked profile");
+                check(arc().sprite==l.sprite,"render sampling advanced charge clock");
+                w.movement(300,.2f,3,0,false,true,tic);w.tick(wp_plasma);
+            }
+            w.plasmaCharge({profile,cap,doomcharge::recoveryTics,true,false,1});
+            w.shot(wp_plasma,1.f);
+            check(arc().sprite.empty(),"charge overlay survived release");
+            const auto firing=w.layers(1);
+            check(firing.front().sprite.rfind("PL1F",0)==0&&firing.front().plasmaProfile==profile,
+                "release lost existing locked firing artwork");
+            w.plasmaCharge(charge); // Native ready may precede cosmetic recovery.
+            check(arc().sprite=="PL1FB0","new charge did not interrupt old cosmetic flash");
+            w.tick(wp_plasma);w.tick(wp_plasma);
+            auto next=charge;next.serial=2;w.plasmaCharge(next);
+            check(arc().sprite=="PL1FB0","new serial did not restart charge loop");
+            w.plasmaCharge({});
+            check(arc().sprite.empty(),"cancel retained charge overlay");
+            w.plasmaCharge(next);w.switchWeapon(wp_pistol);w.switchWeapon(wp_plasma);
+            check(arc().sprite.empty(),"switch retained charge overlay");
+            w.plasmaCharge(next);w.reset(wp_plasma);
+            check(arc().sprite.empty(),"reset retained charge overlay");
+        }
+        w.shot(wp_plasma);
+        check(arc().sprite.empty()&&w.layers(1).front().plasmaProfile<0,
+            "ordinary plasma shot was changed by charge presentation");
+    }
     if(std::getenv("DOOM_TEST_HAND_TRACE")){doomfluid::Weapons s;s.reset(2);for(int t=0;t<30;++t){s.input(true,false);s.tick(2);for(const auto&l:s.layers(1))if(l.sprite=="MRD1I0"||l.sprite=="SHTCA0")std::cout<<t<<" "<<l.sprite<<" "<<l.transform.x<<" "<<l.transform.y<<" "<<l.transform.rotation<<"\n";}}
     std::cout<<"Fluid animation, movement, shell and glove translation tests passed\n";return 0;
 }catch(const std::exception&e){std::cerr<<e.what()<<"\n";return 1;}}

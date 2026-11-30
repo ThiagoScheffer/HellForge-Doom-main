@@ -411,19 +411,31 @@ void fluidProjectileFlight(const mobj_t &mo) {
 // The original launcher supplies its own GunFlash overlays. Do not invent a
 // second world-space trail at the muzzle (it produces an oversized fire disc).
 void fluidRocketLaunch(mobj_t *) {}
-void fluidPlasmaMuzzle(const player_t &player,const fp_presentation_t &charge) {
-    if (!player.mo || charge.age<=0) return;
-    resetFluidEffects();
-    const float energy=doom_pixel_fx::smooth(charge.age/float(charge.maximumAge));
-    const float yaw=float(player.mo->angle*(2.0*doomPi/4294967296.0)),pitch=tourpitch;
-    const float distance=14.f;
-    const float x=units(player.mo->x)+distance*std::cos(yaw)*std::cos(pitch);
-    const float y=units(player.mo->y)+distance*std::sin(yaw)*std::cos(pitch);
-    const float z=units(player.viewz)+distance*std::sin(pitch)-3.f*std::cos(pitch);
-    const auto color=plasmaEnergyColor(charge.activeProfile);
-    originalRocketParticle(x,y,z,15,true,color,2,1.25f+1.8f*energy,0,0,0,0,.18f+.72f*energy);
-    if (energy>.45f)
-        originalRocketParticle(x,y,z,15,true,color,2,.6f+energy,0,0,.12f,0,.5f);
+Image &fluidPlasmaChargeGlowImage(int profile) {
+    // Reuse Rocket Soft Glow's coverage, but supply a palette color for
+    // MODE_SCREEN|MODE_SPRITE (the world particle image uses index zero).
+    // Two private keys; the normal image cache owns/reset these resources.
+    const int key=-100000100-(profile==FP_THERMAL?1:0);
+    auto found=images.find(key);
+    if(found!=images.end())return found->second;
+    const auto color=plasmaEnergyColor(profile);
+    const auto *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
+    int index=0;float best=1e30f;
+    for(int i=0;i<256;++i){
+        float distance=0;
+        for(int c=0;c<3;++c){
+            const float delta=palette[3*i+c]-255.f*color[c];
+            distance+=delta*delta;
+        }
+        if(distance<best){best=distance;index=i;}
+    }
+    const auto &mask=mask_glpart;
+    std::vector<byte> pixels(mask.w*mask.h*2);
+    for(int i=0;i<mask.w*mask.h;++i){
+        pixels[2*i]=static_cast<byte>(index);
+        pixels[2*i+1]=mask.alpha[i];
+    }
+    return images.emplace(key,upload(mask.w,mask.h,pixels.data())).first->second;
 }
 static void fluidIonBolt(std::array<float,3> from,std::array<float,3> to,unsigned seed,int segments) {
     resetFluidEffects();

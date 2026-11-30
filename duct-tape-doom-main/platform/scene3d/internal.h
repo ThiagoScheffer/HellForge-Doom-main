@@ -384,7 +384,7 @@ bool combatHeadSprayHandled(const mobj_t *target,const mobj_t *source);
 void combatElemental(mobj_t*,int);
 void fluidIonArc(const mobj_t *from,const mobj_t *to);
 void fluidIonBody(const mobj_t &actor);
-void fluidPlasmaMuzzle(const player_t &player,const fp_presentation_t &charge);
+Image &fluidPlasmaChargeGlowImage(int profile);
 Image &charredImage(Image&,int,int&);
 Image &plasmaEnergyImage(Image &source,int profile,int &key);
 Image &burningWoodImage(Image &source,int sourceKey,unsigned stage,unsigned frame,int &key);
