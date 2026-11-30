@@ -13,6 +13,9 @@ void Resample_Init(void);
 float Resample_At(const unsigned char *data, int length, double position, int mode);
 /* Interleaved floating-point samples from OGG/WAV mod resources. */
 float Resample_Float(const float *data,int length,int channels,int channel,double position,int mode);
+/* Circular interleaved PCM. Position must be in [0,length); all taps wrap.
+   Ordinary one-shot interpolation remains zero-padded. */
+float Resample_FloatLoop(const float *data,int length,int channels,int channel,double position,int mode);
 /* The same over floats. */
 float Resample_AtFloat(const float *data, int length, double position, int mode);
 /* How far either side of a position the readings look, in samples. */

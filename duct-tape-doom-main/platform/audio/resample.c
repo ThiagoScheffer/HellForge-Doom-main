@@ -38,6 +38,37 @@ float Resample_Float(const float *data,int length,int channels,int channel,doubl
     return float_at(data,length,channels,channel,i);
 }
 
+static float float_loop_at(const float *data,int length,int channels,int channel,int i)
+{
+    if(i<0 || i>=length) { i%=length; if(i<0)i+=length; }
+    return data[i*channels+channel];
+}
+float Resample_FloatLoop(const float *data,int length,int channels,int channel,double position,int mode)
+{
+    if(!data || length<=0 || channels<=0 || channel<0 || channel>=channels ||
+       !(position>=0 && position<length)) return 0;
+    const int i=(int)position;
+    const float f=(float)(position-i);
+    if(mode==RESAMPLE_SMOOTH) {
+        const float a=float_loop_at(data,length,channels,channel,i-1), b=float_loop_at(data,length,channels,channel,i);
+        const float c=float_loop_at(data,length,channels,channel,i+1), d=float_loop_at(data,length,channels,channel,i+2);
+        return b+0.5f*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a)));
+    }
+    if(mode==RESAMPLE_CLEAN) {
+        const float *taps=kernel[(int)(f*PHASES+0.5f)];
+        const int first=i-(TAPS/2-1);
+        float sum=0;
+        if(first>=0 && first+TAPS<=length) {
+            const float *p=data+first*channels+channel;
+            for(int t=0;t<TAPS;++t)sum+=p[t*channels]*taps[t];
+        } else {
+            for(int t=0;t<TAPS;++t)sum+=float_loop_at(data,length,channels,channel,first+t)*taps[t];
+        }
+        return sum;
+    }
+    return data[i*channels+channel];
+}
+
 void Resample_Init(void)
 {
     for (int p = 0; p <= PHASES; ++p)

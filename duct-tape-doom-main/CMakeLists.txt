@@ -512,6 +512,26 @@ if(DOOM_BUILD_SDL)
     endfunction()
     # Sound in the map for the SDL mixer: room reverb, muffling, the map reads they share, sample playback,
     # and the made-up sounds: impacts and the ambience read from the map's textures.
+    # Native HELLFORGE WAVs are source assets; generate a private byte table
+    # in the build tree, and rebuild it whenever either WAV changes.
+    set(HELLFORGE_SOUND_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/assets/hellforgesounds/plasma")
+    set(HELLFORGE_SOUND_DATA "${CMAKE_CURRENT_BINARY_DIR}/generated/hellforge_sounds_data.inc")
+    add_custom_command(OUTPUT "${HELLFORGE_SOUND_DATA}"
+        COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${HELLFORGE_SOUND_DATA}"
+            "-DASSET_DIR=${HELLFORGE_SOUND_ASSETS}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedHellforgeSounds.cmake"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedHellforgeSounds.cmake"
+            "${HELLFORGE_SOUND_ASSETS}/PlasmaChargeLoop.wav"
+            "${HELLFORGE_SOUND_ASSETS}/PlasmaChargeFiring.wav"
+        VERBATIM)
+    add_library(doom_native_sounds STATIC platform/native_sounds.cpp "${HELLFORGE_SOUND_DATA}")
+    target_include_directories(doom_native_sounds PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_compile_features(doom_native_sounds PRIVATE cxx_std_17)
+    target_link_libraries(doom_native_sounds PUBLIC doom_mod_archive)
+    function(hellforge_native_audio target)
+        target_compile_definitions(${target} PRIVATE HELLFORGE_NATIVE_AUDIO)
+        target_link_libraries(${target} PRIVATE doom_native_sounds)
+    endfunction()
     set(DOOM_AUDIO_SOURCES platform/audio/map.c platform/audio/occlusion.c platform/audio/resample.c platform/audio/reverb.c platform/audio/room.c platform/audio/beyond.c platform/audio/relief.c platform/audio/flyby.c
         platform/audio/treble.c platform/audio/made_bank.c platform/audio/ambience.c platform/audio/ambience_map.c platform/audio/ambience_voices.c platform/audio/acoustic_graph.c platform/audio/steps.c
         platform/audio/impact_synth.c platform/audio/spark_synth.c platform/audio/glass_synth.c platform/audio/fracture_synth.c platform/audio/step_synth.c
@@ -521,6 +541,7 @@ if(DOOM_BUILD_SDL)
         platform/i_sdl_sound.c platform/i_music.c platform/audio/mixer_music.c platform/i_singleplayer.c ${DOOM_AUDIO_SOURCES}
         platform/i_portable_system.c platform/wad_probe.c)
     target_link_libraries(doom PRIVATE doom_game SDL3::SDL3 doom_music doom_mod_archive)
+    hellforge_native_audio(doom)
     if(WIN32)
         target_link_libraries(doom PRIVATE ws2_32)
     endif()
@@ -591,12 +612,22 @@ if(DOOM_BUILD_SDL)
             target_link_libraries(doom-movement-audio-tests PRIVATE m)
         endif()
         add_test(NAME movement-audio-routing COMMAND doom-movement-audio-tests)
+        add_executable(doom-native-plasma-audio-tests tests/native_plasma_audio.cpp platform/audio/resample.c)
+        target_compile_features(doom-native-plasma-audio-tests PRIVATE cxx_std_17)
+        target_link_libraries(doom-native-plasma-audio-tests PRIVATE doom_native_sounds)
+        if(NOT WIN32)
+            target_link_libraries(doom-native-plasma-audio-tests PRIVATE m)
+        endif()
+        add_test(NAME native-plasma-audio COMMAND doom-native-plasma-audio-tests)
         function(doom_add_smoke target game renderer)
             add_executable(${target} ${ARGN} platform/i_sdl_video.c
                 platform/i_sdl_sound.c platform/i_music.c platform/audio/mixer_music.c platform/i_singleplayer.c ${DOOM_AUDIO_SOURCES}
                 platform/i_portable_system.c)
             target_compile_definitions(${target} PRIVATE DOOM_TEST_DRIVER)
             target_link_libraries(${target} PRIVATE ${game} SDL3::SDL3 doom_music doom_mod_archive)
+            if(game STREQUAL "doom_game")
+                hellforge_native_audio(${target})
+            endif()
             if(WIN32)
                 target_link_libraries(${target} PRIVATE ws2_32)
             endif()

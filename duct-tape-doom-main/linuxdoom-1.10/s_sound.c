@@ -42,6 +42,7 @@ rcsid[] = "$Id: s_sound.c,v 1.6 1997/02/03 22:45:12 b1 Exp $";
 
 #include "doomdef.h"
 #include "p_local.h"
+#include "p_fluid_plasma.h"
 
 #include "doomstat.h"
 int (*S_WeaponSound)(int,int,int,int,int,int) = NULL;
@@ -555,6 +556,9 @@ void S_StopSound(void *origin)
 //
 void S_PauseSound(void)
 {
+    /* Native charge effects are not music channels. Stop even when the
+       game loop stops updating audio state during pause. */
+    if (I_FluidPlasmaStopSound) I_FluidPlasmaStopSound(0);
     if (mus_playing && !mus_paused)
     {
 	I_PauseSong(mus_playing->handle);

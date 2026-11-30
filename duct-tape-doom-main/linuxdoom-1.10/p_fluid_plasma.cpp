@@ -19,6 +19,8 @@ int p_fluid_plasma_profile = 2, key_plasma_profile = 0;
 int p_fluid_plasma_hud = 1, p_fluid_plasma_fx = 1;
 int p_fluid_plasma_sound = 1, p_fluid_plasma_pixels = 1;
 void (*R_FluidPlasmaPresentation)(const player_t *);
+int (*I_FluidPlasmaReleaseSound)(void) = nullptr;
+void (*I_FluidPlasmaStopSound)(int) = nullptr;
 
 namespace {
 using namespace doomcharge;
@@ -78,6 +80,7 @@ void P_FluidPlasmaCancel(player_t *player) {
     const bool active=charge.phase!=Phase::Idle;
     cancel(charge);
     P_FluidPlasmaClearInput();
+    if (active && I_FluidPlasmaStopSound) I_FluidPlasmaStopSound(0);
     if (active && R_FluidPlasmaPresentation) R_FluidPlasmaPresentation(nullptr);
 }
 void P_FluidPlasmaLevelChanged(void) {
@@ -87,6 +90,7 @@ void P_FluidPlasmaLevelChanged(void) {
         state.charge.selected = profile;
     }
     P_FluidPlasmaClearInput();
+    if (I_FluidPlasmaStopSound) I_FluidPlasmaStopSound(1);
     if (R_FluidPlasmaPresentation) R_FluidPlasmaPresentation(nullptr);
 }
 void P_FluidPlasmaReset(void) {

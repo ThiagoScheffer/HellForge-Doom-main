@@ -33,6 +33,11 @@
 #include "../assets/toasty/voice.h"
 #include "../assets/arena/voices.h"
 #include <SDL3/SDL.h>
+#ifdef HELLFORGE_NATIVE_AUDIO
+#include "p_fluid_plasma.h"
+#include "native_sounds.h"
+extern boolean paused, menuactive;
+#endif
 
 #define OUTPUT_RATE 44100
 #define MIX_CHANNELS 32
@@ -150,6 +155,91 @@ static void gains(mix_channel_t *channel, float volume, int separation, int pitc
     Treble_Tune(&channel->treble, (float)(0.5 * channel->step * OUTPUT_RATE), OUTPUT_RATE);
 }
 
+#ifdef HELLFORGE_NATIVE_AUDIO
+/* One private voice: no channel stealing, no allocation or game state access
+   from the audio thread. All game-thread writes use the SDL stream lock. */
+#define PLASMA_ATTACK_FRAMES (OUTPUT_RATE * 15 / 1000)
+#define PLASMA_RELEASE_FRAMES (OUTPUT_RATE * 20 / 1000)
+static struct {
+    hf_sound_view sample;
+    double position, step, target_step;
+    float gain, target_gain, gain_delta;
+    int ramp_left, active;
+    unsigned serial;
+} plasma_voice;
+static hf_sound_view plasma_loop, plasma_firing;
+static void plasma_gain(float target, int frames)
+{
+    if (target == plasma_voice.target_gain) return;
+    plasma_voice.target_gain = target;
+    plasma_voice.ramp_left = frames;
+    plasma_voice.gain_delta = (target - plasma_voice.gain) / frames;
+}
+static void mix_plasma_charge(float *buffer, int count)
+{
+    if (!plasma_voice.active) return;
+    const hf_sound_view *s = &plasma_voice.sample;
+    const double pitch_glide = 1.0 - exp(-1.0 / (0.015 * OUTPUT_RATE));
+    for (int i=0;i<count;++i) {
+        if (plasma_voice.ramp_left > 0) {
+            plasma_voice.gain += plasma_voice.gain_delta;
+            if (--plasma_voice.ramp_left == 0) plasma_voice.gain = plasma_voice.target_gain;
+        }
+        if (plasma_voice.target_gain == 0 && plasma_voice.ramp_left == 0) {
+            plasma_voice.active = 0;
+            break;
+        }
+        plasma_voice.step += (plasma_voice.target_step-plasma_voice.step)*pitch_glide;
+        float l=Resample_FloatLoop(s->pcm,s->frames,s->channels,0,plasma_voice.position,RESAMPLE_CLEAN);
+        float r=s->channels==2?Resample_FloatLoop(s->pcm,s->frames,2,1,plasma_voice.position,RESAMPLE_CLEAN):l;
+        buffer[2*i] += l*plasma_voice.gain;
+        buffer[2*i+1] += r*plasma_voice.gain;
+        plasma_voice.position += plasma_voice.step;
+        if (plasma_voice.position >= s->frames)
+            plasma_voice.position = fmod(plasma_voice.position,(double)s->frames);
+    }
+}
+static void stop_plasma_charge(int immediate)
+{
+    if (!stream) return;
+    SDL_LockAudioStream(stream);
+    if (immediate) memset(&plasma_voice,0,sizeof plasma_voice);
+    else if (plasma_voice.active) plasma_gain(0,PLASMA_RELEASE_FRAMES);
+    SDL_UnlockAudioStream(stream);
+}
+static void update_plasma_charge(void)
+{
+    fp_presentation_t charge;
+    const player_t *player=&players[consoleplayer];
+    const int volume=SDL_clamp(snd_SfxVolume,0,15);
+    if (!plasma_loop.pcm || !p_fluid_plasma_sound || !volume || gamestate!=GS_LEVEL ||
+        paused || menuactive || player->pendingweapon!=wp_nochange ||
+        !P_FluidPlasmaPresentation(player,&charge) || charge.phase!=FP_CHARGING) {
+        /* Hard mute on explicit sound disable or zero master volume; otherwise
+           a short fade avoids clicks. Resume a paused charge with a new attack. */
+        stop_plasma_charge(!p_fluid_plasma_sound || !volume || gamestate!=GS_LEVEL);
+        return;
+    }
+    float e=charge.maximumAge>0?SDL_clamp(charge.age/(float)charge.maximumAge,0.f,1.f):0.f;
+    e=e*e*(3.f-2.f*e);
+    const float gain=SFX_GAIN*(volume/15.f)*(.25f+.45f*e);
+    const double pitch=(charge.activeProfile==FP_THERMAL?96.:112.)+24.*e;
+    const double step=plasma_loop.rate/(double)OUTPUT_RATE*pow(2.,(pitch-128.)/64.);
+    SDL_LockAudioStream(stream);
+    if (!plasma_voice.active || plasma_voice.serial!=charge.serial) {
+        memset(&plasma_voice,0,sizeof plasma_voice);
+        plasma_voice.sample=plasma_loop;
+        plasma_voice.active=1;
+        plasma_voice.serial=charge.serial;
+        plasma_voice.step=step;
+    }
+    plasma_voice.target_step=step;
+    plasma_gain(gain,PLASMA_ATTACK_FRAMES);
+    SDL_UnlockAudioStream(stream);
+}
+static int play_plasma_release(void);
+#endif
+
 static void audio(void *userdata, SDL_AudioStream *output, int additional, int total)
 {
     (void)userdata; (void)total;
@@ -201,6 +291,9 @@ static void audio(void *userdata, SDL_AudioStream *output, int additional, int t
                 channel->position += channel->step;
             }
         }
+#ifdef HELLFORGE_NATIVE_AUDIO
+        mix_plasma_charge(buffer,count);
+#endif
         /* Ambience ducks under what the effects play, then fades back. */
         float peak = 0;
         for (int i = 0; i < 2 * count; ++i) peak = SDL_max(peak, fabsf(buffer[i]));
@@ -286,6 +379,13 @@ void I_InitSound(void)
     Resample_Init();
     stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, audio, NULL);
     if (!stream) { fprintf(stderr, "Audio unavailable: %s\n", SDL_GetError()); return; }
+#ifdef HELLFORGE_NATIVE_AUDIO
+    NativeSounds_Init();
+    NativeSounds_Get(HF_SOUND_PLASMA_LOOP,&plasma_loop);
+    NativeSounds_Get(HF_SOUND_PLASMA_FIRING,&plasma_firing);
+    I_FluidPlasmaReleaseSound=play_plasma_release;
+    I_FluidPlasmaStopSound=stop_plasma_charge;
+#endif
     SDL_ResumeAudioStreamDevice(stream);
     Game_TraceShots(shot_traced);
     fprintf(stderr, "SDL sound output ready.\n");
@@ -293,7 +393,17 @@ void I_InitSound(void)
 void I_ShutdownSound(void)
 {
     Game_TraceShots(NULL);
+#ifdef HELLFORGE_NATIVE_AUDIO
+    I_FluidPlasmaReleaseSound=NULL;
+    I_FluidPlasmaStopSound=NULL;
+#endif
     SDL_DestroyAudioStream(stream); stream = NULL;
+#ifdef HELLFORGE_NATIVE_AUDIO
+    memset(&plasma_voice,0,sizeof plasma_voice);
+    memset(&plasma_loop,0,sizeof plasma_loop);
+    memset(&plasma_firing,0,sizeof plasma_firing);
+    NativeSounds_Clear();
+#endif
     memset(channels,0,sizeof(channels));S_WeaponSound=NULL;ModSounds_Clear();
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
@@ -306,6 +416,9 @@ void I_UpdateSound(void)
 {
     static int measured = -1, ambient = -1;
     if (!stream) return;
+#ifdef HELLFORGE_NATIVE_AUDIO
+    update_plasma_charge();
+#endif
     if (gametic != ambient)
     {
         ambient = gametic;
@@ -435,6 +548,18 @@ static int start_sample(sample_t sample, float volume, int separation, int pitch
     SDL_UnlockAudioStream(stream);
     return handle;
 }
+#ifdef HELLFORGE_NATIVE_AUDIO
+static int play_plasma_release(void)
+{
+    stop_plasma_charge(0);
+    if (!stream || !p_fluid_plasma_sound || !plasma_firing.pcm) return 0;
+    const int volume=SDL_clamp(snd_SfxVolume,0,15);
+    if (!volume) return 1; /* Explicit mute, not a missing resource. */
+    const sample_t sample={NULL,plasma_firing.frames,plasma_firing.rate,
+                          plasma_firing.pcm,plasma_firing.channels};
+    return start_sample(sample,volume*.85f,128,128,OCCLUSION_OPEN_HZ,0,.4f,1,0,0)!=0;
+}
+#endif
 int I_StartSound(int id,int volume,int separation,int pitch,int priority)
 {
     (void)priority;

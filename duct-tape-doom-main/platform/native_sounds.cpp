@@ -1,0 +1,37 @@
+#include "native_sounds.h"
+#include "mod_audio.h"
+#include "hellforge_sounds_data.inc"
+#include <array>
+#include <cstdio>
+#include <exception>
+
+namespace {
+std::array<doommod::Audio, HF_SOUND_COUNT> sounds;
+bool initialized = false;
+void load(int id, const unsigned char *data, size_t size, const char *name) {
+    try {
+        sounds[id] = doommod::decodeAudio(std::vector<std::uint8_t>(data, data + size));
+    } catch (const std::exception &e) {
+        std::fprintf(stderr, "Native sound %s: %s\n", name, e.what());
+    }
+}
+}
+extern "C" void NativeSounds_Init(void) {
+    if (initialized) return;
+    initialized = true;
+    load(HF_SOUND_PLASMA_LOOP, PlasmaChargeLoop, sizeof PlasmaChargeLoop, "PlasmaChargeLoop");
+    load(HF_SOUND_PLASMA_FIRING, PlasmaChargeFiring, sizeof PlasmaChargeFiring, "PlasmaChargeFiring");
+}
+extern "C" int NativeSounds_Get(int id, hf_sound_view *out) {
+    if (!out) return 0;
+    *out = {};
+    if (id < 0 || id >= HF_SOUND_COUNT) return 0;
+    const auto &s = sounds[id];
+    if (s.pcm.empty() || s.channels < 1 || s.channels > 2 || s.rate <= 0) return 0;
+    *out = {s.pcm.data(), s.frames(), s.rate, s.channels};
+    return 1;
+}
+extern "C" void NativeSounds_Clear(void) {
+    for (auto &s : sounds) s = {};
+    initialized = false;
+}

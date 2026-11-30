@@ -58,6 +58,11 @@ extern int p_fluid_plasma_fx;
 extern int p_fluid_plasma_sound;
 extern int p_fluid_plasma_pixels;
 
+/* Optional native audio hooks. Release returns nonzero when the normal
+   projectile launch sound must be skipped (including intentional mute). */
+extern int (*I_FluidPlasmaReleaseSound)(void);
+extern void (*I_FluidPlasmaStopSound)(int immediate);
+
 int P_FluidPlasmaEnabled(void);
 
 int P_FluidPlasmaOwnsAlt(

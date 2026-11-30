@@ -103,11 +103,15 @@ void updateFluidPlasmaPresentation(const player_t *player) {
     if (snapshot.phase==FP_CHARGING && snapshot.serial!=chargeSerial) {
         chargeSerial=snapshot.serial;
         full=false;
+#ifndef HELLFORGE_NATIVE_AUDIO
         if (p_fluid_plasma_sound) playFluidSound("PlasmaChargeStart",72);
+#endif
     }
     if (snapshot.phase==FP_CHARGING && snapshot.age==snapshot.maximumAge && !full) {
         full=true;
+#ifndef HELLFORGE_NATIVE_AUDIO
         if (p_fluid_plasma_sound) playFluidSound("PlasmaChargeReady",84);
+#endif
     }
 }
 void updateFluidAmmoPresentation(const player_t *player) {
@@ -139,7 +143,9 @@ void fluidWeaponShot(mobj_t*origin,int weapon,int flash) {
         if (weapon==wp_plasma && P_FluidPlasmaPresentation(origin->player,&plasma) && plasma.phase==FP_RECOVERY) {
             strength=std::min(1.f,.65f+.35f*plasma.chargePercent/100.f);
             fluidAnimation.plasmaCharge(plasmaWeaponPresentation(plasma));
+#ifndef HELLFORGE_NATIVE_AUDIO
             if (p_fluid_plasma_sound) playFluidSound("PlasmaChargeRelease",92);
+#endif
         }
         fluidAnimation.shot(weapon,strength,P_FluidAmmoUsingSlug(origin->player)?FA_SLUG:FA_BUCKSHOT);
         if(weapon==wp_pistol)fluidAnimation.ammoEmpty(players[displayplayer].ammo[am_clip]==0);

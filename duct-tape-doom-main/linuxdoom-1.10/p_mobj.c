@@ -42,6 +42,7 @@ rcsid[] = "$Id: p_mobj.c,v 1.5 1997/02/03 22:45:12 b1 Exp $";
 #include "p_encounter.h"
 #include "p_solid.h"
 #include "p_fluid.h"
+#include "p_fluid_plasma.h"
 #include "p_acid.h"
 #include "p_hazard.h"
 #include "p_incendiary.h"
@@ -1166,7 +1167,10 @@ static void P_SpawnPlayerMissileCore(mobj_t *source, mobjtype_t type, const stru
     if (shot) P_WeakpointChargedPlasmaSpawn(th, source, shot);
     else P_WeakpointProjectileSpawn(th,source,type==MT_ROCKET?WP_ROCKET_DIRECT:type==MT_PLASMA?WP_PLASMA_DIRECT:type==MT_BFG?WP_BFG_DIRECT:WP_OTHER);
     Arcade_TrackProjectile(th);
-    if (th->info->seesound)
+    /* Only a confirmed charged discharge may replace its launch sound.
+       Normal shots and all non-native backends retain the original path. */
+    const int nativeSound = shot && I_FluidPlasmaReleaseSound && I_FluidPlasmaReleaseSound();
+    if (!nativeSound && th->info->seesound)
 	S_StartSound (th, th->info->seesound);
 
     th->angle = an;
