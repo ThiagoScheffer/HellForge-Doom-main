@@ -251,6 +251,8 @@ extern float sunLevel;
 extern std::array<float,3> sunTint;
 extern float sunAzimuth[2];
 extern float sunDirection[3];
+// Keep in sync with globalSunDirectScale in shaders/world/sector_light.glsl.
+constexpr float globalSunDirectScale=0.35f;
 // The sky sun shares the baked world direction; its glow comes from the
 // brightness of the sky texture around it (a dark sky shows only a hint).
 extern float sunYaw,sunGlow;
@@ -271,6 +273,7 @@ int sunCell(const BakeMap &map,size_t i,const float direction[3]);
 void sunStrip(const BakeMap &map,const BakeStrip &strip,const float direction[3]);
 void bakeSun();
 float packOutdoor(const sector_t *sector,float *enclosed=nullptr,float *floor=nullptr);
+float sunVisibilityAt(float x,float y);
 float sunLightAt(float x,float y,const sector_t *sector,float light);
 float seamLightAt(float x,float y,const sector_t *sector,float fallback);
 
@@ -359,6 +362,7 @@ struct SpriteLighting {
     float ambient;
     std::array<float,3> pulse;
     unsigned lampTint;
+    float sunVisibility;
 };
 SpriteLighting spriteLightingAt(float x,float y,float z,const sector_t *sector);
 std::array<float,3> spriteIllumination(const SpriteLighting &light,const Uniforms &camera);

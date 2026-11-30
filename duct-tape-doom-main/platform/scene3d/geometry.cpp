@@ -741,7 +741,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         std::array<float, 3> pulse{}, beam{};
         dynamicThingLight(x, y, z, pulse, beam);
         addSpriteLight(pulse, baked, beam, ambient);
-        return {ambient, pulse, packedLampTint(statics, ambient)};
+        return {ambient, pulse, packedLampTint(statics, ambient), sector ? sunVisibilityAt(x,y) : 0.0f};
     }
     std::array<float, 3> spriteIllumination(const SpriteLighting &light, const Uniforms &camera)
     {
@@ -749,8 +749,9 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         for (int c = 0; c < 3; ++c)
         {
             const float tint = ((light.lampTint >> (8 * c)) & 255u) / 255.f;
+            const float directSun=light.sunVisibility*camera.sun[3]*globalSunDirectScale;
             result[c] = camera.effects[2] == 0
-                ? std::clamp(light.ambient * tint + light.pulse[c] + camera.flashlightTint[c], 0.f, 2.2f)
+                ? std::clamp(light.ambient * tint + light.pulse[c] + camera.flashlightTint[c] + camera.sun[c]*directSun, 0.f, 2.2f)
                 : 1.f;
         }
         return result;
@@ -767,6 +768,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
     struct ThingLighting : ActorPresentation
     {
         std::array<float, 3> pulse{}, beam{}, baked{};
+        float sunVisibility=0;
         ShadowLights shadows;
         StaticSample statics;
     };
@@ -779,6 +781,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         v.beam = {};
         v.shadows = {};
         v.statics = {};
+        v.sunVisibility=sunVisibilityAt(v.x,v.y);
         const float centerZ = v.z + units(v.thing->height) * 0.5f;
         dynamicThingLight(v.x, v.y, centerZ, v.pulse, v.beam, &v.shadows, v.thing, v.z);
         v.baked = bakedLightAt(v.x, v.y, centerZ, &sectors[v.sector], &v.statics);
@@ -1119,6 +1122,13 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             pulse = baked;
         else
             addSpriteLight(pulse, baked, beamLight, light);
+        // Detail sprites apply the same sunlight per pixel from their
+        // silhouette normals in sprite_light.glsl. Flat sprites have no
+        // usable normal map, so give them a bounded exposure contribution.
+        if (!(mode & MODE_RELIT) && !(death.frame & FF_FULLBRIGHT)) {
+            const float directSun=lit.sunVisibility*camera.sun[3]*globalSunDirectScale;
+            for(int c=0;c<3;++c)pulse[c]+=camera.sun[c]*directSun;
+        }
         unsigned packedStatics = 0;
         float towards = std::sqrt(statics.towards[0] * statics.towards[0] + statics.towards[1] * statics.towards[1] + statics.towards[2] * statics.towards[2]);
         if (bakeOnlyActive && (mode & MODE_RELIT) && statics.amount > 0 && towards > 1e-6f)
@@ -1130,6 +1140,10 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         if (death.frame & FF_FULLBRIGHT)
             pulse = {};
         unsigned tint = death.frame & FF_FULLBRIGHT ? 0xFFFFFFFFu : packedLampTint(statics, light);
+        // Sprite lampTint alpha is unused by the sprite emission path; carry
+        // the cheap floor-bake sun visibility for the per-pixel relit path.
+        const float spriteSunVisibility=(death.frame & FF_FULLBRIGHT)?0.0f:lit.sunVisibility;
+        tint=(tint&0x00FFFFFFu)|((unsigned)std::lround(std::clamp(spriteSunVisibility,0.0f,1.0f)*255.0f)<<24);
         // MODE_GROUNDED: grounding darkens the feet of things that rest on the floor.
         // Sprites have no sun map, so vSun carries strength and height above floor.
         float lift = units(thing->z - thing->floorz) + (posed ? pose.lift : 0), grounding = 1 - lift / 32;
@@ -1291,7 +1305,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                     batch[n].blue = pulse[2];
                     batch[n].statics = packedStatics;
                     batch[n].lampTint = tint;
-                    if(ragdoll&&P_CombatCharred(thing)){batch[n].light*=.22f;batch[n].red=batch[n].green=batch[n].blue=0;batch[n].lampTint=0xFF383838u;}
+                    if(ragdoll&&P_CombatCharred(thing)){batch[n].light*=.22f;batch[n].red=batch[n].green=batch[n].blue=0;batch[n].lampTint=(batch[n].lampTint&0xFF000000u)|0x00383838u;}
                     if(contactLava) {
                         const float charAmount=std::min(1.f,consumed*2.f);
                         batch[n].light*=1.f-.76f*charAmount;

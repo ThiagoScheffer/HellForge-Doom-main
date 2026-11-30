@@ -63,9 +63,13 @@ void findGlassWindows() {
 }
 
 void hashGlassBakeInputs(BakeKeyHash &hash) {
+    // The projected pane light depends on whether the sun is enabled, its
+    // complete world-space direction, and the source's color/intensity.
+    hash.value(settings.sun);
+    hash.value(sunLevel);
+    hash.fields(sunDirection[0],sunDirection[1],sunDirection[2],sunTint[0],sunTint[1],sunTint[2]);
     hash.length(glassWindows.size());
     if(glassWindows.empty())return;
-    hash.value(sunElevation);
     const byte *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
     hash.blob(palette,256*3);
     std::map<const Image *,uint64_t> materials;
@@ -86,24 +90,31 @@ void hashGlassBakeInputs(BakeKeyHash &hash) {
 }
 
 void addGlassLight(const BakeMap &map,int sector,float x,float y,float z,const float normal[3],float out[3]) {
-    if(glassWindows.empty())return;
+    if(!settings.sun||sunLevel<=0||glassWindows.empty())return;
     const byte *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
-    float across=std::cos(sunElevation),up=std::sin(sunElevation);
+    const float *sun=sunDirection; // From the receiver toward the global sun.
     for(const GlassWindow &w:glassWindows) {
-        float depth=(x-w.ax)*w.nx+(y-w.ay)*w.ny,along=(x-w.ax)*w.ux+(y-w.ay)*w.uy;
-        if(depth<=1||depth>glassReach||along<=0||along>=w.length)continue;
-        // The light falls along (n*across, -up): back toward the window it
-        // rises depth*up/across by the time it meets the wall.
-        float facing=-(normal[0]*w.nx+normal[1]*w.ny)*across+normal[2]*up;
-        float length=depth/across,height=z+length*up;
-        if(facing<=0||height<=w.bottom||height>=w.top)continue;
-        float toward[3]={-w.nx*across,-w.ny*across,up};BakeHit hit;
-        if(traceRay(map,sector,x,y,z,toward,length+2,SkyCeiling::open,&hit))continue;
+        float depth=(x-w.ax)*w.nx+(y-w.ay)*w.ny;
+        if(depth<=1||depth>glassReach)continue;
+        // w.n points into the room. The sun must lie on the opposite side of
+        // the pane, and the ray from this sample toward the sun must hit this
+        // exact window. Oblique sunlight shifts the pane intersection along it.
+        float outward=-(sun[0]*w.nx+sun[1]*w.ny);
+        if(outward<=0.001f)continue;
+        float distance=depth/outward;
+        if(distance>glassReach)continue;
+        float along=(x-w.ax)*w.ux+(y-w.ay)*w.uy+
+                    distance*(sun[0]*w.ux+sun[1]*w.uy);
+        float height=z+distance*sun[2];
+        float facing=normal[0]*sun[0]+normal[1]*sun[1]+normal[2]*sun[2];
+        if(facing<=0||along<=0||along>=w.length||height<=w.bottom||height>=w.top)continue;
+        BakeHit hit;
+        if(traceRay(map,sector,x,y,z,sun,distance+2,SkyCeiling::open,&hit))continue;
         if(hit.kind!=BakeHit::wall||hit.line!=w.line||hit.part!=w.part||hit.sector!=w.sector)continue;
         // The panes over a disc on the glass (a golden-angle spiral); off the
         // window the disc sees wall, which lets no light through.
         const Image &image=*w.image;
-        float radius=length*glassSpread,seen[3]={};
+        float radius=distance*glassSpread,seen[3]={};
         int samples=radius<0.75f?1:16;
         for(int k=0;k<samples;++k) {
             float r=samples>1?radius*std::sqrt((k+0.5f)/samples):0,a=k*2.39996323f;
@@ -116,8 +127,9 @@ void addGlassLight(const BakeMap &map,int sector,float x,float y,float z,const f
             const byte *rgb=palette+image.pixels[2*texel]*3;
             for(int c=0;c<3;++c)seen[c]+=rgb[c]/255.0f*image.emission[texel]/255.0f;
         }
-        float fade=1-depth/glassReach,amount=glassStrength*facing*fade/samples;
-        for(int c=0;c<3;++c)out[c]+=seen[c]*amount;
+        float fade=1-distance/glassReach;
+        float amount=glassStrength*facing*fade*sunLevel/samples;
+        for(int c=0;c<3;++c)out[c]+=seen[c]*amount*sunTint[c];
     }
 }
 void glassLightShutdown() {glassWindows.clear();}

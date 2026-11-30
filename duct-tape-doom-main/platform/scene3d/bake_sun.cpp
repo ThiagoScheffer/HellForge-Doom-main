@@ -294,14 +294,22 @@ float packOutdoor(const sector_t *sector,float *enclosed,float *floor) {
     if(floor)*floor=light*e;
     return 1+std::round(e*255)+std::round(light*e*255)/256;
 }
+// The floor visibility bake is also the inexpensive exposure estimate for
+// sprites and objects. It already traces through windows and sky openings;
+// using it avoids per-actor ray tracing every frame. Tall actors inherit the
+// floor sample, a deliberate approximation until a height-aware actor grid is warranted.
+float sunVisibilityAt(float x,float y) {
+    if(!settings.sun||sunLevel<=0||contactCells.empty()||mapWidth<=0||mapHeight<=0)return 0;
+    int cx=std::clamp((int)std::floor((x-mapOrigin[0])/mapCell),0,mapWidth-1);
+    int cy=std::clamp((int)std::floor((y-mapOrigin[1])/mapCell),0,mapHeight-1);
+    return contactCells[4*((size_t)cy*mapWidth+cx)+2]/255.0f;
+}
 // CPU twin of the shader's sunLight on floors, for sprites and the weapon.
 // Under a sky, shadow drops light steps outdoors while an enclosed opening
 // lights like indoors, blended by its enclosure.
 float sunLightAt(float x,float y,const sector_t *sector,float light) {
     if(!settings.sun||sunLevel<=0||contactCells.empty())return light;
-    int cx=std::clamp((int)std::floor((x-mapOrigin[0])/mapCell),0,mapWidth-1);
-    int cy=std::clamp((int)std::floor((y-mapOrigin[1])/mapCell),0,mapHeight-1);
-    float visible=contactCells[4*((size_t)cy*mapWidth+cx)+2]/255.0f;
+    float visible=sunVisibilityAt(x,y);
     float lifted=light+std::round(std::max(0.0f,sunLevel-light)*visible*16)/16;
     if(sector->ceilingpic!=skyflatnum)return lifted;
     float enclosed,floor;packOutdoor(sector,&enclosed,&floor);

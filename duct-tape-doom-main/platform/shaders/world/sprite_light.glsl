@@ -74,4 +74,19 @@ void billboardLight(vec4 color,inout vec3 pulse,inout vec3 specular) {
         }
     }
     pulse+=max(shaped,-0.6*tint);
+    // Sprite lampTint alpha carries the floor-bake sun visibility. Detail
+    // sprites have silhouette normals, so apply the same directional sun
+    // response as world surfaces without tracing a ray for every actor.
+    float sunVisibility=unpackUnorm4x8(vLampTint).a;
+    if(c.sun.w>0.0&&sunVisibility>0.0) {
+        vec3 sunDirection=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
+        float facing=max(dot(n,sunDirection),0.0);
+        float directSun=c.sun.w*globalSunDirectScale*sunVisibility*facing;
+        pulse+=c.sun.rgb*directSun;
+        if(wetSprite&&directSun>0.0) {
+            float highlight=pow(saturate(dot(n,normalize(sunDirection+view))),24.0);
+            highlight=highlight>0.5?1.0:highlight>0.2?0.5:0.0;
+            specular+=wetColor*c.sun.rgb*directSun*highlight*0.8;
+        }
+    }
 }

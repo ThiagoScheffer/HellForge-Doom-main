@@ -77,6 +77,26 @@ void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool g
     // in two hard steps, so a flat splat never lights up as a whole.
     bool wet=blood&&vTint.r>0.0;
     vec3 wetColor=wet?(vTint.g<0.0?vec3(1):texelFetch(paletteLUT,ivec3(round(saturate(color.rgb*1.8+0.04)*31.0)),0).rgb):vec3(0);
+    // The global sun is directional just like a distant area light: its
+    // visibility comes from the sun bake and its highlight follows the
+    // material's bumped normal, gloss and roughness. Keep this outside the
+    // local-lamp overload budget; there is only one global source.
+    if(mapped&&c.sun.w>0.0&&lit.baked.a>=0.0&&gloss>0.0) {
+        vec3 sunDirection=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
+        float sunFacing=max(dot(normal,sunDirection),0.0);
+        float sunVisibility=clamp(lit.baked.a,0.0,1.0);
+        float directSun=c.sun.w*globalSunDirectScale*sunVisibility*sunFacing;
+        if(directSun>0.0) {
+            float highlight=pow(saturate(dot(bumped,normalize(sunDirection+view))),shininess);
+            float grazing=saturate(sunFacing*4.0);
+            specular+=c.sun.rgb*directSun*highlight*gloss*grazing*0.45;
+            if(wet) {
+                float wetHighlight=pow(saturate(dot(bumped,normalize(sunDirection+view))),40.0);
+                wetHighlight=wetHighlight>0.6?1.0:wetHighlight>0.3?0.5:0.0;
+                specular+=wetColor*c.sun.rgb*directSun*wetHighlight*vTint.r*0.6*grazing;
+            }
+        }
+    }
     // Static lights come from the bake; their dynamic copies only add
     // what it lacks: flicker, bump detail and gloss. The bake's flicker
     // groups (bakeFlicker) are already applied to it. With bake-only lights
