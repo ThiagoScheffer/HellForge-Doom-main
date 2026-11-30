@@ -309,11 +309,14 @@ float sunVisibilityAt(float x,float y) {
 // lights like indoors, blended by its enclosure.
 float sunLightAt(float x,float y,const sector_t *sector,float light) {
     if(!settings.sun||sunLevel<=0||contactCells.empty())return light;
+    const float weather=std::clamp(sunWeatherFactor,0.35f,1.0f);
+    const float effectiveSunLevel=sunLevel*weather;
     float visible=sunVisibilityAt(x,y);
-    float lifted=light+std::round(std::max(0.0f,sunLevel-light)*visible*16)/16;
+    float lifted=light+std::round(std::max(0.0f,effectiveSunLevel-light)*visible*16)/16;
     if(sector->ceilingpic!=skyflatnum)return lifted;
     float enclosed,floor;packOutdoor(sector,&enclosed,&floor);
-    float shaded=light-std::round(light*sunShade*(1-visible)*16)/16+std::round(light*sunGain*visible*16)/16;
+    float shaded=light-std::round(light*(sunShade*weather)*(1-visible)*16)/16
+                     +std::round(light*(sunGain*weather)*visible*16)/16;
     return std::max(std::round((shaded+(lifted-shaded)*enclosed)*16)/16,std::min(light,floor));
 }
 // CPU twin of seamLight at the nearest cell, for sprites and the weapon.

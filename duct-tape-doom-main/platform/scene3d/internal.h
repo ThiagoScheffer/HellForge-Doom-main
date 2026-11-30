@@ -1001,6 +1001,7 @@ void suspendWindowGlass();
 // the windows (following the rain, drying slower than they soak), the wind carrying it
 // (units a second). Per pane, how much rain a broken window has let in.
 extern float rainNow,wetNow,glassWetNow;
+extern float sunWeatherFactor; // Smoothed direct-sun transmission from active weather.
 extern float stormFlashNow; // Outdoor lightning pulse, reset per level.
 extern int stormBoltLayerNow;
 extern float stormBoltNow,stormBoltAzimuthNow,stormBoltSeedNow;

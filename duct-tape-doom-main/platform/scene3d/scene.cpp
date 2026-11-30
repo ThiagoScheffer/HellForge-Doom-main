@@ -910,13 +910,17 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
             trace->preparation[performance::Relight]=float((diag-traceRelightStart)/1e6);
         }
         bool sun=settings.sun&&sunLevel>0;
+        const float weatherSun=std::clamp(sunWeatherFactor,0.35f,1.0f);
         for(int c=0;c<3;++c)camera.sun[c]=sun?sunTint[c]:0;
-        camera.sun[3]=sun?sunLevel:0;
-        camera.fx2[2]=sunYaw;camera.fx2[3]=sun&&settings.sunDisc?sunGlow:0;
-        // outdoor: shade, sun gain, sky color share, and the canonical sun elevation
-        // shared by the bake, world surfaces, sky disc and glass highlights.
+        // One runtime transmission drives world, sprite, material and sky
+        // direct-sun terms. The underlying bake remains clear-weather data.
+        camera.sun[3]=sun?sunLevel*weatherSun:0;
+        camera.fx2[2]=sunYaw;camera.fx2[3]=sun&&settings.sunDisc?sunGlow*weatherSun:0;
+        // outdoor: weather-scaled shade/gain, sky color share, and the canonical sun elevation.
+        // Diffuse skylight remains independent so overcast scenes do not go black.
         game_sun game;Game_Sun(&game);
-        camera.outdoor[0]=sunShade;camera.outdoor[1]=sunGain;camera.outdoor[2]=game.skyCast;camera.outdoor[3]=sunDiscElevation;
+        camera.outdoor[0]=sunShade*weatherSun;camera.outdoor[1]=sunGain*weatherSun;
+        camera.outdoor[2]=game.skyCast;camera.outdoor[3]=sunDiscElevation;
         bakedLightsActive=settings.bakedLights&&lightBakeKey==lightBakeInputs();
         bakeOnlyActive=bakedLightsActive&&(lightBakeKey&2);
         // bake.z: 1 bake-only lights (directions and flicker groups), -1

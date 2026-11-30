@@ -36,6 +36,7 @@ void drawHellfireGlow(const Uniforms &camera,lab::Vec at,float width,float heigh
                      bool floorAligned=false);
 
 float rainNow=0,wetNow=0,glassWetNow=0;
+float sunWeatherFactor=1.0f;
 int stormBoltLayerNow=0;
 float stormFlashNow=0,stormBoltNow=0,stormBoltAzimuthNow=0,stormBoltSeedNow=0;
 float stormCurtainNow=0,stormHazeNow=0;
@@ -196,6 +197,7 @@ void newLevel() {
     deimosBlizzardNow=deimosGustNow=0;
     starportDustNow=starportGustNow=0;
     citySmokeNow=bloodHellMistNow=0;
+    sunWeatherFactor=1.0f;
     episodeAtmosphereNow=static_cast<int>(episodeProfile());
     storm_audio::muteQueued();
     windSpeed=90+50*hashUnit(3,4,weatherSeed);
@@ -574,6 +576,23 @@ void watchWeather() {
         TICRATE,weatherSeed^0x426eb7d3u);
     citySmokeNow=cityAir.intensity;
     bloodHellMistNow=bloodAir.intensity;
+
+    // Weather dims only the direct global sun. Keep the strongest active
+    // obscuring medium instead of adding correlated rain/curtain values:
+    // the storm curtain is derived from the same front as rainNow.
+    // The existing diffuse sky/sector baseline remains available, and the
+    // factor is smoothed on the game-tic clock to avoid visible pumping.
+    float sunObscuration=0.0f;
+    sunObscuration=std::max(sunObscuration,0.48f*std::clamp(rainNow,0.0f,1.0f));
+    sunObscuration=std::max(sunObscuration,0.54f*std::clamp(stormCurtainNow,0.0f,1.0f));
+    sunObscuration=std::max(sunObscuration,0.38f*std::clamp(deimosBlizzardNow,0.0f,1.0f));
+    sunObscuration=std::max(sunObscuration,0.30f*std::clamp(starportDustNow,0.0f,1.0f));
+    sunObscuration=std::max(sunObscuration,0.26f*std::clamp(citySmokeNow,0.0f,1.0f));
+    sunObscuration=std::max(sunObscuration,0.20f*std::clamp(bloodHellMistNow,0.0f,1.0f));
+    const float sunWeatherTarget=std::clamp(1.0f-sunObscuration,0.35f,1.0f);
+    const float weatherStep=1.0f-std::exp(-1.0f/(float(TICRATE)*2.0f));
+    sunWeatherFactor+= (sunWeatherTarget-sunWeatherFactor)*weatherStep;
+
     // All other episodes retain the original rain/wind calculation.
     float wx,wy;rainHeading(wx,wy);
     float speed=windSpeed*(0.6f+0.8f*gust)*atmosphere.windScale*
@@ -2508,6 +2527,7 @@ void buildHellfire(const Uniforms &camera) {
 
 void resetRainWeather() {
     rainNow=wetNow=glassWetNow=0;
+    sunWeatherFactor=1.0f;
     soak.clear();paneInputs.clear();sillReserve.clear();openPanes.clear();paneGlassMode=-1;
     wetCells.clear();wetLevelSerial=~0u;
     weatherTic=-1;weatherLevelSerial=soakPaneSerial=~0u;
