@@ -56,7 +56,12 @@ inline std::pair<const char*,const char*> settingLocation(const Option &o,const 
         return {"Combat","Feedback"};
     }
     if(!strcmp(tab,"Bundled mods"))return {"Mods",settingIs(k,{"voxel_models","voxel_eyes"})?"Voxels":"Enable"};
-    if(!strcmp(tab,"Fluid Weapons"))return {"Mods",settingIs(k,{"fluid_bare_hands","fluid_fast_pistol"})||!strcmp(section,"Rocket launcher")?"Weapons":!strcmp(section,"Gloves")?"Gloves":"Smoke"};
+    if(!strcmp(tab,"Fluid Weapons")) {
+        if(settingIs(k,{"fluid_bare_hands","fluid_fast_pistol"})||
+           settingIs(section,{"Fluid Ammunition","Fluid Plasma","Rocket launcher"}))
+            return {"Mods","Weapons"};
+        return {"Mods",!strcmp(section,"Gloves")?"Gloves":"Smoke"};
+    }
     if(!strcmp(k,"weapon_lighting"))return {"Lighting","Flashlight"};
     if(settingIs(k,{"reactive_decorations","destructible_organic_decorations","destructible_light_fixtures"}))
         return {"World detail","Decorations"};

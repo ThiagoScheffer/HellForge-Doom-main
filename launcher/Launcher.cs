@@ -1194,7 +1194,7 @@ internal sealed class LauncherSettingsDialog : Form {
         StartPosition=FormStartPosition.CenterParent;BackColor=Palette.Background;ForeColor=Palette.Text;Font=new Font("Segoe UI",9f);
         var layout=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=3,ColumnCount=1,Padding=new Padding(12)};
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute,65));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,48));Controls.Add(layout);
-        layout.Controls.Add(new Label{Dock=DockStyle.Fill,Text="Edit values, then Apply. Blank removes an override; legacy keys may still apply. Choices show numeric codes.\nChanges apply on the next game launch; engine validation and compatibility restrictions still apply. A settings backup is created before writing.",ForeColor=Palette.Subtle},0,0);
+        layout.Controls.Add(new Label{Dock=DockStyle.Fill,Text="Edit values, then Apply. Blank removes an override; legacy keys may still apply. Use the category and page tabs to locate settings. Key bindings use SDL scancodes.\nChanges apply on the next game launch; engine validation and compatibility restrictions still apply. A settings backup is created before writing.",ForeColor=Palette.Subtle},0,0);
         var tabs=new ThemedTabs{Dock=DockStyle.Fill,Multiline=true};layout.Controls.Add(tabs,0,1);
         foreach(string line in original.Split('\n')) {
             string clean=line.TrimStart('\uFEFF').Split('#',';')[0].Trim();
@@ -1202,31 +1202,49 @@ internal sealed class LauncherSettingsDialog : Form {
             if(pair.Length==2)initial[pair[0]]=pair[1];
         }
         var options=new List<XElement>();
-        using(var resource=Assembly.GetExecutingAssembly().GetManifestResourceStream("settings-schema.xml"))if(resource!=null)options.AddRange(XDocument.Load(resource).Root.Elements("option"));
-        var known=new HashSet<string>(options.Select(o=>(string)o.Attribute("key")));
+        using(var resource=Assembly.GetExecutingAssembly().GetManifestResourceStream("settings-schema.xml")) {
+            if(resource==null)throw new InvalidDataException("Missing bundled settings-schema.xml. Rebuild the launcher settings resource.");
+            options.AddRange(XDocument.Load(resource).Root.Elements("option"));
+        }
+        var known=new HashSet<string>(StringComparer.Ordinal);
+        foreach(var option in options) {
+            string key=(string)option.Attribute("key");
+            if(String.IsNullOrWhiteSpace(key)||!known.Add(key))throw new InvalidDataException("Invalid or duplicate settings schema key: "+key);
+        }
         foreach(string key in initial.Keys.Where(k=>!known.Contains(k)))options.Add(new XElement("option",new XAttribute("key",key),new XAttribute("title",key),new XAttribute("category","Advanced / tuning")));
-        foreach(var group in options.GroupBy(o=>(string)o.Attribute("category"))) {
-            var page=new TabPage(group.Key){BackColor=Palette.Card};tabs.TabPages.Add(page);
-            var grid=new DataGridView{Dock=DockStyle.Fill,BackgroundColor=Palette.Input,BorderStyle=BorderStyle.None,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.AllCells};
-            grid.DefaultCellStyle.BackColor=Palette.Input;grid.DefaultCellStyle.ForeColor=Palette.Text;grid.DefaultCellStyle.SelectionBackColor=Palette.AccentDark;grid.DefaultCellStyle.SelectionForeColor=Palette.Text;
-            grid.DefaultCellStyle.WrapMode=DataGridViewTriState.True;grid.ColumnHeadersDefaultCellStyle.BackColor=Palette.Card;grid.ColumnHeadersDefaultCellStyle.ForeColor=Palette.Text;grid.EnableHeadersVisualStyles=false;
-            grid.Columns.Add("setting","Setting");grid.Columns.Add("value","Value");grid.Columns.Add("help","Choices / range / config key");grid.Columns[0].ReadOnly=grid.Columns[2].ReadOnly=true;grid.Columns[1].FillWeight=30;
-            foreach(var option in group) {
-                string key=(string)option.Attribute("key"),value;initial.TryGetValue(key,out value);
-                string help=(string)option.Attribute("choices")??"";
-                if(option.Attribute("min")!=null)help+="  min "+(string)option.Attribute("min");
-                if(option.Attribute("max")!=null)help+="  max "+(string)option.Attribute("max");
-                int row=grid.Rows.Add((string)option.Attribute("title"),value??"",help+"  ["+key+"]");grid.Rows[row].Tag=option;
-                string choices=(string)option.Attribute("choices");
-                if(choices!=null) {
-                    var cell=new DataGridViewComboBoxCell{FlatStyle=FlatStyle.Flat,DisplayStyle=DataGridViewComboBoxDisplayStyle.DropDownButton,DisplayMember="Value",ValueMember="Key"};
-                    var items=new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>("","Default (no override)")};
-                    items.AddRange(choices.Split('|').Select(c=>new KeyValuePair<string,string>(c.Substring(0,c.IndexOf('=')),c.Substring(c.IndexOf('=')+1))));
-                    if(!String.IsNullOrEmpty(value)&&!items.Any(item=>item.Key==value))items.Add(new KeyValuePair<string,string>(value,"Saved: "+value));
-                    cell.DataSource=items;grid.Rows[row].Cells[1]=cell;cell.Value=value??"";
+        foreach(var group in options.GroupBy(o=>(string)o.Attribute("category")??"Advanced / tuning")) {
+            var category=new TabPage(group.Key){BackColor=Palette.Card};tabs.TabPages.Add(category);
+            var pages=group.GroupBy(o=>(string)o.Attribute("page")??"Settings").ToList();
+            ThemedTabs subTabs=null;
+            if(pages.Count>1) {subTabs=new ThemedTabs{Dock=DockStyle.Fill,Multiline=true};category.Controls.Add(subTabs);}
+            foreach(var sectionGroup in pages) {
+                var page=category;
+                if(subTabs!=null){page=new TabPage(sectionGroup.Key){BackColor=Palette.Card};subTabs.TabPages.Add(page);}
+                var grid=new DataGridView{Dock=DockStyle.Fill,BackgroundColor=Palette.Input,BorderStyle=BorderStyle.None,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.AllCells};
+                grid.DefaultCellStyle.BackColor=Palette.Input;grid.DefaultCellStyle.ForeColor=Palette.Text;grid.DefaultCellStyle.SelectionBackColor=Palette.AccentDark;grid.DefaultCellStyle.SelectionForeColor=Palette.Text;
+                grid.DefaultCellStyle.WrapMode=DataGridViewTriState.True;grid.ColumnHeadersDefaultCellStyle.BackColor=Palette.Card;grid.ColumnHeadersDefaultCellStyle.ForeColor=Palette.Text;grid.EnableHeadersVisualStyles=false;
+                grid.Columns.Add("setting","Setting");grid.Columns.Add("value","Value");grid.Columns.Add("help","Choices / range / config key");grid.Columns[0].ReadOnly=grid.Columns[2].ReadOnly=true;grid.Columns[1].FillWeight=30;
+                foreach(var option in sectionGroup) {
+                    string key=(string)option.Attribute("key"),value;initial.TryGetValue(key,out value);
+                    string section=(string)option.Attribute("section");
+                    string help=(String.IsNullOrEmpty(section)?"":section+": ")+((string)option.Attribute("choices")??"");
+                    if(option.Attribute("min")!=null)help+="  min "+(string)option.Attribute("min");
+                    if(option.Attribute("max")!=null)help+="  max "+(string)option.Attribute("max");
+                    if(option.Attribute("step")!=null)help+="  step "+(string)option.Attribute("step");
+                    if(option.Attribute("hint")!=null)help+="  "+(string)option.Attribute("hint");
+                    int row=grid.Rows.Add((string)option.Attribute("title"),value??"",help+"  ["+key+"]");grid.Rows[row].Tag=option;
+                    if((string)option.Attribute("readonly")=="true")grid.Rows[row].ReadOnly=true;
+                    string choices=(string)option.Attribute("choices");
+                    if(!String.IsNullOrEmpty(choices)) {
+                        var cell=new DataGridViewComboBoxCell{FlatStyle=FlatStyle.Flat,DisplayStyle=DataGridViewComboBoxDisplayStyle.DropDownButton,DisplayMember="Value",ValueMember="Key"};
+                        var items=new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>("","Default (no override)")};
+                        items.AddRange(choices.Split('|').Select(c=>new KeyValuePair<string,string>(c.Substring(0,c.IndexOf('=')),c.Substring(c.IndexOf('=')+1))));
+                        if(!String.IsNullOrEmpty(value)&&!items.Any(item=>item.Key==value))items.Add(new KeyValuePair<string,string>(value,"Saved: "+value));
+                        cell.DataSource=items;grid.Rows[row].Cells[1]=cell;cell.Value=value??"";
+                    }
                 }
+                grids.Add(grid);page.Controls.Add(grid);
             }
-            grids.Add(grid);page.Controls.Add(grid);
         }
         foreach(string name in new[]{"doom.cfg","heretic.cfg"}) {
             string file=Path.Combine(Data.Profile,name);if(!File.Exists(file))continue;
@@ -1243,14 +1261,16 @@ internal sealed class LauncherSettingsDialog : Form {
         try {
             var edits=new Dictionary<string,string>();
             foreach(var grid in grids) {grid.EndEdit();foreach(DataGridViewRow row in grid.Rows) {
-                var option=(XElement)row.Tag;string key=(string)option.Attribute("key"),old;
+                var option=(XElement)row.Tag;if((string)option.Attribute("readonly")=="true")continue;string key=(string)option.Attribute("key"),old;
                 string value=Convert.ToString(row.Cells[1].Value).Trim();initial.TryGetValue(key,out old);
                 if(value==(old??""))continue;
                 if(value.Length!=0) {
                     double n;
                     if(!Double.TryParse(value,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out n)||Double.IsInfinity(n)||Double.IsNaN(n))throw new InvalidDataException(key+": enter a finite numeric value.");
+                    string kind=(string)option.Attribute("kind");
+                    if(kind=="key"&&(n<0||n>Int32.MaxValue||n!=Math.Floor(n)))throw new InvalidDataException(key+": enter a non-negative integer SDL scancode (0 clears).");
                     string choices=(string)option.Attribute("choices");
-                    if(choices!=null&&!choices.Split('|').Any(c=>c.Split('=')[0]==value))throw new InvalidDataException(key+": use a listed numeric choice.");
+                    if(!String.IsNullOrEmpty(choices)&&!choices.Split('|').Any(c=>c.Split('=')[0]==value))throw new InvalidDataException(key+": use a listed numeric choice.");
                     foreach(string bound in new[]{"min","max"}) {
                         double limit;var attr=option.Attribute(bound);
                         if(attr!=null&&Double.TryParse(attr.Value,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out limit)&&(bound=="min"?n<limit:n>limit))throw new InvalidDataException(key+": value outside the displayed range.");

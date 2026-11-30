@@ -1,489 +1,489 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="2c99521c0b38e09a44416c4d728d9af7df1fe0b56939dc0e1348c519c6046297">
-  <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
-  <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
-  <option key="msaa" title="Anti-aliasing (MSAA)" category="Advanced" kind="slider" min="0" step="1" />
-  <option key="fov" title="Field of view" category="Advanced" kind="slider" min="60" max="120" step="5" />
-  <option key="widescreen" title="Widescreen" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="hud_style" title="HUD style" category="Advanced" kind="choice" choices="0=Classic|1=Modern compact|2=Modern tactical" />
-  <option key="hud_face" title="Modern HUD face" category="Advanced" kind="choice" choices="0=Hidden|1=Left|2=Center" />
-  <option key="hud_background_opacity" title="HUD background opacity" category="Advanced" kind="slider" min="0" max="100" step="5" />
-  <option key="hud_scale" title="Modern HUD size" category="Advanced" kind="slider" min="50" max="100" step="5" />
-  <option key="hud_layout" title="Modern HUD layout" category="Advanced" kind="choice" choices="0=Bottom corners|1=Bottom centered|2=Top corners" />
-  <option key="look" title="Mouse look" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="invert_look" title="Invert mouse look" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="classic_aim" title="Classic aim" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="crosshair" title="Crosshair" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="key_pickup_hands" title="Key pickup hands" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="helmet_face" title="Doomguy portrait" category="Advanced" kind="choice" choices="0=Original|3=Silver helmet|4=Tan helmet|1=Silver helmet 2.0|2=Tan helmet 2.0" />
-  <option key="combat_notices" title="Combat achievements" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fps" title="Show FPS and frame time" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="quick_confirm" title="Confirm quicksave and quickload" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="ps2_style" title="PS2-style filter" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="retro" title="Retro scanlines" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="palette" title="Doom palette colors" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="chromatic_aberration" title="Chromatic aberration" category="Advanced" kind="choice" choices="0=Off|1=Cinematic|2=Terror|3=Hybrid" />
-  <option key="chromatic_aberration_intensity" title="Aberration intensity" category="Advanced" kind="slider" min="0" max="100" step="5" />
-  <option key="chromatic_aberration_coverage" title="Aberration coverage" category="Advanced" kind="slider" min="0" max="100" step="5" />
-  <option key="chromatic_damage_response" title="Damage response" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="chromatic_low_health" title="Low-health distortion" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="chromatic_terror_pulse" title="Terror pulsation" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="enhanced_automap" title="Enhanced Automap" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="monster_hibernation" title="Idle monster hibernation" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="swarm_debug" title="Swarm diagnostics" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="performance_trace" title="Enable Performance Tracer" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="performance_trace_target" title="Target FPS" category="Advanced" kind="choice" choices="30=30|60=60|90=90|120=120|144=144|240=240" />
-  <option key="performance_trace_mode" title="Detection" category="Advanced" kind="choice" choices="0=Sustained slowdown|1=Frame spikes|2=Both" />
-  <option key="performance_trace_duration" title="Minimum slowdown duration" category="Advanced" kind="choice" choices="250=250 ms|500=500 ms|1000=1000 ms" />
-  <option key="performance_trace_detail" title="Capture detail" category="Advanced" kind="choice" choices="0=Basic|1=Detailed" />
-  <option key="performance_trace_auto_export" title="Automatic export" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="death_load_last_save" title="Load last save on death" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="monster_weapon_drops" title="Monster Weapon Drops" category="Advanced" kind="choice" />
-  <option key="medikit_overflow" title="Medical Supply Recovery" category="Advanced" kind="choice" choices="0=Classic|1=Medikits only|2=Medikits and Stimpacks" />
-  <option key="boost_chaingun" title="Enhanced chaingun" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="monster_recovery" title="Stuck monster recovery" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="key_arena" title="Key pickup lockdown arenas" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="arena_radius" title="Arena radius" category="Advanced" kind="choice" choices="384=Compact|512=Standard|768=Large" />
-  <option key="environment_effects" title="Environmental reactions" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="environment_budget" title="Particle budget" category="Advanced" kind="choice" choices="64=Low|128=Balanced|256=High" />
-  <option key="rocket_chunks" title="Rocket voxel chunks" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="pressure_waves" title="Blast pressure waves" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="settling_dust" title="Destruction dust and settling" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="debris_liquids" title="Debris liquid reactions" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="outdoor_wind" title="Outdoor wind dust" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="outdoor_wind_density" title="Wind dust density" category="Advanced" kind="slider" min="0.25" max="2" step="0.25" />
-  <option key="electrical_damage" title="Damaged machinery sputtering" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="revenant_soul_release" title="Revenant Soul Release" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fireball_wall_melt" title="Thermal Wall Impacts" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fireball_wall_melt_intensity" title="Thermal intensity" category="Advanced" kind="slider" min="0" max="100" step="5" />
-  <option key="breakable_walls" title="Breakable surfaces (experimental)" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="wall_damage" title="Wall damage" category="Advanced" kind="choice" choices="100=100%|150=150%|200=200%|250=250%|300=300%|350=350%|400=400%|450=450%|500=500%" />
-  <option key="through_walls" title="Through-wall breaches (experimental)" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="player_surface_damage" title="Player weapon surface damage" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="monster_surface_damage" title="Monster projectile damage" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="deeper_digging" title="Deeper digging (up to 4096 units)" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="door_blowout" title="Third-rocket door blowout" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="key_door_shield" title="Key-locked door shields" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="switch_door_shield" title="Switch-operated door shields" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="breach_doors" title="Breachable doors (can break maps)" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="door_sparks" title="Opening door sparks" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="chain_collapses" title="Local chain collapses" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="hanging_fragments" title="Delay before fragments fall" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="collapse_size" title="Largest detached fragment" category="Advanced" kind="choice" choices="4=Small|12=Medium|24=Large" />
-  <option key="corrosive_barrels" title="Corrosive Barrels" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="acid_corpse_dissolution" title="Acid Corpse Dissolution" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="acid_splatters" title="Acid Splatters and Wall Runoff" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="acid_monster_coating" title="Monster Acid Contamination" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="incendiary_barrels" title="Incendiary Barrels" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="critical_parts" title="Critical parts" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="enhanced_weak_points" title="Enhanced Monster Weak Points" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="monster_weapon_vulnerabilities" title="Monster Weapon Vulnerabilities" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="localized_injury_effects" title="Localized Injury Effects" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="elemental_damage_over_time" title="Elemental Damage Over Time" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="combat_event_messages" title="Colored Combat Notifications" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="severe_critical_bloodspill" title="Severe critical bloodspill" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="elemental_combat_fx" title="Elemental Combat FX" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="advanced_monster_reactions" title="Advanced Monster Reactions" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="eye_injuries" title="Eye Injuries" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="visible_eye_injuries" title="Visible Eye Injuries" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="monster_bleeding" title="Monster Bleeding" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="monster_feeding" title="Monster Feeding" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="headshot_sound" title="Headshot Sound" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="headshot_frenzy" title="Headshot Frenzy" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="monster_metal_sparks" title="Monster Metal Sparks" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="headshot_feedback" title="Headshot Feedback" category="Advanced" kind="choice" choices="0=Off|1=HS Indicator|2=Impact Effect|3=Both" />
-  <option key="material_rubble" title="Match rubble to surface" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="gun_impacts" title="Gun impacts" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="blood" title="Blood splats and pools" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="blood_spray" title="Blood spray and trails" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="blood_shine" title="Wet blood shine" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="monster_skin_damage" title="Monster skin damage" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="gore_level" title="Advanced Gore" category="Advanced" kind="choice" choices="0=Classic|1=Enhanced|2=Horror" />
-  <option key="gore_heads" title="Head destruction" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="gore_fragments" title="Flying flesh fragments" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="gore_wall_blood" title="Enhanced wall blood" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="gore_body_damage" title="Body destruction &amp; viscera" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="gore_kinetic_impact" title="Heavy impact reactions" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="gore_sticky_fragments" title="Sticky wall fragments" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="gore_soft_deformation" title="Soft fragment deformation" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="gore_wet_deposits" title="Wet gore deposits" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="gore_impact_audio" title="Heavy impact sounds" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="gore_impact_strength" title="Impact strength" category="Advanced" kind="slider" min=".5" max="1.5" step=".1" />
-  <option key="gore_recognizable_gibs" title="Recognizable giblets" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="gore_fatal_appearance" title="Fatal corpse appearance" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="wounds" title="Wound presentation" category="Advanced" kind="choice" choices="0=Off|1=Classic|2=Deep" />
-  <option key="varied_deaths" title="Varied deaths" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="death_falls" title="Procedural falls" category="Advanced" kind="choice" choices="0=Off|1=By the hit|2=Legs swept|3=Chest blast|4=Head shot" />
-  <option key="ragdoll_deaths" title="Ragdoll deaths" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fatal_headshot_effects" title="Fatal Headshot Effects" category="Advanced" kind="choice" choices="0=Off|1=Natural|2=Horror" />
-  <option key="ragdoll_flying" title="Flying ragdolls" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="physical_bodies" title="Physical Bodies" category="Advanced" kind="choice" choices="0=Legacy|1=Natural|2=Cinematic" />
-  <option key="physical_body_contacts" title="Environmental body contacts" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="physical_body_stable_cards" title="Stable ragdoll sprites" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="environmental_corpse_reactions" title="Environmental Corpse Reactions" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="lava_corpse_combustion" title="Lava corpse combustion" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="hazardous_surface_blood_suppression" title="Suppress blood on hazardous liquids" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="environmental_giblet_reactions" title="Environmental giblet reactions" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="environmental_corpse_reaction_speed" title="Reaction speed" category="Advanced" kind="choice" choices="0=Slow|1=Normal|2=Fast" />
-  <option key="death_face_viewer" title="Dying turn to face you" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="death_motion" title="Death reactions" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="hit_flinch" title="Hit flinches" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="body_motion_strength" title="Reaction strength" category="Advanced" kind="slider" min="0.5" max="3" step="0.25" />
-  <option key="soft_effects" title="Soft effect sprites" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="shootable_lights" title="Shootable lights" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="kill_shots_carry" title="Kill shots carry on" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="filter" title="Walls and floors" category="Advanced" kind="choice" choices="0=Crisp pixels|1=Smooth (bilinear)|2=Sharp bilinear" />
-  <option key="sharp_softness" title="Edge softness" category="Advanced" kind="slider" min="0" max="1" step="0.05" />
-  <option key="palette_mipmaps" title="Palette mipmaps" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="sprite_filter" title="Sprites" category="Advanced" kind="choice" choices="0=Crisp pixels|1=Soft (bilinear)" />
-  <option key="surface_detail" title="Bump detail and metal gloss" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="varied_highlights" title="Varied highlights" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="uneven_tiles" title="Uneven floor tiles" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="uneven_walls" title="Uneven wall and ceiling tiles" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="weapon_lighting" title="Relit weapon" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="window_glass" title="Window glass" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="progressive_glass" title="Progressive glass damage" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="glass_reflections" title="Glass reflections" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="living_surfaces" title="Selected Texture Immersion" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="living_intensity" title="Intensity" category="Advanced" kind="choice" choices="1=Low|2=Medium|3=High" />
-  <option key="living_morph" title="Morph" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="living_pulse" title="Organic pulse" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="living_wetness" title="Wetness" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="texture_wall_blood" title="Environmental Wall Blood" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="texture_wall_ambience" title="Wall Corpse Ambience" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="texture_skull_eyes" title="Glowing Skull Eyes" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="texture_reactive_eyes" title="Reactive Demon Eyes" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="texture_chained_baron" title="Chained Baron" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="emissive" title="Emissive textures" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="glossy_screens" title="Glossy monitor screens" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="live_readouts" title="Live readouts" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="glowing_eyes" title="Glowing eyes" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="demons_immersion" title="Demons Immersion" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="cacodemon_saliva" title="Cacodemon saliva" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="cacodemon_attack_vapor" title="Cacodemon attack vapor" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="pain_elemental_embers" title="Pain Elemental mouth embers" category="Combat" kind="check" choices="0=Off|1=On" />
-  <option key="advanced_tactics" title="Advanced tactics" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="aggressive_ai" title="Aggressive AI" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="persistent_pursuit" title="Persistent pursuit" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="monster_environment_damage" title="Monster Environmental Damage" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="monster_hazard_avoidance" title="Monster Hazard Avoidance" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="imp_fireball_avoidance" title="Imp Fireball Avoidance" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="voxel_models" title="Voxel models" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="voxel_eyes" title="Voxel glowing eyes" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="mod_fluid_weapons" title="FluidWeapons" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="mod_fluid_sounds" title="FluidWeapons SFX add-on" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="mod_fluid_monsters" title="FluidMonsters" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_ammunition" title="Alternative shotgun ammunition" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_ammo_hud" title="Blue slug ammunition HUD" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_ammo_notices" title="Colored ammunition notifications" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_ammo_artwork" title="Distinct ammunition artwork" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_ammo_sound" title="Enhanced ammunition sound" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_slug_chance" title="Slug box bonus chance" category="Advanced" kind="slider" min="0" max="25" step="1" />
-  <option key="fluid_plasma" title="Charged plasma alternative fire" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_plasma_profile" title="Energy profile" category="Advanced" kind="choice" choices="0=Ion|1=Thermal|2=Selectable" />
-  <option key="fluid_plasma_hud" title="Colored charge HUD" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_plasma_fx" title="Enhanced projectile effects" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_plasma_sound" title="Charging sound effects" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_plasma_pixels" title="Pixel thermal and electrical effects" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_firing_smoke" title="Muzzle smoke" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_reload_smoke" title="Reload smoke" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_hot_smoke" title="Hot barrel smoke" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_smoke_duration" title="Barrel fume duration" category="Advanced" kind="slider" min="1" max="5" step=".5" />
-  <option key="fluid_smoke_bio" title="Original Bio smoke texture" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_indoor_smoke" title="Indoor smoke buildup" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_saw_smoke" title="Chainsaw exhaust" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_saw_blood" title="Chainsaw blade blood" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_idle_gestures" title="Idle gestures" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_rocket_fire" title="Rocket fire effect" category="Advanced" kind="choice" choices="0=Soft glow|1=Grainy fire" />
-  <option key="fluid_bare_hands" title="Bare fists" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_fast_pistol" title="Fast pistol" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fluid_gloves" title="Glove color" category="Advanced" kind="choice" choices="0=Classic tan|1=Black|2=Brown|3=Green|4=Red|5=Grey|6=Blue|7=Custom" />
-  <option key="fluid_glove_red" title="Highlight red" category="Advanced" kind="slider" min="0" max="255" step="1" />
-  <option key="fluid_glove_green" title="Highlight green" category="Advanced" kind="slider" min="0" max="255" step="1" />
-  <option key="fluid_glove_blue" title="Highlight blue" category="Advanced" kind="slider" min="0" max="255" step="1" />
-  <option key="fluid_shade_red" title="Shadow red" category="Advanced" kind="slider" min="0" max="255" step="1" />
-  <option key="fluid_shade_green" title="Shadow green" category="Advanced" kind="slider" min="0" max="255" step="1" />
-  <option key="fluid_shade_blue" title="Shadow blue" category="Advanced" kind="slider" min="0" max="255" step="1" />
-  <option key="map_light_cache" title="Cache map lighting" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="baked_lights" title="Baked static lights" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="lighting_model" title="Illumination model" category="Advanced" kind="choice" choices="0=Enhanced|1=Source-driven Hybrid|2=Physical Environment" />
-  <option key="window_light" title="Window light" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="window_strength" title="Window light strength" category="Advanced" kind="slider" min="0.5" max="2" step="0.25" />
-  <option key="dim_lit_rooms" title="Darker rooms around lamps and windows" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="unlit_darkening" title="Darker rooms without lamps" category="Advanced" kind="slider" min="0" max="0.85" step="0.05" />
-  <option key="sun_shadows" title="Sun shadows" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="bounce_light" title="Bounce light" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="bounce_tint" title="Room color from bounce" category="Advanced" kind="slider" min="0" max="4" step="0.5" />
-  <option key="sky_light" title="Sky light" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="baked_occlusion" title="Ambient occlusion" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="decoration_shadows" title="Decoration shadows" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="texel_lighting" title="Texel-aligned baked light" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="green_impact_fire" title="Infernal green fire impacts" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="soft_light" title="Light seams and contact shading" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="light_flow" title="Sector light flow" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="door_light" title="Door light spill" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="moving_relight" title="Moving doors re-light" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="eye_adaptation" title="Eye adaptation" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="flashlight_tint" title="Flashlight tint" category="Advanced" kind="slider" min="0" max="2" step="0.5" />
-  <option key="flashlight_monster_awareness" title="Flashlight Alerts Monsters" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="classic_flashlight" title="Classic flashlight" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="stippled_shadows" title="Stippled shadow edges" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="flashlight_shadows" title="Flashlight silhouettes" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="player_shadow" title="Player shadow" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="environmental_footprints" title="Environmental Footprints" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="footprint_water" title="Wet water footprints" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="footprint_blood" title="Blood texture footprints" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="footprint_mud" title="Muddy footprints" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="footprint_persistence" title="Footprint persistence" category="Advanced" kind="choice" choices="0=Short|1=Normal|2=Long" />
-  <option key="fog" title="Atmospheric fog" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fog_light_budget" title="Local fog lights" category="Advanced" kind="choice" choices="1=Performance|2=Balanced|4=High (Legacy)" />
-  <option key="sun_shafts" title="Sunbeams" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="sun_scatter" title="Sunbeam scattering" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="immersive_sky" title="Immersive sky environment" category="Advanced" kind="choice" choices="0=Off (original sky)|1=Auto (DOOM episodes)|2=Rocky mountains|3=Ice mountains|4=Inferno|5=Burning city" />
-  <option key="hell_blood_eclipse" title="Hell Blood Eclipse" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="doom2_deep_sky" title="Sky Environment 2.0" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="sky_fire_smoke" title="Sky Fire &amp; Smoke" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="sun_disc" title="Sun in the sky" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="dust_motes" title="Dust motes" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="embers" title="Embers" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="heat_haze" title="Heat haze" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="reactive_decorations" title="Reactive Decorations" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="destructible_organic_decorations" title="Destructible organic decorations" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="destructible_light_fixtures" title="Destructible light fixtures" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="decoration_ambience" title="Decoration immersion" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="decoration_insects" title="Corpse insects" category="Advanced" kind="choice" choices="0=Off|1=Flies|2=Flies and worms" />
-  <option key="decoration_delay" title="Decay delay" category="Advanced" kind="choice" choices="0=Short|1=Normal|2=Long" />
-  <option key="corpse_decomposition" title="Corpse decomposition" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="corpse_decay_delay" title="Decomposition begins after" category="Advanced" kind="choice" choices="2=2 minutes|5=5 minutes|8=8 minutes|10=10 minutes" />
-  <option key="authored_episodes" title="Authored episodes" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="episode_atmosphere" title="Episode atmosphere" category="Advanced" kind="choice" choices="0=Off|1=Authored episodes|2=Inferno (manual)|3=Deimos (manual)|4=Follow active SKY1/2/3|5=Starport duststorm (manual)|6=Burning City (manual)|7=Blood Hell (manual)" />
-  <option key="episode_particles" title="Episode atmosphere particles" category="Advanced" kind="choice" choices="0=Low|1=Normal|2=High" />
-  <option key="deimos_fog" title="Deimos blizzard visibility" category="Advanced" kind="choice" choices="0=Off|1=Light|2=Heavy|3=Whiteout" />
-  <option key="episode_lightning" title="Themed episode lightning" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="inferno_tree_strikes" title="Hell tree lightning strikes" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="storm_pixel_fire" title="Enhanced burning wood" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="weather" title="Rain" category="Advanced" kind="choice" choices="0=Never|1=Authored episodes|2=Always" />
-  <option key="rain_detail" title="Rain detail" category="Advanced" kind="choice" choices="0=Performance|1=Balanced|2=Immersive" />
-  <option key="rain_puddles" title="Dynamic rain puddles" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="rain_runoff" title="Water runoff" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="rain_dripping" title="Window and ceiling dripping" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="weather_penetration" title="Environmental penetration" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="storm_mode" title="Thunderstorms" category="Advanced" kind="choice" choices="0=Off|1=Subtle|2=Normal|3=Dramatic" />
-  <option key="storm_strong_flashes" title="Allow strong lightning flashes" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="storm_bolts" title="Visible lightning bolts" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="storm_layered_lightning" title="Layered mountain lightning" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="storm_environmental_light" title="Environmental lightning illumination" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="storm_atmosphere" title="Advanced storm atmosphere" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="storm_wind_mode" title="Storm wind" category="Advanced" kind="choice" choices="0=Classic|1=Dynamic|2=Aggressive" />
-  <option key="storm_volume" title="Thunder volume" category="Advanced" kind="slider" min="0" max="100" step="5" />
-  <option key="worn_plates" title="Worn plates" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="window_streaks" title="Window streaks" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="reflections" title="Reflections" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="retro_reflections" title="Retro reflections (PS1 style)" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="caustics" title="Caustics" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="ceiling_caustics" title="Caustics on ceilings" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="caustics_computed" title="Computed caustics" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="caustics_grow" title="Caustics grow with distance" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="caustics_angle" title="Flashlight reflection angle" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="caustics_sway" title="Caustic sway" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="caustics_sprites" title="Caustics on monsters and things" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="caustics_shots" title="Caustics from shots" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="damp_shores" title="Damp shores" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="glow_edges" title="Glowing liquid edges" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="shore_ripples" title="Shore ripples" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="liquid_projectile_impacts" title="Liquid projectile bursts" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="splashes" title="Splashes" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="texture_acid_bubbles" title="Acid bubbles" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="texture_lava_bubbles" title="Lava bubbles" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="music_device" title="Music" category="Advanced" kind="choice" choices="0=SoundFont|1=OPL (FM)|2=Mac synthesizer" />
-  <option key="sfx_resampling" title="Sample playback" category="Advanced" kind="choice" choices="0=Original|1=Smooth|2=Clean" />
-  <option key="sfx_treble" title="Made-up treble" category="Advanced" kind="slider" min="0" max="2" step="0.25" />
-  <option key="made_impacts" title="Sparks, dying lights and glass" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="glass_sound" title="Breaking glass" category="Advanced" kind="choice" choices="0=Shatter|1=Fracture" />
-  <option key="footsteps" title="Footsteps and splashes" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="ambience" title="Ambience" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="hidden_machinery" title="Machinery behind walls" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="adjacent_reverb" title="Echoes from adjoining halls" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="alternative_computer_sounds" title="Alternative computer sounds" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="ambience_amount" title="Ambience volume" category="Advanced" kind="slider" min="0.25" max="2" step="0.25" />
-  <option key="near_miss_sounds" title="Near-miss bullet sounds" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="room_acoustics" title="Room acoustics" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="reverb_amount" title="Echo and reverb" category="Advanced" kind="slider" min="0.25" max="2" step="0.25" />
-  <option key="muffle_walls" title="Muffled behind walls" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="muffle_distance" title="Duller with distance" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="natural_falloff" title="Natural distance falloff" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="ambush_sight_reuse" title="Ambush sight reuse" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="sprite_frustum_filter" title="Conservative sprite filtering" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="bake_only_lights" title="Bake-only static lights" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="grid_sprite_light" title="Grid lighting for monsters" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="unoccluded_surface_lights" title="Unblocked glowing-texture light" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="fewer_surface_lights" title="Fewer glowing-texture lights" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_director_enabled" title="Enable Encounter Director" category="ENCOUNTER DIRECTOR" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_randomize_monsters" title="Initial Monster Randomization" category="ENCOUNTER DIRECTOR" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_reinforcements_enabled" title="Dynamic Reinforcements" category="ENCOUNTER DIRECTOR" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_randomize_items" title="Item Randomization" category="ENCOUNTER DIRECTOR" kind="check" choices="0=Off|1=On" />
-  <option key="" title="Original Monster Streaming" category="ENCOUNTER DIRECTOR" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_randomization_strength" title="Randomization Strength (%)" category="ED Monsters" kind="slider" min="0" max="100" step="1" />
-  <option key="encounter_preserve_bosses" title="Preserve Bosses" category="ED Monsters" kind="choice" choices="0=Off|1=Bosses|2=Strict" />
-  <option key="encounter_threat_weighted" title="Threat-Weighted Selection" category="ED Monsters" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_min_spawn_distance" title="Minimum Spawn Distance" category="ED Reinforcements" kind="slider" min="64" max="8191" step="1" />
-  <option key="encounter_max_spawn_distance" title="Maximum Spawn Distance" category="ED Reinforcements" kind="slider" min="65" max="8192" step="1" />
-  <option key="encounter_min_group_size" title="Minimum Group Size" category="ED Reinforcements" kind="slider" min="1" max="16" step="1" />
-  <option key="encounter_max_group_size" title="Maximum Group Size" category="ED Reinforcements" kind="slider" min="1" max="16" step="1" />
-  <option key="encounter_min_spawn_interval" title="Minimum Interval (seconds)" category="ED Reinforcements" kind="slider" min="5" max="600" step="1" />
-  <option key="encounter_max_spawn_interval" title="Maximum Interval (seconds)" category="ED Reinforcements" kind="slider" min="5" max="600" step="1" />
-  <option key="encounter_max_active_additional" title="Maximum Active Additional" category="ED Reinforcements" kind="slider" min="1" max="64" step="1" />
-  <option key="encounter_max_total_additional" title="Maximum Additional per Map" category="ED Reinforcements" kind="slider" min="1" max="256" step="1" />
-  <option key="encounter_max_threat" title="Maximum Additional Threat" category="ED Reinforcements" kind="slider" min="1" max="256" step="1" />
-  <option key="encounter_no_spawns_behind" title="No Spawns Behind Player" category="ED Reinforcements" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_adaptive_pacing" title="Adaptive Reinforcement Pacing" category="ED Reinforcements" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_pause_for_boss" title="Pause During Boss Encounters" category="ED Reinforcements" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_randomize_ammo" title="Randomize Ammo" category="ED Items" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_randomize_armor" title="Randomize Armor" category="ED Items" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_randomize_health" title="Randomize Health" category="ED Items" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_randomize_powerups" title="Randomize Powerups" category="ED Items" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_randomize_weapons" title="Randomize Weapons" category="ED Items" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_randomize_custom_inventory" title="Randomize Custom Inventory" category="ED Items" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_exclude_counted_items" title="Exclude Counted Items" category="ED Items" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_item_coverage" title="Item Randomization Coverage (%)" category="ED Items" kind="slider" min="0" max="100" step="1" />
-  <option key="encounter_stream_original_monsters" title="Original Monster Streaming" category="ED Population" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_stream_initial_budget_mode" title="Initial Budget Type" category="ED Population" kind="choice" choices="0=Count|1=Percent" />
-  <option key="encounter_stream_initial_count" title="Initial Monster Count" category="ED Population" kind="slider" min="0" max="1000000" step="100" />
-  <option key="encounter_stream_initial_percent" title="Initial Monster Percentage" category="ED Population" kind="slider" min="1" max="100" step=".5" />
-  <option key="encounter_stream_population_policy" title="Population Safety Mode" category="ED Population" kind="choice" choices="0=Compatibility|1=Performance" />
-  <option key="encounter_stream_policy" title="Activation Policy" category="ED Population" kind="choice" choices="0=Proximity / Progress|1=Timed Packs|2=Hybrid" />
-  <option key="encounter_stream_activate_distance" title="Activation Distance" category="ED Population" kind="slider" min="128" max="8190" step="1" />
-  <option key="encounter_stream_prefetch_distance" title="Prefetch Distance" category="ED Population" kind="slider" min="129" max="8191" step="1" />
-  <option key="encounter_stream_max_spawns_per_tic" title="Normal Spawn Budget" category="ED Population" kind="slider" min="1" max="64" step="1" />
-  <option key="encounter_stream_pack_size" title="Spawn Pack Size" category="ED Population" kind="slider" min="1" max="64" step="1" />
-  <option key="encounter_stream_pack_interval" title="Pack Interval (seconds)" category="ED Population" kind="slider" min=".5" max="60" step=".5" />
-  <option key="encounter_stream_soft_active_limit" title="Soft Active Target" category="ED Population" kind="slider" min="1" max="8192" step="1" />
-  <option key="encounter_stream_safe_stasis" title="Safe Distant Stasis (unavailable)" category="ED Population" kind="check" choices="0=Off|1=On" />
-  <option key="encounter_stream_stasis_distance" title="Stasis Distance (reserved)" category="ED Population" kind="slider" min="130" max="8192" step="1" />
-  <option key="encounter_random_seed" title="Custom Random Seed" category="ED Advanced" kind="slider" min="0" max="16777215" step="1" />
-  <option key="encounter_max_local_threat" title="Maximum Local Encounter Threat" category="ED Advanced" kind="slider" min="1" max="512" step="1" />
-  <option key="encounter_max_spawn_attempts" title="Maximum Attempts per Event" category="ED Advanced" kind="slider" min="1" max="64" step="1" />
-  <option key="encounter_debug" title="Display Director Debug Information" category="ED Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="corner_peek" title="Corner peeking" category="Controls" kind="check" choices="0=Off|1=On" />
-  <option key="peek_left" title="Peek left" category="Controls" kind="key" />
-  <option key="peek_right" title="Peek right" category="Controls" kind="key" />
-  <option key="speedrun_hud" title="Enable Speedrun HUD" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_only" title="Speedrun HUD only" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_background_opacity" title="Background opacity" category="SPEEDRUN" kind="slider" min="0" max="100" step="5" />
-  <option key="speedrun_color_mode" title="Information colors" category="SPEEDRUN" kind="choice" choices="0=Classic|1=Colored|2=Dynamic" />
-  <option key="speedrun_color_intensity" title="Color intensity" category="SPEEDRUN" kind="slider" min="50" max="100" step="5" />
-  <option key="speedrun_text_shadow" title="Text shadow" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_layout" title="Info layout" category="SPEEDRUN" kind="choice" choices="0=Column|1=Row|2=Split Columns" />
-  <option key="speedrun_x" title="X adjustment" category="SPEEDRUN" kind="slider" min="-100" max="100" step="1" />
-  <option key="speedrun_y" title="Y adjustment" category="SPEEDRUN" kind="slider" min="-100" max="100" step="1" />
-  <option key="speedrun_anchor" title="Overlay position" category="SPEEDRUN" kind="choice" choices="0=Upper left|1=Upper right|2=Lower left|3=Lower right" />
-  <option key="speedrun_player_anchor" title="Player column position" category="SPEEDRUN" kind="choice" choices="1=Upper right|3=Lower right" />
-  <option key="speedrun_player_x" title="Player X adjustment" category="SPEEDRUN" kind="slider" min="-100" max="100" step="1" />
-  <option key="speedrun_player_y" title="Player Y adjustment" category="SPEEDRUN" kind="slider" min="-100" max="100" step="1" />
-  <option key="speedrun_map_name" title="Map name" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_attempts" title="Map Attempts" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_deaths" title="Map Deaths" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_killstreak" title="Killstreak" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_attempt_time" title="Current Attempt Time" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_runtime" title="Gameplay Runtime" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_damage_dealt" title="Total Damage Dealt" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_damage_taken" title="Total Damage Taken" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_secrets" title="Secrets" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_items" title="Items" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_health" title="Health" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_armor" title="Armor" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_ammo" title="Ammo" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_keys" title="Keys" category="SPEEDRUN" kind="check" choices="0=Off|1=On" />
-  <option key="speedrun_key_display" title="Key display" category="SPEEDRUN" kind="choice" choices="0=Compact|1=Cards / Skulls" />
-  <option key="encounter_threat_zombieman" title="Zombieman threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="encounter_threat_shotgun_guy" title="Shotgun Guy threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="encounter_threat_chaingunner" title="Chaingunner threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="encounter_threat_imp" title="Imp threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="encounter_threat_pinky" title="Pinky threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="encounter_threat_spectre" title="Spectre threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="encounter_threat_lost_soul" title="Lost Soul threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="encounter_threat_cacodemon" title="Cacodemon threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="encounter_threat_hell_knight" title="Hell Knight threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="encounter_threat_baron" title="Baron threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="encounter_threat_mancubus" title="Mancubus threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="encounter_threat_arachnotron" title="Arachnotron threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="encounter_threat_revenant" title="Revenant threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="encounter_threat_archvile" title="Archvile threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="encounter_threat_pain_elemental" title="Pain Elemental threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="encounter_threat_cyberdemon" title="Cyberdemon threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="encounter_threat_spider" title="Spider threat" category="ED Advanced" kind="slider" min="1" max="128" step="1" />
-  <option key="wp_humanoid_head" title="Humanoid Head" category="Combat tuning" kind="slider" min="100" max="800" step="1" />
-  <option key="wp_heavy_head" title="Heavy Head" category="Combat tuning" kind="slider" min="100" max="800" step="1" />
-  <option key="wp_cyber_head" title="Cyber Head" category="Combat tuning" kind="slider" min="100" max="800" step="1" />
-  <option key="wp_face_pellet" title="Face Pellet" category="Combat tuning" kind="slider" min="100" max="800" step="1" />
-  <option key="wp_eye_bullet" title="Eye Bullet" category="Combat tuning" kind="slider" min="100" max="800" step="1" />
-  <option key="wp_brain_pellet" title="Brain Pellet" category="Combat tuning" kind="slider" min="100" max="800" step="1" />
-  <option key="wp_heavy_plasma" title="Heavy Plasma" category="Combat tuning" kind="slider" min="100" max="800" step="1" />
-  <option key="wp_cyber_plasma" title="Cyber Plasma" category="Combat tuning" kind="slider" min="100" max="800" step="1" />
-  <option key="wp_floating_plasma" title="Floating Plasma" category="Combat tuning" kind="slider" min="100" max="800" step="1" />
-  <option key="wp_mechanical_plasma" title="Mechanical Plasma" category="Combat tuning" kind="slider" min="100" max="800" step="1" />
-  <option key="wp_heavy_rocket" title="Heavy Rocket" category="Combat tuning" kind="slider" min="100" max="800" step="1" />
-  <option key="wp_brain_rocket" title="Brain Rocket" category="Combat tuning" kind="slider" min="100" max="800" step="1" />
-  <option key="wp_leg_rocket" title="Leg Rocket" category="Combat tuning" kind="slider" min="100" max="800" step="1" />
-  <option key="wp_eye_execution_chance" title="Eye Execution Chance" category="Combat tuning" kind="slider" min="0" max="100" step="1" />
-  <option key="wp_aim_chance" title="Aim Chance" category="Combat tuning" kind="slider" min="0" max="100" step="1" />
-  <option key="wp_aim_degrees" title="Aim Degrees" category="Combat tuning" kind="slider" min="0" max="30" step="1" />
-  <option key="wp_aim_duration" title="Aim Duration" category="Combat tuning" kind="slider" min="1" max="350" step="1" />
-  <option key="wp_aim_cooldown" title="Aim Cooldown" category="Combat tuning" kind="slider" min="1" max="3500" step="1" />
-  <option key="wp_leg_chance" title="Leg Chance" category="Combat tuning" kind="slider" min="0" max="100" step="1" />
-  <option key="wp_leg_duration" title="Leg Duration" category="Combat tuning" kind="slider" min="1" max="350" step="1" />
-  <option key="wp_leg_cooldown" title="Leg Cooldown" category="Combat tuning" kind="slider" min="1" max="3500" step="1" />
-  <option key="wp_shotgun_range" title="Shotgun Range" category="Combat tuning" kind="slider" min="1" max="1024" step="1" />
-  <option key="wp_ssg_range" title="Ssg Range" category="Combat tuning" kind="slider" min="1" max="1024" step="1" />
-  <option key="wp_shotgun_quota" title="Shotgun Quota" category="Combat tuning" kind="slider" min="1" max="7" step="1" />
-  <option key="wp_ssg_quota" title="Ssg Quota" category="Combat tuning" kind="slider" min="1" max="20" step="1" />
-  <option key="wp_bleed_chance" title="Bleed Chance" category="Combat tuning" kind="slider" min="0" max="100" step="1" />
-  <option key="wp_bleed_duration" title="Bleed Duration" category="Combat tuning" kind="slider" min="35" max="3500" step="1" />
-  <option key="wp_bleed_damage" title="Bleed Damage" category="Combat tuning" kind="slider" min="1" max="100" step="1" />
-  <option key="wp_bleed_slow" title="Bleed Slow" category="Combat tuning" kind="slider" min="0" max="90" step="1" />
-  <option key="wp_frenzy_chance" title="Frenzy Chance" category="Combat tuning" kind="slider" min="0" max="100" step="1" />
-  <option key="wp_frenzy_duration" title="Frenzy Duration" category="Combat tuning" kind="slider" min="1" max="3500" step="1" />
-  <option key="wp_frenzy_range" title="Frenzy Range" category="Combat tuning" kind="slider" min="1" max="1024" step="1" />
-  <option key="wp_frenzy_search" title="Frenzy Search" category="Combat tuning" kind="slider" min="1" max="2048" step="1" />
-  <option key="wp_bleed_damage_2" title="Bleed Damage 2" category="Combat tuning" kind="slider" min="1" max="100" step="1" />
-  <option key="wp_bleed_damage_3" title="Bleed Damage 3" category="Combat tuning" kind="slider" min="1" max="100" step="1" />
-  <option key="wp_bleed_duration_2" title="Bleed Duration 2" category="Combat tuning" kind="slider" min="35" max="3500" step="1" />
-  <option key="wp_bleed_duration_3" title="Bleed Duration 3" category="Combat tuning" kind="slider" min="35" max="3500" step="1" />
-  <option key="wp_bleed_attack_2" title="Bleed Attack 2" category="Combat tuning" kind="slider" min="0" max="50" step="1" />
-  <option key="wp_bleed_attack_3" title="Bleed Attack 3" category="Combat tuning" kind="slider" min="0" max="50" step="1" />
-  <option key="wp_bleed_voice_2" title="Bleed Voice 2" category="Combat tuning" kind="slider" min="35" max="3500" step="1" />
-  <option key="wp_bleed_voice_3" title="Bleed Voice 3" category="Combat tuning" kind="slider" min="35" max="3500" step="1" />
-  <option key="wp_feed_start" title="Feed Start" category="Combat tuning" kind="slider" min="1" max="50" step="1" />
-  <option key="wp_feed_stop" title="Feed Stop" category="Combat tuning" kind="slider" min="51" max="100" step="1" />
-  <option key="wp_feed_radius" title="Feed Radius" category="Combat tuning" kind="slider" min="64" max="1024" step="1" />
-  <option key="wp_feed_bite" title="Feed Bite" category="Combat tuning" kind="slider" min="1" max="100" step="1" />
-  <option key="wp_feed_window" title="Feed Window" category="Combat tuning" kind="slider" min="35" max="1050" step="1" />
-  <option key="wp_feed_speed" title="Feed Speed" category="Combat tuning" kind="slider" min="100" max="150" step="1" />
-  <option key="wp_feed_failure_cooldown" title="Feed Failure Cooldown" category="Combat tuning" kind="slider" min="35" max="3500" step="1" />
-  <option key="wp_feed_vile_start" title="Feed Vile Start" category="Combat tuning" kind="slider" min="1" max="50" step="1" />
-  <option key="wp_feed_vile_damage" title="Feed Vile Damage" category="Combat tuning" kind="slider" min="1" max="100" step="1" />
-  <option key="wp_feed_vile_reach" title="Feed Vile Reach" category="Combat tuning" kind="slider" min="32" max="128" step="1" />
-  <option key="wp_feed_live_heal" title="Feed Live Heal" category="Combat tuning" kind="slider" min="1" max="20" step="1" />
-  <option key="wp_feed_corpse_heal" title="Feed Corpse Heal" category="Combat tuning" kind="slider" min="1" max="25" step="1" />
-  <option key="wp_feed_search" title="Feed Search" category="Combat tuning" kind="slider" min="7" max="350" step="1" />
-  <option key="wp_feed_pursuit" title="Feed Pursuit" category="Combat tuning" kind="slider" min="35" max="350" step="1" />
-  <option key="wp_feed_cooldown" title="Feed Cooldown" category="Combat tuning" kind="slider" min="35" max="3500" step="1" />
-  <option key="wp_feed_threat" title="Feed Threat" category="Combat tuning" kind="slider" min="0" max="256" step="1" />
-  <option key="wp_metal_sparks_bullet" title="Metal Sparks Bullet" category="Combat tuning" kind="slider" min="1" max="32" step="1" />
-  <option key="wp_metal_sparks_pellet" title="Metal Sparks Pellet" category="Combat tuning" kind="slider" min="1" max="16" step="1" />
-  <option key="wp_metal_sparks_cap" title="Metal Sparks Cap" category="Combat tuning" kind="slider" min="1" max="64" step="1" />
-  <option key="wp_metal_spark_scale" title="Metal Spark Scale" category="Combat tuning" kind="slider" min="100" max="300" step="1" />
-  <option key="wp_head_blood_scale" title="Head Blood Scale" category="Combat tuning" kind="slider" min="100" max="300" step="1" />
-  <option key="wp_head_wall_reach" title="Head Wall Reach" category="Combat tuning" kind="slider" min="1" max="96" step="1" />
-  <option key="wp_head_wall_marks" title="Head Wall Marks" category="Combat tuning" kind="slider" min="0" max="3" step="1" />
-  <option key="wp_eye_injury_chance" title="Eye Injury Chance" category="Combat tuning" kind="slider" min="0" max="100" step="1" />
-  <option key="wp_eye_rage_duration" title="Eye Rage Duration" category="Combat tuning" kind="slider" min="35" max="3500" step="1" />
-  <option key="wp_blind_fire_interval" title="Blind Fire Interval" category="Combat tuning" kind="slider" min="35" max="350" step="1" />
-  <option key="wp_blind_fire_pitch" title="Blind Fire Pitch" category="Combat tuning" kind="slider" min="0" max="30" step="1" />
-  <option key="wp_eye_rage_incoming" title="Eye Rage Incoming" category="Combat tuning" kind="slider" min="100" max="800" step="1" />
-  <option key="wp_eye_rage_player_damage" title="Eye Rage Player Damage" category="Combat tuning" kind="slider" min="100" max="800" step="1" />
-  <option key="wp_eye_rage_search" title="Eye Rage Search" category="Combat tuning" kind="slider" min="64" max="2048" step="1" />
-  <option key="wp_low_health_percent" title="Low Health Percent" category="Combat tuning" kind="slider" min="0" max="100" step="1" />
-  <option key="wp_face_majority_percent" title="Face Majority Percent" category="Combat tuning" kind="slider" min="1" max="100" step="1" />
+<settings source="platform/settings_panel.cpp" source_sha256="9102943f0f9ed3a2dfcbbaf6bf1d373af7a45214b49ffc23469825170c3e6f4b">
+  <option key="quick_confirm" title="Confirm quicksave and quickload" category="Game" page="Saving" section="Saving" kind="check" choices="0=Off|1=On" />
+  <option key="death_load_last_save" title="Load last save on death" category="Game" page="Saving" section="Save recovery" kind="check" choices="0=Off|1=On" />
+  <option key="fullscreen" title="Fullscreen (F11)" category="Display" page="Video" section="Renderer" kind="check" choices="0=Off|1=On" />
+  <option key="accelerated" title="Renderer" category="Display" page="Video" section="Renderer" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
+  <option key="scale" title="Resolution" category="Display" page="Video" section="Renderer" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
+  <option key="msaa" title="Anti-aliasing (MSAA)" category="Display" page="Video" section="Renderer" kind="slider" min="0" step="1" hint="0=Off, 1=2x, 2=4x, 3=8x; engine caps to GPU capability." />
+  <option key="fov" title="Field of view" category="Display" page="View" section="Renderer" kind="slider" min="60" max="120" step="5" />
+  <option key="widescreen" title="Widescreen" category="Display" page="View" section="Renderer" kind="check" choices="0=Off|1=On" />
+  <option key="ps2_style" title="PS2-style filter" category="Display" page="Filters" section="Retro look" kind="check" choices="0=Off|1=On" />
+  <option key="retro" title="Retro scanlines" category="Display" page="Filters" section="Retro look" kind="check" choices="0=Off|1=On" />
+  <option key="palette" title="Doom palette colors" category="Display" page="Filters" section="Retro look" kind="check" choices="0=Off|1=On" />
+  <option key="chromatic_aberration" title="Chromatic aberration" category="Display" page="Terror Immersion" section="Terror Immersion" kind="choice" choices="0=Off|1=Cinematic|2=Terror|3=Hybrid" />
+  <option key="chromatic_aberration_intensity" title="Aberration intensity" category="Display" page="Terror Immersion" section="Terror Immersion" kind="slider" min="0" max="100" step="5" />
+  <option key="chromatic_aberration_coverage" title="Aberration coverage" category="Display" page="Terror Immersion" section="Terror Immersion" kind="slider" min="0" max="100" step="5" />
+  <option key="chromatic_damage_response" title="Damage response" category="Display" page="Terror Immersion" section="Terror Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="chromatic_low_health" title="Low-health distortion" category="Display" page="Terror Immersion" section="Terror Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="chromatic_terror_pulse" title="Terror pulsation" category="Display" page="Terror Immersion" section="Terror Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="look" title="Mouse look" category="Controls" page="Aiming" section="View" kind="check" choices="0=Off|1=On" />
+  <option key="invert_look" title="Invert mouse look" category="Controls" page="Aiming" section="View" kind="check" choices="0=Off|1=On" />
+  <option key="classic_aim" title="Classic aim" category="Controls" page="Aiming" section="View" kind="check" choices="0=Off|1=On" />
+  <option key="crosshair" title="Crosshair" category="Controls" page="Aiming" section="View" kind="check" choices="0=Off|1=On" />
+  <option key="corner_peek" title="Corner peeking" category="Controls" page="Peeking" section="Corner peeking" kind="check" choices="0=Off|1=On" />
+  <option key="peek_left" title="Peek left" category="Controls" page="Peeking" section="Corner peeking" kind="key" hint="SDL scancode (integer); 0=unassigned. The engine validates reserved keys and binding conflicts." />
+  <option key="peek_right" title="Peek right" category="Controls" page="Peeking" section="Corner peeking" kind="key" hint="SDL scancode (integer); 0=unassigned. The engine validates reserved keys and binding conflicts." />
+  <option key="hud_style" title="HUD style" category="HUD" page="Layout" section="View" kind="choice" choices="0=Classic|1=Modern compact|2=Modern tactical" />
+  <option key="hud_background_opacity" title="HUD background opacity" category="HUD" page="Layout" section="View" kind="slider" min="0" max="100" step="5" />
+  <option key="hud_scale" title="Modern HUD size" category="HUD" page="Layout" section="View" kind="slider" min="50" max="100" step="5" />
+  <option key="hud_layout" title="Modern HUD layout" category="HUD" page="Layout" section="View" kind="choice" choices="0=Bottom corners|1=Bottom centered|2=Top corners" />
+  <option key="hud_face" title="Modern HUD face" category="HUD" page="Portrait" section="View" kind="choice" choices="0=Hidden|1=Left|2=Center" />
+  <option key="helmet_face" title="Doomguy portrait" category="HUD" page="Portrait" section="View" kind="choice" choices="0=Original|3=Silver helmet|4=Tan helmet|1=Silver helmet 2.0|2=Tan helmet 2.0" />
+  <option key="key_pickup_hands" title="Key pickup hands" category="HUD" page="Feedback" section="View" kind="check" choices="0=Off|1=On" />
+  <option key="combat_notices" title="Combat achievements" category="HUD" page="Feedback" section="View" kind="check" choices="0=Off|1=On" />
+  <option key="combat_event_messages" title="Colored Combat Notifications" category="HUD" page="Feedback" section="Feedback" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_hud" title="Enable Speedrun HUD" category="HUD" page="Speedrun" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_only" title="Speedrun HUD only" category="HUD" page="Speedrun" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_background_opacity" title="Background opacity" category="HUD" page="Speedrun" section="Session overlay" kind="slider" min="0" max="100" step="5" />
+  <option key="speedrun_layout" title="Info layout" category="HUD" page="Speedrun" section="Session overlay" kind="choice" choices="0=Column|1=Row|2=Split Columns" />
+  <option key="speedrun_x" title="X adjustment" category="HUD" page="Speedrun" section="Session overlay" kind="slider" min="-100" max="100" step="1" />
+  <option key="speedrun_y" title="Y adjustment" category="HUD" page="Speedrun" section="Session overlay" kind="slider" min="-100" max="100" step="1" />
+  <option key="speedrun_anchor" title="Overlay position" category="HUD" page="Speedrun" section="Session overlay" kind="choice" choices="0=Upper left|1=Upper right|2=Lower left|3=Lower right" />
+  <option key="speedrun_player_anchor" title="Player column position" category="HUD" page="Speedrun" section="Session overlay" kind="choice" choices="1=Upper right|3=Lower right" />
+  <option key="speedrun_player_x" title="Player X adjustment" category="HUD" page="Speedrun" section="Session overlay" kind="slider" min="-100" max="100" step="1" />
+  <option key="speedrun_player_y" title="Player Y adjustment" category="HUD" page="Speedrun" section="Session overlay" kind="slider" min="-100" max="100" step="1" />
+  <option key="speedrun_color_mode" title="Information colors" category="HUD" page="Run stats" section="Session overlay" kind="choice" choices="0=Classic|1=Colored|2=Dynamic" />
+  <option key="speedrun_color_intensity" title="Color intensity" category="HUD" page="Run stats" section="Session overlay" kind="slider" min="50" max="100" step="5" />
+  <option key="speedrun_text_shadow" title="Text shadow" category="HUD" page="Run stats" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_map_name" title="Map name" category="HUD" page="Run stats" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_attempts" title="Map Attempts" category="HUD" page="Run stats" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_deaths" title="Map Deaths" category="HUD" page="Run stats" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_killstreak" title="Killstreak" category="HUD" page="Run stats" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_attempt_time" title="Current Attempt Time" category="HUD" page="Run stats" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_runtime" title="Gameplay Runtime" category="HUD" page="Run stats" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_damage_dealt" title="Total Damage Dealt" category="HUD" page="Run stats" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_damage_taken" title="Total Damage Taken" category="HUD" page="Run stats" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_secrets" title="Secrets" category="HUD" page="Run stats" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_items" title="Items" category="HUD" page="Run stats" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_health" title="Health" category="HUD" page="Run stats" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_armor" title="Armor" category="HUD" page="Run stats" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_ammo" title="Ammo" category="HUD" page="Run stats" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_keys" title="Keys" category="HUD" page="Run stats" section="Session overlay" kind="check" choices="0=Off|1=On" />
+  <option key="speedrun_key_display" title="Key display" category="HUD" page="Run stats" section="Session overlay" kind="choice" choices="0=Compact|1=Cards / Skulls" />
+  <option key="enhanced_automap" title="Enhanced Automap" category="Gameplay" page="Weapons" section="Automap / Gameplay" kind="check" choices="0=Off|1=On" />
+  <option key="boost_chaingun" title="Enhanced chaingun" category="Gameplay" page="Weapons" section="Combat and arenas" kind="check" choices="0=Off|1=On" />
+  <option key="monster_weapon_drops" title="Monster Weapon Drops" category="Gameplay" page="Balance" section="Balance" kind="choice" hint="Classic / Ammo Instead / Scarce Ammo. Numeric enum values must be exported from p_drop_policy.h by the local schema generator." />
+  <option key="medikit_overflow" title="Medical Supply Recovery" category="Gameplay" page="Balance" section="Balance" kind="choice" choices="0=Classic|1=Medikits only|2=Medikits and Stimpacks" />
+  <option key="key_arena" title="Key pickup lockdown arenas" category="Gameplay" page="Arenas" section="Combat and arenas" kind="check" choices="0=Off|1=On" />
+  <option key="arena_radius" title="Arena radius" category="Gameplay" page="Arenas" section="Combat and arenas" kind="choice" choices="384=Compact|512=Standard|768=Large" />
+  <option key="critical_parts" title="Critical parts" category="Combat" page="Hits" section="Hits" kind="check" choices="0=Off|1=On" />
+  <option key="enhanced_weak_points" title="Enhanced Monster Weak Points" category="Combat" page="Hits" section="Hits" kind="check" choices="0=Off|1=On" />
+  <option key="monster_weapon_vulnerabilities" title="Monster Weapon Vulnerabilities" category="Combat" page="Hits" section="Hits" kind="check" choices="0=Off|1=On" />
+  <option key="kill_shots_carry" title="Kill shots carry on" category="Combat" page="Hits" section="Hits" kind="check" choices="0=Off|1=On" />
+  <option key="localized_injury_effects" title="Localized Injury Effects" category="Combat" page="Injuries" section="Injuries" kind="check" choices="0=Off|1=On" />
+  <option key="elemental_damage_over_time" title="Elemental Damage Over Time" category="Combat" page="Injuries" section="Injuries" kind="check" choices="0=Off|1=On" />
+  <option key="advanced_monster_reactions" title="Advanced Monster Reactions" category="Combat" page="Injuries" section="Injuries" kind="check" choices="0=Off|1=On" />
+  <option key="eye_injuries" title="Eye Injuries" category="Combat" page="Injuries" section="Injuries" kind="check" choices="0=Off|1=On" />
+  <option key="visible_eye_injuries" title="Visible Eye Injuries" category="Combat" page="Injuries" section="Injuries" kind="check" choices="0=Off|1=On" />
+  <option key="monster_bleeding" title="Monster Bleeding" category="Combat" page="Injuries" section="Injuries" kind="check" choices="0=Off|1=On" />
+  <option key="hit_flinch" title="Hit flinches" category="Combat" page="Injuries" section="Injuries" kind="check" choices="0=Off|1=On" />
+  <option key="severe_critical_bloodspill" title="Severe critical bloodspill" category="Combat" page="Blood" section="Blood" kind="check" choices="0=Off|1=On" />
+  <option key="blood" title="Blood splats and pools" category="Combat" page="Blood" section="Blood" kind="check" choices="0=Off|1=On" />
+  <option key="blood_spray" title="Blood spray and trails" category="Combat" page="Blood" section="Blood" kind="check" choices="0=Off|1=On" />
+  <option key="blood_shine" title="Wet blood shine" category="Combat" page="Blood" section="Blood" kind="check" choices="0=Off|1=On" />
+  <option key="monster_skin_damage" title="Monster skin damage" category="Combat" page="Blood" section="Blood" kind="check" choices="0=Off|1=On" />
+  <option key="wounds" title="Wound presentation" category="Combat" page="Blood" section="Blood" kind="choice" choices="0=Off|1=Classic|2=Deep" />
+  <option key="gore_level" title="Advanced Gore" category="Combat" page="Gore" section="Gore" kind="choice" choices="0=Classic|1=Enhanced|2=Horror" />
+  <option key="gore_heads" title="Head destruction" category="Combat" page="Gore" section="Gore" kind="check" choices="0=Off|1=On" />
+  <option key="gore_fragments" title="Flying flesh fragments" category="Combat" page="Gore" section="Gore" kind="check" choices="0=Off|1=On" />
+  <option key="gore_wall_blood" title="Enhanced wall blood" category="Combat" page="Gore" section="Gore" kind="check" choices="0=Off|1=On" />
+  <option key="gore_body_damage" title="Body destruction &amp; viscera" category="Combat" page="Gore" section="Gore" kind="check" choices="0=Off|1=On" />
+  <option key="gore_kinetic_impact" title="Heavy impact reactions" category="Combat" page="Gore" section="Gore" kind="check" choices="0=Off|1=On" />
+  <option key="gore_sticky_fragments" title="Sticky wall fragments" category="Combat" page="Gore" section="Gore" kind="check" choices="0=Off|1=On" />
+  <option key="gore_soft_deformation" title="Soft fragment deformation" category="Combat" page="Gore" section="Gore" kind="check" choices="0=Off|1=On" />
+  <option key="gore_wet_deposits" title="Wet gore deposits" category="Combat" page="Gore" section="Gore" kind="check" choices="0=Off|1=On" />
+  <option key="gore_impact_audio" title="Heavy impact sounds" category="Combat" page="Gore" section="Gore" kind="check" choices="0=Off|1=On" />
+  <option key="gore_impact_strength" title="Impact strength" category="Combat" page="Gore" section="Gore" kind="slider" min=".5" max="1.5" step=".1" />
+  <option key="gore_recognizable_gibs" title="Recognizable giblets" category="Combat" page="Gore" section="Gore" kind="check" choices="0=Off|1=On" />
+  <option key="gore_fatal_appearance" title="Fatal corpse appearance" category="Combat" page="Gore" section="Gore" kind="check" choices="0=Off|1=On" />
+  <option key="varied_deaths" title="Varied deaths" category="Combat" page="Deaths" section="Deaths" kind="check" choices="0=Off|1=On" />
+  <option key="death_falls" title="Procedural falls" category="Combat" page="Deaths" section="Deaths" kind="choice" choices="0=Off|1=By the hit|2=Legs swept|3=Chest blast|4=Head shot" />
+  <option key="ragdoll_deaths" title="Ragdoll deaths" category="Combat" page="Deaths" section="Deaths" kind="check" choices="0=Off|1=On" />
+  <option key="fatal_headshot_effects" title="Fatal Headshot Effects" category="Combat" page="Deaths" section="Deaths" kind="choice" choices="0=Off|1=Natural|2=Horror" />
+  <option key="ragdoll_flying" title="Flying ragdolls" category="Combat" page="Deaths" section="Deaths" kind="check" choices="0=Off|1=On" />
+  <option key="physical_bodies" title="Physical Bodies" category="Combat" page="Deaths" section="Deaths" kind="choice" choices="0=Legacy|1=Natural|2=Cinematic" />
+  <option key="physical_body_contacts" title="Environmental body contacts" category="Combat" page="Deaths" section="Deaths" kind="check" choices="0=Off|1=On" />
+  <option key="physical_body_stable_cards" title="Stable ragdoll sprites" category="Combat" page="Deaths" section="Deaths" kind="check" choices="0=Off|1=On" />
+  <option key="death_face_viewer" title="Dying turn to face you" category="Combat" page="Deaths" section="Deaths" kind="check" choices="0=Off|1=On" />
+  <option key="death_motion" title="Death reactions" category="Combat" page="Deaths" section="Deaths" kind="check" choices="0=Off|1=On" />
+  <option key="body_motion_strength" title="Reaction strength" category="Combat" page="Deaths" section="Deaths" kind="slider" min="0.5" max="3" step="0.25" />
+  <option key="soft_effects" title="Soft effect sprites" category="Combat" page="Deaths" section="Deaths" kind="check" choices="0=Off|1=On" />
+  <option key="elemental_combat_fx" title="Elemental Combat FX" category="Combat" page="Feedback" section="Feedback" kind="check" choices="0=Off|1=On" />
+  <option key="headshot_sound" title="Headshot Sound" category="Combat" page="Feedback" section="Feedback" kind="check" choices="0=Off|1=On" />
+  <option key="monster_metal_sparks" title="Monster Metal Sparks" category="Combat" page="Feedback" section="Feedback" kind="check" choices="0=Off|1=On" />
+  <option key="headshot_feedback" title="Headshot Feedback" category="Combat" page="Feedback" section="Feedback" kind="choice" choices="0=Off|1=HS Indicator|2=Impact Effect|3=Both" />
+  <option key="gun_impacts" title="Gun impacts" category="Combat" page="Feedback" section="Feedback" kind="check" choices="0=Off|1=On" />
+  <option key="environmental_corpse_reactions" title="Environmental Corpse Reactions" category="Combat" page="Feedback" section="Feedback" kind="check" choices="0=Off|1=On" />
+  <option key="lava_corpse_combustion" title="Lava corpse combustion" category="Combat" page="Feedback" section="Feedback" kind="check" choices="0=Off|1=On" />
+  <option key="hazardous_surface_blood_suppression" title="Suppress blood on hazardous liquids" category="Combat" page="Feedback" section="Feedback" kind="check" choices="0=Off|1=On" />
+  <option key="environmental_giblet_reactions" title="Environmental giblet reactions" category="Combat" page="Feedback" section="Feedback" kind="check" choices="0=Off|1=On" />
+  <option key="environmental_corpse_reaction_speed" title="Reaction speed" category="Combat" page="Feedback" section="Feedback" kind="choice" choices="0=Slow|1=Normal|2=Fast" />
+  <option key="revenant_soul_release" title="Revenant Soul Release" category="Combat" page="Feedback" section="Monster Effects" kind="check" choices="0=Off|1=On" />
+  <option key="fireball_wall_melt" title="Thermal Wall Impacts" category="Combat" page="Feedback" section="Monster Effects" kind="check" choices="0=Off|1=On" />
+  <option key="fireball_wall_melt_intensity" title="Thermal intensity" category="Combat" page="Feedback" section="Monster Effects" kind="slider" min="0" max="100" step="5" />
+  <option key="corrosive_barrels" title="Corrosive Barrels" category="Combat" page="Barrels" section="Barrels" kind="check" choices="0=Off|1=On" />
+  <option key="acid_corpse_dissolution" title="Acid Corpse Dissolution" category="Combat" page="Barrels" section="Barrels" kind="check" choices="0=Off|1=On" />
+  <option key="acid_splatters" title="Acid Splatters and Wall Runoff" category="Combat" page="Barrels" section="Barrels" kind="check" choices="0=Off|1=On" />
+  <option key="acid_monster_coating" title="Monster Acid Contamination" category="Combat" page="Barrels" section="Barrels" kind="check" choices="0=Off|1=On" />
+  <option key="incendiary_barrels" title="Incendiary Barrels" category="Combat" page="Barrels" section="Barrels" kind="check" choices="0=Off|1=On" />
+  <option key="glowing_eyes" title="Glowing eyes" category="Monsters" page="Appearance" section="Glow" kind="check" choices="0=Off|1=On" />
+  <option key="demons_immersion" title="Demons Immersion" category="Monsters" page="Demons Immersion" section="Glow" kind="check" choices="0=Off|1=On" />
+  <option key="cacodemon_saliva" title="Cacodemon saliva" category="Monsters" page="Demons Immersion" section="Glow" kind="check" choices="0=Off|1=On" />
+  <option key="cacodemon_attack_vapor" title="Cacodemon attack vapor" category="Monsters" page="Demons Immersion" section="Glow" kind="check" choices="0=Off|1=On" />
+  <option key="pain_elemental_embers" title="Pain Elemental mouth embers" category="Monsters" page="Demons Immersion" section="Glow" kind="check" choices="0=Off|1=On" />
+  <option key="monster_recovery" title="Stuck monster recovery" category="Monsters" page="AI" section="Combat and arenas" kind="check" choices="0=Off|1=On" />
+  <option key="advanced_tactics" title="Advanced tactics" category="Monsters" page="AI" section="Navigation" kind="check" choices="0=Off|1=On" />
+  <option key="aggressive_ai" title="Aggressive AI" category="Monsters" page="AI" section="Navigation" kind="check" choices="0=Off|1=On" />
+  <option key="persistent_pursuit" title="Persistent pursuit" category="Monsters" page="AI" section="Navigation" kind="check" choices="0=Off|1=On" />
+  <option key="monster_environment_damage" title="Monster Environmental Damage" category="Monsters" page="AI" section="Navigation" kind="check" choices="0=Off|1=On" />
+  <option key="monster_hazard_avoidance" title="Monster Hazard Avoidance" category="Monsters" page="AI" section="Navigation" kind="check" choices="0=Off|1=On" />
+  <option key="imp_fireball_avoidance" title="Imp Fireball Avoidance" category="Monsters" page="AI" section="Navigation" kind="check" choices="0=Off|1=On" />
+  <option key="flashlight_monster_awareness" title="Flashlight Alerts Monsters" category="Monsters" page="AI" section="Flashlight and shadows" kind="check" choices="0=Off|1=On" />
+  <option key="monster_feeding" title="Monster Feeding" category="Monsters" page="Survival" section="Survival" kind="check" choices="0=Off|1=On" />
+  <option key="headshot_frenzy" title="Headshot Frenzy" category="Monsters" page="Survival" section="Survival" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_director_enabled" title="Enable Encounter Director" category="ENCOUNTER DIRECTOR" page="Overview" section="Single-player encounter controls" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_randomize_monsters" title="Initial Monster Randomization" category="ENCOUNTER DIRECTOR" page="Overview" section="Single-player encounter controls" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_reinforcements_enabled" title="Dynamic Reinforcements" category="ENCOUNTER DIRECTOR" page="Overview" section="Single-player encounter controls" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_randomize_items" title="Item Randomization" category="ENCOUNTER DIRECTOR" page="Overview" section="Single-player encounter controls" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_randomization_strength" title="Randomization Strength (%)" category="ENCOUNTER DIRECTOR" page="Monsters" section="MONSTER RANDOMIZATION - next map" kind="slider" min="0" max="100" step="1" />
+  <option key="encounter_preserve_bosses" title="Preserve Bosses" category="ENCOUNTER DIRECTOR" page="Monsters" section="MONSTER RANDOMIZATION - next map" kind="choice" choices="0=Off|1=Bosses|2=Strict" />
+  <option key="encounter_threat_weighted" title="Threat-Weighted Selection" category="ENCOUNTER DIRECTOR" page="Monsters" section="MONSTER RANDOMIZATION - next map" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_min_spawn_distance" title="Minimum Spawn Distance" category="ENCOUNTER DIRECTOR" page="Reinforcements" section="DYNAMIC REINFORCEMENTS" kind="slider" min="64" max="8191" step="1" />
+  <option key="encounter_max_spawn_distance" title="Maximum Spawn Distance" category="ENCOUNTER DIRECTOR" page="Reinforcements" section="DYNAMIC REINFORCEMENTS" kind="slider" min="65" max="8192" step="1" />
+  <option key="encounter_min_group_size" title="Minimum Group Size" category="ENCOUNTER DIRECTOR" page="Reinforcements" section="DYNAMIC REINFORCEMENTS" kind="slider" min="1" max="16" step="1" />
+  <option key="encounter_max_group_size" title="Maximum Group Size" category="ENCOUNTER DIRECTOR" page="Reinforcements" section="DYNAMIC REINFORCEMENTS" kind="slider" min="1" max="16" step="1" />
+  <option key="encounter_min_spawn_interval" title="Minimum Interval (seconds)" category="ENCOUNTER DIRECTOR" page="Reinforcements" section="DYNAMIC REINFORCEMENTS" kind="slider" min="5" max="600" step="1" />
+  <option key="encounter_max_spawn_interval" title="Maximum Interval (seconds)" category="ENCOUNTER DIRECTOR" page="Reinforcements" section="DYNAMIC REINFORCEMENTS" kind="slider" min="5" max="600" step="1" />
+  <option key="encounter_max_active_additional" title="Maximum Active Additional" category="ENCOUNTER DIRECTOR" page="Reinforcements" section="DYNAMIC REINFORCEMENTS" kind="slider" min="1" max="64" step="1" />
+  <option key="encounter_max_total_additional" title="Maximum Additional per Map" category="ENCOUNTER DIRECTOR" page="Reinforcements" section="DYNAMIC REINFORCEMENTS" kind="slider" min="1" max="256" step="1" />
+  <option key="encounter_max_threat" title="Maximum Additional Threat" category="ENCOUNTER DIRECTOR" page="Reinforcements" section="DYNAMIC REINFORCEMENTS" kind="slider" min="1" max="256" step="1" />
+  <option key="encounter_no_spawns_behind" title="No Spawns Behind Player" category="ENCOUNTER DIRECTOR" page="Reinforcements" section="DYNAMIC REINFORCEMENTS" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_adaptive_pacing" title="Adaptive Reinforcement Pacing" category="ENCOUNTER DIRECTOR" page="Reinforcements" section="DYNAMIC REINFORCEMENTS" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_pause_for_boss" title="Pause During Boss Encounters" category="ENCOUNTER DIRECTOR" page="Reinforcements" section="DYNAMIC REINFORCEMENTS" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_randomize_ammo" title="Randomize Ammo" category="ENCOUNTER DIRECTOR" page="Items" section="ITEM RANDOMIZER - next map" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_randomize_armor" title="Randomize Armor" category="ENCOUNTER DIRECTOR" page="Items" section="ITEM RANDOMIZER - next map" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_randomize_health" title="Randomize Health" category="ENCOUNTER DIRECTOR" page="Items" section="ITEM RANDOMIZER - next map" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_randomize_powerups" title="Randomize Powerups" category="ENCOUNTER DIRECTOR" page="Items" section="ITEM RANDOMIZER - next map" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_randomize_weapons" title="Randomize Weapons" category="ENCOUNTER DIRECTOR" page="Items" section="ITEM RANDOMIZER - next map" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_randomize_custom_inventory" title="Randomize Custom Inventory" category="ENCOUNTER DIRECTOR" page="Items" section="ITEM RANDOMIZER - next map" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_exclude_counted_items" title="Exclude Counted Items" category="ENCOUNTER DIRECTOR" page="Items" section="ITEM RANDOMIZER - next map" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_item_coverage" title="Item Randomization Coverage (%)" category="ENCOUNTER DIRECTOR" page="Items" section="ITEM RANDOMIZER - next map" kind="slider" min="0" max="100" step="1" />
+  <option key="encounter_stream_original_monsters" title="Original Monster Streaming" category="ENCOUNTER DIRECTOR" page="Population" section="ORIGINAL MONSTERS - next map/restart" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_stream_initial_budget_mode" title="Initial Budget Type" category="ENCOUNTER DIRECTOR" page="Population" section="ORIGINAL MONSTERS - next map/restart" kind="choice" choices="0=Count|1=Percent" />
+  <option key="encounter_stream_initial_count" title="Initial Monster Count" category="ENCOUNTER DIRECTOR" page="Population" section="ORIGINAL MONSTERS - next map/restart" kind="slider" min="0" max="1000000" step="100" />
+  <option key="encounter_stream_initial_percent" title="Initial Monster Percentage" category="ENCOUNTER DIRECTOR" page="Population" section="ORIGINAL MONSTERS - next map/restart" kind="slider" min="1" max="100" step=".5" />
+  <option key="encounter_stream_population_policy" title="Population Safety Mode" category="ENCOUNTER DIRECTOR" page="Population" section="ORIGINAL MONSTERS - next map/restart" kind="choice" choices="0=Compatibility|1=Performance" />
+  <option key="encounter_stream_policy" title="Activation Policy" category="ENCOUNTER DIRECTOR" page="Population" section="ORIGINAL MONSTERS - next map/restart" kind="choice" choices="0=Proximity / Progress|1=Timed Packs|2=Hybrid" />
+  <option key="encounter_stream_activate_distance" title="Activation Distance" category="ENCOUNTER DIRECTOR" page="Population" section="ORIGINAL MONSTERS - next map/restart" kind="slider" min="128" max="8190" step="1" />
+  <option key="encounter_stream_prefetch_distance" title="Prefetch Distance" category="ENCOUNTER DIRECTOR" page="Population" section="ORIGINAL MONSTERS - next map/restart" kind="slider" min="129" max="8191" step="1" />
+  <option key="encounter_stream_max_spawns_per_tic" title="Normal Spawn Budget" category="ENCOUNTER DIRECTOR" page="Population" section="ORIGINAL MONSTERS - next map/restart" kind="slider" min="1" max="64" step="1" />
+  <option key="encounter_stream_pack_size" title="Spawn Pack Size" category="ENCOUNTER DIRECTOR" page="Population" section="ORIGINAL MONSTERS - next map/restart" kind="slider" min="1" max="64" step="1" />
+  <option key="encounter_stream_pack_interval" title="Pack Interval (seconds)" category="ENCOUNTER DIRECTOR" page="Population" section="ORIGINAL MONSTERS - next map/restart" kind="slider" min=".5" max="60" step=".5" />
+  <option key="encounter_stream_soft_active_limit" title="Soft Active Target" category="ENCOUNTER DIRECTOR" page="Population" section="ORIGINAL MONSTERS - next map/restart" kind="slider" min="1" max="8192" step="1" />
+  <option key="encounter_stream_safe_stasis" title="Safe Distant Stasis (unavailable)" category="ENCOUNTER DIRECTOR" page="Population" section="ORIGINAL MONSTERS - next map/restart" kind="check" choices="0=Off|1=On" readonly="true" hint="Reserved / unavailable in the native F4 panel." />
+  <option key="encounter_stream_stasis_distance" title="Stasis Distance (reserved)" category="ENCOUNTER DIRECTOR" page="Population" section="ORIGINAL MONSTERS - next map/restart" kind="slider" min="130" max="8192" step="1" readonly="true" hint="Reserved / unavailable in the native F4 panel." />
+  <option key="encounter_random_seed" title="Custom Random Seed" category="ENCOUNTER DIRECTOR" page="Advanced" section="ADVANCED" kind="slider" min="0" max="16777215" step="1" />
+  <option key="encounter_max_local_threat" title="Maximum Local Encounter Threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="ADVANCED" kind="slider" min="1" max="512" step="1" />
+  <option key="encounter_max_spawn_attempts" title="Maximum Attempts per Event" category="ENCOUNTER DIRECTOR" page="Advanced" section="ADVANCED" kind="slider" min="1" max="64" step="1" />
+  <option key="encounter_debug" title="Display Director Debug Information" category="ENCOUNTER DIRECTOR" page="Advanced" section="ADVANCED" kind="check" choices="0=Off|1=On" />
+  <option key="encounter_threat_zombieman" title="Zombieman threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="encounter_threat_shotgun_guy" title="Shotgun guy threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="encounter_threat_chaingunner" title="Chaingunner threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="encounter_threat_imp" title="Imp threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="encounter_threat_pinky" title="Pinky threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="encounter_threat_spectre" title="Spectre threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="encounter_threat_lost_soul" title="Lost Soul threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="encounter_threat_cacodemon" title="Cacodemon threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="encounter_threat_hell_knight" title="Hell Knight threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="encounter_threat_baron" title="Baron threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="encounter_threat_mancubus" title="Mancubus threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="encounter_threat_arachnotron" title="Arachnotron threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="encounter_threat_revenant" title="Revenant threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="encounter_threat_archvile" title="Arch-vile threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="encounter_threat_pain_elemental" title="Pain Elemental threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="encounter_threat_cyberdemon" title="Cyberdemon threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="encounter_threat_spider" title="Spider Mastermind threat" category="ENCOUNTER DIRECTOR" page="Advanced" section="Threat tuning" kind="slider" min="1" max="128" step="1" />
+  <option key="breakable_walls" title="Breakable surfaces (experimental)" category="Destruction" page="Surfaces" section="Destruction and doors" kind="check" choices="0=Off|1=On" />
+  <option key="wall_damage" title="Wall damage" category="Destruction" page="Surfaces" section="Destruction and doors" kind="choice" choices="100=100%|150=150%|200=200%|250=250%|300=300%|350=350%|400=400%|450=450%|500=500%" />
+  <option key="through_walls" title="Through-wall breaches (experimental)" category="Destruction" page="Surfaces" section="Destruction and doors" kind="check" choices="0=Off|1=On" />
+  <option key="player_surface_damage" title="Player weapon surface damage" category="Destruction" page="Surfaces" section="Destruction and doors" kind="check" choices="0=Off|1=On" />
+  <option key="monster_surface_damage" title="Monster projectile damage" category="Destruction" page="Surfaces" section="Destruction and doors" kind="check" choices="0=Off|1=On" />
+  <option key="deeper_digging" title="Deeper digging (up to 4096 units)" category="Destruction" page="Surfaces" section="Destruction and doors" kind="check" choices="0=Off|1=On" />
+  <option key="door_blowout" title="Third-rocket door blowout" category="Destruction" page="Doors" section="Destruction and doors" kind="check" choices="0=Off|1=On" />
+  <option key="key_door_shield" title="Key-locked door shields" category="Destruction" page="Doors" section="Destruction and doors" kind="check" choices="0=Off|1=On" />
+  <option key="switch_door_shield" title="Switch-operated door shields" category="Destruction" page="Doors" section="Destruction and doors" kind="check" choices="0=Off|1=On" />
+  <option key="breach_doors" title="Breachable doors (can break maps)" category="Destruction" page="Doors" section="Destruction and doors" kind="check" choices="0=Off|1=On" />
+  <option key="door_sparks" title="Opening door sparks" category="Destruction" page="Doors" section="Destruction and doors" kind="check" choices="0=Off|1=On" />
+  <option key="chain_collapses" title="Local chain collapses" category="Destruction" page="Collapses" section="Collapse gameplay" kind="check" choices="0=Off|1=On" />
+  <option key="hanging_fragments" title="Delay before fragments fall" category="Destruction" page="Collapses" section="Collapse gameplay" kind="check" choices="0=Off|1=On" />
+  <option key="collapse_size" title="Largest detached fragment" category="Destruction" page="Collapses" section="Collapse gameplay" kind="choice" choices="4=Small|12=Medium|24=Large" />
+  <option key="rocket_chunks" title="Rocket voxel chunks" category="Destruction" page="Debris" section="Blasts and rubble" kind="check" choices="0=Off|1=On" />
+  <option key="pressure_waves" title="Blast pressure waves" category="Destruction" page="Debris" section="Blasts and rubble" kind="check" choices="0=Off|1=On" />
+  <option key="settling_dust" title="Destruction dust and settling" category="Destruction" page="Debris" section="Blasts and rubble" kind="check" choices="0=Off|1=On" />
+  <option key="debris_liquids" title="Debris liquid reactions" category="Destruction" page="Debris" section="Blasts and rubble" kind="check" choices="0=Off|1=On" />
+  <option key="material_rubble" title="Match rubble to surface" category="Destruction" page="Debris" section="Debris" kind="check" choices="0=Off|1=On" />
+  <option key="shootable_lights" title="Shootable lights" category="Destruction" page="Lights" section="Lights" kind="check" choices="0=Off|1=On" />
+  <option key="environment_effects" title="Environmental reactions" category="Destruction" page="Effects" section="Effect controls" kind="check" choices="0=Off|1=On" />
+  <option key="environment_budget" title="Particle budget" category="Destruction" page="Effects" section="Effect controls" kind="choice" choices="64=Low|128=Balanced|256=High" />
+  <option key="electrical_damage" title="Damaged machinery sputtering" category="Destruction" page="Effects" section="Leaks and machinery" kind="check" choices="0=Off|1=On" />
+  <option key="filter" title="Walls and floors" category="World detail" page="Filtering" section="Filtering" kind="choice" choices="0=Crisp pixels|1=Smooth (bilinear)|2=Sharp bilinear" />
+  <option key="sharp_softness" title="Edge softness" category="World detail" page="Filtering" section="Filtering" kind="slider" min="0" max="1" step="0.05" />
+  <option key="palette_mipmaps" title="Palette mipmaps" category="World detail" page="Filtering" section="Filtering" kind="check" choices="0=Off|1=On" />
+  <option key="sprite_filter" title="Sprites" category="World detail" page="Filtering" section="Filtering" kind="choice" choices="0=Crisp pixels|1=Soft (bilinear)" />
+  <option key="surface_detail" title="Bump detail and metal gloss" category="World detail" page="Surfaces" section="Surface detail" kind="check" choices="0=Off|1=On" />
+  <option key="varied_highlights" title="Varied highlights" category="World detail" page="Surfaces" section="Surface detail" kind="check" choices="0=Off|1=On" />
+  <option key="uneven_tiles" title="Uneven floor tiles" category="World detail" page="Surfaces" section="Surface detail" kind="check" choices="0=Off|1=On" />
+  <option key="uneven_walls" title="Uneven wall and ceiling tiles" category="World detail" page="Surfaces" section="Surface detail" kind="check" choices="0=Off|1=On" />
+  <option key="worn_plates" title="Worn plates" category="World detail" page="Surfaces" section="Weather and wear" kind="check" choices="0=Off|1=On" />
+  <option key="window_streaks" title="Window streaks" category="World detail" page="Surfaces" section="Weather and wear" kind="check" choices="0=Off|1=On" />
+  <option key="window_glass" title="Window glass" category="World detail" page="Glass" section="Surface detail" kind="check" choices="0=Off|1=On" />
+  <option key="progressive_glass" title="Progressive glass damage" category="World detail" page="Glass" section="Surface detail" kind="check" choices="0=Off|1=On" />
+  <option key="glass_reflections" title="Glass reflections" category="World detail" page="Glass" section="Surface detail" kind="check" choices="0=Off|1=On" />
+  <option key="living_surfaces" title="Selected Texture Immersion" category="World detail" page="Living" section="Selected Texture Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="living_intensity" title="Intensity" category="World detail" page="Living" section="Selected Texture Immersion" kind="choice" choices="1=Low|2=Medium|3=High" />
+  <option key="living_morph" title="Morph" category="World detail" page="Living" section="Selected Texture Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="living_pulse" title="Organic pulse" category="World detail" page="Living" section="Selected Texture Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="living_wetness" title="Wetness" category="World detail" page="Living" section="Selected Texture Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="texture_wall_blood" title="Environmental Wall Blood" category="World detail" page="Living" section="Selected Texture Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="texture_wall_ambience" title="Wall Corpse Ambience" category="World detail" page="Living" section="Selected Texture Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="texture_skull_eyes" title="Glowing Skull Eyes" category="World detail" page="Living" section="Selected Texture Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="texture_reactive_eyes" title="Reactive Demon Eyes" category="World detail" page="Living" section="Selected Texture Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="texture_chained_baron" title="Chained Baron" category="World detail" page="Living" section="Selected Texture Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="glossy_screens" title="Glossy monitor screens" category="World detail" page="Screens" section="Glow" kind="check" choices="0=Off|1=On" />
+  <option key="live_readouts" title="Live readouts" category="World detail" page="Screens" section="Glow" kind="check" choices="0=Off|1=On" />
+  <option key="reflections" title="Reflections" category="World detail" page="Liquids" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="retro_reflections" title="Retro reflections (PS1 style)" category="World detail" page="Liquids" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="caustics" title="Caustics" category="World detail" page="Liquids" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="damp_shores" title="Damp shores" category="World detail" page="Liquids" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="glow_edges" title="Glowing liquid edges" category="World detail" page="Liquids" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="shore_ripples" title="Shore ripples" category="World detail" page="Liquids" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="liquid_projectile_impacts" title="Liquid projectile bursts" category="World detail" page="Liquids" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="splashes" title="Splashes" category="World detail" page="Liquids" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="texture_acid_bubbles" title="Acid bubbles" category="World detail" page="Liquids" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="texture_lava_bubbles" title="Lava bubbles" category="World detail" page="Liquids" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="ceiling_caustics" title="Caustics on ceilings" category="World detail" page="Caustics" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="caustics_computed" title="Computed caustics" category="World detail" page="Caustics" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="caustics_grow" title="Caustics grow with distance" category="World detail" page="Caustics" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="caustics_angle" title="Flashlight reflection angle" category="World detail" page="Caustics" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="caustics_sway" title="Caustic sway" category="World detail" page="Caustics" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="caustics_sprites" title="Caustics on monsters and things" category="World detail" page="Caustics" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="caustics_shots" title="Caustics from shots" category="World detail" page="Caustics" section="Liquids" kind="check" choices="0=Off|1=On" />
+  <option key="reactive_decorations" title="Reactive Decorations" category="World detail" page="Decorations" section="Decoration Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="destructible_organic_decorations" title="Destructible organic decorations" category="World detail" page="Decorations" section="Decoration Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="destructible_light_fixtures" title="Destructible light fixtures" category="World detail" page="Decorations" section="Decoration Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="map_light_cache" title="Cache map lighting" category="Lighting" page="Baked" section="Baked at level load" kind="check" choices="0=Off|1=On" />
+  <option key="baked_lights" title="Baked static lights" category="Lighting" page="Baked" section="Baked at level load" kind="check" choices="0=Off|1=On" />
+  <option key="lighting_model" title="Illumination model" category="Lighting" page="Baked" section="Baked at level load" kind="choice" choices="0=Enhanced|1=Source-driven Hybrid|2=Physical Environment" />
+  <option key="dim_lit_rooms" title="Darker rooms around lamps and windows" category="Lighting" page="Baked" section="Baked at level load" kind="check" choices="0=Off|1=On" />
+  <option key="unlit_darkening" title="Darker rooms without lamps" category="Lighting" page="Baked" section="Baked at level load" kind="slider" min="0" max="0.85" step="0.05" />
+  <option key="decoration_shadows" title="Decoration shadows" category="Lighting" page="Baked" section="Baked at level load" kind="check" choices="0=Off|1=On" />
+  <option key="texel_lighting" title="Texel-aligned baked light" category="Lighting" page="Baked" section="Baked at level load" kind="check" choices="0=Off|1=On" />
+  <option key="window_light" title="Window light" category="Lighting" page="Windows" section="Baked at level load" kind="check" choices="0=Off|1=On" />
+  <option key="window_strength" title="Window light strength" category="Lighting" page="Windows" section="Baked at level load" kind="slider" min="0.5" max="2" step="0.25" />
+  <option key="sun_shadows" title="Sun shadows" category="Lighting" page="Sun / sky" section="Baked at level load" kind="check" choices="0=Off|1=On" />
+  <option key="bounce_light" title="Bounce light" category="Lighting" page="Sun / sky" section="Baked at level load" kind="check" choices="0=Off|1=On" />
+  <option key="bounce_tint" title="Room color from bounce" category="Lighting" page="Sun / sky" section="Baked at level load" kind="slider" min="0" max="4" step="0.5" />
+  <option key="sky_light" title="Sky light" category="Lighting" page="Sun / sky" section="Baked at level load" kind="check" choices="0=Off|1=On" />
+  <option key="baked_occlusion" title="Ambient occlusion" category="Lighting" page="Sun / sky" section="Baked at level load" kind="check" choices="0=Off|1=On" />
+  <option key="emissive" title="Emissive textures" category="Lighting" page="Live" section="Glow" kind="check" choices="0=Off|1=On" />
+  <option key="green_impact_fire" title="Infernal green fire impacts" category="Lighting" page="Live" section="Live light" kind="check" choices="0=Off|1=On" />
+  <option key="soft_light" title="Light seams and contact shading" category="Lighting" page="Live" section="Live light" kind="check" choices="0=Off|1=On" />
+  <option key="light_flow" title="Sector light flow" category="Lighting" page="Live" section="Live light" kind="check" choices="0=Off|1=On" />
+  <option key="door_light" title="Door light spill" category="Lighting" page="Live" section="Live light" kind="check" choices="0=Off|1=On" />
+  <option key="moving_relight" title="Moving doors re-light" category="Lighting" page="Live" section="Live light" kind="check" choices="0=Off|1=On" />
+  <option key="eye_adaptation" title="Eye adaptation" category="Lighting" page="Live" section="Live light" kind="check" choices="0=Off|1=On" />
+  <option key="weapon_lighting" title="Relit weapon" category="Lighting" page="Flashlight" section="Surface detail" kind="check" choices="0=Off|1=On" />
+  <option key="flashlight_tint" title="Flashlight tint" category="Lighting" page="Flashlight" section="Flashlight and shadows" kind="slider" min="0" max="2" step="0.5" />
+  <option key="classic_flashlight" title="Classic flashlight" category="Lighting" page="Flashlight" section="Flashlight and shadows" kind="check" choices="0=Off|1=On" />
+  <option key="stippled_shadows" title="Stippled shadow edges" category="Lighting" page="Flashlight" section="Flashlight and shadows" kind="check" choices="0=Off|1=On" />
+  <option key="flashlight_shadows" title="Flashlight silhouettes" category="Lighting" page="Flashlight" section="Flashlight and shadows" kind="check" choices="0=Off|1=On" />
+  <option key="player_shadow" title="Player shadow" category="Lighting" page="Flashlight" section="Flashlight and shadows" kind="check" choices="0=Off|1=On" />
+  <option key="fog_light_budget" title="Local fog lights" category="Atmosphere" page="Sky" section="Air" kind="choice" choices="1=Performance|2=Balanced|4=High (Legacy)" />
+  <option key="sun_shafts" title="Sunbeams" category="Atmosphere" page="Sky" section="Air" kind="check" choices="0=Off|1=On" />
+  <option key="sun_scatter" title="Sunbeam scattering" category="Atmosphere" page="Sky" section="Air" kind="check" choices="0=Off|1=On" />
+  <option key="immersive_sky" title="Immersive sky environment" category="Atmosphere" page="Sky" section="Air" kind="choice" choices="0=Off (original sky)|1=Auto (DOOM episodes)|2=Rocky mountains|3=Ice mountains|4=Inferno|5=Burning city" />
+  <option key="hell_blood_eclipse" title="Hell Blood Eclipse" category="Atmosphere" page="Sky" section="Air" kind="check" choices="0=Off|1=On" />
+  <option key="doom2_deep_sky" title="Sky Environment 2.0" category="Atmosphere" page="Sky" section="Air" kind="check" choices="0=Off|1=On" />
+  <option key="sky_fire_smoke" title="Sky Fire &amp; Smoke" category="Atmosphere" page="Sky" section="Air" kind="check" choices="0=Off|1=On" />
+  <option key="sun_disc" title="Sun in the sky" category="Atmosphere" page="Sky" section="Air" kind="check" choices="0=Off|1=On" />
+  <option key="fog" title="Atmospheric fog" category="Atmosphere" page="Fog" section="Air" kind="check" choices="0=Off|1=On" />
+  <option key="deimos_fog" title="Deimos blizzard visibility" category="Atmosphere" page="Fog" section="Weather and wear" kind="choice" choices="0=Off|1=Light|2=Heavy|3=Whiteout" />
+  <option key="storm_pixel_fire" title="Enhanced burning wood" category="Atmosphere" page="Weather" section="Weather and wear" kind="check" choices="0=Off|1=On" />
+  <option key="weather" title="Rain" category="Atmosphere" page="Weather" section="Weather and wear" kind="choice" choices="0=Never|1=Authored episodes|2=Always" />
+  <option key="rain_detail" title="Rain detail" category="Atmosphere" page="Weather" section="Weather and wear" kind="choice" choices="0=Performance|1=Balanced|2=Immersive" />
+  <option key="rain_puddles" title="Dynamic rain puddles" category="Atmosphere" page="Weather" section="Weather and wear" kind="check" choices="0=Off|1=On" />
+  <option key="rain_runoff" title="Water runoff" category="Atmosphere" page="Weather" section="Weather and wear" kind="check" choices="0=Off|1=On" />
+  <option key="rain_dripping" title="Window and ceiling dripping" category="Atmosphere" page="Weather" section="Weather and wear" kind="check" choices="0=Off|1=On" />
+  <option key="weather_penetration" title="Environmental penetration" category="Atmosphere" page="Weather" section="Weather and wear" kind="check" choices="0=Off|1=On" />
+  <option key="storm_mode" title="Thunderstorms" category="Atmosphere" page="Weather" section="Weather and wear" kind="choice" choices="0=Off|1=Subtle|2=Normal|3=Dramatic" />
+  <option key="storm_strong_flashes" title="Allow strong lightning flashes" category="Atmosphere" page="Weather" section="Weather and wear" kind="check" choices="0=Off|1=On" />
+  <option key="storm_bolts" title="Visible lightning bolts" category="Atmosphere" page="Weather" section="Weather and wear" kind="check" choices="0=Off|1=On" />
+  <option key="storm_layered_lightning" title="Layered mountain lightning" category="Atmosphere" page="Weather" section="Weather and wear" kind="check" choices="0=Off|1=On" />
+  <option key="storm_environmental_light" title="Environmental lightning illumination" category="Atmosphere" page="Weather" section="Weather and wear" kind="check" choices="0=Off|1=On" />
+  <option key="storm_atmosphere" title="Advanced storm atmosphere" category="Atmosphere" page="Weather" section="Weather and wear" kind="check" choices="0=Off|1=On" />
+  <option key="storm_wind_mode" title="Storm wind" category="Atmosphere" page="Weather" section="Weather and wear" kind="choice" choices="0=Classic|1=Dynamic|2=Aggressive" />
+  <option key="outdoor_wind" title="Outdoor wind dust" category="Atmosphere" page="Particles" section="Wind and airborne dust" kind="check" choices="0=Off|1=On" />
+  <option key="outdoor_wind_density" title="Wind dust density" category="Atmosphere" page="Particles" section="Wind and airborne dust" kind="slider" min="0.25" max="2" step="0.25" />
+  <option key="dust_motes" title="Dust motes" category="Atmosphere" page="Particles" section="Air" kind="check" choices="0=Off|1=On" />
+  <option key="embers" title="Embers" category="Atmosphere" page="Particles" section="Air" kind="check" choices="0=Off|1=On" />
+  <option key="heat_haze" title="Heat haze" category="Atmosphere" page="Particles" section="Air" kind="check" choices="0=Off|1=On" />
+  <option key="episode_particles" title="Episode atmosphere particles" category="Atmosphere" page="Particles" section="Weather and wear" kind="choice" choices="0=Low|1=Normal|2=High" />
+  <option key="authored_episodes" title="Authored episodes" category="Atmosphere" page="Episodes" section="Authored episodes" kind="check" choices="0=Off|1=On" />
+  <option key="episode_atmosphere" title="Episode atmosphere" category="Atmosphere" page="Episodes" section="Weather and wear" kind="choice" choices="0=Off|1=Authored episodes|2=Inferno (manual)|3=Deimos (manual)|4=Follow active SKY1/2/3|5=Starport duststorm (manual)|6=Burning City (manual)|7=Blood Hell (manual)" />
+  <option key="episode_lightning" title="Themed episode lightning" category="Atmosphere" page="Episodes" section="Weather and wear" kind="check" choices="0=Off|1=On" />
+  <option key="inferno_tree_strikes" title="Hell tree lightning strikes" category="Atmosphere" page="Episodes" section="Weather and wear" kind="check" choices="0=Off|1=On" />
+  <option key="decoration_ambience" title="Decoration immersion" category="Atmosphere" page="Decorations" section="Decoration Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="decoration_insects" title="Corpse insects" category="Atmosphere" page="Decorations" section="Decoration Immersion" kind="choice" choices="0=Off|1=Flies|2=Flies and worms" />
+  <option key="decoration_delay" title="Decay delay" category="Atmosphere" page="Decorations" section="Decoration Immersion" kind="choice" choices="0=Short|1=Normal|2=Long" />
+  <option key="corpse_decomposition" title="Corpse decomposition" category="Atmosphere" page="Decorations" section="Decoration Immersion" kind="check" choices="0=Off|1=On" />
+  <option key="corpse_decay_delay" title="Decomposition begins after" category="Atmosphere" page="Decorations" section="Decoration Immersion" kind="choice" choices="2=2 minutes|5=5 minutes|8=8 minutes|10=10 minutes" />
+  <option key="environmental_footprints" title="Environmental Footprints" category="Atmosphere" page="Footprints" section="Footprints" kind="check" choices="0=Off|1=On" />
+  <option key="footprint_water" title="Wet water footprints" category="Atmosphere" page="Footprints" section="Footprints" kind="check" choices="0=Off|1=On" />
+  <option key="footprint_blood" title="Blood texture footprints" category="Atmosphere" page="Footprints" section="Footprints" kind="check" choices="0=Off|1=On" />
+  <option key="footprint_mud" title="Muddy footprints" category="Atmosphere" page="Footprints" section="Footprints" kind="check" choices="0=Off|1=On" />
+  <option key="footprint_persistence" title="Footprint persistence" category="Atmosphere" page="Footprints" section="Footprints" kind="choice" choices="0=Short|1=Normal|2=Long" />
+  <option key="music_device" title="Music" category="Audio" page="Output" section="Music" kind="choice" choices="0=SoundFont|1=OPL (FM)" />
+  <option key="sfx_resampling" title="Sample playback" category="Audio" page="Output" section="Effects" kind="choice" choices="0=Original|1=Smooth|2=Clean" />
+  <option key="sfx_treble" title="Made-up treble" category="Audio" page="Output" section="Effects" kind="slider" min="0" max="2" step="0.25" />
+  <option key="near_miss_sounds" title="Near-miss bullet sounds" category="Audio" page="Weapons" section="Rooms" kind="check" choices="0=Off|1=On" />
+  <option key="storm_volume" title="Thunder volume" category="Audio" page="World" section="Weather and wear" kind="slider" min="0" max="100" step="5" />
+  <option key="made_impacts" title="Sparks, dying lights and glass" category="Audio" page="World" section="Made-up sounds" kind="check" choices="0=Off|1=On" />
+  <option key="glass_sound" title="Breaking glass" category="Audio" page="World" section="Made-up sounds" kind="choice" choices="0=Shatter|1=Fracture" />
+  <option key="footsteps" title="Footsteps and splashes" category="Audio" page="World" section="Made-up sounds" kind="check" choices="0=Off|1=On" />
+  <option key="ambience" title="Ambience" category="Audio" page="World" section="Made-up sounds" kind="check" choices="0=Off|1=On" />
+  <option key="hidden_machinery" title="Machinery behind walls" category="Audio" page="World" section="Made-up sounds" kind="check" choices="0=Off|1=On" />
+  <option key="adjacent_reverb" title="Echoes from adjoining halls" category="Audio" page="World" section="Made-up sounds" kind="check" choices="0=Off|1=On" />
+  <option key="alternative_computer_sounds" title="Alternative computer sounds" category="Audio" page="World" section="Made-up sounds" kind="check" choices="0=Off|1=On" />
+  <option key="ambience_amount" title="Ambience volume" category="Audio" page="World" section="Made-up sounds" kind="slider" min="0.25" max="2" step="0.25" />
+  <option key="room_acoustics" title="Room acoustics" category="Audio" page="Rooms" section="Rooms" kind="check" choices="0=Off|1=On" />
+  <option key="reverb_amount" title="Echo and reverb" category="Audio" page="Rooms" section="Rooms" kind="slider" min="0.25" max="2" step="0.25" />
+  <option key="muffle_walls" title="Muffled behind walls" category="Audio" page="Rooms" section="Hearing" kind="check" choices="0=Off|1=On" />
+  <option key="muffle_distance" title="Duller with distance" category="Audio" page="Rooms" section="Hearing" kind="check" choices="0=Off|1=On" />
+  <option key="natural_falloff" title="Natural distance falloff" category="Audio" page="Rooms" section="Hearing" kind="check" choices="0=Off|1=On" />
+  <option key="mod_fluid_weapons" title="FluidWeapons" category="Mods" page="Enable" section="Enable / disable" kind="check" choices="0=Off|1=On" />
+  <option key="mod_fluid_sounds" title="FluidWeapons SFX add-on" category="Mods" page="Enable" section="Enable / disable" kind="check" choices="0=Off|1=On" />
+  <option key="mod_fluid_monsters" title="FluidMonsters" category="Mods" page="Enable" section="Enable / disable" kind="check" choices="0=Off|1=On" />
+  <option key="voxel_models" title="Voxel models" category="Mods" page="Voxels" section="VoxelDoom not loaded" kind="check" choices="0=Off|1=On" />
+  <option key="voxel_eyes" title="Voxel glowing eyes" category="Mods" page="Voxels" section="VoxelDoom not loaded" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_firing_smoke" title="Muzzle smoke" category="Mods" page="Smoke" section="Smoke and details" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_reload_smoke" title="Reload smoke" category="Mods" page="Smoke" section="Smoke and details" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_hot_smoke" title="Hot barrel smoke" category="Mods" page="Smoke" section="Smoke and details" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_smoke_duration" title="Barrel fume duration" category="Mods" page="Smoke" section="Smoke and details" kind="slider" min="1" max="5" step=".5" />
+  <option key="fluid_smoke_bio" title="Original Bio smoke texture" category="Mods" page="Smoke" section="Smoke and details" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_indoor_smoke" title="Indoor smoke buildup" category="Mods" page="Smoke" section="Smoke and details" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_saw_smoke" title="Chainsaw exhaust" category="Mods" page="Smoke" section="Smoke and details" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_saw_blood" title="Chainsaw blade blood" category="Mods" page="Smoke" section="Smoke and details" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_idle_gestures" title="Idle gestures" category="Mods" page="Smoke" section="Smoke and details" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_ammunition" title="Alternative shotgun ammunition" category="Mods" page="Weapons" section="Fluid Ammunition" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_ammo_hud" title="Blue slug ammunition HUD" category="Mods" page="Weapons" section="Fluid Ammunition" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_ammo_notices" title="Colored ammunition notifications" category="Mods" page="Weapons" section="Fluid Ammunition" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_ammo_artwork" title="Distinct ammunition artwork" category="Mods" page="Weapons" section="Fluid Ammunition" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_ammo_sound" title="Enhanced ammunition sound" category="Mods" page="Weapons" section="Fluid Ammunition" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_slug_chance" title="Slug box bonus chance" category="Mods" page="Weapons" section="Fluid Ammunition" kind="slider" min="0" max="25" step="1" />
+  <option key="fluid_plasma" title="Charged plasma alternative fire" category="Mods" page="Weapons" section="Fluid Plasma" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_plasma_profile" title="Energy profile" category="Mods" page="Weapons" section="Fluid Plasma" kind="choice" choices="0=Ion|1=Thermal|2=Selectable" />
+  <option key="key_plasma_profile" title="Switch plasma energy profile" category="Mods" page="Weapons" section="Fluid Plasma" kind="key" hint="SDL scancode (integer); 0=unassigned. The engine validates reserved keys and binding conflicts. Requires Selectable energy profile; R is reserved." />
+  <option key="fluid_plasma_hud" title="Colored charge HUD" category="Mods" page="Weapons" section="Fluid Plasma" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_plasma_fx" title="Enhanced projectile effects" category="Mods" page="Weapons" section="Fluid Plasma" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_plasma_sound" title="Charging and discharge sound effects" category="Mods" page="Weapons" section="Fluid Plasma" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_plasma_pixels" title="Pixel thermal and electrical effects" category="Mods" page="Weapons" section="Fluid Plasma" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_rocket_fire" title="Rocket fire effect" category="Mods" page="Weapons" section="Rocket launcher" kind="choice" choices="0=Soft glow|1=Grainy fire" />
+  <option key="fluid_bare_hands" title="Bare fists" category="Mods" page="Weapons" section="Gloves" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_fast_pistol" title="Fast pistol" category="Mods" page="Weapons" section="Gloves" kind="check" choices="0=Off|1=On" />
+  <option key="fluid_gloves" title="Glove color" category="Mods" page="Gloves" section="Gloves" kind="choice" choices="0=Classic tan|1=Black|2=Brown|3=Green|4=Red|5=Grey|6=Blue|7=Custom" />
+  <option key="fluid_glove_red" title="Highlight red" category="Mods" page="Gloves" section="Gloves" kind="slider" min="0" max="255" step="1" />
+  <option key="fluid_glove_green" title="Highlight green" category="Mods" page="Gloves" section="Gloves" kind="slider" min="0" max="255" step="1" />
+  <option key="fluid_glove_blue" title="Highlight blue" category="Mods" page="Gloves" section="Gloves" kind="slider" min="0" max="255" step="1" />
+  <option key="fluid_shade_red" title="Shadow red" category="Mods" page="Gloves" section="Gloves" kind="slider" min="0" max="255" step="1" />
+  <option key="fluid_shade_green" title="Shadow green" category="Mods" page="Gloves" section="Gloves" kind="slider" min="0" max="255" step="1" />
+  <option key="fluid_shade_blue" title="Shadow blue" category="Mods" page="Gloves" section="Gloves" kind="slider" min="0" max="255" step="1" />
+  <option key="bake_only_lights" title="Bake-only static lights" category="Performance" page="Lights" section="Cheaper light work" kind="check" choices="0=Off|1=On" />
+  <option key="grid_sprite_light" title="Grid lighting for monsters" category="Performance" page="Lights" section="Cheaper light work" kind="check" choices="0=Off|1=On" />
+  <option key="unoccluded_surface_lights" title="Unblocked glowing-texture light" category="Performance" page="Lights" section="Cheaper light work" kind="check" choices="0=Off|1=On" />
+  <option key="fewer_surface_lights" title="Fewer glowing-texture lights" category="Performance" page="Lights" section="Cheaper light work" kind="check" choices="0=Off|1=On" />
+  <option key="monster_hibernation" title="Idle monster hibernation" category="Performance" page="Monsters" section="Monster performance (experimental)" kind="check" choices="0=Off|1=On" />
+  <option key="ambush_sight_reuse" title="Ambush sight reuse" category="Performance" page="Monsters" section="Monster visibility" kind="check" choices="0=Off|1=On" />
+  <option key="sprite_frustum_filter" title="Conservative sprite filtering" category="Performance" page="Visibility" section="Sprite preparation" kind="check" choices="0=Off|1=On" />
+  <option key="fps" title="Show FPS and frame time" category="Performance" page="Diagnostics" section="View" kind="check" choices="0=Off|1=On" />
+  <option key="swarm_debug" title="Swarm diagnostics" category="Performance" page="Diagnostics" section="Monster performance (experimental)" kind="check" choices="0=Off|1=On" />
+  <option key="performance_trace" title="Enable Performance Tracer" category="Performance" page="Diagnostics" section="Performance tracer" kind="check" choices="0=Off|1=On" />
+  <option key="performance_trace_target" title="Target FPS" category="Performance" page="Diagnostics" section="Performance tracer" kind="choice" choices="30=30|60=60|90=90|120=120|144=144|240=240" />
+  <option key="performance_trace_mode" title="Detection" category="Performance" page="Diagnostics" section="Performance tracer" kind="choice" choices="0=Sustained slowdown|1=Frame spikes|2=Both" />
+  <option key="performance_trace_duration" title="Minimum slowdown duration" category="Performance" page="Diagnostics" section="Performance tracer" kind="choice" choices="250=250 ms|500=500 ms|1000=1000 ms" />
+  <option key="performance_trace_detail" title="Capture detail" category="Performance" page="Diagnostics" section="Performance tracer" kind="choice" choices="0=Basic|1=Detailed" />
+  <option key="performance_trace_auto_export" title="Automatic export" category="Performance" page="Diagnostics" section="Performance tracer" kind="check" choices="0=Off|1=On" />
+  <option key="wp_humanoid_head" title="Humanoid Head" category="Combat tuning" kind="slider" min="100" max="800" step="1" page="Numeric tuning" />
+  <option key="wp_heavy_head" title="Heavy Head" category="Combat tuning" kind="slider" min="100" max="800" step="1" page="Numeric tuning" />
+  <option key="wp_cyber_head" title="Cyber Head" category="Combat tuning" kind="slider" min="100" max="800" step="1" page="Numeric tuning" />
+  <option key="wp_face_pellet" title="Face Pellet" category="Combat tuning" kind="slider" min="100" max="800" step="1" page="Numeric tuning" />
+  <option key="wp_eye_bullet" title="Eye Bullet" category="Combat tuning" kind="slider" min="100" max="800" step="1" page="Numeric tuning" />
+  <option key="wp_brain_pellet" title="Brain Pellet" category="Combat tuning" kind="slider" min="100" max="800" step="1" page="Numeric tuning" />
+  <option key="wp_heavy_plasma" title="Heavy Plasma" category="Combat tuning" kind="slider" min="100" max="800" step="1" page="Numeric tuning" />
+  <option key="wp_cyber_plasma" title="Cyber Plasma" category="Combat tuning" kind="slider" min="100" max="800" step="1" page="Numeric tuning" />
+  <option key="wp_floating_plasma" title="Floating Plasma" category="Combat tuning" kind="slider" min="100" max="800" step="1" page="Numeric tuning" />
+  <option key="wp_mechanical_plasma" title="Mechanical Plasma" category="Combat tuning" kind="slider" min="100" max="800" step="1" page="Numeric tuning" />
+  <option key="wp_heavy_rocket" title="Heavy Rocket" category="Combat tuning" kind="slider" min="100" max="800" step="1" page="Numeric tuning" />
+  <option key="wp_brain_rocket" title="Brain Rocket" category="Combat tuning" kind="slider" min="100" max="800" step="1" page="Numeric tuning" />
+  <option key="wp_leg_rocket" title="Leg Rocket" category="Combat tuning" kind="slider" min="100" max="800" step="1" page="Numeric tuning" />
+  <option key="wp_eye_execution_chance" title="Eye Execution Chance" category="Combat tuning" kind="slider" min="0" max="100" step="1" page="Numeric tuning" />
+  <option key="wp_aim_chance" title="Aim Chance" category="Combat tuning" kind="slider" min="0" max="100" step="1" page="Numeric tuning" />
+  <option key="wp_aim_degrees" title="Aim Degrees" category="Combat tuning" kind="slider" min="0" max="30" step="1" page="Numeric tuning" />
+  <option key="wp_aim_duration" title="Aim Duration" category="Combat tuning" kind="slider" min="1" max="350" step="1" page="Numeric tuning" />
+  <option key="wp_aim_cooldown" title="Aim Cooldown" category="Combat tuning" kind="slider" min="1" max="3500" step="1" page="Numeric tuning" />
+  <option key="wp_leg_chance" title="Leg Chance" category="Combat tuning" kind="slider" min="0" max="100" step="1" page="Numeric tuning" />
+  <option key="wp_leg_duration" title="Leg Duration" category="Combat tuning" kind="slider" min="1" max="350" step="1" page="Numeric tuning" />
+  <option key="wp_leg_cooldown" title="Leg Cooldown" category="Combat tuning" kind="slider" min="1" max="3500" step="1" page="Numeric tuning" />
+  <option key="wp_shotgun_range" title="Shotgun Range" category="Combat tuning" kind="slider" min="1" max="1024" step="1" page="Numeric tuning" />
+  <option key="wp_ssg_range" title="Ssg Range" category="Combat tuning" kind="slider" min="1" max="1024" step="1" page="Numeric tuning" />
+  <option key="wp_shotgun_quota" title="Shotgun Quota" category="Combat tuning" kind="slider" min="1" max="7" step="1" page="Numeric tuning" />
+  <option key="wp_ssg_quota" title="Ssg Quota" category="Combat tuning" kind="slider" min="1" max="20" step="1" page="Numeric tuning" />
+  <option key="wp_bleed_chance" title="Bleed Chance" category="Combat tuning" kind="slider" min="0" max="100" step="1" page="Numeric tuning" />
+  <option key="wp_bleed_duration" title="Bleed Duration" category="Combat tuning" kind="slider" min="35" max="3500" step="1" page="Numeric tuning" />
+  <option key="wp_bleed_damage" title="Bleed Damage" category="Combat tuning" kind="slider" min="1" max="100" step="1" page="Numeric tuning" />
+  <option key="wp_bleed_slow" title="Bleed Slow" category="Combat tuning" kind="slider" min="0" max="90" step="1" page="Numeric tuning" />
+  <option key="wp_frenzy_chance" title="Frenzy Chance" category="Combat tuning" kind="slider" min="0" max="100" step="1" page="Numeric tuning" />
+  <option key="wp_frenzy_duration" title="Frenzy Duration" category="Combat tuning" kind="slider" min="1" max="3500" step="1" page="Numeric tuning" />
+  <option key="wp_frenzy_range" title="Frenzy Range" category="Combat tuning" kind="slider" min="1" max="1024" step="1" page="Numeric tuning" />
+  <option key="wp_frenzy_search" title="Frenzy Search" category="Combat tuning" kind="slider" min="1" max="2048" step="1" page="Numeric tuning" />
+  <option key="wp_bleed_damage_2" title="Bleed Damage 2" category="Combat tuning" kind="slider" min="1" max="100" step="1" page="Numeric tuning" />
+  <option key="wp_bleed_damage_3" title="Bleed Damage 3" category="Combat tuning" kind="slider" min="1" max="100" step="1" page="Numeric tuning" />
+  <option key="wp_bleed_duration_2" title="Bleed Duration 2" category="Combat tuning" kind="slider" min="35" max="3500" step="1" page="Numeric tuning" />
+  <option key="wp_bleed_duration_3" title="Bleed Duration 3" category="Combat tuning" kind="slider" min="35" max="3500" step="1" page="Numeric tuning" />
+  <option key="wp_bleed_attack_2" title="Bleed Attack 2" category="Combat tuning" kind="slider" min="0" max="50" step="1" page="Numeric tuning" />
+  <option key="wp_bleed_attack_3" title="Bleed Attack 3" category="Combat tuning" kind="slider" min="0" max="50" step="1" page="Numeric tuning" />
+  <option key="wp_bleed_voice_2" title="Bleed Voice 2" category="Combat tuning" kind="slider" min="35" max="3500" step="1" page="Numeric tuning" />
+  <option key="wp_bleed_voice_3" title="Bleed Voice 3" category="Combat tuning" kind="slider" min="35" max="3500" step="1" page="Numeric tuning" />
+  <option key="wp_feed_start" title="Feed Start" category="Combat tuning" kind="slider" min="1" max="50" step="1" page="Numeric tuning" />
+  <option key="wp_feed_stop" title="Feed Stop" category="Combat tuning" kind="slider" min="51" max="100" step="1" page="Numeric tuning" />
+  <option key="wp_feed_radius" title="Feed Radius" category="Combat tuning" kind="slider" min="64" max="1024" step="1" page="Numeric tuning" />
+  <option key="wp_feed_bite" title="Feed Bite" category="Combat tuning" kind="slider" min="1" max="100" step="1" page="Numeric tuning" />
+  <option key="wp_feed_window" title="Feed Window" category="Combat tuning" kind="slider" min="35" max="1050" step="1" page="Numeric tuning" />
+  <option key="wp_feed_speed" title="Feed Speed" category="Combat tuning" kind="slider" min="100" max="150" step="1" page="Numeric tuning" />
+  <option key="wp_feed_failure_cooldown" title="Feed Failure Cooldown" category="Combat tuning" kind="slider" min="35" max="3500" step="1" page="Numeric tuning" />
+  <option key="wp_feed_vile_start" title="Feed Vile Start" category="Combat tuning" kind="slider" min="1" max="50" step="1" page="Numeric tuning" />
+  <option key="wp_feed_vile_damage" title="Feed Vile Damage" category="Combat tuning" kind="slider" min="1" max="100" step="1" page="Numeric tuning" />
+  <option key="wp_feed_vile_reach" title="Feed Vile Reach" category="Combat tuning" kind="slider" min="32" max="128" step="1" page="Numeric tuning" />
+  <option key="wp_feed_live_heal" title="Feed Live Heal" category="Combat tuning" kind="slider" min="1" max="20" step="1" page="Numeric tuning" />
+  <option key="wp_feed_corpse_heal" title="Feed Corpse Heal" category="Combat tuning" kind="slider" min="1" max="25" step="1" page="Numeric tuning" />
+  <option key="wp_feed_search" title="Feed Search" category="Combat tuning" kind="slider" min="7" max="350" step="1" page="Numeric tuning" />
+  <option key="wp_feed_pursuit" title="Feed Pursuit" category="Combat tuning" kind="slider" min="35" max="350" step="1" page="Numeric tuning" />
+  <option key="wp_feed_cooldown" title="Feed Cooldown" category="Combat tuning" kind="slider" min="35" max="3500" step="1" page="Numeric tuning" />
+  <option key="wp_feed_threat" title="Feed Threat" category="Combat tuning" kind="slider" min="0" max="256" step="1" page="Numeric tuning" />
+  <option key="wp_metal_sparks_bullet" title="Metal Sparks Bullet" category="Combat tuning" kind="slider" min="1" max="32" step="1" page="Numeric tuning" />
+  <option key="wp_metal_sparks_pellet" title="Metal Sparks Pellet" category="Combat tuning" kind="slider" min="1" max="16" step="1" page="Numeric tuning" />
+  <option key="wp_metal_sparks_cap" title="Metal Sparks Cap" category="Combat tuning" kind="slider" min="1" max="64" step="1" page="Numeric tuning" />
+  <option key="wp_metal_spark_scale" title="Metal Spark Scale" category="Combat tuning" kind="slider" min="100" max="300" step="1" page="Numeric tuning" />
+  <option key="wp_head_blood_scale" title="Head Blood Scale" category="Combat tuning" kind="slider" min="100" max="300" step="1" page="Numeric tuning" />
+  <option key="wp_head_wall_reach" title="Head Wall Reach" category="Combat tuning" kind="slider" min="1" max="96" step="1" page="Numeric tuning" />
+  <option key="wp_head_wall_marks" title="Head Wall Marks" category="Combat tuning" kind="slider" min="0" max="3" step="1" page="Numeric tuning" />
+  <option key="wp_eye_injury_chance" title="Eye Injury Chance" category="Combat tuning" kind="slider" min="0" max="100" step="1" page="Numeric tuning" />
+  <option key="wp_eye_rage_duration" title="Eye Rage Duration" category="Combat tuning" kind="slider" min="35" max="3500" step="1" page="Numeric tuning" />
+  <option key="wp_blind_fire_interval" title="Blind Fire Interval" category="Combat tuning" kind="slider" min="35" max="350" step="1" page="Numeric tuning" />
+  <option key="wp_blind_fire_pitch" title="Blind Fire Pitch" category="Combat tuning" kind="slider" min="0" max="30" step="1" page="Numeric tuning" />
+  <option key="wp_eye_rage_incoming" title="Eye Rage Incoming" category="Combat tuning" kind="slider" min="100" max="800" step="1" page="Numeric tuning" />
+  <option key="wp_eye_rage_player_damage" title="Eye Rage Player Damage" category="Combat tuning" kind="slider" min="100" max="800" step="1" page="Numeric tuning" />
+  <option key="wp_eye_rage_search" title="Eye Rage Search" category="Combat tuning" kind="slider" min="64" max="2048" step="1" page="Numeric tuning" />
+  <option key="wp_low_health_percent" title="Low Health Percent" category="Combat tuning" kind="slider" min="0" max="100" step="1" page="Numeric tuning" />
+  <option key="wp_face_majority_percent" title="Face Majority Percent" category="Combat tuning" kind="slider" min="1" max="100" step="1" page="Numeric tuning" />
 </settings>
