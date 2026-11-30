@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="0fce4a53c4a78efc81c594064006774edb2f045afc9ef8882241a4acf1833ddf">
+<settings source="platform/settings_panel.cpp" source_sha256="2c99521c0b38e09a44416c4d728d9af7df1fe0b56939dc0e1348c519c6046297">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -154,6 +154,7 @@
   <option key="texture_wall_ambience" title="Wall Corpse Ambience" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="texture_skull_eyes" title="Glowing Skull Eyes" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="texture_reactive_eyes" title="Reactive Demon Eyes" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="texture_chained_baron" title="Chained Baron" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="emissive" title="Emissive textures" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="glossy_screens" title="Glossy monitor screens" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="live_readouts" title="Live readouts" category="Advanced" kind="check" choices="0=Off|1=On" />
