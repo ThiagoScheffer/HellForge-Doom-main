@@ -32,8 +32,10 @@ static float steadyLight(const sector_t *sector) {
     return value;
 }
 static float viewLight(const Uniforms &camera) {
-    auto lightAt=[&](float x,float y,const sector_t *sector) {return sunLightAt(x,y,sector,seamLightAt(x,y,sector,steadyLight(sector)));};
-    float own=lightAt(camera.eye[0],camera.eye[1],players[displayplayer].mo->subsector->sector);
+    auto lightAt=[&](float x,float y,float z,const sector_t *sector) {
+        return sunLightAt(x,y,z,sector,seamLightAt(x,y,sector,steadyLight(sector)));
+    };
+    float own=lightAt(camera.eye[0],camera.eye[1],camera.eye[2],players[displayplayer].mo->subsector->sector);
     float fx=camera.forward[0],fy=camera.forward[1],flat=std::hypot(fx,fy);
     if(flat<0.2f)return own;
     fx/=flat;fy/=flat;
@@ -43,7 +45,7 @@ static float viewLight(const Uniforms &camera) {
     for(float d:{64.0f,160.0f,320.0f}) {
         float t=std::min(d,reach-8);if(t<8)break;
         float px=camera.eye[0]+fx*t,py=camera.eye[1]+fy*t;
-        sum+=lightAt(px,py,R_PointInSubsector((fixed_t)(px*FRACUNIT),(fixed_t)(py*FRACUNIT))->sector);++count;
+        sum+=lightAt(px,py,camera.eye[2],R_PointInSubsector((fixed_t)(px*FRACUNIT),(fixed_t)(py*FRACUNIT))->sector);++count;
     }
     return count?own*0.4f+sum/count*0.6f:own;
 }

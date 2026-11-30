@@ -496,7 +496,7 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
         std::vector<Vertex> weapon;
         bool flipped=modded?fluid[i].flipX:sf.flip[0];
         float u0=flipped?image.width:0,u1=flipped?0:image.width;
-        float light=bright?1.0f:sunLightAt(camera.eye[0],camera.eye[1],player->mo->subsector->sector,
+        float light=bright?1.0f:sunLightAt(camera.eye[0],camera.eye[1],camera.eye[2],player->mo->subsector->sector,
                 flowLightAt(camera.eye[0],camera.eye[1],player->mo->subsector->sector,
                 seamLightAt(camera.eye[0],camera.eye[1],player->mo->subsector->sector,lighting(player->mo->subsector->sector))));
         screenQuad(weapon,x/160-1,1-y/100,image.width/160.0f,image.height/100.0f,u0,0,u1,image.height,light,
@@ -588,7 +588,7 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
         Image &image=pickupHandImage(keyHandIndex,relit);
         std::vector<Vertex> hand;
         float h=1.05f,w=h*image.width/image.height*.625f;
-        float light=sunLightAt(camera.eye[0],camera.eye[1],player->mo->subsector->sector,
+        float light=sunLightAt(camera.eye[0],camera.eye[1],camera.eye[2],player->mo->subsector->sector,
             flowLightAt(camera.eye[0],camera.eye[1],player->mo->subsector->sector,
             seamLightAt(camera.eye[0],camera.eye[1],player->mo->subsector->sector,lighting(player->mo->subsector->sector))));
         screenQuad(hand,.08f-w*.5f,1-(viewwindowy+viewheight)/100.f+h*keyHandVisible,w,h,0,0,image.width,image.height,light,

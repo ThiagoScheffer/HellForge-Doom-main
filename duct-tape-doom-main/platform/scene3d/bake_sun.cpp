@@ -294,30 +294,117 @@ float packOutdoor(const sector_t *sector,float *enclosed,float *floor) {
     if(floor)*floor=light*e;
     return 1+std::round(e*255)+std::round(light*e*255)/256;
 }
-// The floor visibility bake is also the inexpensive exposure estimate for
-// sprites and objects. It already traces through windows and sky openings;
-// using it avoids per-actor ray tracing every frame. Tall actors inherit the
-// floor sample, a deliberate approximation until a height-aware actor grid is warranted.
+// The floor visibility bake remains the inexpensive map-surface sample.
+// Actors use a bounded height-aware cache: each 8-unit XY / 16-unit Z bin
+// shares one four-ray trace, while bins whose center belongs to another sector fall back
+// to an exact sample rather than borrowing visibility across a wall.
+static uint64_t actorSunVisibilityRevision=1;
+void invalidateSunActorVisibility() {
+    if(++actorSunVisibilityRevision==0)++actorSunVisibilityRevision;
+}
+
 float sunVisibilityAt(float x,float y) {
     if(!settings.sun||sunLevel<=0||contactCells.empty()||mapWidth<=0||mapHeight<=0)return 0;
     int cx=std::clamp((int)std::floor((x-mapOrigin[0])/mapCell),0,mapWidth-1);
     int cy=std::clamp((int)std::floor((y-mapOrigin[1])/mapCell),0,mapHeight-1);
     return contactCells[4*((size_t)cy*mapWidth+cx)+2]/255.0f;
 }
-// CPU twin of the shader's sunLight on floors, for sprites and the weapon.
-// Under a sky, shadow drops light steps outdoors while an enclosed opening
-// lights like indoors, blended by its enclosure.
-float sunLightAt(float x,float y,const sector_t *sector,float light) {
-    if(!settings.sun||sunLevel<=0||contactCells.empty())return light;
+float sunVisibilityAt(float x,float y,float z,const sector_t *sector) {
+    if(!settings.sun||sunLevel<=0||bakeMap.sectors.size()!=(size_t)numsectors||
+       !sector||mapWidth<=0||mapHeight<=0)return sunVisibilityAt(x,y);
+    const int si=(int)(sector-sectors);
+    if(si<0||si>=numsectors)return sunVisibilityAt(x,y);
+    constexpr float sampleCellXY=8.0f,sampleCellZ=16.0f;
+    const int qx=(int)std::floor(x/sampleCellXY),qy=(int)std::floor(y/sampleCellXY),
+              qz=(int)std::floor(z/sampleCellZ);
+    struct Entry {
+        uint64_t revision=0;
+        int x=0,y=0,z=0,sector=-1;
+        float visibility=0;
+    };
+    static thread_local std::array<Entry,4096> cache{};
+    uint32_t hash=2166136261u;
+    auto mix=[&](uint32_t value){hash^=value;hash*=16777619u;};
+    mix((uint32_t)qx);mix((uint32_t)qy);mix((uint32_t)qz);mix((uint32_t)si);
+    mix((uint32_t)actorSunVisibilityRevision);
+    mix((uint32_t)(actorSunVisibilityRevision>>32));
+    Entry &entry=cache[hash&(cache.size()-1)];
+    if(entry.revision==actorSunVisibilityRevision&&entry.x==qx&&entry.y==qy&&
+       entry.z==qz&&entry.sector==si)return entry.visibility;
+
+    const float sx=(qx+0.5f)*sampleCellXY,sy=(qy+0.5f)*sampleCellXY;
+    const int cx=(int)std::floor((sx-mapOrigin[0])/mapCell),
+              cy=(int)std::floor((sy-mapOrigin[1])/mapCell);
+    // Near a linedef or narrow sector, use the actor's exact point. Check the
+    // actual BSP sector rather than the coarser seam grid on very large maps.
+    if(cx<0||cy<0||cx>=mapWidth||cy>=mapHeight||
+       R_PointInSubsector((fixed_t)(sx*FRACUNIT),(fixed_t)(sy*FRACUNIT))->sector!=sector)
+        return sunVisibility(bakeMap,si,x,y,z,sunDirection);
+
+    const BakeSector &bounds=bakeMap.sectors[si];
+    float sz=(qz+0.5f)*sampleCellZ;
+    if(bounds.ceiling>bounds.floor+2.0f)
+        sz=std::clamp(sz,bounds.floor+1.0f,bounds.ceiling-1.0f);
+    else sz=z;
+    const float visibility=sunVisibility(bakeMap,si,sx,sy,sz,sunDirection);
+    entry={actorSunVisibilityRevision,qx,qy,qz,si,visibility};
+    return visibility;
+}
+
+// The sky's 64x64 cloud texture is generated from this equation by
+// buildCloudTexture() in images.cpp. The world evaluates its base field
+// analytically, so it needs no new sampler or GPU binding.
+static float cloudNoiseField(float u,float v) {
+    const float x=2.0f*(float)doomPi*u,y=2.0f*(float)doomPi*v;
+    return std::clamp(0.5f+0.19f*std::sin(x+std::sin(y))+
+        0.16f*std::cos(2.0f*y-x)+0.10f*std::sin(3.0f*x+2.0f*y),0.0f,1.0f);
+}
+static float cloudSmooth(float low,float high,float value) {
+    const float t=std::clamp((value-low)/(high-low),0.0f,1.0f);
+    return t*t*(3.0f-2.0f*t);
+}
+float sunCloudTransmissionAt(float x,float y,float z) {
+    if(!settings.sunCloudShadows||!settings.sun||sunLevel<=0||sunDirection[2]<=0.16f)return 1.0f;
+    float wx=rainWind[0],wy=rainWind[1],wind=std::hypot(wx,wy);
+    if(wind>0.001f){wx/=wind;wy/=wind;}
+    else {wx=68.0f/std::hypot(68.0f,22.0f);wy=22.0f/std::hypot(68.0f,22.0f);}
+    const float time=std::max(leveltime,0)/(float)TICRATE;
+    const float traveledX=wx*(110.0f*time),traveledY=wy*(110.0f*time);
+    const float slopeX=sunDirection[0]/sunDirection[2],slopeY=sunDirection[1]/sunDirection[2];
+    // World-space equivalents of the sky deck's .31/14000 and .46/5700 planes.
+    const float upperX=x+slopeX*(4340.0f-z)-traveledX*0.25f;
+    const float upperY=y+slopeY*(4340.0f-z)-traveledY*0.25f;
+    const float lowerX=x+slopeX*(2622.0f-z)-traveledX*0.90f;
+    const float lowerY=y+slopeY*(2622.0f-z)-traveledY*0.90f;
+    const float highField=cloudNoiseField(upperX/14000.0f,upperY/14000.0f);
+    const float lowField=cloudNoiseField(lowerX/5700.0f+0.19f,lowerY/5700.0f+0.63f);
+    // Thresholds compensate for the base field's 0.59 weight in the sky's
+    // multi-scale blend; this aligns broad shadow banks without extra samples.
+    const float high=cloudSmooth(0.424f,0.805f,highField)*cloudSmooth(0.025f,0.21f,sunDirection[2])*0.59f;
+    const float low=cloudSmooth(0.483f,0.822f,lowField)*cloudSmooth(0.085f,0.31f,sunDirection[2])*0.74f;
+    const float cover=1.0f-(1.0f-high)*(1.0f-low);
+    return std::clamp(1.0f-0.65f*cover,0.35f,1.0f);
+}
+static float sunLightAtSample(float x,float y,float z,const sector_t *sector,float light,float visible) {
+    if(!sector||!settings.sun||sunLevel<=0||contactCells.empty())return light;
     const float weather=std::clamp(sunWeatherFactor,0.35f,1.0f);
-    const float effectiveSunLevel=sunLevel*weather;
-    float visible=sunVisibilityAt(x,y);
+    const float direct=weather*sunCloudTransmissionAt(x,y,z);
+    const float effectiveSunLevel=sunLevel*direct;
     float lifted=light+std::round(std::max(0.0f,effectiveSunLevel-light)*visible*16)/16;
     if(sector->ceilingpic!=skyflatnum)return lifted;
     float enclosed,floor;packOutdoor(sector,&enclosed,&floor);
-    float shaded=light-std::round(light*(sunShade*weather)*(1-visible)*16)/16
-                     +std::round(light*(sunGain*weather)*visible*16)/16;
+    float shaded=light-std::round(light*(sunShade*direct)*(1-visible)*16)/16
+                     +std::round(light*(sunGain*direct)*visible*16)/16;
     return std::max(std::round((shaded+(lifted-shaded)*enclosed)*16)/16,std::min(light,floor));
+}
+// CPU twins of the shader sunLight: legacy callers retain the floor sample;
+// actor, weapon and eye callers may request their actual world-space height.
+float sunLightAt(float x,float y,const sector_t *sector,float light) {
+    const float z=sector?units(sector->floorheight)+1.0f:0.0f;
+    return sunLightAtSample(x,y,z,sector,light,sunVisibilityAt(x,y));
+}
+float sunLightAt(float x,float y,float z,const sector_t *sector,float light) {
+    return sunLightAtSample(x,y,z,sector,light,sunVisibilityAt(x,y,z,sector));
 }
 // CPU twin of seamLight at the nearest cell, for sprites and the weapon.
 float seamLightAt(float x,float y,const sector_t *sector,float fallback) {
@@ -329,6 +416,6 @@ float seamLightAt(float x,float y,const sector_t *sector,float fallback) {
     if(cell.own!=own||cell.neighbor==noSector)return fallback;
     return fallback+(lighting(&sectors[cell.neighbor])-fallback)*(cell.weight&255)/510.0f;
 }
-void sunNewLevel() {sunBaked=false;skyOpeningOf.clear();skyOpenings.clear();sunShafts.clear();beamAir.clear();}
+void sunNewLevel() {invalidateSunActorVisibility();sunBaked=false;skyOpeningOf.clear();skyOpenings.clear();sunShafts.clear();beamAir.clear();}
 void sunShutdown() {sunNewLevel();sunLevel=0;}
 } // namespace doom3d

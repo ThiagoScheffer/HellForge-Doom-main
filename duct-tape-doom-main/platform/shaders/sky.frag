@@ -338,8 +338,9 @@ void main() {
     float boltAmount=0.0;
     bool boltVisible=strikeLayer==0?!obscured:
         near.coverage<1.0&&(strikeLayer==2||middle.coverage<1.0);
-    if(boltVisible&&c.style.z>0.0) {
-        boltAmount=hellforgeBoltMask(angle,rise,c.style.y,boltSeed,strikeLayer)*c.style.z*3.2;
+    float boltStrength=c.style.z<0.0?max(-c.style.z-1.0,0.0):c.style.z;
+    if(boltVisible&&boltStrength>0.0) {
+        boltAmount=hellforgeBoltMask(angle,rise,c.style.y,boltSeed,strikeLayer)*boltStrength*3.2;
         if(strikeLayer==0)color.rgb=hellforgeCompositeLightning(color.rgb,boltCore,boltAmount);
     }
     // Milestone C: three virtual horizon layers compose behind the

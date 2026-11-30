@@ -81,7 +81,7 @@ void billboardLight(vec4 color,inout vec3 pulse,inout vec3 specular) {
     if(c.sun.w>0.0&&sunVisibility>0.0) {
         vec3 sunDirection=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
         float facing=max(dot(n,sunDirection),0.0);
-        float directSun=c.sun.w*globalSunDirectScale*sunVisibility*facing;
+        float directSun=c.sun.w*globalSunDirectScale*sunVisibility*facing*globalCloudTransmission(vWorld);
         pulse+=c.sun.rgb*directSun;
         if(wetSprite&&directSun>0.0) {
             float highlight=pow(saturate(dot(n,normalize(sunDirection+view))),24.0);

@@ -32,6 +32,15 @@ vec3 sunDirectionFromAngles(float yaw,float elevation) {
     float horizontal=cos(elevation);
     return normalize(vec3(cos(yaw)*horizontal,sin(yaw)*horizontal,sin(elevation)));
 }
+// Analytic evaluation of the same base noise equation used by
+// buildCloudTexture() in scene3d/images.cpp. The sky retains its existing
+// texture-sampling path; the world projects this broad field without a new
+// sampler, descriptor binding or camera-uniform field.
+float globalCloudNoise(vec2 uv) {
+    float x=6.28318530718*uv.x,y=6.28318530718*uv.y;
+    return clamp(0.5+0.19*sin(x+sin(y))+0.16*cos(2.0*y-x)+
+                 0.10*sin(3.0*x+2.0*y),0.0,1.0);
+}
 
 #ifdef VERTEX
 #define VARYING out

@@ -280,6 +280,7 @@ void finishRelight(bool apply) {
             if(visible>=0)contactCells[4*((size_t)(sb[1]+y)*mapWidth+sb[0]+x)+2]=(uint8_t)visible;
         }
         gpuUpdateTexture(contactTexture,GpuFormat::RGBA8,{{sb[0],sb[1],w,h}},contactCells.data(),mapWidth*4);
+        invalidateSunActorVisibility();
     }
     std::vector<std::array<int,4>> rects,directions;
     for(size_t index=0;index<job.strips.size();++index) {

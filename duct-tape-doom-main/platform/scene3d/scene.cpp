@@ -1008,6 +1008,10 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
             const int layer=settings.stormLayeredLightning?stormBoltLayerNow:0;
             camera.style[3]=(layer+std::min(stormBoltSeedNow,.999f))/3.f;
         }
+        // Keep the 400-byte Camera block: a negative style.z marks cloud
+        // projection, while -1-boltStrength preserves the optional sky bolt.
+        if(settings.sun&&settings.sunCloudShadows&&sunLevel>0)
+            camera.style[2]=-1.0f-camera.style[2];
         // style.w otherwise holds the [0,1] branch seed. D1 uses [-3,-1]
         // for Inferno; D2 uses [-5,-3] for Deimos, E1 reserves [-7,-5]
         // for Starport, [-9,-7] for City and [-11,-9] for Blood Hell. Preserve the existing

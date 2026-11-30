@@ -274,7 +274,11 @@ void sunStrip(const BakeMap &map,const BakeStrip &strip,const float direction[3]
 void bakeSun();
 float packOutdoor(const sector_t *sector,float *enclosed=nullptr,float *floor=nullptr);
 float sunVisibilityAt(float x,float y);
+float sunVisibilityAt(float x,float y,float z,const sector_t *sector);
+float sunCloudTransmissionAt(float x,float y,float z);
+void invalidateSunActorVisibility();
 float sunLightAt(float x,float y,const sector_t *sector,float light);
+float sunLightAt(float x,float y,float z,const sector_t *sector,float light);
 float seamLightAt(float x,float y,const sector_t *sector,float fallback);
 
 // bake_lights.cpp
@@ -363,6 +367,7 @@ struct SpriteLighting {
     std::array<float,3> pulse;
     unsigned lampTint;
     float sunVisibility;
+    float sunCloudTransmission=1.0f;
 };
 SpriteLighting spriteLightingAt(float x,float y,float z,const sector_t *sector);
 std::array<float,3> spriteIllumination(const SpriteLighting &light,const Uniforms &camera);

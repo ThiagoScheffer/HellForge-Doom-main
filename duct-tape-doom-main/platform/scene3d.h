@@ -112,6 +112,7 @@ struct Settings {
     int retroReflections=1; // Eighth resolution, palette colors, stepped wobble.
     int spriteFilter=0; // 0: crisp, 1: bilinear.
     int sun=1; // Sun shadows baked at level load from the sky texture.
+    int sunCloudShadows=0; // Project the moving HELLFORGE cloud-deck field onto direct sunlight; off on painted/clear skies.
     int mapLightCache=1; // Persistent numeric lighting bakes; no live effects.
     int bakedLights=1; // Static lights baked at level load; nearby dynamic copies add flicker and detail.
     int lightingModel=doom_lighting_model::Enhanced;

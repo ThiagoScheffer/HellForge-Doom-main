@@ -71,13 +71,39 @@ vec2 outdoorShape(uint sector) {
 // toward the outdoor level where sun falls through an opening, and so do
 // enclosed sky sectors, by their enclosure. share is the sunlit part of the
 // result, which takes the sun's tint. Keep sunLightAt in scene3d/bake_sun.cpp equivalent.
-float sunLight(uint sector,float light,float visible,out float share) {
-    float lift=round(max(0.0,c.sun.w-light)*visible*16.0)/16.0;
+// Project the broad periodic cloud field used by sky_clouds.glsl along the
+// canonical sun ray. The two planes/scales match the sky deck's .31/14000
+// and .46/5700 projections. Tiny puff detail is omitted to keep fragment cost
+// bounded. The F4 toggle is encoded in style.z<0 to preserve the existing
+// 400-byte Camera uniform and descriptor layout.
+float globalCloudTransmission(vec3 world) {
+    if(c.style.z>=0.0||c.sun.w<=0.0)return 1.0;
+    vec3 sunDirection=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
+    if(sunDirection.z<=0.16)return 1.0;
+    vec2 wind=c.weather.yz;
+    float windLength=length(wind);
+    wind=windLength>0.001?wind/windLength:normalize(vec2(68.0,22.0));
+    vec2 traveled=wind*(110.0*max(c.fog.w,0.0));
+    vec2 slope=sunDirection.xy/sunDirection.z;
+    vec2 upper=(world.xy+slope*(4340.0-world.z)-traveled*0.25)/14000.0;
+    vec2 lower=(world.xy+slope*(2622.0-world.z)-traveled*0.90)/5700.0+vec2(0.19,0.63);
+    float highField=globalCloudNoise(upper);
+    float lowField=globalCloudNoise(lower);
+    // The thresholds account for the base field's 0.59 weight in the sky blend.
+    float high=smoothstep(0.424,0.805,highField)*smoothstep(0.025,0.21,sunDirection.z)*0.59;
+    float low=smoothstep(0.483,0.822,lowField)*smoothstep(0.085,0.31,sunDirection.z)*0.74;
+    float cover=1.0-(1.0-high)*(1.0-low);
+    return clamp(1.0-0.65*cover,0.35,1.0);
+}
+float sunLight(uint sector,float light,float visible,float cloudTransmission,out float share) {
+    float sunLevel=c.sun.w*cloudTransmission;
+    float shade=c.outdoor.x*cloudTransmission,gain=c.outdoor.y*cloudTransmission;
+    float lift=round(max(0.0,sunLevel-light)*visible*16.0)/16.0;
     if(sectorInfo[sector].w>0.0) {
         // Outdoors shade drops c.outdoor.x of the light and sun adds c.outdoor.y.
         // Wall-facing is supplied from the geometric normal by sectorLighting;
         // the baked wall alpha now contains visibility only.
-        float shaded=light-round(light*c.outdoor.x*(1.0-visible)*16.0)/16.0+round(light*c.outdoor.y*visible*16.0)/16.0;
+        float shaded=light-round(light*shade*(1.0-visible)*16.0)/16.0+round(light*gain*visible*16.0)/16.0;
         float result=round(mix(shaded,light+lift,outdoorShape(sector).x)*16.0)/16.0;
         share=max(0.0,result-light)/max(result,0.001);
         return result;
@@ -112,7 +138,7 @@ float flowLight(vec3 world,vec3 normal,uint sector,float light) {
 // surface data, sun and sky light, occlusion and the distance fade. shown is
 // the light before contact shading; sunShare and skyShare the parts that take
 // the sun's and the sky's tint.
-struct SectorLit { float light,shown,sunShare,skyShare,occlusion; vec4 baked,direction; vec3 bounce; };
+struct SectorLit { float light,shown,sunShare,skyShare,occlusion,sunTransmission; vec4 baked,direction; vec3 bounce; };
 SectorLit sectorLighting(vec3 normal,bool mapped,uint sector,uint bakeFlags) {
     float light=vLight,sunShare=0.0;
     if(mapped&&(uint(c.map.w)&WORLD_SOFT_LIGHT)!=0u&&abs(normal.z)>0.5) light=seamLight(vWorld.xy,sector,normal.z<0.0,light);
@@ -127,6 +153,7 @@ SectorLit sectorLighting(vec3 normal,bool mapped,uint sector,uint bakeFlags) {
     light*=contact;
     vec3 bounce=vec3(0);vec2 ambient=vec2(0,1);vec4 direction=vec4(0.5,0.5,0,0);
     vec4 baked=mapped?bakedSurface(normal,sector,bounce,ambient,direction):vec4(0,0,0,-1);
+    float sunTransmission=mapped&&c.sun.w>0.0&&baked.a>=0.0?globalCloudTransmission(vWorld):1.0;
     // Under a sky, sun shadow and sky occlusion stop at the light of the
     // indoor sectors the sector opens into (see outdoorShape).
     float outdoorFloor=mapped&&sectorInfo[sector].w>0.0?min(light,outdoorShape(sector).y):0.0;
@@ -134,7 +161,7 @@ SectorLit sectorLighting(vec3 normal,bool mapped,uint sector,uint bakeFlags) {
         vec3 sunDirection=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
         float sectorVisibility=baked.a;
         if(abs(normal.z)<=0.5) sectorVisibility*=sunWallFacing(normal,sunDirection);
-        light=sunLight(sector,light,sectorVisibility,sunShare);
+        light=sunLight(sector,light,sectorVisibility,sunTransmission,sunShare);
     }
     // Sky light: outdoors, surfaces that see less sky (under overhangs, in
     // alcoves) drop light steps and the rest take a little of the sky's tint;
@@ -161,5 +188,5 @@ SectorLit sectorLighting(vec3 normal,bool mapped,uint sector,uint bakeFlags) {
     occlusion*=contact;
     if(c.effects.z==0.0) light*=clamp(1.0-vDistance/3200.0,0.35,1.0);
     else light=1.0;
-    return SectorLit(light,shownLight,sunShare,skyShare,occlusion,baked,direction,bounce);
+    return SectorLit(light,shownLight,sunShare,skyShare,occlusion,sunTransmission,baked,direction,bounce);
 }

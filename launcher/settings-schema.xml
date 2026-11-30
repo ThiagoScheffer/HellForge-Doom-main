@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="3c2115693b7996fd99649f5438a41fc1e39e7820a6e06b8b9f7e21366a71d614">
+<settings source="platform/settings_panel.cpp" source_sha256="5852ea6ce3bcdfcf7a62086bf47006aa14008fc149accd7c32e62f7d56b6c517">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -213,6 +213,7 @@
   <option key="dim_lit_rooms" title="Darker rooms around lamps and windows" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="unlit_darkening" title="Darker rooms without lamps" category="Advanced" kind="slider" min="0" max="0.85" step="0.05" />
   <option key="sun_shadows" title="Sun shadows" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="sun_cloud_shadows" title="Dynamic cloud shadows" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="bounce_light" title="Bounce light" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="bounce_tint" title="Room color from bounce" category="Advanced" kind="slider" min="0" max="4" step="0.5" />
   <option key="sky_light" title="Sky light" category="Advanced" kind="check" choices="0=Off|1=On" />

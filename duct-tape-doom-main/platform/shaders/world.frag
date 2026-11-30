@@ -316,7 +316,7 @@ void main() {
         vec3 sunDirection=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
         float visibility=clamp(lit.baked.a,0.0,1.0);
         float facing=max(dot(normal,sunDirection),0.0);
-        directSun=c.sun.rgb*(c.sun.w*globalSunDirectScale*visibility*facing);
+        directSun=c.sun.rgb*(c.sun.w*globalSunDirectScale*visibility*facing*lit.sunTransmission);
     }
     // The weather pulse is signed so this opt-in stays independent of sky flashes.
     bool worldHaze=c.haze.w>0.0&&c.effects.z==0.0&&(vMode&MODE_SCREEN)==0u;

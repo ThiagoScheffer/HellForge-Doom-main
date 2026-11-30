@@ -85,7 +85,7 @@ void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool g
         vec3 sunDirection=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
         float sunFacing=max(dot(normal,sunDirection),0.0);
         float sunVisibility=clamp(lit.baked.a,0.0,1.0);
-        float directSun=c.sun.w*globalSunDirectScale*sunVisibility*sunFacing;
+        float directSun=c.sun.w*globalSunDirectScale*sunVisibility*sunFacing*lit.sunTransmission;
         if(directSun>0.0) {
             float highlight=pow(saturate(dot(bumped,normalize(sunDirection+view))),shininess);
             float grazing=saturate(sunFacing*4.0);
