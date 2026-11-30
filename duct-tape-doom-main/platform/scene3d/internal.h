@@ -251,8 +251,8 @@ extern float sunLevel;
 extern std::array<float,3> sunTint;
 extern float sunAzimuth[2];
 extern float sunDirection[3];
-// The sun drawn in the sky: yaw of the baked direction, and its strength
-// from how bright the sky texture is around it (a dark sky shows only a hint).
+// The sky sun shares the baked world direction; its glow comes from the
+// brightness of the sky texture around it (a dark sky shows only a hint).
 extern float sunYaw,sunGlow;
 extern float sunElevation,sunDiscElevation,sunShade,sunGain;
 std::array<float,3> skyHorizon();

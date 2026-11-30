@@ -58,6 +58,9 @@ void bakeBounce() {
     }
     BakeCache cache("bounce",{cacheChannel(flatLightCells,(size_t)mapWidth*mapHeight*8,(size_t)mapWidth*mapHeight*2,3),
         cacheWallChannel(wallBakeCells,atlasHeight,0,3,true)},[&](BakeKeyHash &hash) {
+        // Bounce now consumes visibility-only wall alpha and applies the
+        // actual directional cosine at the traced hit surface.
+        hash.text("directional-sun-bounce-radiance-v2");
         hash.fields(sun,lights,sunEnergy);
         auto albedo=[&](const auto &colors) {
             hash.length(colors.size());
@@ -89,13 +92,15 @@ void bakeBounce() {
             int row=std::clamp((int)std::floor((hit.z-strip.low)*strip.scale),0,strip.height-1);
             light=&wallBakeCells[4*((size_t)(strip.y+row)*atlasStride+strip.x+column)];
             visible=light[3]/255.0f;
+            const float wallNormal[3]={strip.dy,-strip.dx,0};
+            visible*=std::max(0.0f,wallNormal[0]*sunDirection[0]+wallNormal[1]*sunDirection[1]);
         } else {
             int cx=std::clamp((int)std::floor((hit.x-mapOrigin[0])/mapCell),0,mapWidth-1);
             int cy=std::clamp((int)std::floor((hit.y-mapOrigin[1])/mapCell),0,mapHeight-1);
             size_t cell=(size_t)cy*mapWidth+cx;bool ceiling=hit.kind==BakeHit::ceiling;
             albedo=&flatAlbedo[(size_t)hit.sector*2+ceiling];
             light=flatCell(ceiling?ceilingLight:floorLight,cell);
-            visible=ceiling?0:contactCells[4*cell+2]/255.0f;
+            visible=ceiling?0:contactCells[4*cell+2]/255.0f*std::max(0.0f,sunDirection[2]);
         }
         // The surface shows its static light within the headroom its sector
         // leaves (fillHeadroom), as world.frag draws it.

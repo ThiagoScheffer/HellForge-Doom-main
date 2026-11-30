@@ -307,6 +307,17 @@ void main() {
         if(peak>0.0) lampTint=mix(vec3(1),colored/peak,peak/(peak+lit.shown)*bakeOverloadScale(colored));
     }
     vec3 illumination=vec3(light)*lampTint*mix(vec3(1),c.sun.rgb,lit.sunShare)*mix(vec3(1),c.fx.yzw,lit.skyShare),specular=vec3(0);
+    // Direct sunlight is a separate global directional source. The bake
+    // supplies visibility; the geometric normal supplies the Lambert cosine.
+    // Keep the initial energy conservative so the existing sector-light
+    // baseline remains legible while outdoor surfaces gain directional depth.
+    vec3 directSun=vec3(0);
+    if(mapped&&c.sun.w>0.0&&lit.baked.a>=0.0) {
+        vec3 sunDirection=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
+        float visibility=clamp(lit.baked.a,0.0,1.0);
+        float facing=max(dot(normal,sunDirection),0.0);
+        directSun=c.sun.rgb*(c.sun.w*globalSunDirectScale*visibility*facing);
+    }
     // The weather pulse is signed so this opt-in stays independent of sky flashes.
     bool worldHaze=c.haze.w>0.0&&c.effects.z==0.0&&(vMode&MODE_SCREEN)==0u;
     bool stormSurface=c.weather.w>0.0&&c.effects.z==0.0&&(vMode&MODE_SCREEN)==0u;
@@ -335,7 +346,7 @@ void main() {
             pulse+=stormTint*(c.weather.w*exposure*(.22+.48*facing));
         }
         illumination*=pickupTint;
-        illumination=clamp(illumination+pulse+c.flashlightTint.rgb,vec3(0),vec3(2.2));
+        illumination=clamp(illumination+directSun+pulse+c.flashlightTint.rgb,vec3(0),vec3(2.2));
         // Like extralight, the classic beam brightens toward a little past
         // the palette's own colors and never beyond that.
         vec3 beam=beamLight*max(BEAM_CEILING-illumination,vec3(0));

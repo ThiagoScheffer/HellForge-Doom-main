@@ -85,15 +85,17 @@ typedef enum {
 } game_effect;
 int Game_HasEffect(game_effect effect);
 
-/* The outdoor light. fromSky: 1 reads the sun from the sky texture: its
-   height where the sky paints its bright patch (low patches give long
-   shadows), and from how bright the sky is, how strong it shines and in
-   what colour (a dark sky gives soft moonlight in its own hue); 0 keeps it
-   at 40 degrees in the bright columns' tint. shade: the share of light
-   shaded outdoor surfaces lose; gain: the share sunlit ones win (walls by
-   how squarely they face the sun). skyCast: how much of the outdoor light
-   takes the sky's colour. haze: how far outdoor surfaces fade into the
-   sky's horizon colour with distance (0 none, 1 strong). */
+/* The outdoor light. fromSky: 1 derives the sun's azimuth from the
+   brightest sky columns and its elevation from the painted bright patch.
+   The renderer currently constrains that elevation to 35..60 degrees to
+   preserve its established courtyard-lighting baseline; the visible disc
+   follows that same canonical direction. Sky brightness also determines
+   sunlight strength and colour (a dark sky gives soft moonlight in its own
+   hue); 0 keeps the sun at 40 degrees in the bright columns' tint. shade:
+   the share of light shaded outdoor surfaces lose; gain: the share sunlit
+   ones win (walls by how squarely they face the sun). skyCast: how much of
+   the outdoor light takes the sky's colour. haze: how far outdoor surfaces
+   fade into the sky's horizon colour with distance (0 none, 1 strong). */
 typedef struct { int fromSky; float shade, gain, skyCast, haze; } game_sun;
 void Game_Sun(game_sun *sun);
 

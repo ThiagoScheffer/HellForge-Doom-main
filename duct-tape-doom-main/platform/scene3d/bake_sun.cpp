@@ -10,7 +10,7 @@ float sunAzimuth[2]={1,0}; // Horizontal direction toward the baked sun (sunElev
 float sunDirection[3]={0,0,1};
 
 float sunYaw=0,sunGlow=0;
-// The light's height above the horizon, and the drawn disc's (Game_Sun).
+// One canonical elevation drives the bake, world shading, sky disc and glass.
 float sunElevation=40*doomPi/180,sunDiscElevation=40*doomPi/180,sunShade=0.3f,sunGain=0;
 // Sky sectors joined by sky-to-sky lines form one opening (a hole may be
 // several sectors, nested or side by side). Its outer edge decides how
@@ -23,10 +23,10 @@ std::vector<char> beamAir;
 // Sun shadows, baked once per level into the contact map's blue channel and
 // the wall atlas alpha. The sky texture's brightest columns face the sun
 // (sky.frag maps column x to yaw -x*2pi/(4*width)) and also give its tint;
-// the elevation is fixed at 40 degrees, or (Game_Sun fromSky) follows the
-// height sky.frag shows their brightness at: painted on the horizon it
-// lights from 35 degrees, painted 45 degrees up or more from 60. Lower
-// suns left walled courtyards wholly in shade.
+// the elevation is fixed at 40 degrees, or (Game_Sun fromSky) is derived
+// from the painted height and constrained to 35..60 degrees. This keeps the
+// existing courtyard-lighting baseline while the visible disc is aligned to
+// the same canonical direction.
 // Rays see the sector heights in bakeMap.
 static float enclosure(const sector_t *sector,float *light=nullptr);
 static void bakeShafts();
@@ -38,13 +38,16 @@ int sunCell(const BakeMap &map,size_t i,const float direction[3]) {
     float px=mapOrigin[0]+(i%mapWidth+0.5f)*mapCell,py=mapOrigin[1]+(i/mapWidth+0.5f)*mapCell;
     return (int)std::lround(sunVisibility(map,sector,px,py,map.sectors[sector].floor+1,direction)*255);
 }
-// A wall strip's sun visibility into the atlas alpha. Walls fade with the
-// angle to the sun so grazing walls fall into shade.
+// A wall strip's atlas alpha stores visibility, not the continuous facing
+// factor. Back-facing strips are still rejected early to avoid needless rays;
+// the shader evaluates the actual Lambert cosine from each fragment normal.
 void sunStrip(const BakeMap &map,const BakeStrip &strip,const float direction[3]) {
-    float length=std::hypot(direction[0],direction[1]),sunX=direction[0]/length,sunY=direction[1]/length;
-    float facing=std::clamp((strip.dy*sunX-strip.dx*sunY)*1.5f,0.0f,1.0f);
+    float horizontal=std::hypot(direction[0],direction[1]);
+    float facing=horizontal>1e-5f
+        ?(strip.dy*direction[0]/horizontal-strip.dx*direction[1]/horizontal)
+        :0.0f;
     forStripTexels(strip,[&](size_t i,float x,float y,float z) {
-        float visible=facing>0?facing*sunVisibility(map,strip.sector,x,y,z,direction):0;
+        float visible=facing>0?sunVisibility(map,strip.sector,x,y,z,direction):0.0f;
         wallBakeCells[4*i+3]=(uint8_t)std::lround(visible*255);
     });
 }
@@ -108,9 +111,12 @@ void bakeSun() {
         for(int d=-4;d<=4;++d)for(int y=0;y<sky.height;++y) {const byte *rgb;rows+=weight((best+d+sky.width)%sky.width,y,rgb)*(y+0.5);}
         float painted=std::atan((0.70f-(float)(rows/total/sky.height))/0.68f);
         elevation=(35+25*std::clamp(painted/(45*doomPi/180),0.0f,1.0f))*doomPi/180;
-        sunDiscElevation=std::max(painted,3*doomPi/180);
     }
     sunElevation=elevation;
+    // The sky disc, glass highlights and world surfaces must share the
+    // direction used by the CPU visibility bake. Keep the existing
+    // conservative 35..60 degree sky-derived lighting band.
+    sunDiscElevation=sunElevation;
     float yaw=-(best+0.5f)*2*doomPi/(4.0f*sky.width);
     float bright=(float)std::pow(total/(9.0*sky.height),0.25),glow=std::clamp((bright-0.2f)/0.4f,0.0f,1.0f);
     sunYaw=yaw;sunGlow=glow*glow*(3-2*glow)*daylight; // no sun in a night sky
@@ -121,7 +127,10 @@ void bakeSun() {
     for(int c=0;c<3;++c)sunDirection[c]=direction[c];
     sunLevel=levelMood().sun?level:0;
     BakeCache cache("sun",{cacheChannel(contactCells,2,(size_t)mapWidth*mapHeight),
-        cacheWallChannel(wallBakeCells,atlasHeight,3,1)});
+        cacheWallChannel(wallBakeCells,atlasHeight,3,1)},[](BakeKeyHash &hash) {
+        // Version the changed wall-alpha meaning: visibility only, no facing.
+        hash.text("sun-wall-alpha-visibility-v2");
+    });
     if(!cache.restore()) {
 
     cache.dispatch(mapHeight);

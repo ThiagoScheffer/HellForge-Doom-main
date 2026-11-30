@@ -56,7 +56,7 @@ vec3 skyAir(vec3 color,vec3 low,float amount) {
     return mix(color,mix(vec3(luma),low,0.6),amount);
 }
 vec3 skySunDirection() {
-    return vec3(cos(c.fx2.z)*cos(c.outdoor.w),sin(c.fx2.z)*cos(c.outdoor.w),sin(c.outdoor.w));
+    return sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
 }
 vec3 skyVisibleSun(vec3 color,vec3 ray,float transmission) {
     float a=acos(clamp(dot(ray,skySunDirection()),-1.0,1.0));

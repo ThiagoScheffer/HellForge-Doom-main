@@ -74,8 +74,9 @@ vec2 outdoorShape(uint sector) {
 float sunLight(uint sector,float light,float visible,out float share) {
     float lift=round(max(0.0,c.sun.w-light)*visible*16.0)/16.0;
     if(sectorInfo[sector].w>0.0) {
-        // Outdoors shade drops c.outdoor.x of the light and sun adds c.outdoor.y
-        // (Game_Sun; walls by how squarely they face it, in the bake).
+        // Outdoors shade drops c.outdoor.x of the light and sun adds c.outdoor.y.
+        // Wall-facing is supplied from the geometric normal by sectorLighting;
+        // the baked wall alpha now contains visibility only.
         float shaded=light-round(light*c.outdoor.x*(1.0-visible)*16.0)/16.0+round(light*c.outdoor.y*visible*16.0)/16.0;
         float result=round(mix(shaded,light+lift,outdoorShape(sector).x)*16.0)/16.0;
         share=max(0.0,result-light)/max(result,0.001);
@@ -84,6 +85,16 @@ float sunLight(uint sector,float light,float visible,out float share) {
     share=lift/max(light+lift,0.001);
     return light+lift;
 }
+// Preserve the previous stylized wall-facing response for the sector-light
+// baseline. The new direct-sun term uses the unscaled Lambert cosine instead.
+float sunWallFacing(vec3 normal,vec3 direction) {
+    float horizontalLength=length(direction.xy);
+    if(horizontalLength<0.0001) return 0.0;
+    return clamp(dot(normal.xy,direction.xy/horizontalLength)*1.5,0.0,1.0);
+}
+// Conservative first-pass direct energy; the CPU sector-light baseline stays
+// intact and this term adds a visible directional response on exposed faces.
+const float globalSunDirectScale=0.35;
 // Sector light flow (bakeFlow): the cell's light rises toward the current
 // light of the sector it sees through openings, in 1/16 steps. Walls read
 // the cell one step toward their visible side. Keep flowLightAt in
@@ -119,7 +130,12 @@ SectorLit sectorLighting(vec3 normal,bool mapped,uint sector,uint bakeFlags) {
     // Under a sky, sun shadow and sky occlusion stop at the light of the
     // indoor sectors the sector opens into (see outdoorShape).
     float outdoorFloor=mapped&&sectorInfo[sector].w>0.0?min(light,outdoorShape(sector).y):0.0;
-    if(mapped&&c.sun.w>0.0&&baked.a>=0.0) light=sunLight(sector,light,baked.a,sunShare);
+    if(mapped&&c.sun.w>0.0&&baked.a>=0.0) {
+        vec3 sunDirection=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
+        float sectorVisibility=baked.a;
+        if(abs(normal.z)<=0.5) sectorVisibility*=sunWallFacing(normal,sunDirection);
+        light=sunLight(sector,light,sectorVisibility,sunShare);
+    }
     // Sky light: outdoors, surfaces that see less sky (under overhangs, in
     // alcoves) drop light steps and the rest take a little of the sky's tint;
     // indoors, surfaces that see sky through openings rise toward the sky

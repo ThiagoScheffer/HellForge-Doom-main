@@ -913,7 +913,8 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         for(int c=0;c<3;++c)camera.sun[c]=sun?sunTint[c]:0;
         camera.sun[3]=sun?sunLevel:0;
         camera.fx2[2]=sunYaw;camera.fx2[3]=sun&&settings.sunDisc?sunGlow:0;
-        // outdoor: shade, sun gain, sky color share, the sun disc's height (Game_Sun).
+        // outdoor: shade, sun gain, sky color share, and the canonical sun elevation
+        // shared by the bake, world surfaces, sky disc and glass highlights.
         game_sun game;Game_Sun(&game);
         camera.outdoor[0]=sunShade;camera.outdoor[1]=sunGain;camera.outdoor[2]=game.skyCast;camera.outdoor[3]=sunDiscElevation;
         bakedLightsActive=settings.bakedLights&&lightBakeKey==lightBakeInputs();

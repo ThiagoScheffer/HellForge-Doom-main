@@ -197,7 +197,7 @@ void shard() {
         if(!resting)specular+=lights[i].color.rgb*amount*pow(saturate(dot(normal,normalize(toLight+view))),96.0)*2.2;
     }
     if(!resting&&outdoors&&c.sun.w>0.0) {
-        vec3 sun=vec3(cos(c.fx2.z)*cos(c.outdoor.w),sin(c.fx2.z)*cos(c.outdoor.w),sin(c.outdoor.w));
+        vec3 sun=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
         specular+=c.sun.rgb*c.sun.w*pow(saturate(dot(ray,sun)),256.0)*2.0;
     }
     int column=int(floor(vUV.x/vSun.x));
@@ -340,7 +340,7 @@ void main() {
         over(result,saturate(shade),streak*(0.3+0.22*grazing));
     }
     if(vTint.z>0.5&&c.sun.w>0.0) {
-        vec3 sun=vec3(cos(c.fx2.z)*cos(c.outdoor.w),sin(c.fx2.z)*cos(c.outdoor.w),sin(c.outdoor.w));
+        vec3 sun=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
         specular+=c.sun.rgb*c.sun.w*pow(saturate(dot(mirrored,sun)),400.0)*gloss*1.5;
     }
     specular=saturate(specular);
