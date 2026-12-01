@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="64104907b2783f57e16b932637b5b7c23c1a84b9bc35930ce0c4432514d16b79">
+<settings source="platform/settings_panel.cpp" source_sha256="d8f359750c33874c68c064491978a8b7244eec7066821d20bf4524aebc68ac87">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -223,6 +223,7 @@
   <option key="bounce_tint" title="Room color from bounce" category="Advanced" kind="slider" min="0" max="4" step="0.5" />
   <option key="sky_light" title="Atmospheric skylight" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="doom2_sky_variant" title="Cloudy sky atmosphere" category="Advanced" kind="choice" choices="0=Original cloudy|1=Clear breaks|2=Dusk" />
+  <option key="mars_sky" title="Mars planet view" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="baked_occlusion" title="Ambient occlusion" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="decoration_shadows" title="Decoration shadows" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="texel_lighting" title="Texel-aligned baked light" category="Advanced" kind="check" choices="0=Off|1=On" />

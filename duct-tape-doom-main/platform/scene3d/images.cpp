@@ -1,6 +1,7 @@
 /* Textures from the WAD: upload with palette mips (sprites with their normals), bump
    relief, emissive masks and monitor glass; average and brightest colors. */
 #include "internal.h"
+#include "../sky_cycle_rules.h"
 #include <cassert>
 #include <numeric>
 #include "sky_atmosphere.h"

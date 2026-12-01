@@ -38,7 +38,7 @@ void drawHellfireGlow(const Uniforms &camera,lab::Vec at,float width,float heigh
 float rainNow=0,wetNow=0,glassWetNow=0;
 float sunWeatherFactor=1.0f;
 float dynamicCloudNow=0.f;
-float liveStormCoverage() {return doom_cycle::coverage(dynamicWeatherAllowed()?dynamicCloudNow:0.f,rainNow,stormCurtainNow);}
+float liveStormCoverage() {return doom_cycle::coverage(atmosphericCloudCoverage(),rainNow,stormCurtainNow);}
 int stormBoltLayerNow=0;
 float stormFlashNow=0,stormBoltNow=0,stormBoltAzimuthNow=0,stormBoltSeedNow=0;
 float stormCurtainNow=0,stormHazeNow=0;

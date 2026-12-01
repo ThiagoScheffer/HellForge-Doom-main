@@ -37,6 +37,7 @@ layout(std140,set=3,binding=3) uniform HellforgeSky {
     vec4 fireSmokeDark,fireSmokeWarm,fireFlameOuter,fireFlameCore;
     SkyFireSource fireSources[4];
     vec4 optical; // x: dusk halo; y: atmosphere active; z: incoming cloud front; w: night stars.
+    vec4 celestialOptions; // twilight weight, Mars angular radius, visibility, lit phase.
 };
 layout(location=0) out vec4 outColor;
 // Independent luminous sky effects are composited before the legacy mood
@@ -59,6 +60,7 @@ vec3 skyEmissionGain() {
 #include "sky_depth.glsl"
 #include "sky_atmosphere.glsl"
 #include "sky_stars.glsl"
+#include "sky_mars.glsl"
 vec3 skyAir(vec3 color,vec3 low,float amount) {
     float luma=dot(color,vec3(0.299,0.587,0.114));
     return mix(color,mix(vec3(luma),low,0.6),amount);
@@ -76,13 +78,16 @@ vec3 skyVisibleSun(vec3 color,vec3 ray,float transmission) {
         return mix(color,max(color,lunar),saturate(disc*c.fx2.w*transmission))+
             lunar*halo*c.fx2.w*transmission;
     }
-    // Only the ordinary solar dusk profile uses a low canonical elevation.
+    // Explicit optical dusk weight also supports the raised Phobos valley.
     // The moon branch above and eclipse compositor remain unchanged.
-    if(c.outdoor.w>0.0&&c.outdoor.w<0.30) {
-        float disc=1.0-smoothstep(0.059,0.070,a);
-        float halo=exp(-a*a/0.032)*0.52+exp(-a/0.38)*0.14;
-        vec3 orange=vec3(1.0,0.38,0.07);
-        vec3 core=mix(orange,vec3(1.0,0.70,0.24),disc);
+    float twilight=c.outdoor.w>0.0&&c.outdoor.w<0.30?1.0:celestialOptions.x;
+    // Interpolate radius, tint and halo, not the baked direction.
+    if(twilight>0.0) {
+        float disc=1.0-smoothstep(mix(0.016,0.059,twilight),mix(0.024,0.070,twilight),a);
+        float halo=exp(-a*a/mix(0.012,0.032,twilight))*mix(0.45,0.52,twilight)+
+            exp(-a/mix(0.35,0.38,twilight))*mix(0.12,0.14,twilight);
+        vec3 orange=mix(c.sun.rgb,vec3(1.0,0.38,0.07),twilight);
+        vec3 core=mix(orange,mix(c.sun.rgb,vec3(1.0,0.70,0.24),twilight),disc);
         float strength=c.fx2.w*transmission;
         // Gaze-dependent, sky-only veiling glow. Keep it behind cloud and
         // foreground composition, so occluded sky pixels never receive it.
@@ -90,9 +95,11 @@ vec3 skyVisibleSun(vec3 color,vec3 ray,float transmission) {
         float opticalHalo=0.0;
         if(optical.x>0.0&&c.effects.z==0.0) {
             float gaze=smoothstep(0.90,0.998,dot(normalize(c.forward.xyz),skySunDirection()));
-            opticalHalo=optical.x*gaze*exp(-a*a/0.055)*0.13;
+            opticalHalo=twilight*optical.x*gaze*exp(-a*a/0.055)*0.13;
         }
-        return mix(color,max(color,core),saturate(disc*strength))+orange*(halo+opticalHalo)*strength;
+        float standard=saturate(disc*.75+halo)*(1.0-disc*.5);
+        return mix(color,max(color,core),saturate(disc*strength))+
+            orange*(mix(standard,halo,twilight)+opticalHalo)*strength;
     }
     float disc=1.0-smoothstep(0.016,0.024,a),glow=exp(-a*a/0.012)*0.45+exp(-a/0.35)*0.12;
     float amount=saturate(disc*0.75+glow)*c.fx2.w*transmission;
@@ -396,7 +403,8 @@ void main() {
     if(useAtmosphere) {
         if(!obscured||(strikeLayer>0&&boltAmount>0.0)) {
             // Celestial light enters the atmosphere from behind both layers.
-            if(!eclipse&&c.fx2.w>0.0)color.rgb=skyVisibleSun(color.rgb,ray,1.0);
+            if(celestialOptions.y>0.0)color.rgb=skyMars(color.rgb,ray);
+            else if(!eclipse&&c.fx2.w>0.0)color.rgb=skyVisibleSun(color.rgb,ray,1.0);
             vec3 key=eclipse?bloodEclipseCenter(eclipseRidge>0.0):
                 c.sun.w>0.0?skySunDirection():vec3(.56,-.45,.69);
             vec3 stormLight=vec3(0.0);
@@ -466,6 +474,7 @@ void main() {
     // still receives the existing atmospheric fog and eye response below.
     if(optical.w>0.0&&useAtmosphere&&!obscured&&c.effects.z==0.0&&ray.z>0.06) {
         float gaps=1.0-smoothstep(0.08,0.42,cloudCover);
+        if(celestialOptions.y>0.0)gaps*=1.0-marsDiskMask(ray);
         if(gaps>0.0)color.rgb+=nightStarField(ray,starFootprint)*
             (optical.w*gaps)*skyEmissionGain();
     }

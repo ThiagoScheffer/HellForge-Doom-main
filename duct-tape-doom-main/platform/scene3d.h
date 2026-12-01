@@ -206,7 +206,8 @@ struct Settings {
     int immersiveSky=0; // Milestone C sky profiles: 0 Off, 1 Auto, 2 Rocky, 3 Ice, 4 Inferno, 5 City.
     int hellBloodEclipse=0;
     int doom2DeepSky=0;
-    int doom2SkyVariant=0; // Stock SKY1/SKY4/RSKY1: 0 overcast, 1 clear breaks, 2 dusk. Legacy config key retained.
+    int doom2SkyVariant=0; // Stock SKY1/SKY4/RSKY1: manual when atmospheric cycle is off.
+    int marsSky=0; // Optional fixed Mars disc, visual only, on recognized SKY1/SKY2.
     int skyFireSmoke=0;
     int reactiveDecorations=0;
     int destructibleOrganicDecorations=1;
@@ -385,6 +386,10 @@ extern float sunWeatherFactor;
 bool atmosphericOpticsActive();
 float atmosphericCloudCoverage();
 float atmosphericNightStars(const Image &sky);
+float atmosphericTwilight(const Image &sky);
+float atmosphericSkyStorm();
+std::array<float,3> marsSkyOptics(const Image &sky); // radius, visibility, phase
+bool automaticCloudSky(const Image &sky);
 extern SDL_Window *gameWindow;
 extern FlashSet flashes;
 // What the GPU gets: flashes with first/count into lightWords, the blockers
@@ -496,6 +501,7 @@ struct SkyDepthScene {
     Style style=Style::City;
     float backdropOpacity=0;
     float terrainExtinction=0;
+    std::array<float,2> duskAngles{}; // stable shaped-terrain valley yaw/elevation, radians
     const SkyAtmosphereProfile *atmosphere=nullptr;
     std::shared_ptr<const SkyFireSmokeGpuBlock> mist;
 };

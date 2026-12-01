@@ -210,6 +210,9 @@ static SkyDepthScene buildSkyTerrain(const Image &sky,const byte *palette,
     scene.farRadius=profile.farRadius;
     scene.farFirstRow=float(*std::min_element(farCrest.begin(),farCrest.end()))/h;
     scene.terrainExtinction=profile.extinction;
+    // Include all three actual silhouettes, not just the painted skyline.
+    for(int x=0;x<panorama;++x)farCrest[x]=std::min({farCrest[x],near[wrap(x)].crest,middle[wrap(x)].crest});
+    scene.duskAngles=doom_cycle::duskAnchor(farCrest,h,0.f);
     scene.atmosphere=&atmosphere;
 
     SkyFireSmokeProfile mist{};

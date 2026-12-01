@@ -15,6 +15,7 @@ def function(file,signature):
     raise RuntimeError(signature)
 source='''#include "platform/lighting_model.h"
 #include "platform/atmospheric_cycle.h"
+#include "platform/sky_cycle_rules.h"
 #include "platform/atmospheric_skylight.h"
 #include <vector>
 #include <cstdio>
@@ -30,8 +31,10 @@ std::vector<float> lampDrop={.05f,.1f},shotDim={1.f,1.f};bool bakedLightsActive=
 CelestialSource activeCelestial=CelestialSource::Sun;
 bool cycleReference=false,weatherActive=false;
 bool dynamicWeatherAllowed(){return weatherActive;}
-doom_cycle::State cycleFrame{};float dynamicCloudNow=0.f,sunWeatherFactor=1.f,rainNow=0.f,stormCurtainNow=0.f;
+doom_cycle::State cycleFrame{};doom_cycle::Environment cycleEnvironment=doom_cycle::Environment::Phobos;float dynamicCloudNow=0.f,sunWeatherFactor=1.f,rainNow=0.f,stormCurtainNow=0.f;
 int activeSolarVariant=0;
+float fairCloudNow=0.f;
+float atmosphericCloudCoverage(){return std::max(weatherActive?dynamicCloudNow:0.f,fairCloudNow);}
 '''+function('platform/scene3d/weather.cpp','float liveStormCoverage()')+'\n'+function('platform/scene3d/map.cpp','float lighting(const sector_t *sector')+'\n'+function('platform/scene3d/bake_sun.cpp','float liveCelestialTransmission()')+'''
 static void check(bool ok){if(!ok)std::abort();}
 static bool near(float a,float b){return std::abs(a-b)<1.e-6f;}
@@ -39,7 +42,7 @@ int main(){unsigned count=0;
  for(int model=0;model<3;++model)for(int source=0;source<4;++source)for(int variant=0;variant<3;++variant){
    settings.model=model;activeCelestial=CelestialSource(source);activeSolarVariant=variant;
    for(int sun=0;sun<=1;++sun)for(int r=0;r<=10;++r){
-     settings.sun=sun;cycleReference=false;cycleFrame={};weatherActive=false;
+     settings.sun=sun;cycleReference=false;cycleFrame={};weatherActive=false;fairCloudNow=0.f;
      rainNow=r/10.f;stormCurtainNow=(10-r)/10.f;sunWeatherFactor=.35f+.065f*r;
      const float legacySun=celestialBeamTransmission(sunWeatherFactor,source==0&&variant!=0,brownClearStorm(rainNow,stormCurtainNow));
      check(near(liveCelestialTransmission(),legacySun));
@@ -57,6 +60,11 @@ int main(){unsigned count=0;
         const float wanted=sun?reference*cycleFrame.ambient*doom_cycle::weatherAmbient(dynamicCloudNow):reference;
         check(near(lighting(sectors,false,true,true),wanted));
         check(near(liveCelestialTransmission(),celestialBeamTransmission(sunWeatherFactor,source==0,doom_cycle::coverage(dynamicCloudNow,rainNow,stormCurtainNow))*cycleFrame.energy));
+        weatherActive=false;fairCloudNow=r/10.f;
+        check(near(lighting(sectors,false,true,true),wanted));
+        check(near(lighting(sectors,false,true,false),reference));
+        check(near(liveCelestialTransmission(),celestialBeamTransmission(sunWeatherFactor,source==0,doom_cycle::coverage(fairCloudNow,rainNow,stormCurtainNow))*cycleFrame.energy));
+        fairCloudNow=0.f;
         ++count;
      }
    }

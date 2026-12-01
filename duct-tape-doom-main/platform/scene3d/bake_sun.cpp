@@ -1,6 +1,7 @@
 /* Sunlight baked from the sky texture: sun visibility, sky openings and
    the sunbeams through them. */
 #include "internal.h"
+#include "../sky_cycle_rules.h"
 
 namespace doom3d {
 bool sunBaked=false;
@@ -9,7 +10,7 @@ float sunLevel=0; // Typical sky-sector light; indoor sun patches rise toward it
 float celestialDaylightScale=1.f,celestialCloudProjectionScale=1.f;
 static int activeSolarVariant=0;
 float liveCelestialTransmission() {
-    const bool solarGate=activeCelestial==CelestialSource::Sun&&(activeSolarVariant!=0||dynamicWeatherAllowed());
+    const bool solarGate=activeCelestial==CelestialSource::Sun&&(activeSolarVariant!=0||dynamicWeatherAllowed()||(cycleFrame.active&&doom_cycle::automaticClouds(cycleEnvironment)));
     return celestialBeamTransmission(sunWeatherFactor,solarGate,liveStormCoverage())*cycleFrame.energy;
 }
 std::array<float,3> sunTint={1,1,1};
@@ -145,6 +146,12 @@ void bakeSun() {
         sunShade*=celestialDaylightScale;sunGain*=celestialDaylightScale;
         if(variant==2) {
             elevation=duskElevationDegrees*radians;
+            if(sky.skyArtwork==SkyArtwork::ColdMountains) {
+                const auto &terrain=skyDepthScene(sky);
+                if(terrain.atlas&&terrain.duskAngles[1]>0.f) {
+                    yaw=terrain.duskAngles[0];elevation=terrain.duskAngles[1];
+                } else elevation=24.f*radians; // painted fallback, no fabricated terrain
+            }
             sunTint=mixSkyTint(sunTint,{1.f,.42f,.12f},.85f);
         } else if(variant==1) sunTint=mixSkyTint(sunTint,{1.f,.93f,.80f},.45f);
     }

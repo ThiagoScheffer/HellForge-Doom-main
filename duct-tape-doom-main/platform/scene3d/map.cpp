@@ -356,7 +356,7 @@ float lighting(const sector_t *sector,bool bright,bool applyNight,bool runtime) 
     }
     if(runtime&&applyNight&&outdoor&&settings.sun) {
         if(cycleFrame.active)level*=cycleFrame.ambient;
-        if(dynamicWeatherAllowed())level*=doom_cycle::weatherAmbient(dynamicCloudNow);
+        if(dynamicWeatherAllowed()||cycleFrame.active)level*=doom_cycle::weatherAmbient(atmosphericCloudCoverage());
     }
     if(index<shotDim.size())level*=shotDim[index]; // Rooms whose lamps were shot out (shot_lights.cpp).
     return level;

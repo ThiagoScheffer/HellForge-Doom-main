@@ -6,6 +6,7 @@
    with whole panes, but for a window an authored map has broken already
    (Game_BrokenWindows). */
 #include "internal.h"
+#include "../sky_cycle_rules.h"
 #include "../glass_fracture.h"
 #include "../../../map_world.h"
 extern const lab::MapWorld *SV_MapWorld();
@@ -590,16 +591,21 @@ static void chooseMirror(const Uniforms &camera) {
 // worth spreads over a few frames, and only once the bakes switched on have
 // all finished, so a level is captured once rather than per bake. The
 // capture key covers what changes how the world looks lit.
-static int captureKey=-1;
+static int captureKey=-1,captureAtmosphere=-2;
 static std::vector<char> captured;
 bool planGlassCaptures(const Uniforms &camera) {
     glassCaptures.clear();
     if(!glassReady()||glassProbes.empty()||camera.effects[2]!=0)return false;
-    // The loading pass's frame is not drawn, so it captures nothing.
-    if(bakesPending()||loadingOnThisThread())return false;
+    // Live mirrors already use the current camera. Cached probes need a
+    // separate coarse optical epoch; invalidate before sampling old probes,
+    // including while a structural bake is pending.
+    const int optical=doom_cycle::probeEpoch(atmosphericOpticsActive(),cycleFrame.day,liveStormCoverage(),captureAtmosphere);
     int key=(int)hash32(lightBakeSerial*31u+(unsigned)bounceKey*7u+(unsigned)ambientKey*13u+(unsigned)flowKey*17u+(sunBaked?1u:0u)+
                         (unsigned)skytexture*19u+settingsSerial*23u+glassProbeSerial*29u);
-    if(key!=captureKey||captured.size()!=glassProbes.size()) {captureKey=key;captured.assign(glassProbes.size(),0);}
+    if(key!=captureKey||optical!=captureAtmosphere||captured.size()!=glassProbes.size()) {
+        captureKey=key;captureAtmosphere=optical;captured.assign(glassProbes.size(),0);
+    }
+    if(bakesPending()||loadingOnThisThread())return false;
     for(size_t i=0;i<glassProbes.size()&&glassCaptures.size()<4;++i)
         if(!captured[i]) {captured[i]=1;glassCaptures.push_back((int)i);}
     return !glassCaptures.empty();
@@ -838,7 +844,7 @@ void suspendWindowGlass() {
         for(const auto &p:panes)I_AmbienceGlaze(p.line,0);
     glassResourcesReady=false;
     glassMirrorActive=lastActive=false;
-    glassProbes.clear();glassCaptures.clear();captured.clear();captureKey=-1;
+    glassProbes.clear();glassCaptures.clear();captured.clear();captureKey=-1;captureAtmosphere=-2;
     nearLines.clear();shards.clear();missileWatch.clear();glassVertices.clear();
 }
 void glassShutdown() {

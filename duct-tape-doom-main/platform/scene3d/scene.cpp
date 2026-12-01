@@ -1,5 +1,6 @@
 #include "../level_lifecycle.h"
 #include "../night_stars.h"
+#include "../sky_cycle_rules.h"
 #include "../terror_immersion.h"
 extern "C" {
 #include "i_lan.h"
@@ -236,6 +237,9 @@ static doom_cycle::Clock gameplayClock;
 static doom_cycle::LocalClock localClock;
 static uint64_t localClockSample=0,localClockFrame=0;
 static int previousClockMode=0;
+static float fairCloudNow=0.f;
+static unsigned fairCloudLevel=~0u;
+static uint32_t fairCloudSeed=0;
 bool atmosphericSessionAllowed() {
     return settings.accelerated&&Game_WadKind()==DOOM_WAD_DOOM&&!netgame&&!lan_session&&!deathmatch&&!demorecording&&!demoplayback&&!arcade_active;
 }
@@ -243,7 +247,27 @@ bool dynamicWeatherAllowed() {
     return settings.weather==3&&atmosphericSessionAllowed()&&doom_cycle::livingWeather(cycleEnvironment);
 }
 bool atmosphericOpticsActive() {return cycleFrame.active||dynamicWeatherAllowed();}
-float atmosphericCloudCoverage() {return dynamicWeatherAllowed()?dynamicCloudNow:0.f;}
+float atmosphericCloudCoverage() {
+    return std::max(dynamicWeatherAllowed()?dynamicCloudNow:0.f,fairCloudNow);
+}
+float atmosphericSkyStorm() {return liveStormCoverage();}
+bool automaticCloudSky(const Image &sky) {
+    return cycleReference&&doom_cycle::automaticClouds(cycleEnvironment)&&
+        atmosphericEnvironment(sky)==cycleEnvironment&&settings.doom2DeepSky&&settings.immersiveSky;
+}
+float atmosphericTwilight(const Image &sky) {
+    if(automaticCloudSky(sky))return doom_cycle::twilight(cycleFrame)*(1.f-liveStormCoverage());
+    return brownSkyVariantFor(sky)==2?1.f:0.f;
+}
+std::array<float,3> marsSkyOptics(const Image &sky) {
+    const auto e=atmosphericEnvironment(sky);
+    if(!settings.marsSky||!settings.sun||!settings.sunDisc||settings.moonlight||
+       activeCelestial!=CelestialSource::Sun||e!=atmosphericEnvironment(wallImage(skytexture)))return {};
+    const float radius=doom_cycle::marsAngularRadius(e);
+    if(radius<=0.f)return {};
+    const float visible=1.f-doom_cycle::smooth((liveStormCoverage()-.35f)/.55f);
+    return {radius,visible,cycleFrame.active?cycleFrame.day:.85f};
+}
 float atmosphericNightStars(const Image &sky) {
     if(!cycleFrame.active||cycleFrame.day>=.12f||!doom_cycle::livingWeather(cycleEnvironment))return 0.f;
     const auto artwork=atmosphericEnvironment(sky);
@@ -291,6 +315,15 @@ static void updateCycleFrame() {
         second=localClock.phase;
     }
     cycleFrame=doom_cycle::evaluate(mode!=0,cycleEnvironment,second,effectiveLightingModel(settings));
+    if(fairCloudLevel!=r_levelserial) {
+        fairCloudLevel=r_levelserial;
+        fairCloudSeed=doom_cycle::hash(uint32_t(SDL_GetTicksNS())^r_levelserial);
+    }
+    // The simulation tic owns progression; render interpolation avoids steps.
+    const double cloudTic=std::max(0,leveltime)+(tickTime&&!paused&&!menuactive&&!r_photoactive?
+        worldInterpolation(SDL_GetTicksNS()):0.f);
+    fairCloudNow=cycleFrame.active&&doom_cycle::automaticClouds(cycleEnvironment)&&
+        settings.doom2DeepSky&&settings.immersiveSky?doom_cycle::fairCloud(cloudTic/TICRATE,fairCloudSeed):0.f;
 }
 static void beforeTic() {
     updateTerror();
@@ -602,7 +635,7 @@ void applySettings() {
     static std::array<int,6> previousCelestial={-1,-1,-1,-1,-1,-1};
     const std::array<int,6> requestedCelestial={settings.moonlight,settings.hellBloodEclipse,
         (settings.hellBloodEclipse||settings.doom2SkyVariant||settings.atmosphericClock)?settings.immersiveSky:0,
-        settings.doom2SkyVariant,settings.doom2SkyVariant?settings.doom2DeepSky:0,
+        settings.doom2SkyVariant,(settings.doom2SkyVariant||settings.atmosphericClock)?settings.doom2DeepSky:0,
         settings.atmosphericClock!=0};
     if(previousCelestial[0]>=0&&previousCelestial!=requestedCelestial) {
         sunBaked=false;lightBakeKey=-1;bounceKey=-1;
@@ -1015,7 +1048,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
                 (isEclipse(activeCelestial)?doom_cycle::hellPeakBoost:1.f);
             for(int c=0;c<3;++c)camera.mood[c+1]*=cycleFrame.tint[c];
         }
-        if(dynamicWeatherAllowed())camera.mood[0]*=doom_cycle::weatherAmbient(dynamicCloudNow);
+        if(dynamicWeatherAllowed()||cycleFrame.active)camera.mood[0]*=doom_cycle::weatherAmbient(atmosphericCloudCoverage());
         const float weatherSun=std::clamp(sunWeatherFactor,0.35f,1.0f);
         const float beamWeather=liveCelestialTransmission();
         // Cold Deimos air scatters the surviving direct light toward ice blue.
@@ -1053,6 +1086,13 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
             skyTint,brownVariant,weatherSun,deimosBlizzardNow,liveStormCoverage(),
             levelMood().sun!=0||brownVariant!=0||cycleReference,settings.sun!=0);
         if(cycleFrame.active) {
+            const float twilight=brownVariant==1?atmosphericTwilight(primarySky):0.f;
+            if(twilight>0.f) {
+                const auto dusk=atmosphericSkylight(skyFillKind(episodeAtmosphereNow,cloudyE1,brown,cloudyE4),activeCelestial,
+                    skyTint,2,weatherSun,deimosBlizzardNow,skyStorm,true,settings.sun!=0);
+                liveSkylight.strength=mixSky(liveSkylight.strength,dusk.strength,twilight);
+                liveSkylight.tint=mixSkyTint(liveSkylight.tint,dusk.tint,twilight);
+            }
             liveSkylight.strength*=cycleFrame.diffuse;
             for(int c=0;c<3;++c)liveSkylight.tint[c]*=cycleFrame.tint[c];
         }
@@ -1210,9 +1250,10 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         // the current sky level for world shading and reflection probes.
         camera.fx2[1]=atmosphericSkyLevel();
         // Outdoor haze in the sky's horizon color (Game_Sun), with the fog.
-        const auto airHorizon=brownVariant==1?mixSkyTint({.56f,.60f,.65f},horizon,
+        auto airHorizon=brownVariant==1?mixSkyTint({.56f,.60f,.65f},horizon,
             float(brownSkyWeatherBin(liveStormCoverage()))/16.f):
             brownVariant==2?std::array<float,3>{.54f,.31f,.19f}:horizon;
+        if(brownVariant==1)airHorizon=mixSkyTint(airHorizon,{.54f,.31f,.19f},atmosphericTwilight(primarySky));
         for(int c=0;c<3;++c)camera.haze[c]=airHorizon[c]*camera.mood[0]*camera.mood[1+c];
         // Match the sky shader's exposure for the authored aerosol colors.
         // Density remains independent: night fog still obscures distant objects,

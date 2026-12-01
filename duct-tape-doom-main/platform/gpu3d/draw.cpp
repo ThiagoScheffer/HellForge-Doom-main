@@ -15,9 +15,10 @@ struct alignas(16) SkyUniforms {
     std::array<float,4> horizon,zenith,dark,middle,light,projection,wind,scenery;
     doom3d::SkyFireSmokeGpuBlock fireSmoke;
     std::array<float,4> optical; // dusk glare, atmosphere active, cloud front, night stars.
+    std::array<float,4> celestialOptions; // twilight, Mars radius, visibility, phase.
 };
 static_assert(offsetof(SkyUniforms,horizon)==64 && offsetof(SkyUniforms,scenery)==176 &&
-              offsetof(SkyUniforms,fireSmoke)==192 && offsetof(SkyUniforms,optical)==592 && sizeof(SkyUniforms)==608);
+              offsetof(SkyUniforms,fireSmoke)==192 && offsetof(SkyUniforms,optical)==592 && offsetof(SkyUniforms,celestialOptions)==608 && sizeof(SkyUniforms)==624);
 
 struct Arena { SDL_GPUBuffer *buffer=nullptr; Uint32 capacity=0; };
 static Arena vertexArena,blockerArena,sectorArena;
@@ -329,7 +330,12 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
         uniforms.optical[2]=atmosphericCloudCoverage();
         // Require the validated atmospheric background; do not paint stars
         // onto an unresolved stock/custom panorama or a transferred Hell sky.
-        if(atmosphere)uniforms.optical[3]=atmosphericNightStars(skyArt);
+        if(atmosphere) {
+            uniforms.optical[3]=atmosphericNightStars(skyArt);
+            uniforms.celestialOptions[0]=atmosphericTwilight(skyArt);
+            const auto mars=marsSkyOptics(skyArt);
+            std::copy(mars.begin(),mars.end(),uniforms.celestialOptions.begin()+1);
+        }
         auto *legacy=uniforms.legacy;
         legacy[0]=(float)skyMode;
         legacy[1]=skyArt.livingProfile==LS_SKY?(float)skyArt.livingVariant:0.0f;
@@ -359,10 +365,26 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
             // Existing Clear/Dusk profiles already incorporate storm coverage.
             // City and the original cloudy profiles get a modest cloud-density lift.
             const float front=uniforms.optical[2];
-            if(front>0.f&&(artwork==SkyArtwork::BurningCity||settings.doom2SkyVariant==0)) {
+            if(front>0.f&&(artwork==SkyArtwork::BurningCity||(!automaticCloudSky(skyArt)&&settings.doom2SkyVariant==0))) {
                 uniforms.horizon[3]=std::clamp(uniforms.horizon[3]+.25f*front,0.f,1.f);
                 uniforms.dark[3]=std::clamp(uniforms.dark[3]+.18f*front,0.f,1.f);
                 uniforms.middle[3]=std::clamp(uniforms.middle[3]+.14f*front,0.f,1.f);
+            }
+            // Only presentation interpolates the existing Dusk palette.
+            // The validated clear reference, its ray direction and its cache
+            // identity remain constant for the whole clock cycle.
+            if(uniforms.celestialOptions[0]>0.f&&automaticCloudSky(skyArt)&&supportsCloudSkyPreset(atmosphere->kind)) {
+                const auto dusk=brownSkyAtmosphere(*atmosphere,2,atmosphericSkyStorm());
+                const float t=uniforms.celestialOptions[0];
+                auto blend=[t](auto &target,const auto &color,float alpha) {
+                    for(int i=0;i<3;++i)target[i]+=(color[i]-target[i])*t;
+                    target[3]+=(alpha-target[3])*t;
+                };
+                blend(uniforms.horizon,dusk.horizon,dusk.coverage);
+                blend(uniforms.zenith,dusk.zenith,1.f);
+                blend(uniforms.dark,dusk.cloudDark,dusk.nearOpacity);
+                blend(uniforms.middle,dusk.cloudMiddle,dusk.farOpacity);
+                blend(uniforms.light,dusk.cloudLight,dusk.windSpeed);
             }
             uniforms.projection={atmosphere->nearAltitude,atmosphere->nearScale,atmosphere->farScale,atmosphere->paintedSky};
             uniforms.wind={skyAtmosphereHeading[0],skyAtmosphereHeading[1],atmosphere->horizonFade,atmosphere->sceneryHaze};
