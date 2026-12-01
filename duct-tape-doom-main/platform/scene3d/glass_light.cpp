@@ -1,15 +1,12 @@
-/* Light through stained glass: every leaded window (Image::leaded) throws
-   its panes' colors into the room in front of it, as if the sun stood behind
-   it at its baked height (sunElevation) and shone straight in, so the floor
-   and walls before it take colored patches in the shapes of its panes.
-   Baked with the static lights (gatherStatic in bake_lights.cpp): a point
-   traces back toward each window in reach and takes the color of the panes
-   it sees there. Daylight comes from a wide sky, not a point, so the farther
-   the light travels from the glass the softer it falls: a point averages the
-   panes over a disc growing with that distance (glassSpread per unit), sharp
-   pane shapes right below the window, a soft wash of its colors farther
-   out. Every window does, whatever lies behind it: a stained-glass
-   wall glows as if lit from behind, and its light falls into the room. */
+/* Solar light through stained glass: a leaded pane projects its colors into
+   the room only when the back side has an unobstructed path to a sky ceiling
+   along the canonical sun direction. The source-side visibility is sampled
+   once per pane at bake time; receiver rays then test the exact pane, frame,
+   intervening walls and decorations. Daylight comes from a finite disc, so
+   the farther the light travels from the glass the softer it falls: a point
+   averages the panes over a disc growing with that distance (glassSpread per
+   unit), sharp pane shapes right below the window and a soft wash farther out.
+   This remains part of the static light bake; diffuse Window Light is separate. */
 #include "internal.h"
 
 namespace doom3d {
@@ -19,7 +16,12 @@ namespace doom3d {
 // placement (u at the start, v = anchor - z), as geometry.cpp draws it. The
 // image is held, not looked up: the relight bakes on a worker thread while
 // the main thread may add images.
-struct GlassWindow { int line,side,part,sector;const Image *image; float ax,ay,ux,uy,nx,ny,length,bottom,top,u,anchor; };
+struct GlassWindow {
+    int line,side,part,sector,sourceSector;
+    const Image *image;
+    float ax,ay,ux,uy,nx,ny,length,bottom,top,u,anchor;
+    float sunExposure=0;
+};
 static std::vector<GlassWindow> glassWindows;
 constexpr float glassReach=512,glassStrength=1.8f,glassSpread=0.2f;
 
@@ -40,8 +42,10 @@ void findGlassWindows() {
                 if(texture<=0||top<=bottom)return;
                 const Image &image=wallImage(texturetranslation[texture]);
                 if(!image.leaded)return;
-                glassWindows.push_back({i,side,part,(int)(front-sectors),&image,ax,ay,(bx-ax)/length,(by-ay)/length,
-                                        (by-ay)/length,-(bx-ax)/length,length,bottom,top,units(s.textureoffset),anchor+row});
+                glassWindows.push_back({i,side,part,(int)(front-sectors),back?(int)(back-sectors):-1,&image,
+                                        ax,ay,(bx-ax)/length,(by-ay)/length,
+                                        (by-ay)/length,-(bx-ax)/length,length,bottom,top,
+                                        units(s.textureoffset),anchor+row,0.0f});
             };
             if(!back) {
                 float anchor=s.midtexture&&(line.flags&ML_DONTPEGBOTTOM)?floor+units(textureheight[s.midtexture]):ceil;
@@ -60,22 +64,46 @@ void findGlassWindows() {
             }
         }
     }
+
+    // A pane receives direct solar energy only if a ray from its back side
+    // can actually reach a sky ceiling. Four pane samples allow a column,
+    // lintel or nearby building to partially shade a large window. This is
+    // load-time work (16 short visibility rays per pane), not per-frame work.
+    if(!settings.sun||sunLevel<=0)return;
+    for(GlassWindow &w:glassWindows) {
+        if(w.sourceSector<0)continue; // A one-sided wall has no source-side sector.
+        const float outward=-(sunDirection[0]*w.nx+sunDirection[1]*w.ny);
+        if(outward<=0.001f)continue; // Sun is on the room side of this pane.
+        float visible=0.0f;
+        for(float along:{0.25f,0.75f})for(float height:{0.25f,0.75f}) {
+            const float epsilon=0.05f;
+            const float x=w.ax+w.ux*w.length*along+sunDirection[0]*epsilon;
+            const float y=w.ay+w.uy*w.length*along+sunDirection[1]*epsilon;
+            const float z=w.bottom+(w.top-w.bottom)*height+sunDirection[2]*epsilon;
+            visible+=sunVisibility(bakeMap,w.sourceSector,x,y,z,sunDirection);
+        }
+        w.sunExposure=visible*0.25f;
+    }
 }
 
 void hashGlassBakeInputs(BakeKeyHash &hash) {
-    // The projected pane light depends on whether the sun is enabled, its
-    // complete world-space direction, and the source's color/intensity.
+    // Version the source-side exposure test independently of the global
+    // direct-sun bake. Pane light is only emitted when its source side can
+    // trace to the sky along the canonical solar direction.
+    hash.text("stained-glass-source-visibility-v2");
     hash.value(settings.sun);
     hash.value(sunLevel);
-    hash.fields(sunDirection[0],sunDirection[1],sunDirection[2],sunTint[0],sunTint[1],sunTint[2]);
+    hash.fields(sunDirection[0],sunDirection[1],sunDirection[2],
+                sunTint[0],sunTint[1],sunTint[2]);
     hash.length(glassWindows.size());
     if(glassWindows.empty())return;
     const byte *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
     hash.blob(palette,256*3);
     std::map<const Image *,uint64_t> materials;
     for(const auto &window:glassWindows) {
-        hash.fields(window.line,window.part,window.sector,window.ax,window.ay,window.ux,window.uy,
-                    window.nx,window.ny,window.length,window.bottom,window.top,window.u,window.anchor);
+        hash.fields(window.line,window.part,window.sector,window.sourceSector,
+                    window.ax,window.ay,window.ux,window.uy,window.nx,window.ny,
+                    window.length,window.bottom,window.top,window.u,window.anchor,window.sunExposure);
         const auto &image=*window.image;
         auto [it,inserted]=materials.try_emplace(&image);
         if(inserted) {
@@ -94,6 +122,7 @@ void addGlassLight(const BakeMap &map,int sector,float x,float y,float z,const f
     const byte *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
     const float *sun=sunDirection; // From the receiver toward the global sun.
     for(const GlassWindow &w:glassWindows) {
+        if(w.sunExposure<=0.0f)continue;
         float depth=(x-w.ax)*w.nx+(y-w.ay)*w.ny;
         if(depth<=1||depth>glassReach)continue;
         // w.n points into the room. The sun must lie on the opposite side of
@@ -128,7 +157,7 @@ void addGlassLight(const BakeMap &map,int sector,float x,float y,float z,const f
             for(int c=0;c<3;++c)seen[c]+=rgb[c]/255.0f*image.emission[texel]/255.0f;
         }
         float fade=1-distance/glassReach;
-        float amount=glassStrength*facing*fade*sunLevel/samples;
+        float amount=glassStrength*facing*fade*w.sunExposure*sunLevel/samples;
         for(int c=0;c<3;++c)out[c]+=seen[c]*amount*sunTint[c];
     }
 }

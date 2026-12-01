@@ -38,7 +38,7 @@ const std::vector<int> &bakeGridLights(float x,float y) {
 }
 
 // The light bake's low bits: 1 emissive textures, 2 bake-only lights; upper bits version and qualify the bake inputs.
-int lightBakeInputs() {return (2<<15)| // Lighting model v3: solar daylight is a bake input even without diffuse window emitters.
+int lightBakeInputs() {return (3<<15)| // Lighting model v4: stained-glass solar output depends on source-side sky visibility.
     (settings.emissive?1:0)|(settings.bakeOnlyLights?2:0)|(settings.windowLight?4:0)|(settings.dimLitRooms?8:0)|
     (settings.windowLight?(int)std::lround(settings.windowStrength*4)<<4:0)|
     (settings.dimLitRooms?(int)std::lround(settings.unlitDarkening*20)<<8:0)|(settings.sun?1<<14:0)|
