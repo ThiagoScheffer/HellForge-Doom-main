@@ -69,7 +69,7 @@ inline std::pair<const char*,const char*> settingLocation(const Option &o,const 
     if(!strcmp(tab,"Textures"))return {"World detail",!strcmp(section,"Filtering")?"Filtering":!strcmp(section,"Selected Texture Immersion")?"Living":!strcmp(section,"Glow")?"Screens":settingIs(k,{"window_glass","progressive_glass","glass_reflections"})?"Glass":"Surfaces"};
     if(!strcmp(tab,"Lighting")) {
         if(settingIs(k,{"window_light","window_strength"}))return {"Lighting","Windows"};
-        if(settingIs(k,{"sun_shadows","sky_light","bounce_light","bounce_tint","baked_occlusion"}))return {"Lighting","Daylight / sky"};
+        if(settingIs(k,{"sun_shadows","moonlight","sun_cloud_shadows","sky_light","bounce_light","bounce_tint","baked_occlusion"}))return {"Lighting","Daylight / sky"};
         return {"Lighting",!strcmp(section,"Flashlight and shadows")?"Flashlight":!strcmp(section,"Live light")?"Live":"Baked"};
     }
     if(settingIs(k,{"environmental_footprints","footprint_water","footprint_blood",

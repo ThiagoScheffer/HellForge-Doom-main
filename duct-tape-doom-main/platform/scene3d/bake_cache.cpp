@@ -305,7 +305,11 @@ BakeCache::BakeCache(const char *name,std::initializer_list<CacheField> output,
         if(stage=="lights_hf2"||stage=="grid_hf2")sources=sourceKey();
         BakeKeyHash extra;
         if(stage=="sun")extra.value(sunDirection);
-        if(stage=="lights_hf2")hashGlassBakeInputs(extra);
+        if(stage=="lights_hf2") {
+            hashGlassBakeInputs(extra);
+            extra.text("celestial-window-v1");
+            extra.value(settings.sun?int(activeCelestial):0);
+        }
         if(stage=="flow")flowBspKey(extra);
         if(stageInputs)stageInputs(extra);
         inputs=extra.result();

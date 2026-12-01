@@ -18,6 +18,7 @@ extern "C" {
 }
 #include "flash_lighting.h"
 #include "lighting_model.h"
+#include "celestial_lighting.h"
 #include "material_light_policy.h"
 #include "i_render3d.h"
 
@@ -112,6 +113,7 @@ struct Settings {
     int retroReflections=1; // Eighth resolution, palette colors, stepped wobble.
     int spriteFilter=0; // 0: crisp, 1: bilinear.
     int sun=1; // Master solar daylight: direct sun, sky fill and inward daylight through windows.
+    int moonlight=0; // Optional moon instead of the sun; active Hell eclipse takes precedence.
     int sunCloudShadows=0; // Project the moving HELLFORGE cloud-deck field onto direct sunlight; off on painted/clear skies.
     int mapLightCache=1; // Persistent numeric lighting bakes; no live effects.
     int bakedLights=1; // Static lights baked at level load; nearby dynamic copies add flicker and detail.
@@ -368,6 +370,8 @@ struct Profile { bool enabled=false; unsigned skip=0; const char *screenshotPath
 extern Profile profile;
 
 extern Settings settings;
+extern CelestialSource activeCelestial;
+extern float sunWeatherFactor;
 extern SDL_Window *gameWindow;
 extern FlashSet flashes;
 // What the GPU gets: flashes with first/count into lightWords, the blockers

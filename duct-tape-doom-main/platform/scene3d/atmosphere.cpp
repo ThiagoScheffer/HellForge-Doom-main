@@ -32,13 +32,13 @@ void buildShafts(const Uniforms &camera) {
         if(across<1e-3f)continue;
         // Seen down the axis a ribbon turns edge-on, so it fades out.
         float facing=std::min(1.0f,across/distance*2.5f),far=std::clamp((1600-distance)/500,0.0f,1.0f);
-        float alpha=s.strength*facing*far*sunWeatherFactor;
+        float alpha=s.strength*facing*far*sunWeatherFactor*celestialProfile(activeCelestial).energy;
         if(alpha<0.02f)continue;
         for(float &c:side)c*=14/across;
         auto vertex=[&](float u,float v) {
             float t=v*s.length,x=s.x+d[0]*t+side[0]*u,y=s.y+d[1]*t+side[1]*u,z=s.z+d[2]*t+side[2]*u;
             Vertex out={x,y,z,u,v,alpha*sunScatter(x-eye[0],y-eye[1],z-eye[2]),MODE_SUNBEAM};
-            out.red=sunTint[0];out.green=sunTint[1];out.blue=sunTint[2];
+            out.red=camera.sun[0];out.green=camera.sun[1];out.blue=camera.sun[2];
             return out;
         };
         quad(shaftVertices,vertex(-1,0),vertex(1,0),vertex(1,1),vertex(-1,1));
@@ -260,8 +260,8 @@ void buildDust(const Uniforms &camera) {
             float lift=(p[2]-floor)/std::tan(sunElevation);
             int fx=std::clamp((int)std::floor((p[0]-sunAzimuth[0]*lift-mapOrigin[0])/mapCell),0,mapWidth-1);
             int fy=std::clamp((int)std::floor((p[1]-sunAzimuth[1]*lift-mapOrigin[1])/mapCell),0,mapHeight-1);
-            float visible=contactCells[4*((size_t)fy*mapWidth+fx)+2]/255.0f*0.6f*sunWeatherFactor;
-            bright+=visible;for(int c=0;c<3;++c)color[c]+=sunTint[c]*visible;
+            float visible=contactCells[4*((size_t)fy*mapWidth+fx)+2]/255.0f*0.6f*sunWeatherFactor*celestialProfile(activeCelestial).energy;
+            bright+=visible;for(int c=0;c<3;++c)color[c]+=camera.sun[c]*visible;
         }
         if(bright<0.05f)continue;
         float glint=std::min(1.0f,0.55f+0.5f*bright),h=std::max(0.25f,distance/(100*camera.projection[1]))*0.5f,alpha=std::min(0.75f,bright*0.9f);

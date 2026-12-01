@@ -70,7 +70,7 @@ void bakeBounce() {
         // Use the exact upstream numeric channels after any completed
         // moving-sector or shot-lamp relight job, reusing validated digests
         // from this preparation pass where possible.
-        if(sun) {hash.text(DOOM_SUN_BAKE_HASH);hash.component(bakeUpstreamIdentity(true));}
+        if(sun) {hash.text(DOOM_SUN_BAKE_HASH);hash.value(sunDirection);hash.component(bakeUpstreamIdentity(true));}
         if(lights) {
             hash.text(DOOM_DIRECT_BAKE_HASH);hash.component(bakeUpstreamIdentity(false));
             for(int i=0;i<numsectors;++i)hash.value(lighting(&sectors[i]));

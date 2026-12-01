@@ -38,7 +38,8 @@ const std::vector<int> &bakeGridLights(float x,float y) {
 }
 
 // The light bake's low bits: 1 emissive textures, 2 bake-only lights; upper bits version and qualify the bake inputs.
-int lightBakeInputs() {return (3<<15)| // Lighting model v4: stained-glass solar output depends on source-side sky visibility.
+int lightBakeInputs() {return (3<<15)| // Source selection also qualifies the baked inward window and glass light.
+    (settings.sun?(int(activeCelestial)<<20):0)|
     (settings.emissive?1:0)|(settings.bakeOnlyLights?2:0)|(settings.windowLight?4:0)|(settings.dimLitRooms?8:0)|
     (settings.windowLight?(int)std::lround(settings.windowStrength*4)<<4:0)|
     (settings.dimLitRooms?(int)std::lround(settings.unlitDarkening*20)<<8:0)|(settings.sun?1<<14:0)|
@@ -402,7 +403,8 @@ static void addWindowLights(std::vector<BakeLight> &sources) {
     // when the global solar source is disabled; authored night maps whose
     // room lamps shine outward keep their separate shineOut path.
     if(!settings.sun&&!mood.shineOut)return;
-    std::array<float,3> tint=skyColor();
+    const auto celestial=celestialProfile(activeCelestial);
+    std::array<float,3> tint=activeCelestial==CelestialSource::Sun?skyColor():celestial.tint;
     for(float &c:tint)c=0.5f+0.5f*c;
     float peak=std::max({tint[0],tint[1],tint[2]});
     for(float &c:tint)c/=peak;
@@ -435,6 +437,7 @@ static void addWindowLights(std::vector<BakeLight> &sources) {
             if(level<0.08f)continue; // A room no brighter than the night outside.
             nx=-nx;ny=-ny;
         }
+        if(!mood.shineOut)level*=celestial.ambient;
         float strength=1.6f*settings.windowStrength*level*width/128*height/96;
         int outside=int(out-sectors);
         for(int column=0;column<columns;++column) {

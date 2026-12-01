@@ -1,7 +1,7 @@
 vec3 bloodEclipseCenter(bool bloodHellRidge) {
     return bloodHellRidge?vec3(0.566719,-0.725368,0.390731):vec3(0.874620,0.0,0.484810);
 }
-vec3 hellBloodEclipse(vec3 ray,vec3 sky,bool bloodHellRidge) {
+vec3 hellBloodEclipse(vec3 ray,vec3 sky,bool bloodHellRidge,float transmission) {
     // M1 uses east at 29 degrees. On layered Blood Hell artwork, use a
     // fixed heading over the painted central ridge to show the depth.
     vec3 center=bloodEclipseCenter(bloodHellRidge);
@@ -32,5 +32,5 @@ vec3 hellBloodEclipse(vec3 ray,vec3 sky,bool bloodHellRidge) {
     float flicker=0.90+0.06*sin(3.0*angle+time*0.47)+0.04*sin(7.0*angle-time*0.31);
     vec3 corona=vec3(0.76,0.18,0.064)*rim*(0.78+0.13*uneven)*flicker;
     corona+=vec3(0.24,0.040,0.016)*wisps+vec3(0.12,0.019,0.021)*haze*haze;
-    return result+corona*(1.0-disc);
+    return result+corona*(1.0-disc)*transmission;
 }

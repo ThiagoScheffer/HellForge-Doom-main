@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="657571a0a7d586df6f473af5a2d9355ac8d1758cd3c02f5ba6b42340ebeef510">
+<settings source="platform/settings_panel.cpp" source_sha256="13f3877ac105068fc811b92f13b1f5f934084be7e32dfadbf5757cf7288ff4c5">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -212,7 +212,8 @@
   <option key="window_strength" title="Window light strength" category="Advanced" kind="slider" min="0.5" max="2" step="0.25" />
   <option key="dim_lit_rooms" title="Darker rooms around lamps and windows" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="unlit_darkening" title="Darker rooms without lamps" category="Advanced" kind="slider" min="0" max="0.85" step="0.05" />
-  <option key="sun_shadows" title="Global sun / daylight" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="sun_shadows" title="Global celestial illumination" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="moonlight" title="Moonlight (night)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="sun_cloud_shadows" title="Dynamic cloud shadows" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="bounce_light" title="Bounce light" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="bounce_tint" title="Room color from bounce" category="Advanced" kind="slider" min="0" max="4" step="0.5" />
@@ -245,7 +246,7 @@
   <option key="hell_blood_eclipse" title="Hell Blood Eclipse" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="doom2_deep_sky" title="Sky Environment 2.0" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="sky_fire_smoke" title="Sky Fire &amp; Smoke" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="sun_disc" title="Sun in the sky" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="sun_disc" title="Sun / moon in the sky" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="dust_motes" title="Dust motes" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="embers" title="Embers" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="heat_haze" title="Heat haze" category="Advanced" kind="check" choices="0=Off|1=On" />

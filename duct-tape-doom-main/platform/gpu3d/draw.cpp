@@ -268,19 +268,14 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
     // Milestone C: F4 sky mode, kept separate from the world Camera ABI and
     // world shader blend slot (the latter is restored by each bindSurface).
     // 0=off, 1=auto, 2=mountains, 3=ice, 4=inferno, 5=industrial.
-    int skyMode=std::clamp(settings.immersiveSky,0,5);
-    if(skyMode==1) {
-        // Classic IWAD episode/map convention; custom WADs can override using
-        // the F4 profile or disable. This is not a texture-fingerprint check.
-        if(gamemode==commercial)
-            skyMode=gamemap<=11?2:gamemap<=20?5:4;
-        else
-            skyMode=gameepisode==2?3:gameepisode>=3?4:2;
-    }
+    const int skyMode=resolvedSkyMode(settings.immersiveSky,gamemode==commercial,gameepisode,gamemap);
     auto bindSky=[&](int texture) {
         const Image &skyArt=wallImage(texture);
         const SkyArtwork artwork=skyArt.skyArtwork;
-        bool eclipse=settings.hellBloodEclipse&&skyMode==4&&(artwork==SkyArtwork::Inferno||artwork==SkyArtwork::BloodHell);
+        // The primary sky selects the global light. Transferred skies may
+        // retain their artwork but cannot invent a second celestial direction.
+        const bool eclipse=settings.sun&&isEclipse(activeCelestial)&&
+            (artwork==SkyArtwork::Inferno||artwork==SkyArtwork::BloodHell);
         SDL_GPUTexture *depthArt=gpu(skyArt.texture);
         float depthMode=0.0f;
         const bool doom2Art=artwork==SkyArtwork::BrownClouds||artwork==SkyArtwork::BurningCity||artwork==SkyArtwork::BloodHell;
@@ -329,6 +324,11 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
         legacy[3]=depthMode;
         legacy[4]=(float)clouds;
         legacy[5]=deep?1.0f:0.0f;
+        legacy[6]=activeCelestial==CelestialSource::BloodEclipse?1.f:0.f;
+        // Positive marks a lunar disc; negative carries eclipse corona
+        // transmission. Slot 7 was std140 padding, not a new uniform block.
+        legacy[7]=eclipse?-std::clamp(sunWeatherFactor,0.35f,1.f):
+            settings.sun&&activeCelestial==CelestialSource::Moon?1.f:0.f;
         if(depthScene||atmosphere)std::copy(skyDepthOrigin.begin(),skyDepthOrigin.end(),legacy+8);
         if(depthScene) {
             legacy[11]=depthScene->firstRow;

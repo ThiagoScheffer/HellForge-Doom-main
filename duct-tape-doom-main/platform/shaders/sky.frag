@@ -22,6 +22,7 @@ layout(std140,set=3,binding=3) uniform HellforgeSky {
     float atmosphericArtwork;
     float deepSkyEnabled;
     float eclipseRidge;
+    float celestialVisual; // +1 lunar disc, negative eclipse transmission; former padding.
     vec4 depthOrigin; // xyz reference, w normalized top of extracted artwork
     vec4 depthShells; // middle/near radii, then middle/near thickness
     vec4 atmosphereHorizon; // RGB, estimated cloud coverage
@@ -60,6 +61,14 @@ vec3 skySunDirection() {
 }
 vec3 skyVisibleSun(vec3 color,vec3 ray,float transmission) {
     float a=acos(clamp(dot(ray,skySunDirection()),-1.0,1.0));
+    if(celestialVisual>0.0) {
+        // A subdued cool disc with a soft halo, not a second solar light.
+        float disc=1.0-smoothstep(0.014,0.019,a);
+        float halo=exp(-a*a/0.005)*0.14;
+        vec3 lunar=c.sun.rgb*vec3(0.82,0.90,1.0);
+        return mix(color,max(color,lunar),saturate(disc*c.fx2.w*transmission))+
+            lunar*halo*c.fx2.w*transmission;
+    }
     float disc=1.0-smoothstep(0.016,0.024,a),glow=exp(-a*a/0.012)*0.45+exp(-a/0.35)*0.12;
     float amount=saturate(disc*0.75+glow)*c.fx2.w*transmission;
     return mix(color,max(color,c.sun.rgb),saturate(disc*c.fx2.w*transmission))+c.sun.rgb*amount*(1.0-disc*0.5);
@@ -349,7 +358,7 @@ void main() {
     int hfMode=int(skyEnvironment.x+0.5);
     bool eclipse=skyEnvironment.z>0.0;
     // The eclipse sits behind the existing skyline and cloud decks.
-    if(eclipse)color.rgb=hellBloodEclipse(ray,color.rgb,eclipseRidge>0.0);
+    if(eclipse)color.rgb=hellBloodEclipse(ray,color.rgb,eclipseRidge>0.0,clamp(-celestialVisual,0.0,1.0));
     bool citySmoke=city||hfMode==5||depthMode==3.0||(skyEnvironment.y==2.0&&c.effects.z==0.0&&
         (uint(c.map.w)&(LS_ENABLED|LS_MORPH))==(LS_ENABLED|LS_MORPH));
     float cloudCover=0.0;
@@ -358,7 +367,7 @@ void main() {
         if(!obscured||(strikeLayer>0&&boltAmount>0.0)) {
             // Celestial light enters the atmosphere from behind both layers.
             if(!eclipse&&c.fx2.w>0.0)color.rgb=skyVisibleSun(color.rgb,ray,1.0);
-            vec3 key=(mountains||paintedScenery)&&eclipse?bloodEclipseCenter(eclipseRidge>0.0):
+            vec3 key=eclipse?bloodEclipseCenter(eclipseRidge>0.0):
                 c.sun.w>0.0?skySunDirection():vec3(.56,-.45,.69);
             vec3 stormLight=vec3(0.0);
             if(stormFlash>0.0) {

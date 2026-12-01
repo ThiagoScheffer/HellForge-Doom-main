@@ -4,6 +4,7 @@
 
 namespace doom3d {
 bool sunBaked=false;
+CelestialSource activeCelestial=CelestialSource::Sun;
 float sunLevel=0; // Typical sky-sector light; indoor sun patches rise toward it.
 std::array<float,3> sunTint={1,1,1};
 float sunAzimuth[2]={1,0}; // Horizontal direction toward the baked sun (sunElevation high).
@@ -54,10 +55,13 @@ void sunStrip(const BakeMap &map,const BakeStrip &strip,const float direction[3]
 void bakeSun() {
     loadingStage(LoadStage::Sun);
     finishRelight();
+    invalidateSunActorVisibility();
     sunBaked=true;sunLevel=0;
+    sunShafts.clear();
+    activeCelestial=CelestialSource::Sun;
     if(contactCells.empty())return;
     std::vector<float> skyLights;
-    for(int i=0;i<numsectors;++i)if(sectors[i].ceilingpic==skyflatnum)skyLights.push_back(lighting(&sectors[i]));
+    for(int i=0;i<numsectors;++i)if(sectors[i].ceilingpic==skyflatnum)skyLights.push_back(lighting(&sectors[i],false,false));
     if(skyLights.empty()) {fprintf(stderr,"3D sun: no sky sectors.\n");return;}
     std::nth_element(skyLights.begin(),skyLights.begin()+skyLights.size()/2,skyLights.end());
     float level=skyLights[skyLights.size()/2];
@@ -112,20 +116,39 @@ void bakeSun() {
         float painted=std::atan((0.70f-(float)(rows/total/sky.height))/0.68f);
         elevation=(35+25*std::clamp(painted/(45*doomPi/180),0.0f,1.0f))*doomPi/180;
     }
+    const float radians=doomPi/180.0f;
+    const int skyMode=resolvedSkyMode(settings.immersiveSky,gamemode==commercial,gameepisode,gamemap);
+    activeCelestial=selectCelestial(settings.moonlight!=0,settings.hellBloodEclipse!=0,skyMode,
+        sky.skyArtwork==SkyArtwork::Inferno,sky.skyArtwork==SkyArtwork::BloodHell);
+    const auto profile=celestialProfile(activeCelestial);
+    float yaw=-(best+0.5f)*2*doomPi/(4.0f*sky.width);
+    if(isEclipse(activeCelestial)) {
+        const auto angles=eclipseAngles(activeCelestial);
+        yaw=angles[0]*radians;elevation=angles[1]*radians;
+    }
+    // Moon uses the sky-derived heading, with a stable, elevated disc.
+    if(activeCelestial==CelestialSource::Moon)elevation=45.f*radians;
+    if(activeCelestial!=CelestialSource::Sun) {
+        sunTint=profile.tint;
+        sunShade=game.shade*profile.shade;sunGain=game.gain*profile.gain;
+    }
     sunElevation=elevation;
     // The sky disc, glass highlights and world surfaces must share the
-    // direction used by the CPU visibility bake. Keep the existing
-    // conservative 35..60 degree sky-derived lighting band.
+    // direction used by the CPU visibility bake. Ordinary sun retains the
+    // 35..60 degree band; the eclipse uses its authored disc position.
     sunDiscElevation=sunElevation;
-    float yaw=-(best+0.5f)*2*doomPi/(4.0f*sky.width);
     float bright=(float)std::pow(total/(9.0*sky.height),0.25),glow=std::clamp((bright-0.2f)/0.4f,0.0f,1.0f);
     sunYaw=yaw;sunGlow=glow*glow*(3-2*glow)*daylight; // no sun in a night sky
-    if(!levelMood().sun)sunGlow=0; // An episode with the sun hidden (Game_Mood).
+    if(activeCelestial==CelestialSource::Moon)sunGlow=0.95f;
+    else if(isEclipse(activeCelestial))sunGlow=0; // The existing corona is the visible source.
+    else if(!levelMood().sun)sunGlow=0;
+    const bool celestialEnabled=activeCelestial!=CelestialSource::Sun||levelMood().sun;
+    const float celestialLevel=celestialEnabled?level*profile.energy:0.f;
     const float direction[3]={std::cos(yaw)*std::cos(elevation),std::sin(yaw)*std::cos(elevation),std::sin(elevation)};
     float sunLength=std::hypot(direction[0],direction[1]),sunX=direction[0]/sunLength,sunY=direction[1]/sunLength;
     sunAzimuth[0]=sunX;sunAzimuth[1]=sunY;
     for(int c=0;c<3;++c)sunDirection[c]=direction[c];
-    sunLevel=levelMood().sun?level:0;
+    sunLevel=celestialLevel;
     BakeCache cache("sun",{cacheChannel(contactCells,2,(size_t)mapWidth*mapHeight),
         cacheWallChannel(wallBakeCells,atlasHeight,3,1)},[](BakeKeyHash &hash) {
         // Version the visibility-only wall alpha and tighter aperture penumbra.
@@ -152,12 +175,11 @@ void bakeSun() {
     uploadWallBake();
     cache.endUpload();
     for(int c=0;c<3;++c)sunDirection[c]=direction[c];
-    // Hidden by the episode's mood: no sunlight, only its direction (which
-    // way the rain blows) is kept.
-    if(levelMood().sun)bakeShafts();else sunShafts.clear();
-    sunLevel=levelMood().sun?level:0;
-    fprintf(stderr,"3D sun: yaw %.0f degrees, %.0f up, %zu sunbeams, %zu wall strips in %dx%d, %s; stage %.0f ms.\n",
-        yaw*180/doomPi,elevation*180/doomPi,sunShafts.size(),bakeOrder.size(),atlasWidth,atlasHeight,cache.outputSource(),(SDL_GetTicksNS()-start)/1e6);
+    // An authored hidden ordinary sun has no shafts. Explicit lunar and
+    // eclipse sources use their own radiance and direction.
+    if(sunLevel>0)bakeShafts();else sunShafts.clear();
+    fprintf(stderr,"3D sun: source %d, yaw %.0f degrees, %.0f up, %zu sunbeams, %zu wall strips in %dx%d, %s; stage %.0f ms.\n",
+        int(activeCelestial),yaw*180/doomPi,elevation*180/doomPi,sunShafts.size(),bakeOrder.size(),atlasWidth,atlasHeight,cache.outputSource(),(SDL_GetTicksNS()-start)/1e6);
 }
 // Sunbeams: about one per 24 units of sunlit floor in beam air (beamAir),
 // jittered within its block so the beams never line up in rows. Each runs
@@ -416,6 +438,6 @@ float seamLightAt(float x,float y,const sector_t *sector,float fallback) {
     if(cell.own!=own||cell.neighbor==noSector)return fallback;
     return fallback+(lighting(&sectors[cell.neighbor])-fallback)*(cell.weight&255)/510.0f;
 }
-void sunNewLevel() {invalidateSunActorVisibility();sunBaked=false;skyOpeningOf.clear();skyOpenings.clear();sunShafts.clear();beamAir.clear();}
+void sunNewLevel() {invalidateSunActorVisibility();activeCelestial=CelestialSource::Sun;sunLevel=0;sunBaked=false;skyOpeningOf.clear();skyOpenings.clear();sunShafts.clear();beamAir.clear();}
 void sunShutdown() {sunNewLevel();sunLevel=0;}
 } // namespace doom3d

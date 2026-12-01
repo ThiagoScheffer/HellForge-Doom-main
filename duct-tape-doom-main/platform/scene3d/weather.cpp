@@ -589,6 +589,10 @@ void watchWeather() {
     sunObscuration=std::max(sunObscuration,0.30f*std::clamp(starportDustNow,0.0f,1.0f));
     sunObscuration=std::max(sunObscuration,0.26f*std::clamp(citySmokeNow,0.0f,1.0f));
     sunObscuration=std::max(sunObscuration,0.20f*std::clamp(bloodHellMistNow,0.0f,1.0f));
+    // Inferno has dry volcanic haze even without rain; it attenuates the
+    // active celestial source but never the separate lightning flash.
+    if(episodeAtmosphereNow==int(doom_episode::Profile::Inferno))
+        sunObscuration=std::max(sunObscuration,0.18f);
     const float sunWeatherTarget=std::clamp(1.0f-sunObscuration,0.35f,1.0f);
     const float weatherStep=1.0f-std::exp(-1.0f/(float(TICRATE)*2.0f));
     sunWeatherFactor+= (sunWeatherTarget-sunWeatherFactor)*weatherStep;

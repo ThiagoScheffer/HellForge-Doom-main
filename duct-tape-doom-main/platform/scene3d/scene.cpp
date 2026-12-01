@@ -528,6 +528,16 @@ void applySettings() {
     static int bakedAuthored=-1;
     if(bakedAuthored>=0&&bakedAuthored!=settings.authored) {sunBaked=false;lightBakeKey=-1;bounceKey=-1;ambientKey=-1;flowKey=-1;}
     bakedAuthored=settings.authored;
+    // These options change the direction or radiance of the single baked
+    // celestial source. Invalidate dependents even if daylight is OFF.
+    static std::array<int,3> previousCelestial={-1,-1,-1};
+    const std::array<int,3> requestedCelestial={settings.moonlight,settings.hellBloodEclipse,
+        settings.hellBloodEclipse?settings.immersiveSky:0};
+    if(previousCelestial[0]>=0&&previousCelestial!=requestedCelestial) {
+        sunBaked=false;lightBakeKey=-1;bounceKey=-1;
+        invalidateSunActorVisibility();
+    }
+    previousCelestial=requestedCelestial;
 }
 // Map THINGS are loaded before I_InitGraphics. Read only persisted settings;
 // GPU/renderer initialization remains in sceneInit.
@@ -663,12 +673,13 @@ bool loadPending() {return worldPending&&(levelPending()||settings.thingShadows!
 // What this frame builds and bakes, for the loading bar. A new level resets
 // every bake, so each one switched on runs.
 static void planStages(bool level) {
-    bool lights=settings.bakedLights&&(level||lightBakeKey!=lightBakeInputs());
+    const bool celestialPending=settings.sun&&(level||!sunBaked);
+    bool lights=settings.bakedLights&&(level||celestialPending||lightBakeKey!=lightBakeInputs());
     planLoading(LoadStage::Map,level);planLoading(LoadStage::Textures,level);
-    planLoading(LoadStage::Sun,settings.sun&&(level||!sunBaked));
+    planLoading(LoadStage::Sun,celestialPending);
     planLoading(LoadStage::Lights,lights);
     planLoading(LoadStage::Grid,settings.bakedLights&&settings.gridSpriteLight&&(lights||staticSerial!=lightBakeSerial));
-    planLoading(LoadStage::Bounce,settings.bounce&&(level||lights||bounceBakePending()));
+    planLoading(LoadStage::Bounce,settings.bounce&&(level||celestialPending||lights||bounceBakePending()));
     planLoading(LoadStage::Ambient,(settings.skyLight||settings.bakedAO)&&(level||ambientKey!=bakeThingsKey));
     planLoading(LoadStage::Flow,settings.lightFlow&&(level||flowKey!=flowInputs()));
 }
@@ -904,7 +915,10 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         relightMovingSectors();
         if(loading)recordBakeReconcile(reconcileStart);
         stamp(0);
-        if(settings.sun&&!sunBaked)bakeSun();
+        if(settings.sun&&!sunBaked) {
+            bakeSun();
+            lightBakeKey=-1;bounceKey=-1;
+        }
         if(trace) {
             diag=SDL_GetTicksNS();
             trace->preparation[performance::Relight]=float((diag-traceRelightStart)/1e6);
@@ -913,9 +927,16 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         // Keep authored sky art visible, but remove its daylight brightness
         // when the master solar source is disabled. Sky lightning is composited
         // after this mood multiplier and remains visible.
+        const auto celestial=celestialProfile(activeCelestial);
         if(!settings.sun)camera.mood[0]*=0.18f;
+        else camera.mood[0]*=celestial.sky;
         const float weatherSun=std::clamp(sunWeatherFactor,0.35f,1.0f);
-        for(int c=0;c<3;++c)camera.sun[c]=sun?sunTint[c]:0;
+        // Cold Deimos air scatters the surviving direct light toward ice blue.
+        // Keep eclipse chromaticity intact and leave local lightning independent.
+        const float cold=episodeAtmosphereNow==2&&!isEclipse(activeCelestial)
+            ?0.30f*std::clamp(deimosBlizzardNow,0.f,1.f):0.f;
+        constexpr float iceTint[3]={.70f,.83f,1.f};
+        for(int c=0;c<3;++c)camera.sun[c]=sun?sunTint[c]*(1-cold)+iceTint[c]*cold:0;
         // One runtime transmission drives world, sprite, material and sky
         // direct-sun terms. The underlying bake remains clear-weather data.
         camera.sun[3]=sun?sunLevel*weatherSun:0;
@@ -1074,12 +1095,12 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         camera.bake[1]=settings.bounce&&bounceKey>=0?bounceStrength:0;
         camera.bake[3]=camera.bake[1]>0?settings.bounceTint:0;
         bool ambient=ambientKey==bakeThingsKey;
-        camera.fx2[1]=settings.sun&&settings.skyLight&&ambient?skyLevel:0;
+        camera.fx2[1]=settings.sun&&settings.skyLight&&ambient?skyLevel*celestial.ambient:0;
         // The fog haze takes the sky's color too, so it follows the sky without the sky-light bake.
         static int tintedSky=-1;
         static std::array<float,3> horizon;
         if(skytexture!=tintedSky){skyTint=skyColor();horizon=skyHorizon();tintedSky=skytexture;}
-        for(int c=0;c<3;++c)camera.fx[1+c]=skyTint[c];
+        for(int c=0;c<3;++c)camera.fx[1+c]=settings.sun&&activeCelestial!=CelestialSource::Sun?celestial.tint[c]:skyTint[c];
         // Outdoor haze in the sky's horizon color (Game_Sun), with the fog.
         for(int c=0;c<3;++c)camera.haze[c]=horizon[c]*camera.mood[0]*camera.mood[1+c];
         // The outdoor-only sector-haze path also handles Inferno's dry,
@@ -1591,7 +1612,7 @@ extern "C" int I_TestLightingModelTransition(int frame) {
             expected=std::clamp(expected,0.f,1.f)*(expectedModel==Hybrid?.25f:.05f);
         } else {
             if(preset.baked)expected-=lampDrop[i];
-            if(sector.ceilingpic==skyflatnum) {outdoor=true;expected*=levelMood().outdoor;}
+            if(sector.ceilingpic==skyflatnum) {outdoor=true;expected=settings.sun?expected*levelMood().outdoor*celestialProfile(activeCelestial).ambient:.12f;}
             else indoor=true;
             expected=std::clamp(expected,.12f,1.f);
         }
