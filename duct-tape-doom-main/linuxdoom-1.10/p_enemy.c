@@ -43,6 +43,7 @@ rcsid[] = "$Id: p_enemy.c,v 1.5 1997/02/03 22:45:11 b1 Exp $";
 #include <string.h>
 
 #include "m_random.h"
+#include "m_argv.h"
 #include "i_system.h"
 
 #include "doomdef.h"
@@ -760,6 +761,25 @@ void P_NewChaseDir (mobj_t*	actor)
 // If allaround is false, only look 180 degrees in front.
 // Returns true if a player is targeted.
 //
+// In SOLID single-player, a target rejected by the original facing rule
+// cannot be acquired regardless of LOS. Preserve the renderer's angle scratch
+// coordinates for queries which never enter the original visible branch.
+static boolean P_LookBehind(mobj_t *actor,mobj_t *target,boolean preserveView)
+{
+    // The reordered test must not introduce fixed-point overflow on a
+    // formerly blocked, extreme-coordinate query. Fall back to the old order.
+    if(preserveView){
+        int64_t dx=(int64_t)target->x-actor->x,dy=(int64_t)target->y-actor->y;
+        if(dx<0)dx=-dx;
+        if(dy<0)dy=-dy;
+        if(dx+dy>INT32_MAX)return false;
+    }
+    fixed_t oldx=viewx,oldy=viewy;
+    angle_t angle=R_PointToAngle2(actor->x,actor->y,target->x,target->y)-actor->angle;
+    if(preserveView){viewx=oldx;viewy=oldy;}
+    return angle>ANG90 && angle<ANG270 &&
+        P_AproxDistance(target->x-actor->x,target->y-actor->y)>MELEERANGE;
+}
 static boolean P_LookForPlayersImpl
 ( mobj_t*	actor,
   boolean	allaround,
@@ -769,8 +789,9 @@ static boolean P_LookForPlayersImpl
     int		stop;
     player_t*	player;
     sector_t*	sector;
-    angle_t	an;
-    fixed_t	dist;
+    static int facingPolicy=-1;
+    if(facingPolicy<0)facingPolicy=!M_CheckParm("-nosolidsightfov")&&!M_CheckParm("-nosmartoptimizations");
+    const boolean earlyFacing=facingPolicy&&!allaround&&P_AmbushSightReuseActive()&&SV_MapMode();
 		
     sector = actor->subsector->sector;
 	
@@ -797,27 +818,13 @@ static boolean P_LookForPlayersImpl
 	if (P_Unseen (player->mo) || P_StealthBlocks(player->mo))
 	    continue;
 
+        if(earlyFacing&&P_LookBehind(actor,player->mo,true))continue;
 	if (!P_AISight (actor, player->mo,WA_PLAYERS,previous))
 	    continue;		// out of sight
 			
-	if (!allaround)
-	{
-	    an = R_PointToAngle2 (actor->x,
-				  actor->y, 
-				  player->mo->x,
-				  player->mo->y)
-		- actor->angle;
-	    
-	    if (an > ANG90 && an < ANG270)
-	    {
-		dist = P_AproxDistance (player->mo->x - actor->x,
-					player->mo->y - actor->y);
-		// if real close, react anyway
-		if (dist > MELEERANGE)
-		    continue;	// behind back
-	    }
-	}
-		
+	if (!allaround&&P_LookBehind(actor,player->mo,false))
+	    continue; // Original facing and melee-range test.
+
 	actor->target = player->mo;
 	return true;
     }
@@ -895,7 +902,7 @@ void A_Look(mobj_t *actor) {
 #endif
     WA_LookEnd();
 }
-static mobj_t *P_FlashlightAwarenessTarget(mobj_t *actor,const look_sight_t *previous)
+static mobj_t *P_FlashlightAwarenessTarget(mobj_t *actor,const look_sight_t *previous,look_sight_t *failed)
 {
     player_t *player;
     mobj_t *target;
@@ -907,7 +914,11 @@ static mobj_t *P_FlashlightAwarenessTarget(mobj_t *actor,const look_sight_t *pre
     player=&players[consoleplayer];target=player->mo;
     if(player->playerstate!=PST_LIVE || player->health<=0 || !target || target->health<=0 ||
        !(target->flags&MF_SHOOTABLE) || P_Unseen(target) || P_StealthBlocks(target))return NULL;
-    if(!R_FlashlightIlluminates(actor) || !P_AISight(actor,target,WA_PLAYERS,previous))return NULL;
+    if(!R_FlashlightIlluminates(actor))return NULL;
+    if(!P_AISight(actor,target,WA_PLAYERS,previous)){
+        if(P_AmbushSightReuseActive())P_RememberFalse(failed,actor,target);
+        return NULL;
+    }
     return target;
 }
 
@@ -948,7 +959,8 @@ static void P_LookAction (mobj_t* actor)
 	
 	
     {
-        mobj_t *flashlightTarget=P_FlashlightAwarenessTarget(actor,previous);
+        mobj_t *flashlightTarget=P_FlashlightAwarenessTarget(actor,previous,&failed);
+        if(failed.actor)previous=&failed;
         if(flashlightTarget){actor->target=flashlightTarget;P_SwarmForget(actor);goto seeyou;}
     }
     if(P_SwarmIdleSkip(actor))return;

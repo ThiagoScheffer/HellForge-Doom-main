@@ -7,6 +7,7 @@
    (Game_BrokenWindows). */
 #include "internal.h"
 #include "../sky_cycle_rules.h"
+#include "../world_frustum.h"
 #include "../glass_fracture.h"
 #include "../../../map_world.h"
 extern const lab::MapWorld *SV_MapWorld();
@@ -568,10 +569,13 @@ static void chooseMirror(const Uniforms &camera) {
         if(distance>1024||distance<1)continue;
         float angle=std::acos(std::clamp((dx*f[0]+dy*f[1]+dz*f[2])/distance,-1.0f,1.0f));
         if(angle>0.9f)continue; // Off screen, about.
-        float flat=std::hypot(dx,dy);WallHit wall;
-        if(flat>1&&firstSolidWall(e[0],e[1],e[2],dx/flat,dy/flat,dz/flat,flat-1,wall))continue;
         float plane[4]={nx,ny,0,nx*p.ax+ny*p.ay};
         bool same=lastActive&&nx*lastPlane[0]+ny*lastPlane[1]>0.999f&&std::abs(plane[3]-lastPlane[3])<1;
+        // A candidate that cannot improve either selection cannot affect the
+        // mirror. Avoid scanning every map line for it.
+        if(angle>=best&&(!same||angle>=kept))continue;
+        float flat=std::hypot(dx,dy);WallHit wall;
+        if(flat>1&&firstSolidWall(e[0],e[1],e[2],dx/flat,dy/flat,dz/flat,flat-1,wall))continue;
         if(same)kept=std::min(kept,angle);
         if(angle<best) {best=angle;std::copy(plane,plane+4,bestPlane);}
     }
@@ -587,15 +591,17 @@ static void chooseMirror(const Uniforms &camera) {
     glassMirrorFade=std::clamp((SDL_GetTicksNS()-mirrorSince)/0.25e9f,0.0f,1.0f);
 }
 // Which probes to capture this frame: those not yet captured since the
-// level's bakes or the settings last changed, four at a time so a level's
-// worth spreads over a few frames, and only once the bakes switched on have
-// all finished, so a level is captured once rather than per bake. The
+// level's bakes or the settings last changed. One nearby visible-side
+// probe per frame, on demand, after the requested bakes finish. The
 // capture key covers what changes how the world looks lit.
 static int captureKey=-1,captureAtmosphere=-2;
 static std::vector<char> captured;
 bool planGlassCaptures(const Uniforms &camera) {
     glassCaptures.clear();
-    if(!glassReady()||glassProbes.empty()||camera.effects[2]!=0)return false;
+    glassMirrorActive=false;
+    if(!glassReady()||!settings.glassReflections){captured.clear();lastActive=false;return false;}
+    chooseMirror(camera); // Secondary-view requirement known before world culling.
+    if(glassProbes.empty()||camera.effects[2]!=0||(profile.skip&I_RENDER3D_SKIP_REFLECTIONS))return false;
     // Live mirrors already use the current camera. Cached probes need a
     // separate coarse optical epoch; invalidate before sampling old probes,
     // including while a structural bake is pending.
@@ -606,20 +612,41 @@ bool planGlassCaptures(const Uniforms &camera) {
         captureKey=key;captureAtmosphere=optical;captured.assign(glassProbes.size(),0);
     }
     if(bakesPending()||loadingOnThisThread())return false;
-    for(size_t i=0;i<glassProbes.size()&&glassCaptures.size()<4;++i)
-        if(!captured[i]) {captured[i]=1;glassCaptures.push_back((int)i);}
+    // Only capture a probe that can currently be used by a nearby pane.
+    // A distant/unseen pane uses the existing inexpensive sky/room fallback.
+    const doom_world_frustum::Frustum frustum({{camera.eye[0],camera.eye[1],camera.eye[2]},
+        {camera.right[0],camera.right[1],camera.right[2]}, {camera.up[0],camera.up[1],camera.up[2]},
+        {camera.forward[0],camera.forward[1],camera.forward[2]},camera.projection[0],camera.projection[1],camera.projection[2]});
+    int best=-1;float bestDistance=1024.f*1024.f;
+    for(const GlassPane &p:panes){
+        if(p.detached||(p.broken&&leveltime>p.fractureEnd))continue;
+        float bottom,top;paneHeights(p,bottom,top);
+        const float ex=p.bx-p.ax,ey=p.by-p.ay,len2=ex*ex+ey*ey;
+        if(top-bottom<1||len2<1)continue;
+        const std::array<float,4> bounds={std::min(p.ax,p.bx),std::min(p.ay,p.by),std::max(p.ax,p.bx),std::max(p.ay,p.by)};
+        if(frustum.outside3D(bounds,bottom,top))continue;
+        const float facing=(camera.eye[0]-p.ax)*ey-(camera.eye[1]-p.ay)*ex;
+        const sector_t *eyeSide=facing>0?lines[p.line].frontsector:lines[p.line].backsector;
+        int probe=p.probe[eyeSide==&sectors[p.outer]?0:1];
+        if(probe<0||(size_t)probe>=captured.size()||captured[probe])continue;
+        const float t=std::clamp(((camera.eye[0]-p.ax)*ex+(camera.eye[1]-p.ay)*ey)/len2,0.f,1.f);
+        const float dx=p.ax+t*ex-camera.eye[0],dy=p.ay+t*ey-camera.eye[1];
+        const float dz=std::clamp(camera.eye[2],bottom,top)-camera.eye[2];
+        const float d=dx*dx+dy*dy+dz*dz;
+        if(d<bestDistance){bestDistance=d;best=probe;}
+    }
+    if(best>=0){captured[best]=1;glassCaptures.push_back(best);}
     return !glassCaptures.empty();
 }
 void buildGlass(const Uniforms &camera) {
-    glassVertices.clear();glassMirrorActive=false;
-    if(!glassReady())return;
+    glassVertices.clear();
+    if(!glassReady()){glassMirrorActive=false;return;}
     struct Draw {size_t first,count;float depth;};
     std::vector<Draw> draws;
     auto record=[&](size_t first,float x,float y,float z) {
         draws.push_back({first,glassVertices.size()-first,(x-camera.eye[0])*camera.forward[0]+
             (y-camera.eye[1])*camera.forward[1]+(z-camera.eye[2])*camera.forward[2]});
     };
-    chooseMirror(camera);
     for(const GlassPane &p:panes) {
         if(p.detached)continue;
         float bottom,top;paneHeights(p,bottom,top);
@@ -644,7 +671,7 @@ void buildGlass(const Uniforms &camera) {
         unsigned statics=(p.seed&0x7fffffffu)|(p.broken?0x80000000u:0u);
         bool mirror=glassMirrorActive&&nx*glassMirrorPlane[0]+ny*glassMirrorPlane[1]>0.999f&&std::abs(nx*p.ax+ny*p.ay-glassMirrorPlane[3])<1;
         int probe=p.probe[outside?0:1];
-        unsigned probeId=probe>=0&&(size_t)probe<captured.size()&&captured[probe]?(unsigned)probe+1:0;
+        unsigned probeId=settings.glassReflections&&!(profile.skip&I_RENDER3D_SKIP_REFLECTIONS)&&camera.effects[2]==0&&probe>=0&&(size_t)probe<captured.size()&&captured[probe]?(unsigned)probe+1:0;
         auto hole=[&](int index) {
             if(index>=p.hits)return 0u;
             unsigned u=(unsigned)std::clamp((int)std::floor(p.holes[index].x),0,16383);
@@ -746,7 +773,7 @@ void buildGlass(const Uniforms &camera) {
         float side=(camera.eye[0]-p.ax)*(p.by-p.ay)-(camera.eye[1]-p.ay)*(p.bx-p.ax);
         bool outside=(side>0?lines[p.line].frontsector:lines[p.line].backsector)==&sectors[p.outer];
         int probe=p.probe[outside?0:1];
-        unsigned probeId=!s.landed&&probe>=0&&(size_t)probe<captured.size()&&captured[probe]?(unsigned)probe+1:0;
+        unsigned probeId=settings.glassReflections&&!(profile.skip&I_RENDER3D_SKIP_REFLECTIONS)&&camera.effects[2]==0&&!s.landed&&probe>=0&&(size_t)probe<captured.size()&&captured[probe]?(unsigned)probe+1:0;
         float fade=std::clamp((s.die-leveltime-f)/(float)TICRATE,0.0f,1.0f);
         float cell=s.pixels.cell;
         // Neighbour row limits let the shader paint the exposed pixel edge

@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory() as td:
         run([compiler,*flags,'-I'+str(platform),'-I'+str(native),p,*sources,'-lm','-o',exe]);return exe
     # Reuse the actual policy functions and runtime sight entry point. Only the
     # unavailable map/ray backend is a mock; no duplicate cache implementation.
-    policy='\n'.join(function(n) for n in ('solidMasterOff','solidDefaultOn','solidSightResultsRequested','solidRayCacheBudgetMiB','profileSolidReconstruction','configureSolidReconstruction'))
+    policy='static size_t solidSightCapacity();\n'+'\n'.join(function(n) for n in ('solidMasterOff','solidDefaultOn','solidSightResultsRequested','solidRayCacheBudgetMiB','profileSolidReconstruction','configureSolidReconstruction'))
     globals_=source[source.index('using SolidSightResults='):source.index('static bool solidSupportSpatialEnabled()')]
     support='\n'.join(function(n) for n in ('solidSupportSpatialEnabled','solidSupportSpatialVerify','solidSupportFastEnabled','invalidateSolidSightResults','resetSolidSightResults'))
     hierarchy=re.search(r'static const bool smartOff=.*?;\s*static const bool smartEnabled=.*?;',geometry,re.S).group(0)
@@ -67,6 +67,8 @@ int gametic=0,leveltime=0;unsigned r_levelserial=1;
 constexpr int TICRATE=35;
 #define MP_AUTO(x) ((void)0)
 static bool active=true,mapMode=true; int SV_Active(){return active;} int SV_MapMode(){return mapMode;}
+static void P_SwarmWorldChanged(){}
+static void P_SwarmSetSolidReady(int){}
 static int traces=0,answer=0;
 static int solidSightUncached(mobj_t*,mobj_t*,bool){++traces;return answer;}
 '''+policy+'\n'+globals_+'\n'+support+'\n'+function('SV_Sight')+'\n'+r'''
@@ -82,6 +84,7 @@ int main(int argc,char **argv){
  active=false;assert(SV_Sight(&a,&b)==-1&&traces==0);active=true;
  mapMode=false;assert(SV_Sight(&a,&b)==0&&SV_Sight(&a,&b)==0&&traces==2);mapMode=true;
  resetSolidSightResults();traces=0;
+ assert(solidSightResults.activeCapacity()==(M_CheckParm((char*)"-solidsightresults16k")?16384u:M_CheckParm((char*)"-solidsightresults32k")?32768u:65536u));
  assert(SV_Sight(&a,&b)==0&&SV_Sight(&a,&b)==0);
  assert(traces==(enabled&&!verify?1:2));
  assert(solidSightResults.stats().hits==(enabled?1u:0u));
@@ -104,6 +107,7 @@ int main(int argc,char **argv){
 }
 '''
     cases=[['1','256','1'],['1','256','1','-solidsightresultcache','-smartvisibility'],['0','256','1','-nosolidsightresultcache','-solidsightresultcache'],['0','256','1','-nosolidsightcache'],['0','64','0','-nosmartoptimizations','-solidsightresultcache','-smartvisibility'],['1','64','1','-solidraycache64','-solidraycache256'],['1','128','1','-solidraycache128','-solidraycache256'],['1','256','0','-smartvisibility','-nosmartvisibility'],['1','256','1','-verifysolidsightresultcache'],['0','256','1','-verifysolidsightresultcache','-nosolidsightresultcache']]
+    cases += [['1','256','1','-solidsightresults16k'],['1','256','1','-solidsightresults32k'],['1','256','1','-solidsightresults32k','-solidsightresults16k']]
     for mode,flags in [('opt',['-O2']),('ubsan',['-O1','-fsanitize=undefined','-fno-sanitize-recover=undefined'])]:
         exe=build('policy_'+mode,cpp,cxx,['-std=c++17','-Wall','-Wextra','-Werror','-Wno-missing-field-initializers',*flags])
         for c in cases:run([exe,*c])
@@ -139,7 +143,10 @@ int main(void){
  respawnmonsters=true;assert(!P_SwarmIdleSkip(&a));respawnmonsters=false;
  arcade_active=1;assert(!P_SwarmIdleSkip(&a));arcade_active=0;
  const char *modes[]={"-solidmaps","-solidlab","-digglobal","-digging"};
- for(int i=0;i<4;++i){flag=modes[i];P_SwarmBeginLevel();P_SwarmIdleNegative(&a,0);assert(!P_SwarmIdleSkip(&a));}
+ for(int i=0;i<4;++i){flag=modes[i];P_SwarmBeginLevel();P_SwarmIdleNegative(&a,0);assert(!P_SwarmIdleSkip(&a));
+   P_SwarmSetSolidReady(1);P_SwarmIdleNegative(&a,0);assert(P_SwarmIdleSkip(&a)==(i==0));
+   P_SwarmWorldChanged();assert(!P_SwarmIdleSkip(&a));P_SwarmIdleNegative(&a,0);
+   P_SwarmSetSolidReady(0);assert(!P_SwarmIdleSkip(&a));}
  flag=0;P_SwarmBeginLevel();P_SwarmConfigure(0,0);P_SwarmIdleNegative(&a,0);assert(!P_SwarmIdleSkip(&a));
  P_SwarmConfigure(1,0);P_SwarmIdleNegative(&a,0);assert(P_SwarmIdleSkip(&a));P_SwarmPatchedDefinitions();assert(!P_SwarmIdleSkip(&a));
 }
@@ -150,4 +157,4 @@ int main(void){assert(P_AmbushSightReuseActive());P_SetAmbushSightReuse(0);asser
     for mode,flags in [('opt',['-O2']),('ubsan',['-O1','-fsanitize=undefined','-fno-sanitize-recover=undefined'])]:
         for name,code,src in [('swarm',swarm,'p_swarm.c'),('ambush',ambush,'p_enemy.c')]:
             exe=build(name+'_'+mode,code,cc,['-std=gnu11','-ffunction-sections','-fdata-sections','-Wl,--gc-sections',*flags],[native/src]);run([exe])
-print('PASS: 10 launch policies, real cache/mismatch fallback, 262144 ordered bounds comparisons, native default and compatibility guards; optimized + UBSan.')
+print('PASS: 13 launch policies, real cache/mismatch fallback, 262144 ordered bounds comparisons, native default and compatibility guards; optimized + UBSan.')

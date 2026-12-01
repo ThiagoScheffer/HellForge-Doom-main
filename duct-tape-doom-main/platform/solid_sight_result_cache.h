@@ -17,21 +17,34 @@ public:
     };
     static constexpr std::size_t capacity=Buckets*Ways;
     const Stats& stats() const {return counters;}
+    std::size_t activeCapacity() const {return activeBuckets*Ways;}
+    // The allocation remains fixed and bounded; smaller test configurations
+    // change the hash mask, not the exact key or replacement semantics.
+    void setCapacity(std::size_t requested) {
+        if(requested<Ways||requested>capacity||requested%Ways)return;
+        auto buckets=requested/Ways;
+        if(buckets&(buckets-1))return;
+        if(buckets!=activeBuckets){invalidate();activeBuckets=buckets;}
+    }
+    std::uint64_t generationChanges() const {return generationChanges_;}
     void invalidate() {
         ++counters.invalidations;
+        if(!populated)return; // No live entry can survive an empty invalidation.
+        populated=false;++generationChanges_;
         if(++generation==0) {
             // Zero is reserved for an unused entry, including after wraparound.
             for(auto& bucket:entries)for(auto& e:bucket)e.generation=0;
             generation=1;
         }
     }
-    void reset() {invalidate();counters={};}
+    void reset() {invalidate();counters={};generationChanges_=0;}
     bool contains(const Key& key) {
         for(const auto& e:entries[bucketFor(key)])
             if(e.generation==generation&&e.key==key){++counters.hits;return true;}
         ++counters.misses;return false;
     }
     void remember(const Key& key) {
+        populated=true;
         auto index=bucketFor(key);auto& bucket=entries[index];
         for(auto& e:bucket)if(e.generation==generation&&e.key==key)return;
         for(auto& e:bucket)if(e.generation!=generation){e={key,generation};++counters.stores;return;}
@@ -46,14 +59,17 @@ private:
     std::array<std::uint8_t,Buckets> next{};
     std::uint64_t generation=1;
     Stats counters{};
-    static std::size_t bucketFor(const Key& key) {
+    std::size_t activeBuckets=Buckets;
+    std::uint64_t generationChanges_=0;
+    bool populated=false;
+    std::size_t bucketFor(const Key& key) const {
         std::uint64_t h=1469598103934665603ULL;
         for(auto v:key){h^=static_cast<std::uint64_t>(v);h*=1099511628211ULL;}
         // Coordinates often have the same low fixed-point bits. Avalanche
         // before masking so map-grid positions do not cluster in one bucket.
         h^=h>>33;h*=0xff51afd7ed558ccdULL;
         h^=h>>33;h*=0xc4ceb9fe1a85ec53ULL;h^=h>>33;
-        return static_cast<std::size_t>(h)&(Buckets-1);
+        return static_cast<std::size_t>(h)&(activeBuckets-1);
     }
 };
 }

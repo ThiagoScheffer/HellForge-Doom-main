@@ -17,7 +17,7 @@ typedef struct {
 } idle_entry_t;
 static idle_entry_t entries[SWARM_SLOTS];
 static uint64_t epoch=1;
-static int enabled=1,debugCounters,blockedMode,patchedDefinitions;
+static int enabled=1,debugCounters,blockedMode,patchedDefinitions,solidMode,solidReady;
 static swarm_stats_t stats;
 static unsigned slot(mobj_t *actor){
     uint64_t hash=((uint64_t)(uintptr_t)actor>>4)*UINT64_C(11400714819323198485);
@@ -34,16 +34,21 @@ void P_SwarmBeginLevel(void){
     ++epoch;P_SwarmResetStats();
     /* Mode flags are immutable after startup. Runtime destruction settings
      * cannot make a process without these modes use destructible geometry. */
-    blockedMode=M_CheckParm("-digglobal")||M_CheckParm("-digging")||M_CheckParm("-solidmaps")||M_CheckParm("-solidlab");
+    blockedMode=M_CheckParm("-digglobal")||M_CheckParm("-digging")||M_CheckParm("-solidlab");
+    solidMode=M_CheckParm("-solidmaps")!=0;solidReady=0;
 }
 void P_SwarmWorldChanged(void){if(enabled)++epoch;}
+void P_SwarmSetSolidReady(int ready){
+    ready=ready!=0;
+    if(solidReady!=ready){solidReady=ready;++epoch;}
+}
 void P_SwarmPatchedDefinitions(void){patchedDefinitions=1;++epoch;}
 int P_SwarmDefinitionsPatched(void){return patchedDefinitions;}
 void P_SwarmForget(mobj_t *actor){
     if(enabled&&entries[slot(actor)].actor==actor)entries[slot(actor)].actor=NULL;
 }
 static int eligible(mobj_t *actor){
-    if(!enabled||blockedMode||patchedDefinitions||netgame||demoplayback||demorecording||arcade_active||respawnmonsters)return 0;
+    if(!enabled||blockedMode||(solidMode&&!solidReady)||patchedDefinitions||netgame||demoplayback||demorecording||arcade_active||respawnmonsters)return 0;
     if(!actor||actor->player||actor->health<=0||actor->target||!(actor->flags&MF_COUNTKILL)||!(actor->flags&MF_SHOOTABLE))return 0;
     if(actor->flags&(MF_MISSILE|MF_SKULLFLY|MF_CORPSE))return 0;
     if(!actor->subsector||!actor->subsector->sector||actor->subsector->sector->soundtarget)return 0;

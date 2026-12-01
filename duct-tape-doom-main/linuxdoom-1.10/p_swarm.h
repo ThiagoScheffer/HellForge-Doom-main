@@ -12,6 +12,8 @@ typedef struct {
 void P_SwarmConfigure(int hibernation,int debug);
 void P_SwarmBeginLevel(void);
 void P_SwarmWorldChanged(void);
+/* Adapter opt-in for pristine SOLID levels; geometry edits revoke it. */
+void P_SwarmSetSolidReady(int ready);
 void P_SwarmPatchedDefinitions(void);
 int P_SwarmDefinitionsPatched(void);
 void P_SwarmForget(mobj_t *actor);

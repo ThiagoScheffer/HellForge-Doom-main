@@ -1745,7 +1745,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             return trace||smartProfile||!blocked;
         };
         cullWorld=allows(M_CheckParm((char*)"-noworldculling")!=0,CullForcedOff)&&
-            allows(reflectionActive,CullLiquid)&&allows(settings.glassReflections,CullGlassSetting)&&
+            allows(reflectionActive,CullLiquid)&&allows(glassMirrorActive,CullGlassSetting)&&
             allows(captures,CullGlassCapture)&&allows(bakesPending(),CullBakes)&&
             allows(loadingOnThisThread(),CullLoading)&&allows(P_GlobalDigEnabled(),CullDigging)&&
             allows(digMeshEnabled(),CullDigMesh)&&allows(world&&world->cutCount(),CullCuts)&&
@@ -1760,7 +1760,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             auto &v=trace->visibility;
             v.reasons=disable;v.xy=worldFrustum.xyPlaneCount();v.spatial=worldFrustum.spatialPlaneCount();
             v.valid=worldFrustum.valid();v.enabled=cullWorld&&!solid;v.solid=solid;
-            v.shared=reflectionActive||captures||settings.glassReflections;
+            v.shared=reflectionActive||captures||glassMirrorActive;
         }
         traceVisibility=trace?&trace->visibility:nullptr;
         // M1: exact ordered XY broad-phase acceleration. The legacy angular

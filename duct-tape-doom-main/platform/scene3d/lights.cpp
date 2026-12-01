@@ -307,7 +307,13 @@ int flickerGroup(const mobj_t &thing) {
     const state_t &spawn=states[thing.info->spawnstate];
     int free=flickerGroups-1-lampGroupCount;
     if(spawn.tics<0||spawn.nextstate==thing.info->spawnstate||free<=0)return 0;
-    uint32_t hash=(uint32_t)(uintptr_t)&thing*2654435761u;
+    // Spawn metadata is saved/restored and stable across process addresses.
+    // Dynamically spawned decorations with identical metadata may share a group.
+    uint32_t hash=hash32(uint32_t(thing.spawnpoint.x));
+    hash=hash32(hash^uint32_t(thing.spawnpoint.y));
+    hash=hash32(hash^uint32_t(thing.spawnpoint.type));
+    hash=hash32(hash^uint32_t(thing.spawnpoint.angle));
+    hash=hash32(hash^uint32_t(thing.type));
     return 1+lampGroupCount+(int)((hash>>16)%free);
 }
 float groupFlicker(int group) {

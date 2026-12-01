@@ -193,8 +193,12 @@ static void drawReflection(SDL_GPUCommandBuffer *render,const FrameView &view,Un
 // in the glass), no fog and no eye adaptation.
 static void captureGlassProbes(SDL_GPUCommandBuffer *render,const Uniforms &camera) {
     if(!worldPending)return;
+    if(!settings.glassReflections){release(probeAtlas);release(probeDepth);probeAtlasSerial=~0u;return;}
     if(probeAtlasSerial!=glassProbeSerial) {
         release(probeAtlas);release(probeDepth);probeAtlasSerial=glassProbeSerial;
+    }
+    if(glassCaptures.empty())return;
+    if(!probeAtlas) {
         if(!glassProbes.empty()) {
             int w=6*glassProbeSize,h=(int)glassProbes.size()*glassProbeSize;
             probeAtlas=createTexture(SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,w,h,SDL_GPU_TEXTUREUSAGE_COLOR_TARGET|SDL_GPU_TEXTUREUSAGE_SAMPLER);
