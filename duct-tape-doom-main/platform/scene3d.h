@@ -292,11 +292,11 @@ struct Settings {
     int fluidGloves=0; int fluidBareHands=1; int fluidFastPistol=1;
     int combatNotices=1;
     int deathLoadLastSave=0;
-    int monsterHibernation=0,swarmDebug=0;
+    int monsterHibernation=1,swarmDebug=0;
     int performanceTrace=0,performanceTraceTarget=60,performanceTraceMode=2;
     int performanceTraceDuration=500,performanceTraceDetail=1,performanceTraceAutoExport=1;
-    int spriteFiltering=0;
-    int ambushSightReuse=0;
+    int spriteFiltering=1;
+    int ambushSightReuse=1;
     int fluidWeapons=1,fluidSounds=1,fluidMonsters=1;
     int fluidAmmunition=0,fluidAmmoHud=1,fluidAmmoNotices=1,fluidAmmoArtwork=1,fluidAmmoSound=1;
     float fluidSlugChance=5;

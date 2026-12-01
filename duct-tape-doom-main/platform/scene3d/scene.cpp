@@ -657,6 +657,9 @@ static void earlyDirectorSettings(){
  static bool loaded=false;if(loaded)return;loaded=true;
  int arg=M_CheckParm((char*)"-graphics");if(arg&&arg+1<myargc)graphicsConfig=myargv[arg+1];
  loadSettings();P_AcidConfigure(settings.corrosiveBarrels);ED_ValidateConfig(&settings.encounter);ED_Configure(&settings.encounter);
+ // Honor saved performance preferences before the initial map thinkers.
+ P_SwarmConfigure(settings.monsterHibernation,settings.swarmDebug);
+ P_SetAmbushSightReuse(settings.ambushSightReuse||M_CheckParm((char*)"-ambushsightreuse"));
  P_IncendiaryConfigure(settings.incendiaryBarrels);
  P_HazardConfigure(settings.monsterEnvironmentDamage,settings.monsterHazardAvoidance,settings.acidCorpseDissolution);
 }

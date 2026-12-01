@@ -85,7 +85,7 @@ static boolean P_StealthBlocks(const mobj_t *target) {
 static int ambushSightReuse=-1;
 void P_SetAmbushSightReuse(int enabled) {ambushSightReuse=enabled!=0;}
 boolean P_AmbushSightReuseActive(void) {
-    if(ambushSightReuse<0)ambushSightReuse=M_CheckParm("-ambushsightreuse")!=0;
+    if(ambushSightReuse<0)ambushSightReuse=1;
     return ambushSightReuse&&!netgame&&!demoplayback&&!demorecording;
 }
 static void P_RememberFalse(look_sight_t *r,mobj_t *a,mobj_t *b) {

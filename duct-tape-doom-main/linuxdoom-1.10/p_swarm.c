@@ -17,7 +17,7 @@ typedef struct {
 } idle_entry_t;
 static idle_entry_t entries[SWARM_SLOTS];
 static uint64_t epoch=1;
-static int enabled,debugCounters,blockedMode,patchedDefinitions;
+static int enabled=1,debugCounters,blockedMode,patchedDefinitions;
 static swarm_stats_t stats;
 static unsigned slot(mobj_t *actor){
     uint64_t hash=((uint64_t)(uintptr_t)actor>>4)*UINT64_C(11400714819323198485);

@@ -35,8 +35,10 @@ static bool solidMasterOff(){
 static bool solidDefaultOn(const char* disableFlag){
  return !solidMasterOff()&&!M_CheckParm((char*)disableFlag);
 }
-static bool solidOptIn(const char* enableFlag,const char* disableFlag){
- return !solidMasterOff()&&M_CheckParm((char*)enableFlag)&&!M_CheckParm((char*)disableFlag);
+// Shared startup and runtime policy: legacy positive flags are now redundant.
+static bool solidSightResultsRequested(){
+ static const bool enabled=solidDefaultOn("-nosolidsightresultcache")&&!M_CheckParm((char*)"-nosolidsightcache");
+ return enabled;
 }
 static size_t solidRayCacheBudgetMiB(){
  if(solidMasterOff())return 64;
@@ -44,12 +46,14 @@ static size_t solidRayCacheBudgetMiB(){
  if(M_CheckParm((char*)"-solidraycache64"))return 64;
  if(M_CheckParm((char*)"-solidraycache128"))return 128;
  if(M_CheckParm((char*)"-solidraycache256"))return 256;
- return 128;
+ return 256;
 }
 static bool profileSolidReconstruction(){
  static const bool enabled=M_CheckParm((char*)"-profilesolidreconstruction")!=0;return enabled;
 }
 static void configureSolidReconstruction(){
+ // Apply the same budget after map creation and save restoration.
+ mapWorld.setRayMeshBudget(solidRayCacheBudgetMiB()*1024*1024);
  // Runtime-verified indexed eviction is default-on in solid map mode.
  // Explicit opt-outs override the historical positive flag.
  const bool volumeIndexRequested=!M_CheckParm((char*)"-nosolidvolumeindex");
@@ -68,7 +72,7 @@ static void configureSolidReconstruction(){
  static bool reported=false;
  if(!reported){
   reported=true;
-  const bool sight=solidOptIn("-solidsightresultcache","-nosolidsightresultcache")&&!M_CheckParm((char*)"-nosolidsightcache");
+  const bool sight=solidSightResultsRequested();
   const bool support=solidDefaultOn("-nosolidsupportspatial")&&!M_CheckParm((char*)"-nosolidsupportfast");
   const bool partition=solidDefaultOn("-nosolidpartitionfast");
   const bool vertices=solidDefaultOn("-nosolidvertexreuse");
@@ -214,7 +218,6 @@ int SV_Active(){
   if(serial!=r_levelserial){
    resetSolidSightResults();
    mapWorld.reset(readMapSource());configureSolidReconstruction();mapHeights.clear();directImpact=nullptr;actorMissile=nullptr;
-   mapWorld.setRayMeshBudget(solidRayCacheBudgetMiB()*1024*1024);
    for(int i=0;i<numsectors;++i)mapHeights.push_back({sectors[i].floorheight,sectors[i].ceilingheight});
    serial=r_levelserial;
   }
@@ -669,7 +672,7 @@ int SV_Sight(mobj_t *a,mobj_t *b){
     (unsigned long long)v.scanVisits,(unsigned long long)v.indexedSelections,(unsigned long long)v.verified,(unsigned long long)v.mismatches);
   }
  }
- static const bool requested=solidOptIn("-solidsightresultcache","-nosolidsightresultcache");
+ const bool requested=solidSightResultsRequested();
  static const bool verify=M_CheckParm((char*)"-verifysolidsightresultcache")!=0;
  static const bool report=M_CheckParm((char*)"-profilesolidsightresults")!=0;
  const bool useResults=requested&&reuseMesh&&SV_MapMode()&&!solidSightResultFailed;

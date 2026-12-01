@@ -1666,11 +1666,11 @@ static float floorOverhang(const mobj_t*,int,const Image&);
     {
         MP_AUTO(MP_GEOMETRY);
         const bool visibilityTrace=M_CheckParm((char*)"-profileworldvisibility")!=0;
-        // Default-on policy for the measured M2/M3/M3.1 optimizations.
+        // Default-on policy for the ordered hierarchy and measured M2/M3/M3.1 optimizations.
         // Positive legacy flags remain accepted; explicit opt-outs win.
         // These are requests only: all existing per-frame eligibility guards remain.
         static const bool smartOff=M_CheckParm((char*)"-nosmartoptimizations")!=0;
-        static const bool smartEnabled=!smartOff&&M_CheckParm((char*)"-smartvisibility")!=0&&M_CheckParm((char*)"-nosmartvisibility")==0;
+        static const bool smartEnabled=!smartOff&&M_CheckParm((char*)"-nosmartvisibility")==0;
         static const bool regionEnabled=M_CheckParm((char*)"-nosmartregions")==0;
         static const bool smartActors=M_CheckParm((char*)"-nosmartactors")==0;
         static const bool smartActorJobs=M_CheckParm((char*)"-nosmartactorjobs")==0;
