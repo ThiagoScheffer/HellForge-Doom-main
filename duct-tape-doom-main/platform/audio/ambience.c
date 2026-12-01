@@ -19,6 +19,7 @@
 #include "../game_profile.h"
 #include "acoustic_graph.h"
 #include "ambience_spots.h"
+#include "wind_ambience_rules.h"
 #include "map.h"
 #include "occlusion.h"
 
@@ -35,6 +36,7 @@
 #define OPEN_AIR 0.8f      /* the wind's own strength around a listener out under the sky */
 #define PI_F 3.14159265f
 
+static int dynamic_wind=1;
 static float raining; /* how hard it rains (Ambience_Rain) */
 
 static float units(fixed_t v) { return v / (float)FRACUNIT; }
@@ -97,6 +99,11 @@ void Ambience_Update(ambience_voice_t voices[AMBIENT_KINDS][AMBIENCE_LAYERS], fl
         /* The rain is the wind's field again, as loud as it rains; it taps
            on the windows as hard. */
         float amount = k == AMBIENT_RAIN || k == AMBIENT_GLASS_RAIN ? raining : 1;
+        if(k==AMBIENT_WIND) {
+            const uint32_t seed=(uint32_t)r_levelserial*0x9e3779b9u^
+                (uint32_t)gameepisode*0x85ebca6bu^(uint32_t)gamemap*0xc2b2ae35u;
+            amount=WindAmbience_Gain(dynamic_wind,seed,leveltime,TICRATE,raining);
+        }
         if (amount < 1e-3f) continue;
         float open = k == AMBIENT_WIND ? open_air : k == AMBIENT_RAIN ? open_rain : 0;
         if (open > 1e-3f)
@@ -199,4 +206,5 @@ void Ambience_Silence(float x, float y, float z, float radius)
 
 void Ambience_Glaze(int line, int whole) { Acoustic_Glass(line, whole); }
 void Ambience_ShowGlass(int shown) { Acoustic_ShowGlass(shown); }
+void Ambience_DynamicWind(int enabled) { dynamic_wind=enabled!=0; }
 void Ambience_Rain(float amount) { raining = amount < 0 ? 0 : amount > 1 ? 1 : amount; }

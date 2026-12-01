@@ -8,6 +8,8 @@ vec3 immersedSky(vec3 rgb,vec2 uv,vec2 size,vec3 ray,bool filtered) {
     uint mode=uint(skyEnvironment.y),flags=uint(c.map.w);
     bool morph=(flags&LS_MORPH)!=0u,pulse=(flags&LS_PULSE)!=0u;
     if(mode==0u||(flags&LS_ENABLED)==0u||(!morph&&!pulse)||c.effects.z>0.0)return rgb;
+    // Keep the authored image, but skip animated city fire/smoke during rain.
+    if(mode==2u&&c.weather.x>.01)return rgb;
     float strength=0.24+0.21*float((flags>>LS_INTENSITY_SHIFT)&LS_INTENSITY_MASK);
     float y=uv.y/size.y,t=c.fog.w;
     vec2 p=vec2(uv.x/size.x,y);
@@ -27,7 +29,7 @@ vec3 immersedSky(vec3 rgb,vec2 uv,vec2 size,vec3 ray,bool filtered) {
         if(mode==3u)backdrop*=skyHeat(moved);
         if(mode==2u)backdrop*=smoothstep(0.28,0.58,dot(moved,vec3(0.299,0.587,0.114)));
         rgb=mix(rgb,moved,strength*backdrop*(mode==2u?0.43:0.64));
-        if(mode!=2u) {
+        if(mode!=2u&&!(mode==1u&&c.weather.x>.01)) {
             float nearer=texture(skyCloudPattern,p*vec2(4,2.2)-vec2(t*0.020,t*0.007)+ray.xy*0.35).r;
             float farther=texture(skyCloudPattern,p*vec2(2,1.4)-vec2(t*0.008,t*0.014)).r;
             float smoke=smoothstep(0.44,0.72,nearer*0.70+farther*0.30);

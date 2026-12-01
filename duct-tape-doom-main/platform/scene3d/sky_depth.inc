@@ -174,7 +174,7 @@ int brownSkyVariantFor(const Image &sky) {
     const bool phobos=eligible&&gamemode!=commercial&&gameepisode==1&&sky.skyArtwork==SkyArtwork::ColdMountains;
     const bool authoredSun=levelMood().sun!=0||cycleReference;
     const int requested=doom_cycle::referencePreset(settings.doom2SkyVariant,automaticCloudSky(sky));
-    if(!eligible||!settings.doom2DeepSky||mode<2||settings.moonlight||
+    if(!eligible||!settings.doom2DeepSky||mode<2||(settings.moonlight&&!cycleReference)||
        (!authoredSun&&!phobos)||requested<=0)return 0;
     // When Deep sky was enabled after the texture was first loaded, terrain
     // may not exist yet. Prepare it before resolving the bake's direction.
@@ -185,7 +185,7 @@ int brownSkyVariantFor(const Image &sky) {
     const bool paintedValid=cached!=skyAtmosphereCache.end()&&
         cached->second.profile.kind==atmosphereKind(sky)&&supportsCloudSkyPreset(cached->second.profile.kind);
     return selectCloudSkyPreset(requested,eligible,settings.doom2DeepSky!=0,mode,
-        settings.moonlight!=0,authoredSun,phobos,paintedValid,terrainValid);
+        settings.moonlight!=0&&!cycleReference,authoredSun,phobos,paintedValid,terrainValid);
 }
 
 const SkyAtmosphereProfile *skyAtmosphereProfile(const Image &sky) {

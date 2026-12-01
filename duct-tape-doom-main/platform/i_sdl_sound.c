@@ -704,6 +704,7 @@ void I_AmbienceSilence(float x, float y, float z, float radius) { Ambience_Silen
 void I_AmbienceGlaze(int line, int whole) { Ambience_Glaze(line, whole); }
 void I_AmbienceShowGlass(int shown) { Ambience_ShowGlass(shown); }
 void I_AmbienceRain(float amount) { Ambience_Rain(amount); }
+void I_AmbienceDynamicWind(int enabled) { Ambience_DynamicWind(enabled); }
 void I_SetMadeSounds(int impacts, int glass, int ambient, float amount, int steps)
 {
     if (stream) SDL_LockAudioStream(stream);

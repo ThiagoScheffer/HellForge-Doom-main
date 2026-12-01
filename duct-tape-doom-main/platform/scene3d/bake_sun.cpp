@@ -125,7 +125,7 @@ void bakeSun() {
     }
     const float radians=doomPi/180.0f;
     const int skyMode=resolvedSkyMode(settings.immersiveSky,gamemode==commercial,gameepisode,gamemap);
-    activeCelestial=selectCelestial(settings.moonlight!=0,settings.hellBloodEclipse!=0||(cycleReference&&doom_cycle::hell(cycleEnvironment)),skyMode,
+    activeCelestial=selectCelestial(settings.moonlight!=0&&!cycleReference,settings.hellBloodEclipse!=0||(cycleReference&&doom_cycle::hell(cycleEnvironment)),skyMode,
         sky.skyArtwork==SkyArtwork::Inferno,sky.skyArtwork==SkyArtwork::BloodHell);
     const auto profile=celestialProfile(activeCelestial);
     float yaw=-(best+0.5f)*2*doomPi/(4.0f*sky.width);

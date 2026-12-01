@@ -15,6 +15,7 @@ float hellforgeCloudPattern(vec2 uv) {
 vec3 burningCitySmoke(vec3 ray,float angle,vec3 sky,out float coverage) {
     // Wind stretches the smoke into soft layers that thin above the roofs.
     // Integer yaw repeats keep both layers continuous around the horizon.
+    if(c.weather.x>.01) {coverage=0.0;return sky;}
     float z=ray.z,t=c.fog.w,u=angle/6.2831853;
     float bank=texture(skyCloudPattern,vec2(u*3.0-t*0.013,z*3.8-t*0.024)).r;
     float drift=texture(skyCloudPattern,vec2(u*5.0-t*0.021,z*7.0-t*0.036)+vec2(0.27,0.41)).r;
@@ -147,6 +148,7 @@ vec3 atmosphericCloudDecks(vec3 ray,float longitude,vec3 sky,vec3 art,int profil
         case SKY_ART_BURNING_CITY:
             tint=vec3(.31,.26,.24); illumination=vec3(.91,.40,.14);
             painted=smoothstep(.11,.60,luma*.65+warm*.60);
+            if(c.weather.x>.01) {tint=vec3(.30,.34,.40);illumination=vec3(.60,.66,.74);}
             break;
     }
 
@@ -173,7 +175,7 @@ vec3 atmosphericCloudDecks(vec3 ray,float longitude,vec3 sky,vec3 art,int profil
     float far=0.25*smoothstep(0.44,0.80,farField+bias*0.72);
     float mid=0.71*core;
     float near=0.19*smoothstep(0.51,0.83,detail*0.64+middle*0.36+bias)*fine;
-    if(city) {
+    if(city&&c.weather.x<=.01) {
         float smokeBand=1.0-smoothstep(0.25,0.65+.26*optical.z,height);
         far*=(deep?.85:.32)*smokeBand;
         mid*=(deep?.88:.58)*smokeBand;
@@ -197,7 +199,7 @@ vec3 atmosphericCloudDecks(vec3 ray,float longitude,vec3 sky,vec3 art,int profil
     float exposed=smoothstep(0.015,0.22,middle-front)*(1.0-shadow);
     float sun=max(c.sun.w,0.0)*(0.18+0.82*smoothstep(-0.12,0.82,dot(ray,key)));
     vec2 fire=vec2(0.0);
-    if(city)fire=deep?deepCityFire(longitude,artworkData.y,core,height):vec2(painted,0.0);
+    if(city&&c.weather.x<=.01)fire=deep?deepCityFire(longitude,artworkData.y,core,height):vec2(painted,0.0);
     float heat=fire.x*(1.0-smoothstep(0.14,0.62,height));
     float corona=smoothstep(0.961,0.995,dot(ray,eclipseCenter));
     vec3 pigment=mix(art,tint,city?0.56:0.34);

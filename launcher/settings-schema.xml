@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="d8f359750c33874c68c064491978a8b7244eec7066821d20bf4524aebc68ac87">
+<settings source="platform/settings_panel.cpp" source_sha256="eb9343d71cf3f50f08c27548930a2135b5daa9452837388553c1fb2acfe681e8">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -217,7 +217,7 @@
   <option key="dim_lit_rooms" title="Darker rooms around lamps and windows" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="unlit_darkening" title="Darker rooms without lamps" category="Advanced" kind="slider" min="0" max="0.85" step="0.05" />
   <option key="sun_shadows" title="Global celestial illumination" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="moonlight" title="Moonlight (night)" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="moonlight" title="Moonlight at night" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="sun_cloud_shadows" title="Dynamic cloud shadows" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="bounce_light" title="Bounce light" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="bounce_tint" title="Room color from bounce" category="Advanced" kind="slider" min="0" max="4" step="0.5" />
@@ -313,6 +313,7 @@
   <option key="glass_sound" title="Breaking glass" category="Advanced" kind="choice" choices="0=Shatter|1=Fracture" />
   <option key="footsteps" title="Footsteps and splashes" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="ambience" title="Ambience" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="dynamic_wind_ambience" title="Dynamic wind ambience" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="hidden_machinery" title="Machinery behind walls" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="adjacent_reverb" title="Echoes from adjoining halls" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="alternative_computer_sounds" title="Alternative computer sounds" category="Advanced" kind="check" choices="0=Off|1=On" />

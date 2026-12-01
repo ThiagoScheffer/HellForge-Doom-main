@@ -66,6 +66,7 @@ void Ambience_Silence(float x, float y, float z, float radius) { (void)x; (void)
 void Ambience_Glaze(int line, int whole) { (void)line; (void)whole; }
 void Ambience_ShowGlass(int shown) { (void)shown; }
 void Ambience_Rain(float amount) { (void)amount; }
+void Ambience_DynamicWind(int enabled) { (void)enabled; }
 int Hidden_Tic(hidden_event_t *event) { (void)event; return 0; }
 float Occlusion_Cutoff(fixed_t x, fixed_t y, fixed_t z, int walls, int distance)
 { (void)x; (void)y; (void)z; (void)walls; (void)distance; return OCCLUSION_OPEN_HZ; }

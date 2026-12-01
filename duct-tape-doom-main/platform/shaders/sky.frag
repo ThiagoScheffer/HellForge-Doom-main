@@ -22,7 +22,7 @@ layout(std140,set=3,binding=3) uniform HellforgeSky {
     float atmosphericArtwork;
     float deepSkyEnabled;
     float eclipseRidge;
-    float celestialVisual; // +1 lunar disc, negative eclipse transmission; former padding.
+    float celestialVisual; // 1 manual moon, 2+share cycle moon, negative eclipse transmission.
     vec4 depthOrigin; // xyz reference, w normalized top of extracted artwork
     vec4 depthShells; // middle/near radii, then middle/near thickness
     vec4 atmosphereHorizon; // RGB, estimated cloud coverage
@@ -68,16 +68,8 @@ vec3 skyAir(vec3 color,vec3 low,float amount) {
 vec3 skySunDirection() {
     return sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
 }
-vec3 skyVisibleSun(vec3 color,vec3 ray,float transmission) {
+vec3 skyVisibleSolar(vec3 color,vec3 ray,float strength) {
     float a=acos(clamp(dot(ray,skySunDirection()),-1.0,1.0));
-    if(celestialVisual>0.0) {
-        // A subdued cool disc with a soft halo, not a second solar light.
-        float disc=1.0-smoothstep(0.014,0.019,a);
-        float halo=exp(-a*a/0.005)*0.14;
-        vec3 lunar=c.sun.rgb*vec3(0.82,0.90,1.0);
-        return mix(color,max(color,lunar),saturate(disc*c.fx2.w*transmission))+
-            lunar*halo*c.fx2.w*transmission;
-    }
     // Explicit optical dusk weight also supports the raised Phobos valley.
     // The moon branch above and eclipse compositor remain unchanged.
     float twilight=c.outdoor.w>0.0&&c.outdoor.w<0.30?1.0:celestialOptions.x;
@@ -88,7 +80,6 @@ vec3 skyVisibleSun(vec3 color,vec3 ray,float transmission) {
             exp(-a/mix(0.35,0.38,twilight))*mix(0.12,0.14,twilight);
         vec3 orange=mix(c.sun.rgb,vec3(1.0,0.38,0.07),twilight);
         vec3 core=mix(orange,mix(c.sun.rgb,vec3(1.0,0.70,0.24),twilight),disc);
-        float strength=c.fx2.w*transmission;
         // Gaze-dependent, sky-only veiling glow. Keep it behind cloud and
         // foreground composition, so occluded sky pixels never receive it.
         // It is deliberately not a lens flare or a full-screen exposure hack.
@@ -102,8 +93,22 @@ vec3 skyVisibleSun(vec3 color,vec3 ray,float transmission) {
             orange*(mix(standard,halo,twilight)+opticalHalo)*strength;
     }
     float disc=1.0-smoothstep(0.016,0.024,a),glow=exp(-a*a/0.012)*0.45+exp(-a/0.35)*0.12;
-    float amount=saturate(disc*0.75+glow)*c.fx2.w*transmission;
-    return mix(color,max(color,c.sun.rgb),saturate(disc*c.fx2.w*transmission))+c.sun.rgb*amount*(1.0-disc*0.5);
+    float amount=saturate(disc*0.75+glow)*strength;
+    return mix(color,max(color,c.sun.rgb),saturate(disc*strength))+c.sun.rgb*amount*(1.0-disc*0.5);
+}
+float skyLunarShare() {return celestialVisual>=2.0?celestialVisual-2.0:clamp(celestialVisual,0.0,1.0);}
+vec3 skyVisibleSun(vec3 color,vec3 ray,float transmission,bool moonOnly) {
+    float lunarShare=skyLunarShare();
+    float strength=c.fx2.w*transmission;
+    if(lunarShare<1.0&&!moonOnly)
+        color=skyVisibleSolar(color,ray,strength*(1.0-lunarShare));
+    if(lunarShare<=0.0)return color;
+    float a=acos(clamp(dot(ray,skySunDirection()),-1.0,1.0));
+    float disc=1.0-smoothstep(0.014,0.019,a);
+    float halo=exp(-a*a/0.005)*0.14;
+    vec3 lunar=celestialVisual>=2.0?vec3(.72,.83,1.0)*skyEmissionGain():c.sun.rgb*vec3(.82,.90,1.0);
+    return mix(color,max(color,lunar),saturate(disc*strength*lunarShare))+
+        lunar*halo*strength*lunarShare;
 }
 vec4 paintedSky(vec2 uv,vec2 size,bool filtered) {
     // Light distance softening: blend in a 2x2 texel box so the sky sits a
@@ -369,7 +374,7 @@ void main() {
         bloodHell?((crimson?-9.0:-10.0)-c.style.w):c.style.w;
     // E1 only: dusk sand scattering close to the low horizon, leaving
     // the recognisable painted Starport cloud shapes visible.
-    if(starport&&sceneryProjection.z!=shapedTerrainStyle) {
+    if(starport&&sceneryProjection.z!=shapedTerrainStyle&&c.weather.x<=.01) {
         float dust=1.0-smoothstep(-0.15,0.75,rise);
         color.rgb=mix(color.rgb,vec3(.42,.265,.155),.21*dust);
     }
@@ -404,7 +409,7 @@ void main() {
         if(!obscured||(strikeLayer>0&&boltAmount>0.0)) {
             // Celestial light enters the atmosphere from behind both layers.
             if(celestialOptions.y>0.0)color.rgb=skyMars(color.rgb,ray);
-            else if(!eclipse&&c.fx2.w>0.0)color.rgb=skyVisibleSun(color.rgb,ray,1.0);
+            if(!eclipse&&c.fx2.w>0.0)color.rgb=skyVisibleSun(color.rgb,ray,1.0,celestialOptions.y>0.0);
             vec3 key=eclipse?bloodEclipseCenter(eclipseRidge>0.0):
                 c.sun.w>0.0?skySunDirection():vec3(.56,-.45,.69);
             vec3 stormLight=vec3(0.0);
@@ -467,14 +472,18 @@ void main() {
     if(!useAtmosphere&&!eclipse&&c.fx2.w>0.0&&foregroundMask<1.0) {
         // The visible sun sits behind moving cloud layers, while baked
         // world illumination remains unchanged in this prototype.
-        color.rgb=skyVisibleSun(color.rgb,ray,1.0-0.80*cloudCover);
+        color.rgb=skyVisibleSun(color.rgb,ray,1.0-0.80*cloudCover,false);
     }
     // Stars are behind the scenery, never on a wall/roof or inside clouds.
     // Independent sky emission bypasses the day/night mood multiplier, but
     // still receives the existing atmospheric fog and eye response below.
     if(optical.w>0.0&&useAtmosphere&&!obscured&&c.effects.z==0.0&&ray.z>0.06) {
         float gaps=1.0-smoothstep(0.08,0.42,cloudCover);
-        if(celestialOptions.y>0.0)gaps*=1.0-marsDiskMask(ray);
+        if(celestialOptions.y>0.0)gaps*=1.0-marsDiskMask(ray)*celestialOptions.z;
+        if(celestialVisual>0.0&&c.fx2.w>0.0) {
+            float lunarDisc=smoothstep(cos(.019),cos(.014),dot(ray,skySunDirection()));
+            gaps*=1.0-lunarDisc*saturate(skyLunarShare()*c.fx2.w);
+        }
         if(gaps>0.0)color.rgb+=nightStarField(ray,starFootprint)*
             (optical.w*gaps)*skyEmissionGain();
     }

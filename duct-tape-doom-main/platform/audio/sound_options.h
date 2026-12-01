@@ -30,6 +30,7 @@ void I_AmbienceShowGlass(int shown);
 /* How hard it rains (0-1, scene3d/weather.cpp): the rain is heard where the wind is,
    and on the window glass until it breaks. */
 void I_AmbienceRain(float amount);
+void I_AmbienceDynamicWind(int enabled);
 
 /* What plays the music; see platform/i_music.c. The system synthesizer
    is the Mac's own; elsewhere that choice plays the SoundFont. */

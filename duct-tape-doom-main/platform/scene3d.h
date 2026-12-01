@@ -118,7 +118,7 @@ struct Settings {
     int retroReflections=1; // Eighth resolution, palette colors, stepped wobble.
     int spriteFilter=0; // 0: crisp, 1: bilinear.
     int sun=1; // Master solar daylight: direct sun, sky fill and inward daylight through windows.
-    int moonlight=0; // Optional moon instead of the sun; active Hell eclipse takes precedence.
+    int moonlight=0; // Night-only in cycle mode, permanent otherwise; Hell eclipse takes precedence.
     int sunCloudShadows=0; // Project the moving HELLFORGE cloud-deck field onto direct sunlight; off on painted/clear skies.
     int mapLightCache=1; // Persistent numeric lighting bakes; no live effects.
     int bakedLights=1; // Static lights baked at level load; nearby dynamic copies add flicker and detail.
@@ -330,6 +330,7 @@ struct Settings {
     int naturalFalloff=1; // Far sounds fade as in air (half as strong per doubled distance), not in DOOM's straight line.
     int madeImpacts=1; // Made-up sounds for sparks, lamps and screens dying, and glass breaking (audio/made_bank.h).
     int glassSound=0; // Which breaking glass: 0 the shatter, 1 the fracture (a branching crack front).
+    int dynamicWindAmbience=1; // Optional quiet intervals and storm-linked gusts.
     int ambience=1; // Lamps, machines, liquids, fire and wind sound where the map's textures show them.
     int alternativeComputerSounds=0; // Machine hum, hard-drive seeks and relay chatter in place of the computer bleeps.
     float ambienceAmount=1; // How loud the ambience is next to the effects (0-2).
@@ -384,9 +385,11 @@ extern CelestialSource activeCelestial;
 extern float sunWeatherFactor;
 // Optional atmospheric presentation controls for the sky backend.
 bool atmosphericOpticsActive();
+bool atmosphericRainActive();
 float atmosphericCloudCoverage();
 float atmosphericNightStars(const Image &sky);
 float atmosphericTwilight(const Image &sky);
+float atmosphericMoonShare();
 float atmosphericSkyStorm();
 std::array<float,3> marsSkyOptics(const Image &sky); // radius, visibility, phase
 bool automaticCloudSky(const Image &sky);

@@ -22,8 +22,9 @@ vec3 deepCityFacade(vec3 facade,vec2 at,float distance,float window,float smoke,
     float low=1.0-smoothstep(.16,.58,rise);
     // The lower tiers are seen through intervening smoke. Tall towers
     // keep their original roofs and dark sides in front of these layers.
-    float extinction=haze*(.26+.36*smoke)*(.70+.30*low);
-    facade=mix(facade,vec3(.34,.249,.179),extinction);
+    bool raining=c.weather.x>.01;
+    float extinction=haze*(raining?.16:(.26+.36*smoke))*(.70+.30*low);
+    facade=mix(facade,raining?vec3(.24,.27,.32):vec3(.34,.249,.179),extinction);
     if(window>0.001) {
         vec2 pane=floor(at/vec2(2.0,2.0));
         float phase=fract(sin(dot(pane,vec2(31.17,11.23)))*4129.28);

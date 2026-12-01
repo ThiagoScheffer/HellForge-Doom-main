@@ -587,7 +587,7 @@ void watchWeather() {
     const bool starport=episodeAtmosphereNow==int(doom_episode::Profile::Starport);
     const doom_episode::Sandstorm sand=doom_episode::starportStorm(
         starport?leveltime:-1,TICRATE,weatherSeed^0x53b7a41du);
-    starportDustNow=sand.intensity*(dynamic?1.f-.75f*std::max(front.rain,wetNow):1.f);
+    starportDustNow=rainNow>rainfx::rainThreshold?0.f:sand.intensity*(dynamic?1.f-.75f*wetNow:1.f);
     starportGustNow=sand.gust;
     const doom_episode::CityAir cityAir=doom_episode::burningCity(
         episodeAtmosphereNow==int(doom_episode::Profile::BurningCity)?leveltime:-1,
@@ -595,7 +595,7 @@ void watchWeather() {
     const doom_episode::BloodWeather bloodAir=doom_episode::bloodHellWeather(
         episodeAtmosphereNow==int(doom_episode::Profile::BloodHell)?leveltime:-1,
         TICRATE,weatherSeed^0x426eb7d3u);
-    citySmokeNow=cityAir.intensity;
+    citySmokeNow=rainNow>rainfx::rainThreshold?0.f:cityAir.intensity;
     bloodHellMistNow=bloodAir.intensity;
 
     // Weather dims only the direct global sun. Keep the strongest active
@@ -959,10 +959,10 @@ void visualRainHeading(float &x,float &y) {
 }
 
 void buildOutdoorWind(const Uniforms &camera) {
-    if(!settings.outdoorWind||camera.effects[2]!=0||seamCells.empty()||levelSerial!=r_levelserial)return;
+    if(!settings.outdoorWind||camera.effects[2]!=0||seamCells.empty()||levelSerial!=r_levelserial||rainNow>rainfx::rainThreshold)return;
     constexpr float cell=64,reach=448,life=2.4f;
     float now=gameSeconds(),wx,wy;visualRainHeading(wx,wy);
-    float density=std::clamp(settings.outdoorWindDensity,.25f,2.f)*.38f*(1-.85f*std::clamp(rainNow,0.f,1.f));
+    float density=std::clamp(settings.outdoorWindDensity,.25f,2.f)*.38f;
     int cx=int(std::floor(camera.eye[0]/cell)),cy=int(std::floor(camera.eye[1]/cell)),count=0;
     for(int gy=cy-8;gy<=cy+8&&count<128;++gy)for(int gx=cx-8;gx<=cx+8&&count<128;++gx){
         uint32_t seed=levelWeatherSeed()^0x871ab9u;
@@ -1405,7 +1405,7 @@ void drawOpeningParticles(const Uniforms &camera,float now,const rainfx::DetailB
     const auto &portals=rainPortals();
     const bool sand=settings.episodeAtmosphere&&
         episodeAtmosphereNow==int(doom_episode::Profile::Starport)&&starportDustNow>.01f;
-    const float dry=1.f-rainfx::unit(settings.weather?rainNow*1.5f:0.f);
+    const float dry=rainNow>rainfx::rainThreshold?0.f:1.f;
     const float dust=settings.outdoorWind?dry*std::min(1.f,settings.outdoorWindDensity*.65f):0.f;
     float wx=rainWind[0],wy=rainWind[1];
     if(!sand)visualRainHeading(wx,wy);
@@ -1739,7 +1739,7 @@ static void buildDeimosAtmosphere(const Uniforms &camera) {
 // and bounded. A swept open-sky check rejects particles crossing an indoor
 // sector. Near dust and larger gust flecks share the same moving wind field.
 static void buildStarportAtmosphere(const Uniforms &camera) {
-    if(camera.effects[2]!=0||levelSerial!=r_levelserial||seamCells.empty())return;
+    if(camera.effects[2]!=0||levelSerial!=r_levelserial||seamCells.empty()||rainNow>rainfx::rainThreshold)return;
     constexpr float cell=35.f,reach=480.f;
     const int density=std::clamp(settings.episodeParticles,0,2);
     const int fineCap=doom_episode::sandBudget(density);
@@ -1828,7 +1828,7 @@ static void buildStarportAtmosphere(const Uniforms &camera) {
 // Maximum at High: 40 wisps + 56 ash = 96 quads.
 // Renderer order: buildImpacts clears effectBatches BEFORE this function. 
 static void buildBurningCityAtmosphere(const Uniforms &camera) {
-    if(camera.effects[2]!=0||levelSerial!=r_levelserial||seamCells.empty())return;
+    if(camera.effects[2]!=0||levelSerial!=r_levelserial||seamCells.empty()||rainNow>rainfx::rainThreshold)return;
     constexpr float cell=38.f,reach=490.f;
     const int density=std::clamp(settings.episodeParticles,0,2);
     const int smokeCap=doom_episode::citySmokeBudget(density);

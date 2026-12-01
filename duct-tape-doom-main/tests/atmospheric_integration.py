@@ -16,6 +16,7 @@ def function(file,signature):
 source='''#include "platform/lighting_model.h"
 #include "platform/atmospheric_cycle.h"
 #include "platform/sky_cycle_rules.h"
+#include "platform/sky_polish_rules.h"
 #include "platform/atmospheric_skylight.h"
 #include <vector>
 #include <cstdio>
@@ -69,7 +70,23 @@ int main(){unsigned count=0;
      }
    }
  }
- std::printf("%u production ambient/transmission combinations passed\\n",count);
+ unsigned lunar=0;
+ for(int model=0;model<3;++model)for(int env=1;env<8;++env)for(int r=0;r<=10;++r){
+   settings.sun=1;settings.model=model;cycleReference=true;activeCelestial=doom_cycle::hell(doom_cycle::Environment(env))?CelestialSource::Eclipse:CelestialSource::Sun;
+   cycleEnvironment=doom_cycle::Environment(env);activeSolarVariant=doom_cycle::automaticClouds(cycleEnvironment)?1:0;weatherActive=true;dynamicCloudNow=r/10.f;fairCloudNow=0;rainNow=r/10.f;stormCurtainNow=0;sunWeatherFactor=.35f+.065f*r;
+   const float reference=lighting(sectors,false,true,false), indoor=lighting(sectors+1,false,true,true);
+   for(int hour=0;hour<24;++hour){
+     cycleFrame=doom_cycle::evaluate(true,cycleEnvironment,hour*3600.,model);
+     doom_cycle::applyMoon(cycleFrame,cycleEnvironment,true);
+     check(near(lighting(sectors,false,true,false),reference));
+     check(near(lighting(sectors+1,false,true,true),indoor));
+     const float expected=celestialBeamTransmission(sunWeatherFactor,activeCelestial==CelestialSource::Sun,doom_cycle::coverage(dynamicCloudNow,rainNow,stormCurtainNow))*cycleFrame.energy;
+     check(near(liveCelestialTransmission(),expected));
+     if(hour==0&&!doom_cycle::hell(cycleEnvironment)&&r==0)check(near(liveCelestialTransmission(),.35f*.28f));
+     ++lunar;
+   }
+ }
+ std::printf("%u production ambient/transmission combinations; %u lunar combinations passed\\n",count,lunar);
 }
 '''
 with tempfile.TemporaryDirectory() as d:

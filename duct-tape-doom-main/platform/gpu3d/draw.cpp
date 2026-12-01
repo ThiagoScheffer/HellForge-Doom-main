@@ -3,6 +3,7 @@
 #include "internal.h"
 #include "../scene3d/footprint_rules.h"
 #include "../optical_bloom.h"
+#include "../sky_polish_rules.h"
 #include "../scene3d/sky_atmosphere.h"
 #include "../scene3d/sky_effects.h"
 #include "../shaders/living_surfaces.h"
@@ -344,10 +345,11 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
         legacy[4]=(float)clouds;
         legacy[5]=deep?1.0f:0.0f;
         legacy[6]=activeCelestial==CelestialSource::BloodEclipse?1.f:0.f;
-        // Positive marks a lunar disc; negative carries eclipse corona
+        // 1 is manual moon; 2+share is cycle moon. Negative carries eclipse corona
         // transmission. Slot 7 was std140 padding, not a new uniform block.
+        const float lunarShare=atmosphericMoonShare();
         legacy[7]=eclipse?-std::clamp(sunWeatherFactor,0.35f,1.f):
-            settings.sun&&activeCelestial==CelestialSource::Moon?1.f:0.f;
+            settings.sun&&activeCelestial==CelestialSource::Moon?1.f:doom_cycle::encodeCycleMoon(lunarShare);
         if(depthScene||atmosphere)std::copy(skyDepthOrigin.begin(),skyDepthOrigin.end(),legacy+8);
         if(depthScene) {
             legacy[11]=depthScene->firstRow;
@@ -386,6 +388,13 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
                 blend(uniforms.middle,dusk.cloudMiddle,dusk.farOpacity);
                 blend(uniforms.light,dusk.cloudLight,dusk.windSpeed);
             }
+            if(artwork==SkyArtwork::BurningCity&&atmosphericRainActive()) {
+                auto rainTint=[](auto &layer) {
+                    const float luma=.299f*layer[0]+.587f*layer[1]+.114f*layer[2];
+                    layer[0]=luma*.88f;layer[1]=luma*.98f;layer[2]=luma*1.10f;
+                };
+                rainTint(uniforms.dark);rainTint(uniforms.middle);rainTint(uniforms.light);
+            }
             uniforms.projection={atmosphere->nearAltitude,atmosphere->nearScale,atmosphere->farScale,atmosphere->paintedSky};
             uniforms.wind={skyAtmosphereHeading[0],skyAtmosphereHeading[1],atmosphere->horizonFade,atmosphere->sceneryHaze};
             if(depthScene)uniforms.scenery={depthScene->farRadius,depthScene->farFirstRow,
@@ -393,8 +402,9 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
                                                depthScene->terrainExtinction:depthScene->backdropOpacity};
             if(paintedScenery)uniforms.scenery={0,paintedScenery->firstRow,0,1};
         }
-        if(depthScene&&depthScene->mist)uniforms.fireSmoke=*depthScene->mist;
-        else if(settings.skyFireSmoke&&(deep||atmosphere)) {
+        const bool suppressCityFire=artwork==SkyArtwork::BurningCity&&atmosphericRainActive();
+        if(!suppressCityFire&&depthScene&&depthScene->mist)uniforms.fireSmoke=*depthScene->mist;
+        else if(!suppressCityFire&&settings.skyFireSmoke&&(deep||atmosphere)) {
             if(const auto *effects=skyFireSmokeData(skyArt,uniforms.scenery[0]>0.f)) {
                 uniforms.fireSmoke=*effects;
                 std::copy(skyDepthOrigin.begin(),skyDepthOrigin.end(),legacy+8);

@@ -40,4 +40,5 @@ void Ambience_ShowGlass(int shown);
    openings to it, as the wind is, whether or not the game has wind, and
    tapping on the whole panes of windows looking out under it. */
 void Ambience_Rain(float amount);
+void Ambience_DynamicWind(int enabled);
 #endif

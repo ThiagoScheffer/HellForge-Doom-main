@@ -524,6 +524,20 @@ lostsoul should not drop blood when being hit - its made of bones and fire.
 spectro: no need for gibs or gore and blood - its invisible - no wasting resource on it.
 
 
+current wounds affect all monster body parts.
+1: check if is possible to wounds avoid fx to monsters face and head - since it affect visually but not really on monsters actions.
+2: a monster after is dead we can clean from memory the wounds, it is not needed and it is affecting the corpse_decomposition effect.
+
+
+for monster decays corpseDecomposition: after a time a body becomes coreless and rotten -  later on it can turn into 2 types of decomposed flesh - with brownish and greenish pixel like putrid  reusing these sprites (POL5A0 for small imps and pinky demons)    ( BRS1A0 for zombieman, shotgunguy human types that support decomposition (fallback use - POL5A0 ))
+
+
+
+can we remove infinte tall code from doom? so we can pass over monsters ?
+
+Can we adapt custom level - lights textures to auto emissive lighting? based on the texture? example: a custom wad have a light on a window that game dont know, but it recognize it by name or some stable way so it can lit on and light the ambient.
+
+
 
 
 

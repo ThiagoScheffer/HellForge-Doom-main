@@ -38,7 +38,7 @@ inline std::pair<const char*,const char*> settingLocation(const Option &o,const 
     if(!strcmp(tab,"Gameplay"))return {"Gameplay",!strcmp(section,"Balance")?"Balance":settingIs(k,{"key_arena","arena_radius"})?"Arenas":"Weapons"};
     if(!strcmp(tab,"ENCOUNTER DIRECTOR"))return {"ENCOUNTER DIRECTOR","Overview"};
     if(!strncmp(tab,"ED ",3))return {"ENCOUNTER DIRECTOR",tab+3};
-    if(settingIs(k,{"outdoor_wind","outdoor_wind_density"}))return {"Atmosphere","Particles"};
+    if(settingIs(k,{"outdoor_wind","outdoor_wind_density"}))return {"Atmosphere","Air & particles"};
     if(!strcmp(tab,"Environment"))return {"Destruction",!strcmp(section,"Blasts and rubble")?"Debris":"Effects"};
     if(!strcmp(tab,"Effects")||!strcmp(tab,"Destruction")||!strcmp(tab,"Combat")) {
         if(!strcmp(section,"Destruction and doors"))return {"Destruction",settingIs(k,{"door_blowout","key_door_shield","switch_door_shield","breach_doors","door_sparks"})?"Doors":"Surfaces"};
@@ -65,13 +65,16 @@ inline std::pair<const char*,const char*> settingLocation(const Option &o,const 
     if(!strcmp(k,"weapon_lighting"))return {"Lighting","Flashlight"};
     if(settingIs(k,{"reactive_decorations","destructible_organic_decorations","destructible_light_fixtures"}))
         return {"World detail","Decorations"};
-    if(settingIs(k,{"optical_bloom","optical_bloom_intensity","celestial_glare","eye_adaptation"}))return {"Lighting","Optical effects"};
+    if(settingIs(k,{"atmospheric_clock","atmospheric_cycle_minutes","doom2_sky_variant","moonlight",
+                    "mars_sky","sun_disc","immersive_sky","doom2_deep_sky","hell_blood_eclipse","sky_fire_smoke","celestial_glare"}))return {"Atmosphere","Day & night / sky"};
+    if(settingIs(k,{"sun_shafts","sun_scatter","sky_light","sun_shadows","sun_cloud_shadows"}))return {"Lighting","Natural light"};
+    if(settingIs(k,{"optical_bloom","optical_bloom_intensity","eye_adaptation"}))return {"Lighting","Optical effects"};
+    if(settingIs(k,{"lighting_model","baked_lights","bounce_light","bounce_tint","baked_occlusion","decoration_shadows","texel_lighting","dim_lit_rooms","unlit_darkening"}))return {"Lighting","Global illumination"};
     if(!strcmp(k,"emissive"))return {"Lighting","Live"};
     if(!strcmp(tab,"Textures"))return {"World detail",!strcmp(section,"Filtering")?"Filtering":!strcmp(section,"Selected Texture Immersion")?"Living":!strcmp(section,"Glow")?"Screens":settingIs(k,{"window_glass","progressive_glass","glass_reflections"})?"Glass":"Surfaces"};
     if(!strcmp(tab,"Lighting")) {
-        if(settingIs(k,{"window_light","window_strength"}))return {"Lighting","Windows"};
-        if(settingIs(k,{"sun_shadows","moonlight","sun_cloud_shadows","sky_light","doom2_sky_variant","bounce_light","bounce_tint","baked_occlusion"}))return {"Lighting","Daylight / sky"};
-        return {"Lighting",!strcmp(section,"Flashlight and shadows")?"Flashlight":!strcmp(section,"Live light")?"Live":"Baked"};
+        if(settingIs(k,{"window_light","window_strength"}))return {"Lighting","Natural light"};
+        return {"Lighting",!strcmp(section,"Flashlight and shadows")?"Flashlight":!strcmp(section,"Live light")?"Live":"Global illumination"};
     }
     if(settingIs(k,{"environmental_footprints","footprint_water","footprint_blood",
                     "footprint_mud","footprint_persistence"}))return {"Atmosphere","Footprints"};
@@ -79,13 +82,14 @@ inline std::pair<const char*,const char*> settingLocation(const Option &o,const 
     if(!strcmp(tab,"Atmosphere")) {
         if(!strcmp(section,"Liquids"))return {"World detail",!strncmp(k,"caustics_",9)||!strcmp(k,"ceiling_caustics")?"Caustics":"Liquids"};
         if(!strcmp(k,"storm_volume"))return {"Audio","World"};
-        if(settingIs(k,{"fog","deimos_fog"}))return {"Atmosphere","Fog"};
-        if(settingIs(k,{"dust_motes","embers","heat_haze","episode_particles"}))return {"Atmosphere","Particles"};
+        if(settingIs(k,{"fog","deimos_fog"}))return {"Atmosphere","Air & particles"};
+        if(settingIs(k,{"dust_motes","embers","heat_haze","episode_particles"}))return {"Atmosphere","Air & particles"};
         if(settingIs(k,{"authored_episodes","episode_atmosphere","episode_lightning","inferno_tree_strikes"}))return {"Atmosphere","Episodes"};
         if(!strcmp(section,"Decoration Immersion"))return {"Atmosphere","Decorations"};
         if(settingIs(k,{"worn_plates","window_streaks"}))return {"World detail","Surfaces"};
-        return {"Atmosphere",!strcmp(section,"Air")?"Sky":"Weather"};
+        return {"Atmosphere",!strcmp(section,"Air")?"Air & particles":"Weather"};
     }
+    if(settingIs(k,{"ambience","ambience_amount","dynamic_wind_ambience","hidden_machinery","alternative_computer_sounds"}))return {"Audio","Ambience"};
     if(!strcmp(tab,"Sound"))return {"Audio",!strcmp(section,"Music")||!strcmp(section,"Effects")?"Output":!strcmp(section,"Made-up sounds")?"World":!strcmp(k,"near_miss_sounds")?"Weapons":"Rooms"};
     return {tab,section}; // Future options remain reachable without a key whitelist.
 }
@@ -102,9 +106,9 @@ inline std::vector<OptionTab> settingsLayout(std::vector<OptionTab> source) {
         {"ENCOUNTER DIRECTOR",{},{{"Overview",{}},{"Monsters",{}},{"Reinforcements",{}},{"Items",{}},{"Population",{}},{"Advanced",{}}}},
         {"Destruction",{},{{"Surfaces",{}},{"Doors",{}},{"Collapses",{}},{"Debris",{}},{"Lights",{}},{"Effects",{}}}},
         {"World detail",{},{{"Filtering",{}},{"Surfaces",{}},{"Glass",{}},{"Living",{}},{"Screens",{}},{"Liquids",{}},{"Caustics",{}},{"Decorations",{}}}},
-        {"Lighting",{},{{"Baked",{}},{"Windows",{}},{"Sun / sky",{}},{"Live",{}},{"Flashlight",{}},{"Optical effects",{}}}},
-        {"Atmosphere",{},{{"Sky",{}},{"Fog",{}},{"Weather",{}},{"Particles",{}},{"Episodes",{}},{"Decorations",{}},{"Footprints",{}}}},
-        {"Audio",{},{{"Output",{}},{"Weapons",{}},{"World",{}},{"Rooms",{}}}},
+        {"Lighting",{},{{"Global illumination",{}},{"Natural light",{}},{"Live",{}},{"Flashlight",{}},{"Optical effects",{}}}},
+        {"Atmosphere",{},{{"Day & night / sky",{}},{"Weather",{}},{"Air & particles",{}},{"Episodes",{}},{"Decorations",{}},{"Footprints",{}}}},
+        {"Audio",{},{{"Output",{}},{"Ambience",{}},{"Weapons",{}},{"World",{}},{"Rooms",{}}}},
         {"Mods",{},{{"Enable",{}},{"Voxels",{}},{"Smoke",{}},{"Weapons",{}},{"Gloves",{}}}},
         {"Performance",{},{{"Lights",{}},{"Monsters",{}},{"Visibility",{}},{"Diagnostics",{}}}}
     };
@@ -115,10 +119,23 @@ inline std::vector<OptionTab> settingsLayout(std::vector<OptionTab> source) {
         auto &pages=category->pages;
         auto page=std::find_if(pages.begin(),pages.end(),[&](const OptionTab &t){return !strcmp(t.title,location.second);});
         if(page==pages.end()){pages.push_back({location.second,{}});page=pages.end()-1;}
-        const char *heading=!strcmp(section.title,"Combat")?page->title:section.title;
+        const bool consolidated=settingIs(category->title,{"Lighting","Atmosphere"})||
+            (!strcmp(category->title,"Audio")&&!strcmp(page->title,"Ambience"));
+        const char *heading=consolidated||!strcmp(section.title,"Combat")?page->title:section.title;
         if(page->sections.empty()||strcmp(page->sections.back().title,heading))page->sections.push_back({heading,{}});
         page->sections.back().options.push_back(std::move(option));
     }
+    for(auto &tab:result)if(!strcmp(tab.title,"Atmosphere"))for(auto &page:tab.pages)
+        if(!strcmp(page.title,"Day & night / sky"))for(auto &section:page.sections) {
+            auto rank=[](const Option &o) {
+                const char *k=o.key?o.key:"";
+                const char *order[]={"atmospheric_clock","atmospheric_cycle_minutes","moonlight","doom2_sky_variant",
+                    "immersive_sky","doom2_deep_sky","sun_disc","mars_sky","hell_blood_eclipse","celestial_glare","sky_fire_smoke"};
+                for(int i=0;i<int(sizeof(order)/sizeof(order[0]));++i)if(!strcmp(k,order[i]))return i;
+                return 100;
+            };
+            std::stable_sort(section.options.begin(),section.options.end(),[&](const Option &a,const Option &b){return rank(a)<rank(b);});
+        }
     for(auto &tab:result)tab.pages.erase(std::remove_if(tab.pages.begin(),tab.pages.end(),[](const OptionTab &p){return p.sections.empty();}),tab.pages.end());
     result.erase(std::remove_if(result.begin(),result.end(),[](const OptionTab &t){return t.pages.empty();}),result.end());
     return result;

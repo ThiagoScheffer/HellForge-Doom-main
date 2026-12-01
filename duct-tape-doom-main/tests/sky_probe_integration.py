@@ -12,6 +12,7 @@ def func(file,signature):
  raise RuntimeError(signature)
 s=r'''
 #include "platform/sky_cycle_rules.h"
+#include "platform/sky_polish_rules.h"
 #include "platform/atmospheric_skylight.h"
 #include <cstdio>
 #include <cstdlib>
@@ -46,7 +47,7 @@ int main(){unsigned gates=0;
   cycleReference=enabled;cycleFrame=doom_cycle::evaluate(enabled,E(e),hour*3600.,0);
   settings.marsSky=1;settings.sun=sun;settings.moonlight=moon;storm=0;
   check(automaticCloudSky(sky)==(enabled&&e==art&&doom_cycle::automaticClouds(E(e))));
-  auto m=marsSkyOptics(sky);bool wanted=e==art&&(e==int(E::Phobos)||e==int(E::Deimos))&&sun&&!moon;
+  auto m=marsSkyOptics(sky);bool wanted=e==art&&(e==int(E::Phobos)||e==int(E::Deimos))&&sun&&(!moon||enabled);
   check((m[0]>0)==wanted);if(wanted){check(m[1]==1.f);storm=1;check(marsSkyOptics(sky)[1]==0);}
   ++gates;
  }

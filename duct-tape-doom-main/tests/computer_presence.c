@@ -17,6 +17,7 @@
     return 1; } } while (0)
 
 int numsectors = 2, gametic = 100, consoleplayer, skyflatnum = -1;
+int gameepisode = 1, gamemap = 1, leveltime;
 unsigned r_levelserial = 1;
 gamestate_t gamestate = GS_LEVEL;
 player_t players[MAXPLAYERS];

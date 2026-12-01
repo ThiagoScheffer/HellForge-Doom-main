@@ -13,6 +13,7 @@ extern "C" int Menu_BrandOpen(void);
 /* The scene's public state, its lifecycle and the per-frame entry points
    (prepareFrame), plus the backend-independent I_Render3D calls. */
 #include "internal.h"
+#include "../sky_polish_rules.h"
 #include "../performance_trace.h"
 #include "sky_atmosphere.h"
 #include "../audio/ambience_spots.h"
@@ -247,6 +248,7 @@ bool dynamicWeatherAllowed() {
     return settings.weather==3&&atmosphericSessionAllowed()&&doom_cycle::livingWeather(cycleEnvironment);
 }
 bool atmosphericOpticsActive() {return cycleFrame.active||dynamicWeatherAllowed();}
+bool atmosphericRainActive() {return settings.weather&&rainNow>.01f;}
 float atmosphericCloudCoverage() {
     return std::max(dynamicWeatherAllowed()?dynamicCloudNow:0.f,fairCloudNow);
 }
@@ -256,17 +258,21 @@ bool automaticCloudSky(const Image &sky) {
         atmosphericEnvironment(sky)==cycleEnvironment&&settings.doom2DeepSky&&settings.immersiveSky;
 }
 float atmosphericTwilight(const Image &sky) {
-    if(automaticCloudSky(sky))return doom_cycle::twilight(cycleFrame)*(1.f-liveStormCoverage());
+    if(automaticCloudSky(sky))return doom_cycle::duskStyle(cycleFrame)*(1.f-liveStormCoverage());
     return brownSkyVariantFor(sky)==2?1.f:0.f;
 }
 std::array<float,3> marsSkyOptics(const Image &sky) {
     const auto e=atmosphericEnvironment(sky);
-    if(!settings.marsSky||!settings.sun||!settings.sunDisc||settings.moonlight||
+    if(!settings.marsSky||!settings.sun||!settings.sunDisc||(settings.moonlight&&!cycleReference)||
        activeCelestial!=CelestialSource::Sun||e!=atmosphericEnvironment(wallImage(skytexture)))return {};
     const float radius=doom_cycle::marsAngularRadius(e);
     if(radius<=0.f)return {};
     const float visible=1.f-doom_cycle::smooth((liveStormCoverage()-.35f)/.55f);
     return {radius,visible,cycleFrame.active?cycleFrame.day:.85f};
+}
+float atmosphericMoonShare() {
+    if(!cycleFrame.active||activeCelestial!=CelestialSource::Sun)return 0.f;
+    return doom_cycle::discMix(cycleFrame.day,sunGlow,doom_cycle::lunarWeight(cycleFrame,cycleEnvironment,settings.moonlight!=0)).moonShare;
 }
 float atmosphericNightStars(const Image &sky) {
     if(!cycleFrame.active||cycleFrame.day>=.12f||!doom_cycle::livingWeather(cycleEnvironment))return 0.f;
@@ -278,12 +284,12 @@ float atmosphericNightStars(const Image &sky) {
 }
 static void refreshCycleReference() {
     cycleEnvironment=atmosphericEnvironment(wallImage(skytexture));
-    // Explicit moonlight remains a user override. Hell uses the existing
-    // eclipse only in its supported immersive sky mode.
+    // In cycle mode moonlight is a nighttime phase, not a bake override.
+    // Hell keeps its existing eclipse source.
     const bool hell=doom_cycle::hell(cycleEnvironment);
     const int mode=resolvedSkyMode(settings.immersiveSky,gamemode==commercial,gameepisode,gamemap);
     const bool next=atmosphericSessionAllowed()&&settings.atmosphericClock!=0&&settings.sun&&
-        !settings.moonlight&&cycleEnvironment!=doom_cycle::Environment::Unknown&&(!hell||mode==4);
+        cycleEnvironment!=doom_cycle::Environment::Unknown&&(!hell||mode==4);
     if(next!=cycleReference) {
         finishRelight();cycleReference=next;
         sunBaked=false;lightBakeKey=-1;bounceKey=-1;ambientKey=-1;
@@ -315,6 +321,7 @@ static void updateCycleFrame() {
         second=localClock.phase;
     }
     cycleFrame=doom_cycle::evaluate(mode!=0,cycleEnvironment,second,effectiveLightingModel(settings));
+    doom_cycle::applyMoon(cycleFrame,cycleEnvironment,settings.moonlight!=0);
     if(fairCloudLevel!=r_levelserial) {
         fairCloudLevel=r_levelserial;
         fairCloudSeed=doom_cycle::hash(uint32_t(SDL_GetTicksNS())^r_levelserial);
@@ -621,6 +628,7 @@ void applySettings() {
     I_SetSoundOptions(settings.roomAcoustics,settings.reverbAmount,settings.muffleWalls,settings.muffleDistance,settings.naturalFalloff);
     I_SetSfxPlayback(settings.sfxResampling,settings.sfxTreble);
     I_SetMadeSounds(settings.madeImpacts,settings.glassSound,settings.ambience,settings.ambienceAmount,settings.footsteps);
+    I_AmbienceDynamicWind(settings.dynamicWindAmbience);
     I_SetAlternativeComputerSounds(settings.alternativeComputerSounds);
     I_SetAtmosphereExtras(settings.hiddenMachinery,settings.adjacentReverb);
     I_AmbienceShowGlass(settings.accelerated&&settings.windowGlass);
@@ -1059,6 +1067,10 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         // direct-sun terms. The underlying bake remains clear-weather data.
         camera.sun[3]=sun?sunLevel*beamWeather:0;
         camera.fx2[2]=sunYaw;camera.fx2[3]=sun&&settings.sunDisc?sunGlow*beamWeather:0;
+        if(sun&&settings.sunDisc&&cycleFrame.active&&activeCelestial==CelestialSource::Sun&&settings.moonlight) {
+            const auto disc=doom_cycle::discMix(cycleFrame.day,sunGlow,doom_cycle::lunarWeight(cycleFrame,cycleEnvironment,true));
+            camera.fx2[3]=cycleFrame.energy>0.f?disc.gain*beamWeather/cycleFrame.energy:0.f;
+        }
         // outdoor: weather-scaled shade/gain, sky color share, and canonical elevation.
         // A negative sky-share marks the master daylight switch OFF without
         // changing the 400-byte Camera uniform or adding a descriptor.
