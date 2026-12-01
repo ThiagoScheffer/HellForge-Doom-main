@@ -157,11 +157,19 @@ void bakeSun() {
     sunYaw=yaw;sunGlow=glow*glow*(3-2*glow)*daylight; // no sun in a night sky
     if(activeCelestial==CelestialSource::Moon)sunGlow=0.95f;
     else if(isEclipse(activeCelestial))sunGlow=0; // The existing corona is the visible source.
-    else if(!levelMood().sun)sunGlow=0;
-    const bool celestialEnabled=activeCelestial!=CelestialSource::Sun||levelMood().sun;
+    else if(!levelMood().sun&&!activeSolarVariant)sunGlow=0;
+    // A selected Phobos Clear/Dusk profile is an explicit daylight override.
+    // The selector retains the authored sun flag for all other skies.
+    const bool celestialEnabled=activeCelestial!=CelestialSource::Sun||levelMood().sun||activeSolarVariant!=0;
     sunGlow*=std::sqrt(celestialDaylightScale);
     // Apparent sunset radiance is not the same as incident world energy.
     if(celestialEnabled&&activeSolarVariant==2)sunGlow=1.f;
+    if(celestialEnabled&&activeSolarVariant==1&&gamemode!=commercial&&gameepisode==1&&
+       sky.skyArtwork==SkyArtwork::ColdMountains)sunGlow=std::max(sunGlow,.80f);
+    if(devparm&&gamemode!=commercial&&gameepisode==1)
+        fprintf(stderr,"Phobos sky: artwork=%d fingerprint=%016llx requested=%d effective=%d authoredSun=%d deep=%d mode=%d moon=%d rain=%.2f curtain=%.2f\n",
+            int(sky.skyArtwork),(unsigned long long)sky.skyFingerprint,settings.doom2SkyVariant,
+            activeSolarVariant,levelMood().sun,settings.doom2DeepSky,skyMode,settings.moonlight,rainNow,stormCurtainNow);
     const float celestialLevel=celestialEnabled?level*profile.energy*celestialDaylightScale:0.f;
     const float direction[3]={std::cos(yaw)*std::cos(elevation),std::sin(yaw)*std::cos(elevation),std::sin(elevation)};
     float sunLength=std::hypot(direction[0],direction[1]),sunX=direction[0]/sunLength,sunY=direction[1]/sunLength;

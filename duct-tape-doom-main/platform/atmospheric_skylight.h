@@ -38,6 +38,16 @@ inline constexpr float celestialBeamTransmission(float weather,bool variantSolar
 inline constexpr bool atmosphericPresetEligible(bool commercial,bool mountains,bool orange,bool brown) {
     return commercial?brown:(mountains||orange);
 }
+// An explicit stock Phobos preset overrides the authored sun-hidden flag.
+// The original cloudy option and all other authored skies keep their rules.
+// A validated shaped terrain profile is sufficient even if the independent
+// painted scenery profile was rejected. Both paths use the same selection.
+inline constexpr int selectCloudSkyPreset(int requested,bool eligible,bool deepSky,int skyMode,
+    bool moonlight,bool authoredSun,bool phobos,bool paintedValid,bool terrainValid) {
+    if(!eligible||!deepSky||skyMode<2||moonlight||(!authoredSun&&!phobos)||
+       !(paintedValid||(phobos&&terrainValid)))return 0;
+    return std::clamp(requested,0,2);
+}
 // Same rain/curtain input is used by the visible Clear-sky preset. A gradual
 // return to the original cloud field avoids clear-blue skies in heavy rain.
 inline constexpr float brownClearStorm(float rain,float curtain) {

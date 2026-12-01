@@ -149,12 +149,26 @@ bool cloudPresetArtwork(const Image &sky) {
         sky.skyArtwork==SkyArtwork::ColdMountains,sky.skyArtwork==SkyArtwork::OrangeClouds,
         sky.skyArtwork==SkyArtwork::BrownClouds);
 }
+// Defined after sky_depth_terrain.inc. Preparation never selects a preset,
+// so calling it before the sun bake cannot recurse through loadSkyDepth().
+static SkyAtmosphereCacheEntry *prepareSkyTerrain(const Image &sky);
 int brownSkyVariantFor(const Image &sky) {
-    if(!cloudPresetArtwork(sky)||!settings.doom2DeepSky||settings.moonlight||!levelMood().sun||
-       resolvedSkyMode(settings.immersiveSky,gamemode==commercial,gameepisode,gamemap)<2)return 0;
+    const bool eligible=cloudPresetArtwork(sky);
+    const int mode=resolvedSkyMode(settings.immersiveSky,gamemode==commercial,gameepisode,gamemap);
+    const bool phobos=eligible&&gamemode!=commercial&&gameepisode==1&&sky.skyArtwork==SkyArtwork::ColdMountains;
+    const bool authoredSun=levelMood().sun!=0;
+    if(!eligible||!settings.doom2DeepSky||mode<2||settings.moonlight||
+       (!authoredSun&&!phobos)||settings.doom2SkyVariant<=0)return 0;
+    // When Deep sky was enabled after the texture was first loaded, terrain
+    // may not exist yet. Prepare it before resolving the bake's direction.
+    const auto *terrain=phobos?prepareSkyTerrain(sky):nullptr;
+    const bool terrainValid=terrain&&terrain->terrain.scene.atlas&&
+        terrain->terrainAtmosphere.kind==SkyAtmosphereKind::DoomMountains;
     const auto cached=skyAtmosphereCache.find(sky.skyFingerprint);
-    if(cached==skyAtmosphereCache.end()||!supportsCloudSkyPreset(cached->second.profile.kind))return 0;
-    return std::clamp(settings.doom2SkyVariant,0,2);
+    const bool paintedValid=cached!=skyAtmosphereCache.end()&&
+        cached->second.profile.kind==atmosphereKind(sky)&&supportsCloudSkyPreset(cached->second.profile.kind);
+    return selectCloudSkyPreset(settings.doom2SkyVariant,eligible,settings.doom2DeepSky!=0,mode,
+        settings.moonlight!=0,authoredSun,phobos,paintedValid,terrainValid);
 }
 
 const SkyAtmosphereProfile *skyAtmosphereProfile(const Image &sky) {
@@ -351,32 +365,38 @@ static std::vector<byte> buildDeepSky(const Image &sky,const byte *palette,const
     return layers;
 }
 
+// Build the terrain atlas and its variant profiles once, independently of
+// the painted profile's validity. The cache node keeps all pointers stable.
+static SkyAtmosphereCacheEntry *prepareSkyTerrain(const Image &sky) {
+    const auto *profile=skyTerrainProfile(sky);
+    if(!profile)return nullptr;
+    auto &entry=skyAtmosphereCache.try_emplace(sky.skyFingerprint).first->second;
+    if(!entry.terrain.attempted) {
+        entry.terrain.attempted=true;
+        const auto *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
+        entry.terrain.scene=buildSkyTerrain(sky,palette,*profile,entry.terrainAtmosphere);
+        if(entry.terrain.scene.atlas)
+            for(int variant=1;variant<=2;++variant)for(int bin=0;bin<=16;++bin)
+                entry.terrainVariants[variant-1][bin]=brownSkyAtmosphere(entry.terrainAtmosphere,variant,float(bin)/16.f);
+        if(!entry.terrain.scene.atlas&&devparm)
+            fprintf(stderr,"Sky terrain: %016llx rejected; using painted SKY1.\n",
+                    (unsigned long long)sky.skyFingerprint);
+    }
+    return &entry;
+}
+
 static const SkyDepthCacheEntry &loadSkyDepth(const Image &sky) {
     static const SkyDepthCacheEntry invalid{};
     if(sky.skyPalette!=stockSkyPalette)return invalid;
-    if(const auto *profile=skyTerrainProfile(sky)) {
-        const auto found=skyAtmosphereCache.find(sky.skyFingerprint);
-        if(found==skyAtmosphereCache.end())return invalid;
-        auto &entry=found->second;
-        if(!entry.terrain.attempted) {
-            entry.terrain.attempted=true;
-            const auto *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
-            entry.terrain.scene=buildSkyTerrain(sky,palette,*profile,entry.terrainAtmosphere);
-            if(entry.terrain.scene.atlas)
-                for(int variant=1;variant<=2;++variant)for(int bin=0;bin<=16;++bin)
-                    entry.terrainVariants[variant-1][bin]=brownSkyAtmosphere(entry.terrainAtmosphere,variant,float(bin)/16.f);
-            if(!entry.terrain.scene.atlas&&devparm)
-                fprintf(stderr,"Sky terrain: %016llx rejected; using painted SKY1.\n",
-                        (unsigned long long)sky.skyFingerprint);
-        }
-        if(entry.terrain.scene.atlas) {
-            // The backend uses scene.atmosphere for shaped SKY1 terrain. Swap
-            // only its stable profile pointer, never regenerate the terrain.
+    if(auto *entry=prepareSkyTerrain(sky)) {
+        if(entry->terrain.scene.atlas) {
+            // Same effective preset as the world-light bake, including when
+            // the painted profile failed but the shaped terrain succeeded.
             const int variant=brownSkyVariantFor(sky);
             const int bin=brownSkyWeatherBin(brownClearStorm(rainNow,stormCurtainNow));
-            entry.terrain.scene.atmosphere=variant?&entry.terrainVariants[variant-1][bin]:&entry.terrainAtmosphere;
+            entry->terrain.scene.atmosphere=variant?&entry->terrainVariants[variant-1][bin]:&entry->terrainAtmosphere;
         }
-        return entry.terrain;
+        return entry->terrain;
     }
     auto &cached=skyDepthCache[(size_t)sky.skyArtwork];
     if(cached.attempted)return cached;

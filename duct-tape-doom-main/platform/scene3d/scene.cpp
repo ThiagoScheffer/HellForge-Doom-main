@@ -966,7 +966,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         if(brownVariant==2)camera.mood[0]*=.82f;
         liveSkylight=atmosphericSkylight(skyFillKind(episodeAtmosphereNow,cloudyE1,brown,cloudyE4),activeCelestial,
             skyTint,brownVariant,weatherSun,deimosBlizzardNow,brownClearStorm(rainNow,stormCurtainNow),
-            levelMood().sun!=0,settings.sun!=0);
+            levelMood().sun!=0||brownVariant!=0,settings.sun!=0);
         for(int c=0;c<3;++c)camera.fx[1+c]=settings.sun?liveSkylight.tint[c]:skyTint[c];
         camera.fx2[1]=atmosphericSkyLevel();
         bakedLightsActive=settings.bakedLights&&lightBakeKey==lightBakeInputs();
