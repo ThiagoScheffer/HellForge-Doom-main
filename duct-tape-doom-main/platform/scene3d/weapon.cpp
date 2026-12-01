@@ -390,7 +390,7 @@ static void updateWeaponProbe(const Uniforms &camera,sector_t *sector) {
     const BakeSector &own=bakeMap.sectors[sector-sectors];
     eye[2]=std::clamp(eye[2],own.floor+1,std::max(own.floor+1,own.ceiling-1));
     bool glow=settings.emissive;
-    const float skyProbeLevel=settings.sun?skyLevel*celestialProfile(activeCelestial).ambient:0.0f;
+    const float skyProbeLevel=atmosphericSkyLevel();
     auto lit=[&](const std::array<float,3> &albedo,const Image *image,int at,const uint8_t *baked,const uint8_t *glass,const uint8_t *bounce,const uint8_t *solarBounce,float cloud,float out[3]) {
         float level=lighting(&sectors[at]),shown[3]={};
         if(baked&&bakedLightsActive) {for(int c=0;c<3;++c)shown[c]=baked[c]/255.0f*2;fillHeadroom(shown,level);}
@@ -406,8 +406,9 @@ static void updateWeaponProbe(const Uniforms &camera,sector_t *sector) {
             if(bounce)shown[c]+=decodeSolarTransmission(bounce[c])*camera.bake[1];
             if(solarBounce)shown[c]+=celestialBounceEnergy(solarBounce[c],camera.sun[c],camera.sun[3],cloud)*camera.bake[1];
         }
+        const float diffuse=bounce?atmosphericSurfaceFill(unpackSkyVisibility(bounce[3]),sectors[at].ceilingpic==skyflatnum):0.f;
         float cover=glow&&image&&image->emissionWeight>0?image->emissionCoverage:0;
-        for(int c=0;c<3;++c)out[c]=albedo[c]*(level+shown[c])*(1-cover)+(cover>0?image->emissionColor[c]*cover*0.9f:0);
+        for(int c=0;c<3;++c)out[c]=albedo[c]*(level+shown[c]+liveSkylight.tint[c]*diffuse)*(1-cover)+(cover>0?image->emissionColor[c]*cover*0.9f:0);
     };
     auto radiance=[&](const BakeHit &hit,float out[3]) {
         if(hit.kind==BakeHit::thing) {lit({0.4f,0.4f,0.4f},nullptr,hit.sector,nullptr,nullptr,nullptr,nullptr,1.0f,out);return;}
@@ -427,8 +428,8 @@ static void updateWeaponProbe(const Uniforms &camera,sector_t *sector) {
                 const size_t offset=4*((size_t)(strip.y+row)*atlasStride+strip.x+column);
                 baked=&wallBakeCells[offset];
                 if(solarGlassLayerActive)glass=&wallSolarGlassCells[offset];
+                bounce=&wallBakeCells[offset+4*atlasWidth];
                 if(camera.bake[1]>0) {
-                    bounce=&wallBakeCells[offset+4*atlasWidth];
                     if(!wallSolarGlassCells.empty()&&camera.sun[3]>0)solarBounce=&wallSolarGlassCells[offset+4*atlasWidth];
                 }
             }
@@ -447,8 +448,8 @@ static void updateWeaponProbe(const Uniforms &camera,sector_t *sector) {
             const size_t cells=(size_t)mapWidth*mapHeight;
             const size_t offset=4*(cell+(ceiling?cells:0));
             if(solarGlassLayerActive)glass=&flatSolarGlassCells[offset];
+            bounce=flatCell(ceiling?ceilingBounce:floorBounce,cell);
             if(camera.bake[1]>0) {
-                bounce=flatCell(ceiling?ceilingBounce:floorBounce,cell);
                 if(!flatSolarGlassCells.empty()&&camera.sun[3]>0)solarBounce=&flatSolarGlassCells[offset+8*cells];
             }
         }

@@ -329,7 +329,7 @@ void main() {
     }
     // Reflected celestial light is not a local lamp: keep it outside the
     // lamp overload budget, just like the direct global source.
-    if(mapped)directSun+=lit.solarBounce*c.bake.y*lit.occlusion;
+    if(mapped)directSun+=(lit.solarBounce*c.bake.y+c.fx.yzw*lit.skyFill)*lit.occlusion;
     // The weather pulse is signed so this opt-in stays independent of sky flashes.
     bool worldHaze=c.haze.w>0.0&&c.effects.z==0.0&&(vMode&MODE_SCREEN)==0u;
     bool stormSurface=c.weather.w>0.0&&c.effects.z==0.0&&(vMode&MODE_SCREEN)==0u;

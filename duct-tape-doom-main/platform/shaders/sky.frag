@@ -537,11 +537,11 @@ void main() {
     // the air read dry and volcanic; independent of rain and Immersive Sky.
     if(inferno) {
         float band=(1.0-smoothstep(-0.08,0.55,ray.z))*0.22;
-        color.rgb=mix(color.rgb,vec3(0.31,0.10,0.065),band);
+        color.rgb=mix(color.rgb,vec3(0.31,0.10,0.065)*min(c.mood.x,1.0),band);
     } else if(bloodHell&&!mountains) {
         // E3: a cold blood-grey horizon veil over the existing skull sky art.
         float band=(1.0-smoothstep(-.16,.80,ray.z))*.58;
-        color.rgb=mix(color.rgb,vec3(.31,.17,.23),band);
+        color.rgb=mix(color.rgb,vec3(.31,.17,.23)*min(c.mood.x,1.0),band);
     } else if(deimos) {
         // D2.1: a cold, opaque-looking whiteout over the far horizon.
         // c.haze.w is already gated by the user's Fog setting; this affects
@@ -550,7 +550,7 @@ void main() {
         // Match near-field frost visibility to the corresponding world-space
         // extinction: Heavy/Whiteout bleach the horizon, Light stays readable.
         float band=(1.0-smoothstep(-0.18,0.83,ray.z))*(0.11+0.80*snow);
-        vec3 frost=vec3(0.43,0.47,0.58);
+        vec3 frost=vec3(0.43,0.47,0.58)*min(c.mood.x,1.0);
         color.rgb=mix(color.rgb,frost,band);
         float bleach=(1.0-smoothstep(0.18,0.98,ray.z))*(0.06+0.27*snow);
         float gray=dot(color.rgb,vec3(0.299,0.587,0.114));

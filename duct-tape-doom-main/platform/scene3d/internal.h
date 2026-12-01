@@ -4,6 +4,7 @@
 #define DOOM_SCENE3D_INTERNAL_H
 #include "../shadow_lights.h"
 #include "../celestial_transmission.h"
+#include "../atmospheric_skylight.h"
 #include "../gore_giblets.h"
 #include "../pixel_surface_fx.h"
 #include <algorithm>
@@ -339,6 +340,12 @@ extern int bounceKey;
 extern int bakeThingsKey,ambientKey,flowKey;
 extern float skyLevel;
 extern std::array<float,3> skyTint;
+extern AtmosphericSkylight liveSkylight;
+extern float celestialDaylightScale,celestialCloudProjectionScale;
+int brownSkyVariantFor(const Image &sky);
+float atmosphericSkyLevel();
+float atmosphericSurfaceFill(float visibility,bool outdoor);
+std::array<float,3> atmosphericSkyAt(float x,float y,const sector_t *sector);
 int bounceInputs();
 bool bounceBakePending();
 bool refreshSkyLevel();
@@ -1186,7 +1193,7 @@ inline float hashUnit(int x,int y,uint32_t seed) {return (hash32((uint32_t)x*738
 inline float decalLift(float x,float y,const Uniforms &camera) {return 0.15f+std::hypot(x-camera.eye[0],y-camera.eye[1])*0.0004f;}
 // What flow was baked from: decoration shadows, and 2 with window light,
 // which brings the outdoor light in itself, so flow then skips sky sectors.
-inline int flowInputs() {return bakeThingsKey+(settings.windowLight&&settings.bakedLights?2:0);}
+inline int flowInputs() {return bakeThingsKey+((settings.windowLight||settings.skyLight)?2:0);}
 void fluidFiringSmoke(player_t*,int,float,float,float,float,float);
 } // namespace doom3d
 #endif

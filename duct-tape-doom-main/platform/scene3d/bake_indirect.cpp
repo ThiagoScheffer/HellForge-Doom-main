@@ -10,6 +10,43 @@ static unsigned bounceLightSerial=0;
 int bakeThingsKey=-1,ambientKey=-1,flowKey=-1;
 float skyLevel=0; // Typical sky-sector light; indoor sky light rises toward it.
 std::array<float,3> skyTint={1,1,1};
+AtmosphericSkylight liveSkylight{};
+float atmosphericSkyLevel() {
+    if(!settings.sun||(!settings.skyLight&&!settings.windowLight)||ambientKey<0||ambientKey!=bakeThingsKey||
+       flatLightCells.empty()||wallBakeCells.empty())return 0.f;
+    return skyLevel*liveSkylight.strength;
+}
+float atmosphericSurfaceFill(float visibility,bool outdoor) {
+    return atmosphericFill(atmosphericSkyLevel(),visibility,outdoor,settings.skyLight!=0,
+        atmosphericWindowStrength(packAtmosphericControls(true,false,settings.windowLight!=0,settings.windowStrength,0.f)));
+}
+std::array<float,3> atmosphericSkyAt(float x,float y,const sector_t *sector) {
+    std::array<float,3> result{};
+    if(!sector||atmosphericSkyLevel()<=0.f||mapWidth<=0||mapHeight<=0||mapCell<=0.f)return result;
+    const size_t cells=(size_t)mapWidth*mapHeight;
+    if(seamCells.size()<cells||flatLightCells.size()<cells*16)return result;
+    const int own=int(sector-sectors);
+    const float gx=(x-mapOrigin[0])/mapCell-.5f,gy=(y-mapOrigin[1])/mapCell-.5f;
+    const int x0=int(std::floor(gx)),y0=int(std::floor(gy));
+    const float fx=gx-x0,fy=gy-y0;
+    float visibility=0.f,total=0.f;
+    for(int n=0;n<4;++n) {
+        const int cx=x0+(n&1),cy=y0+(n>>1);
+        if(cx<0||cx>=mapWidth||cy<0||cy>=mapHeight)continue;
+        const size_t cell=(size_t)cy*mapWidth+cx;
+        if(seamCells[cell].own!=own)continue;
+        const float weight=((n&1)?fx:1.f-fx)*((n&2)?fy:1.f-fy)+1e-4f;
+        // A sprite/weapon has no one receiving normal. Approximate its sky
+        // access from the brighter of the two existing flat hemispheres.
+        const float visible=std::max(unpackSkyVisibility(flatCell(floorBounce,cell)[3]),
+                                     unpackSkyVisibility(flatCell(ceilingBounce,cell)[3]));
+        visibility+=visible*weight;total+=weight;
+    }
+    if(total<=0.f)return result;
+    const float fill=atmosphericSurfaceFill(visibility/total,sector->ceilingpic==skyflatnum);
+    for(int c=0;c<3;++c)result[c]=liveSkylight.tint[c]*fill;
+    return result;
+}
 // Which inputs bounce light gathers: 1 always, 2 the sun, 4 baked lights,
 // 8 bake-only lights (pools as areas).
 int bounceInputs() {

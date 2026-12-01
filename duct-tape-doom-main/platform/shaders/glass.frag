@@ -198,7 +198,7 @@ void shard() {
     }
     if(!resting&&outdoors&&c.sun.w>0.0) {
         vec3 sun=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
-        float transmission=c.style.z<0.0?celestialCloudTransmission(vWorld,sun,c.weather.yz,c.fog.w):1.0;
+        float transmission=c.style.z<0.0?celestialCloudTransmission(vWorld,sun,c.weather.yz,c.fog.w,celestialCloudProjectionScale(c.outdoor.z)):1.0;
         specular+=c.sun.rgb*c.sun.w*transmission*pow(saturate(dot(ray,sun)),256.0)*2.0;
     }
     int column=int(floor(vUV.x/vSun.x));
@@ -342,7 +342,7 @@ void main() {
     }
     if(vTint.z>0.5&&c.sun.w>0.0) {
         vec3 sun=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
-        float transmission=c.style.z<0.0?celestialCloudTransmission(vWorld,sun,c.weather.yz,c.fog.w):1.0;
+        float transmission=c.style.z<0.0?celestialCloudTransmission(vWorld,sun,c.weather.yz,c.fog.w,celestialCloudProjectionScale(c.outdoor.z)):1.0;
         specular+=c.sun.rgb*c.sun.w*transmission*pow(saturate(dot(mirrored,sun)),400.0)*gloss*1.5;
     }
     specular=saturate(specular);

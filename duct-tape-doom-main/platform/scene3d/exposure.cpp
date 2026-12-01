@@ -33,7 +33,9 @@ static float steadyLight(const sector_t *sector) {
 }
 static float viewLight(const Uniforms &camera) {
     auto lightAt=[&](float x,float y,float z,const sector_t *sector) {
-        return sunLightAt(x,y,z,sector,seamLightAt(x,y,sector,steadyLight(sector)));
+        const auto sky=atmosphericSkyAt(x,y,sector);
+        return sunLightAt(x,y,z,sector,seamLightAt(x,y,sector,steadyLight(sector)))+
+            .299f*sky[0]+.587f*sky[1]+.114f*sky[2];
     };
     float own=lightAt(camera.eye[0],camera.eye[1],camera.eye[2],players[displayplayer].mo->subsector->sector);
     float fx=camera.forward[0],fy=camera.forward[1],flat=std::hypot(fx,fy);

@@ -184,4 +184,37 @@ SkyAtmosphereProfile analyzeMaskedSkyAtmosphere(const uint8_t *indexed,int width
     return profile;
 }
 
+SkyAtmosphereProfile brownSkyAtmosphere(const SkyAtmosphereProfile &original,int variant,float storm) {
+    if(original.kind!=SkyAtmosphereKind::DuskStorm||(variant!=1&&variant!=2))return original;
+    auto p=original;
+    storm=std::clamp(storm,0.f,1.f);
+    if(variant==1&&storm>=1.f)return original;
+    const auto blend=[](float a,float b,float t){return a+(b-a)*t;};
+    const auto mix=[&](std::array<float,3> a,std::array<float,3> b,float t) {
+        for(int c=0;c<3;++c)a[c]=blend(a[c],b[c],t);
+        return a;
+    };
+    if(variant==1) {
+        // Mostly clear sky above, with the original cloud banks returning in
+        // a rain front. Dust and rain particles remain the episode's own FX.
+        p.horizon=mix({.56f,.60f,.65f},original.horizon,storm);
+        p.zenith=mix({.25f,.43f,.66f},original.zenith,storm);
+        p.cloudDark=mix({.32f,.37f,.44f},original.cloudDark,storm);
+        p.cloudMiddle=mix({.51f,.56f,.63f},original.cloudMiddle,storm);
+        p.cloudLight=mix({.79f,.81f,.83f},original.cloudLight,storm);
+        p.coverage=blend(.15f,original.coverage,storm);
+        p.nearOpacity=blend(.14f,original.nearOpacity,storm);
+        p.farOpacity=blend(.19f,original.farOpacity,storm);
+        p.paintedSky=blend(0.f,original.paintedSky,storm);
+    } else {
+        p.horizon={.54f,.31f,.19f};p.zenith={.16f,.20f,.31f};
+        p.cloudDark={.12f,.105f,.15f};p.cloudMiddle={.30f,.23f,.24f};
+        p.cloudLight={.72f,.43f,.25f};
+        p.coverage=blend(.36f,std::max(.60f,original.coverage),storm);
+        p.nearOpacity=blend(.52f,.88f,storm);p.farOpacity=blend(.45f,.78f,storm);
+        p.paintedSky=0.f;
+    }
+    return p;
+}
+
 } // namespace doom3d

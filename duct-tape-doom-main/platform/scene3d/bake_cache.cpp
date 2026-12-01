@@ -316,7 +316,7 @@ BakeCache::BakeCache(const char *name,std::initializer_list<CacheField> output,
         if(stage=="sun")extra.value(sunDirection);
         if(stage=="lights_hf2") {
             hashGlassBakeInputs(extra);
-            extra.text("celestial-window-v1");
+            extra.text("atmospheric-window-v2-outward-only");
             extra.value(settings.sun?int(activeCelestial):0);
         }
         if(stage=="flow")flowBspKey(extra);

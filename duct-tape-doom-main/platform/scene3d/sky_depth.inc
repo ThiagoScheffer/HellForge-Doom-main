@@ -8,6 +8,9 @@ struct SkyDepthCacheEntry {
 static std::array<SkyDepthCacheEntry,(size_t)SkyArtwork::Count> skyDepthCache;
 struct SkyAtmosphereCacheEntry {
     SkyAtmosphereProfile profile;
+    // Immutable variants, 17 rain/curtain bins each. Stable addresses for
+    // the existing sky binding; built once with the recognized artwork.
+    std::array<std::array<SkyAtmosphereProfile,17>,2> brownVariants{};
     SkyPaintedScenery scenery;
     SkyAtmosphereProfile terrainAtmosphere;
     SkyDepthCacheEntry terrain;
@@ -139,11 +142,25 @@ static SkyAtmosphereKind atmosphereKind(const Image &sky) {
     }
 }
 
+int brownSkyVariantFor(const Image &sky) {
+    if(gamemode!=commercial||!settings.doom2DeepSky||settings.moonlight||!levelMood().sun||
+       resolvedSkyMode(settings.immersiveSky,true,gameepisode,gamemap)<2||
+       sky.skyArtwork!=SkyArtwork::BrownClouds||sky.skyPalette!=stockSkyPalette)return 0;
+    const auto cached=skyAtmosphereCache.find(sky.skyFingerprint);
+    if(cached==skyAtmosphereCache.end()||cached->second.profile.kind!=SkyAtmosphereKind::DuskStorm)return 0;
+    return std::clamp(settings.doom2SkyVariant,0,2);
+}
+
 const SkyAtmosphereProfile *skyAtmosphereProfile(const Image &sky) {
     if(sky.skyPalette!=stockSkyPalette)return nullptr;
     const auto cached=skyAtmosphereCache.find(sky.skyFingerprint);
     if(cached==skyAtmosphereCache.end()||cached->second.profile.kind==SkyAtmosphereKind::Legacy||
        cached->second.profile.kind!=atmosphereKind(sky))return nullptr;
+    const int variant=brownSkyVariantFor(sky);
+    if(variant) {
+        const int bin=brownSkyWeatherBin(brownClearStorm(rainNow,stormCurtainNow));
+        return &cached->second.brownVariants[variant-1][bin];
+    }
     return &cached->second.profile;
 }
 
@@ -161,6 +178,9 @@ static const SkyAtmosphereProfile &cacheSkyAtmosphere(const Image &sky,const byt
     auto &cached=entry->second;
     if(!added)return cached.profile;
     cached.profile=analyzeMaskedSkyAtmosphere(sky.pixels.data(),sky.width,sky.height,palette,mask,kind);
+    if(kind==SkyAtmosphereKind::DuskStorm&&cached.profile.kind==kind)
+        for(int variant=1;variant<=2;++variant)for(int bin=0;bin<=16;++bin)
+            cached.brownVariants[variant-1][bin]=brownSkyAtmosphere(cached.profile,variant,float(bin)/16.f);
     if(devparm&&kind==SkyAtmosphereKind::BurningCityDusk) {
         const auto &p=cached.profile;
         if(p.kind==SkyAtmosphereKind::Legacy)fprintf(stderr,"Sky A2: RSKY2 atmosphere mask rejected.\n");

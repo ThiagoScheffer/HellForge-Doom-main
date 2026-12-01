@@ -28,6 +28,9 @@ SkyAtmosphereProfile analyzeSkyAtmosphere(const uint8_t *indexed,int width,int h
 SkyAtmosphereProfile analyzeMaskedSkyAtmosphere(const uint8_t *indexed,int width,int height,
                                                 const uint8_t *playpal,const uint8_t *skyMask,
                                                 SkyAtmosphereKind kind);
+// Only valid for the recognized Doom II brown-cloud profile. Variant 1
+// returns clear breaks, variant 2 a warm dusk, with no new GPU resources.
+SkyAtmosphereProfile brownSkyAtmosphere(const SkyAtmosphereProfile &original,int variant,float storm);
 const SkyAtmosphereProfile *skyAtmosphereProfile(const Image &sky);
 extern std::array<float,2> skyAtmosphereHeading;
 

@@ -40,10 +40,12 @@ const std::vector<int> &bakeGridLights(float x,float y) {
 }
 
 // The light bake's low bits: 1 emissive textures, 2 bake-only lights; upper bits version and qualify the bake inputs.
-int lightBakeInputs() {return (3<<15)| // Source selection also qualifies the baked inward window and glass light.
+int lightBakeInputs() {
+    const bool outward=settings.windowLight&&levelMood().shineOut;
+    return (1<<24)|(3<<15)| // v2.9: inward diffuse sky is no longer a static emitter.
     (settings.sun?(int(activeCelestial)<<20):0)|
-    (settings.emissive?1:0)|(settings.bakeOnlyLights?2:0)|(settings.windowLight?4:0)|(settings.dimLitRooms?8:0)|
-    (settings.windowLight?(int)std::lround(settings.windowStrength*4)<<4:0)|
+    (settings.emissive?1:0)|(settings.bakeOnlyLights?2:0)|(outward?4:0)|(settings.dimLitRooms?8:0)|
+    (outward?(int)std::lround(settings.windowStrength*4)<<4:0)|
     (settings.dimLitRooms?(int)std::lround(settings.unlitDarkening*20)<<8:0)|(settings.sun?1<<14:0)|
     (effectiveLightingModel(settings)<<17);}
 // Bake-only lights: glowing liquid floors and ceilings (lava, nukage, slime,
@@ -362,30 +364,8 @@ std::array<float,3> skyHorizon() {
     }
     return {(float)(count?sum[0]/count:0.5),(float)(count?sum[1]/count:0.5),(float)(count?sum[2]/count:0.5)};
 }
-// Window light: every opening from an indoor sector into a sky sector
-// (windows, doorways, the rim of a hole in the ceiling) is a soft lamp facing
-// inward, built as glowing panels 2 units inside it, about 32 units wide and
-// at most 64 tall. They shine at the sky sector's light level in the sky's
-// color paled further, so the outdoors lights the rooms beside it as Doom
-// shows it, not as its dark textures would bounce it. A panel's strength
-// follows its area (and settings.windowStrength): a long window lights the
-// floor beside it well past the outdoor level before the headroom eases it,
-// a slot barely; light fades out over 448 units. With sun shadows, each
-// 32-unit column is weighted by the sun on the outdoor floor 16-80 units
-// outside it against its sunniest neighbors (below), so the sunny side of a
-// room leads; capWindowLight keeps several windows from adding past the
-// outdoor level.
-// An episode whose mood turns window light round (Game_Mood shineOut) has
-// the panels 2 units outside instead, facing out, shining by how much
-// brighter the room is than the dark outdoors (three times that, as the
-// night makes the eye see more of it), in the room's lamp color made
-// bolder (nightRoomColors), reaching half as far and thrown straight out
-// (beam 4: half as strong 33 degrees aside): the room's light falls in
-// lanes out of its windows and doors onto the ground outside.
-// A room's color at night, per sector: its lamps' color (the lights already
-// in sources sitting in it, by strength; white with none), saturated 2.5
-// times as much and scaled to a peak of 1. Not its flats: E1M1's blue
-// carpet threw blue light out of the FLAT14 room.
+// Authored night maps retain outward-facing window panels. Inward diffuse
+// daylight is now evaluated from the sky-visibility bake at runtime.
 static std::vector<std::array<float,3>> nightRoomColors(const std::vector<BakeLight> &sources) {
     std::vector<std::array<float,3>> lamp(numsectors,{0,0,0});
     for(const BakeLight &light:sources) {
@@ -406,21 +386,10 @@ static std::vector<std::array<float,3>> nightRoomColors(const std::vector<BakeLi
     return colors;
 }
 static void addWindowLights(std::vector<BakeLight> &sources) {
-    bool sunny=settings.sun&&sunBaked&&sunLevel>0&&!contactCells.empty()&&!seamCells.empty();
     const game_mood &mood=levelMood();
-    // Inward window panels are diffuse daylight. Do not leave them glowing
-    // when the global solar source is disabled; authored night maps whose
-    // room lamps shine outward keep their separate shineOut path.
-    if(!settings.sun&&!mood.shineOut)return;
-    const auto celestial=celestialProfile(activeCelestial);
-    std::array<float,3> tint=activeCelestial==CelestialSource::Sun?skyColor():celestial.tint;
-    for(float &c:tint)c=0.5f+0.5f*c;
-    float peak=std::max({tint[0],tint[1],tint[2]});
-    for(float &c:tint)c/=peak;
-    std::vector<std::array<float,3>> roomColors;
-    if(mood.shineOut)roomColors=nightRoomColors(sources);
-    struct Window { float x,y,nx,ny,low,height,strength,sunlit;int rows;std::array<float,3> color; };
-    std::vector<Window> windows;
+    if(!mood.shineOut)return;
+    const auto roomColors=nightRoomColors(sources);
+    int shining=0;
     for(int i=0;i<numlines;++i) {
         const line_t &line=lines[i];
         if(!line.frontsector||!line.backsector)continue;
@@ -432,56 +401,25 @@ static void addWindowLights(std::vector<BakeLight> &sources) {
         float ax=units(line.v1->x),ay=units(line.v1->y),dx=units(line.v2->x)-ax,dy=units(line.v2->y)-ay;
         float length=std::hypot(dx,dy);if(length<8)continue;
         dx/=length;dy/=length;
-        // The front side lies to the right of v1->v2.
-        float nx=in==line.frontsector?dy:-dy,ny=in==line.frontsector?-dx:dx;
+        // Reverse the inward normal: the room's artificial lamps shine out.
+        const float nx=in==line.frontsector?-dy:dy,ny=in==line.frontsector?dx:-dx;
         int columns=std::max(1,(int)std::lround(length/32)),rows=std::max(1,(int)std::ceil((high-low)/64));
         float width=length/columns,height=(high-low)/rows;
-        float outdoor=std::clamp(out->lightlevel/255.0f*mood.outdoor,0.12f,1.0f),level=outdoor;
-        std::array<float,3> color=tint;
-        if(mood.shineOut) {
-            // A window frame often has the outdoor level; it shines as its room.
-            float room=nightFrameLevel(in,in->lightlevel)/255.0f;
-            color=roomColors[nightRoom(in)-sectors];
-            level=(std::clamp(room,0.12f,1.0f)-outdoor)*3;
-            if(level<0.08f)continue; // A room no brighter than the night outside.
-            nx=-nx;ny=-ny;
-        }
-        if(!mood.shineOut)level*=celestial.ambient;
+        float outdoor=std::clamp(out->lightlevel/255.0f*mood.outdoor,0.12f,1.0f);
+        float room=nightFrameLevel(in,in->lightlevel)/255.0f;
+        float level=(std::clamp(room,0.12f,1.0f)-outdoor)*3;
+        if(level<0.08f)continue;
+        const auto &color=roomColors[nightRoom(in)-sectors];
         float strength=1.6f*settings.windowStrength*level*width/128*height/96;
-        int outside=int(out-sectors);
         for(int column=0;column<columns;++column) {
             float along=(column+0.5f)*width,px=ax+dx*along,py=ay+dy*along;
-            // How sunlit the ground just outside is (0-1; -1 unknown).
-            float seen=0,count=0;
-            if(sunny&&!mood.shineOut)for(float reach:{16.0f,40.0f,80.0f}) {
-                int cx=(int)std::floor((px-nx*reach-mapOrigin[0])/mapCell),cy=(int)std::floor((py-ny*reach-mapOrigin[1])/mapCell);
-                if(cx<0||cy<0||cx>=mapWidth||cy>=mapHeight)continue;
-                size_t cell=(size_t)cy*mapWidth+cx;
-                if(seamCells[cell].own!=outside)continue;
-                seen+=contactCells[4*cell+2]/255.0f;++count;
-            }
-            windows.push_back({px,py,nx,ny,low,height,strength,count>0?seen/count:-1,rows,color});
+            ++shining;
+            for(int row=0;row<rows;++row)
+                sources.push_back({px+nx*2,py+ny*2,low+(row+0.5f)*height,224.0f,strength,0.5f,
+                                   {color[0],color[1],color[2]},height*0.5f,nx,ny,4.0f});
         }
     }
-    // A window onto a sunny courtyard takes over the room from those onto
-    // shade: each column against the sunniest within its reach, 0.35 for
-    // full shade beside full sun. Where all are alike (all shaded, or no sun)
-    // they keep their strength, so a room's light still leans on its windows.
-    int shining=0;
-    for(const Window &w:windows) {
-        float sunlit=1;
-        if(w.sunlit>=0) {
-            float best=w.sunlit;
-            for(const Window &o:windows)
-                if(o.sunlit>best&&(o.x-w.x)*(o.x-w.x)+(o.y-w.y)*(o.y-w.y)<448.0f*448)best=o.sunlit;
-            if(best>0.05f)sunlit=0.35f+0.65f*w.sunlit/best;
-        }
-        if(mood.shineOut)++shining;
-        for(int row=0;row<w.rows;++row)
-            sources.push_back({w.x+w.nx*2,w.y+w.ny*2,w.low+(row+0.5f)*w.height,mood.shineOut?224.0f:448.0f,w.strength*sunlit,0.5f,
-                               {w.color[0],w.color[1],w.color[2]},w.height*0.5f,w.nx,w.ny,mood.shineOut?4.0f:0.0f});
-    }
-    if(mood.shineOut)fprintf(stderr,"3D bake: %d window columns shine out into the night.\n",shining);
+    fprintf(stderr,"3D bake: %d window columns shine out into the night.\n",shining);
 }
 // A merged surface light as the bake keeps it.
 static BakeLight surfaceSource(const SurfaceLight &light) {

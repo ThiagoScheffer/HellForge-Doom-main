@@ -14,7 +14,7 @@ struct LightBlocker { vec4 line,opening; };
 // fx: exposure, sky light tint; fx2: render-target pixels per Doom pixel,
 // sky light level (0: off), sun yaw, sun disc strength (0: off); texFilter:
 // sharp bilinear edge softness in texels, palette mipmaps (0: off);
-// outdoor: sun shade/gain, sky-color share (negative when global daylight is OFF), sun elevation.
+// outdoor: sun shade/gain, packed sky/window controls (negative when celestial OFF), sun elevation.
 // flicker: the current light of the baked flicker groups, group 0 steady.
 #define CAMERA_BLOCK { vec4 eye,right,forward,up,projection,effects,materials,flashlightTint,fog,map,water,sun,bake,fx,fx2,texFilter,outdoor,haze,mood,weather,style; vec4 flicker[4]; }
 #define FLASH_BLOCK { uint flashCount,flashReserved0,flashReserved1,flashReserved2; Flash lights[63]; }
@@ -43,8 +43,13 @@ float globalCloudNoise(vec2 uv) {
                  0.10*sin(3.0*x+2.0*y),0.0,1.0);
 }
 
+// Packed reduction from the CPU Clear-breaks profile. Zero reduction is the
+// established 2.8 cloud projection. Preserve the old camera layout.
+float celestialCloudProjectionScale(float packed) {
+    return packed<0.0?0.0:1.0-float((int(packed)>>5)&31)/16.0;
+}
 // Shared analytic cloud projection for world and standalone glass reflections.
-float celestialCloudTransmission(vec3 world,vec3 sunDirection,vec2 wind,float time) {
+float celestialCloudTransmission(vec3 world,vec3 sunDirection,vec2 wind,float time,float strength) {
     if(sunDirection.z<=0.16)return 1.0;
     float windLength=length(wind);
     wind=windLength>0.001?wind/windLength:normalize(vec2(68.0,22.0));
@@ -58,7 +63,7 @@ float celestialCloudTransmission(vec3 world,vec3 sunDirection,vec2 wind,float ti
     float high=smoothstep(0.424,0.805,highField)*smoothstep(0.025,0.21,sunDirection.z)*0.59;
     float low=smoothstep(0.483,0.822,lowField)*smoothstep(0.085,0.31,sunDirection.z)*0.74;
     float cover=1.0-(1.0-high)*(1.0-low);
-    return clamp(1.0-0.65*cover,0.35,1.0);
+    return mix(1.0,clamp(1.0-0.65*cover,0.35,1.0),strength);
 }
 
 #ifdef VERTEX

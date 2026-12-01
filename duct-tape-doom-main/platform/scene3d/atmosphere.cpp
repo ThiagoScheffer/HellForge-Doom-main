@@ -32,7 +32,7 @@ void buildShafts(const Uniforms &camera) {
         if(across<1e-3f)continue;
         // Seen down the axis a ribbon turns edge-on, so it fades out.
         float facing=std::min(1.0f,across/distance*2.5f),far=std::clamp((1600-distance)/500,0.0f,1.0f);
-        float alpha=s.strength*facing*far*sunWeatherFactor*celestialProfile(activeCelestial).energy;
+        float alpha=s.strength*facing*far*sunWeatherFactor*celestialProfile(activeCelestial).energy*celestialDaylightScale;
         if(alpha<0.02f)continue;
         for(float &c:side)c*=14/across;
         auto vertex=[&](float u,float v) {
@@ -260,7 +260,7 @@ void buildDust(const Uniforms &camera) {
             float lift=(p[2]-floor)/std::tan(sunElevation);
             int fx=std::clamp((int)std::floor((p[0]-sunAzimuth[0]*lift-mapOrigin[0])/mapCell),0,mapWidth-1);
             int fy=std::clamp((int)std::floor((p[1]-sunAzimuth[1]*lift-mapOrigin[1])/mapCell),0,mapHeight-1);
-            float visible=contactCells[4*((size_t)fy*mapWidth+fx)+2]/255.0f*0.6f*sunWeatherFactor*celestialProfile(activeCelestial).energy;
+            float visible=contactCells[4*((size_t)fy*mapWidth+fx)+2]/255.0f*0.6f*sunWeatherFactor*celestialProfile(activeCelestial).energy*celestialDaylightScale;
             bright+=visible;for(int c=0;c<3;++c)color[c]+=camera.sun[c]*visible;
         }
         if(bright<0.05f)continue;

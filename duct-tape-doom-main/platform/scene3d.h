@@ -120,7 +120,7 @@ struct Settings {
     int mapLightCache=1; // Persistent numeric lighting bakes; no live effects.
     int bakedLights=1; // Static lights baked at level load; nearby dynamic copies add flicker and detail.
     int lightingModel=doom_lighting_model::Enhanced;
-    int windowLight=1; // Openings to the sky light the rooms beside them like big soft lamps, in the bake.
+    int windowLight=1; // Runtime diffuse sky fill through baked visible-sky access; authored outward lamps remain baked.
     float windowStrength=1; // How brightly window light shines in (0.5-2).
     int dimLitRooms=1; // Rooms the baked lamps and windows light well lose part of their flat sector light.
     float unlitDarkening=0.25f; // With dimLitRooms: the least share of flat light any indoor room loses (0-0.5).
@@ -201,6 +201,7 @@ struct Settings {
     int immersiveSky=0; // Milestone C sky profiles: 0 Off, 1 Auto, 2 Rocky, 3 Ice, 4 Inferno, 5 City.
     int hellBloodEclipse=0;
     int doom2DeepSky=0;
+    int doom2SkyVariant=0; // Recognized brown RSKY1: 0 original cloudy, 1 clear breaks, 2 dusk.
     int skyFireSmoke=0;
     int reactiveDecorations=0;
     int destructibleOrganicDecorations=1;
@@ -216,7 +217,7 @@ struct Settings {
     int doorLight=1; // Light from a bright room spills through a door as it opens.
     int movingRelight=1; // Baked lamp light and sun re-bake around doors, lifts and lowering walls as they move.
     int texelLight=1; // Baked light, sun and bounce blend per texture pixel instead of hard map cells.
-    int skyLight=1; // Cool fill from the visible sky, baked at level load; dark under overhangs.
+    int skyLight=1; // Live atmospheric fill, using baked geometric sky visibility.
     int bakedAO=1; // Corners, ledges and alcoves darken, baked at level load.
     int thingShadows=1; // Decorations (columns, trees, hanging bodies) cast baked shadows.
     int lightFlow=1; // Brighter sectors light their neighbors through openings, flicker included.

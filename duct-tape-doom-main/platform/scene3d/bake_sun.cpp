@@ -6,6 +6,7 @@ namespace doom3d {
 bool sunBaked=false;
 CelestialSource activeCelestial=CelestialSource::Sun;
 float sunLevel=0; // Typical sky-sector light; indoor sun patches rise toward it.
+float celestialDaylightScale=1.f,celestialCloudProjectionScale=1.f;
 std::array<float,3> sunTint={1,1,1};
 float sunAzimuth[2]={1,0}; // Horizontal direction toward the baked sun (sunElevation high).
 float sunDirection[3]={0,0,1};
@@ -56,7 +57,7 @@ void bakeSun() {
     loadingStage(LoadStage::Sun);
     finishRelight();
     invalidateSunActorVisibility();
-    sunBaked=true;sunLevel=0;
+    sunBaked=true;sunLevel=0;celestialDaylightScale=1.f;
     sunShafts.clear();
     activeCelestial=CelestialSource::Sun;
     if(contactCells.empty())return;
@@ -132,6 +133,16 @@ void bakeSun() {
         sunTint=profile.tint;
         sunShade=game.shade*profile.shade;sunGain=game.gain*profile.gain;
     }
+    if(activeCelestial==CelestialSource::Sun) {
+        const bool cloudyE1=gamemode!=commercial&&gameepisode==1&&sky.skyArtwork==SkyArtwork::ColdMountains;
+        const int variant=brownSkyVariantFor(sky);
+        celestialDaylightScale=daylightProfileScale(cloudyE1,variant);
+        sunShade*=celestialDaylightScale;sunGain*=celestialDaylightScale;
+        if(variant==2) {
+            elevation=35.f*radians;
+            sunTint=mixSkyTint(sunTint,{1.f,.68f,.40f},.70f);
+        } else if(variant==1) sunTint=mixSkyTint(sunTint,{1.f,.93f,.80f},.45f);
+    }
     sunElevation=elevation;
     // The sky disc, glass highlights and world surfaces must share the
     // direction used by the CPU visibility bake. Ordinary sun retains the
@@ -143,7 +154,8 @@ void bakeSun() {
     else if(isEclipse(activeCelestial))sunGlow=0; // The existing corona is the visible source.
     else if(!levelMood().sun)sunGlow=0;
     const bool celestialEnabled=activeCelestial!=CelestialSource::Sun||levelMood().sun;
-    const float celestialLevel=celestialEnabled?level*profile.energy:0.f;
+    sunGlow*=std::sqrt(celestialDaylightScale);
+    const float celestialLevel=celestialEnabled?level*profile.energy*celestialDaylightScale:0.f;
     const float direction[3]={std::cos(yaw)*std::cos(elevation),std::sin(yaw)*std::cos(elevation),std::sin(elevation)};
     float sunLength=std::hypot(direction[0],direction[1]),sunX=direction[0]/sunLength,sunY=direction[1]/sunLength;
     sunAzimuth[0]=sunX;sunAzimuth[1]=sunY;
@@ -405,7 +417,7 @@ float sunCloudTransmissionAt(float x,float y,float z) {
     const float high=cloudSmooth(0.424f,0.805f,highField)*cloudSmooth(0.025f,0.21f,sunDirection[2])*0.59f;
     const float low=cloudSmooth(0.483f,0.822f,lowField)*cloudSmooth(0.085f,0.31f,sunDirection[2])*0.74f;
     const float cover=1.0f-(1.0f-high)*(1.0f-low);
-    return std::clamp(1.0f-0.65f*cover,0.35f,1.0f);
+    return 1.f-celestialCloudProjectionScale*(1.f-std::clamp(1.0f-0.65f*cover,0.35f,1.0f));
 }
 std::array<float,3> liveCelestialTint() {
     const float cold=episodeAtmosphereNow==2&&!isEclipse(activeCelestial)
@@ -445,6 +457,6 @@ float seamLightAt(float x,float y,const sector_t *sector,float fallback) {
     if(cell.own!=own||cell.neighbor==noSector)return fallback;
     return fallback+(lighting(&sectors[cell.neighbor])-fallback)*(cell.weight&255)/510.0f;
 }
-void sunNewLevel() {invalidateSunActorVisibility();activeCelestial=CelestialSource::Sun;sunLevel=0;sunBaked=false;skyOpeningOf.clear();skyOpenings.clear();sunShafts.clear();beamAir.clear();}
+void sunNewLevel() {invalidateSunActorVisibility();activeCelestial=CelestialSource::Sun;sunLevel=0;celestialDaylightScale=1.f;sunBaked=false;skyOpeningOf.clear();skyOpenings.clear();sunShafts.clear();beamAir.clear();}
 void sunShutdown() {sunNewLevel();sunLevel=0;}
 } // namespace doom3d

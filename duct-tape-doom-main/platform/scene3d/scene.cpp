@@ -530,9 +530,10 @@ void applySettings() {
     bakedAuthored=settings.authored;
     // These options change the direction or radiance of the single baked
     // celestial source. Invalidate dependents even if daylight is OFF.
-    static std::array<int,3> previousCelestial={-1,-1,-1};
-    const std::array<int,3> requestedCelestial={settings.moonlight,settings.hellBloodEclipse,
-        settings.hellBloodEclipse?settings.immersiveSky:0};
+    static std::array<int,5> previousCelestial={-1,-1,-1,-1,-1};
+    const std::array<int,5> requestedCelestial={settings.moonlight,settings.hellBloodEclipse,
+        (settings.hellBloodEclipse||settings.doom2SkyVariant)?settings.immersiveSky:0,
+        settings.doom2SkyVariant,settings.doom2SkyVariant?settings.doom2DeepSky:0};
     if(previousCelestial[0]>=0&&previousCelestial!=requestedCelestial) {
         sunBaked=false;lightBakeKey=-1;bounceKey=-1;
         invalidateSunActorVisibility();
@@ -667,7 +668,7 @@ static void startLevel() {
 static bool levelPending() {return levelSerial!=r_levelserial||floors.empty();}
 bool bakesPending() {
     return (settings.bakedLights&&lightBakeKey!=lightBakeInputs())||bounceBakePending()||
-        ((settings.skyLight||settings.bakedAO)&&ambientKey!=bakeThingsKey)||(settings.lightFlow&&flowKey!=flowInputs())||(settings.sun&&!sunBaked);
+        ((settings.skyLight||settings.windowLight||settings.bakedAO)&&ambientKey!=bakeThingsKey)||(settings.lightFlow&&flowKey!=flowInputs())||(settings.sun&&!sunBaked);
 }
 bool loadPending() {return worldPending&&(levelPending()||settings.thingShadows!=bakeThingsKey||bakesPending());}
 // What this frame builds and bakes, for the loading bar. A new level resets
@@ -680,7 +681,7 @@ static void planStages(bool level) {
     planLoading(LoadStage::Lights,lights);
     planLoading(LoadStage::Grid,settings.bakedLights&&settings.gridSpriteLight&&(lights||staticSerial!=lightBakeSerial));
     planLoading(LoadStage::Bounce,settings.bounce&&(level||celestialPending||lights||bounceBakePending()));
-    planLoading(LoadStage::Ambient,(settings.skyLight||settings.bakedAO)&&(level||ambientKey!=bakeThingsKey));
+    planLoading(LoadStage::Ambient,(settings.skyLight||settings.windowLight||settings.bakedAO)&&(level||ambientKey!=bakeThingsKey));
     planLoading(LoadStage::Flow,settings.lightFlow&&(level||flowKey!=flowInputs()));
 }
 // What frameMean's alpha tells surfaceLight about a texture's material:
@@ -859,7 +860,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         (settings.causticsSway?FEATURE_CAUSTICS_SWAY:0)|(settings.causticsSprites?FEATURE_CAUSTICS_SPRITES:0)|
         (settings.causticsShots?FEATURE_CAUSTICS_SHOTS:0)|(settings.dampShores&&shoreTexture?FEATURE_DAMP_SHORES:0)|
         (settings.detail&&settings.variedHighlights?FEATURE_VARIED_HIGHLIGHTS:0)|
-        (settings.windowLight&&bakedLightsActive?FEATURE_WINDOW_LIGHT:0)|
+        (settings.windowLight?FEATURE_WINDOW_LIGHT:0)|
         (settings.detail&&settings.unevenTiles?FEATURE_UNEVEN_TILES:0)|(settings.detail&&settings.unevenWalls?FEATURE_UNEVEN_WALLS:0)|
         (settings.classicFlashlight?FEATURE_CLASSIC_FLASHLIGHT:0)|(settings.stippledShadows?FEATURE_STIPPLED_SHADOWS:0)|
         (settings.glowEdges&&shoreTexture&&causticPattern?FEATURE_GLOW_EDGES:0)|
@@ -944,7 +945,28 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         // changing the 400-byte Camera uniform or adding a descriptor.
         game_sun game;Game_Sun(&game);
         camera.outdoor[0]=sunShade*weatherSun;camera.outdoor[1]=sunGain*weatherSun;
-        camera.outdoor[2]=settings.sun?game.skyCast:-1.0f;camera.outdoor[3]=sunDiscElevation;
+        camera.outdoor[3]=sunDiscElevation;
+        // Prepare the immutable frame's diffuse profile before CPU geometry
+        // workers sample it. The visibility bake remains purely geometric.
+        static int tintedSky=-1;static unsigned tintedLevel=~0u;
+        static std::array<float,3> horizon{};
+        if(skytexture!=tintedSky||tintedLevel!=r_levelserial) {
+            skyTint=skyColor();horizon=skyHorizon();tintedSky=skytexture;tintedLevel=r_levelserial;
+        }
+        const Image &primarySky=wallImage(skytexture);
+        const bool cloudyE1=gamemode!=commercial&&gameepisode==1&&primarySky.skyArtwork==SkyArtwork::ColdMountains;
+        const bool brown=gamemode==commercial&&primarySky.skyArtwork==SkyArtwork::BrownClouds;
+        const int brownVariant=brownSkyVariantFor(primarySky);
+        const float skyStorm=brownClearStorm(rainNow,stormCurtainNow);
+        celestialCloudProjectionScale=brownCloudProjectionScale(brownVariant,skyStorm);
+        camera.outdoor[2]=packAtmosphericControls(settings.sun!=0,settings.skyLight!=0,settings.windowLight!=0,
+            settings.windowStrength,game.skyCast,celestialCloudProjectionScale);
+        if(brownVariant==2)camera.mood[0]*=.82f;
+        liveSkylight=atmosphericSkylight(skyFillKind(episodeAtmosphereNow,cloudyE1,brown),activeCelestial,
+            skyTint,brownVariant,weatherSun,deimosBlizzardNow,brownClearStorm(rainNow,stormCurtainNow),
+            levelMood().sun!=0,settings.sun!=0);
+        for(int c=0;c<3;++c)camera.fx[1+c]=settings.sun?liveSkylight.tint[c]:skyTint[c];
+        camera.fx2[1]=atmosphericSkyLevel();
         bakedLightsActive=settings.bakedLights&&lightBakeKey==lightBakeInputs();
         bakeOnlyActive=bakedLightsActive&&(lightBakeKey&2);
         // bake.z: 1 bake-only lights (directions and flicker groups), -1
@@ -1080,7 +1102,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         // The loading pass still leaves the frame's geometry and direct-light flags paired.
         if(rebuiltLights&&doom_lighting_model::sourceDriven(model))bakedLightsActive=true;
         if(bounceBakePending())bakeBounce();
-        if(settings.skyLight||settings.bakedAO) {
+        if(settings.skyLight||settings.windowLight||settings.bakedAO) {
             if(ambientKey!=bakeThingsKey)bakeAmbient();
             else if(skyLightingModel!=model||(rebuiltLights&&doom_lighting_model::sourceDriven(model)))refreshSkyLevel();
             skyLightingModel=model;
@@ -1093,15 +1115,14 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         }
         camera.bake[1]=settings.bounce&&bounceKey>=0?bounceStrength:0;
         camera.bake[3]=camera.bake[1]>0?settings.bounceTint:0;
-        bool ambient=ambientKey==bakeThingsKey;
-        camera.fx2[1]=settings.sun&&settings.skyLight&&ambient?skyLevel*celestial.ambient:0;
-        // The fog haze takes the sky's color too, so it follows the sky without the sky-light bake.
-        static int tintedSky=-1;
-        static std::array<float,3> horizon;
-        if(skytexture!=tintedSky){skyTint=skyColor();horizon=skyHorizon();tintedSky=skytexture;}
-        for(int c=0;c<3;++c)camera.fx[1+c]=settings.sun&&activeCelestial!=CelestialSource::Sun?celestial.tint[c]:skyTint[c];
+        // The first ambient bake may have completed after geometry. Publish
+        // the current sky level for world shading and reflection probes.
+        camera.fx2[1]=atmosphericSkyLevel();
         // Outdoor haze in the sky's horizon color (Game_Sun), with the fog.
-        for(int c=0;c<3;++c)camera.haze[c]=horizon[c]*camera.mood[0]*camera.mood[1+c];
+        const auto airHorizon=brownVariant==1?mixSkyTint({.56f,.60f,.65f},horizon,
+            float(brownSkyWeatherBin(brownClearStorm(rainNow,stormCurtainNow)))/16.f):
+            brownVariant==2?std::array<float,3>{.54f,.31f,.19f}:horizon;
+        for(int c=0;c<3;++c)camera.haze[c]=airHorizon[c]*camera.mood[0]*camera.mood[1+c];
         // The outdoor-only sector-haze path also handles Inferno's dry,
         // red-brown atmosphere. It never re-bakes lighting or fogs indoors.
         if(episodeAtmosphereNow==1) {

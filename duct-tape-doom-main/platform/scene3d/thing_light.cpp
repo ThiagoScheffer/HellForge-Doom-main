@@ -196,7 +196,8 @@ std::array<float,3> bakedLightAt(float x,float y,float z,const sector_t *sector,
         }
     }
     float combinedKept=bakeOverloadScale(result.data());
-    for(int c=0;c<3;++c)result[c]=result[c]*combinedKept+celestialBounce[c];
+    const auto diffuseSky=atmosphericSkyAt(x,y,sector);
+    for(int c=0;c<3;++c)result[c]=result[c]*combinedKept+celestialBounce[c]+diffuseSky[c];
     if(sample)*sample=statics;
     return result;
 }

@@ -78,7 +78,7 @@ vec2 outdoorShape(uint sector) {
 // 400-byte Camera uniform and descriptor layout.
 float globalCloudTransmission(vec3 world) {
     if(c.style.z>=0.0||c.sun.w<=0.0)return 1.0;
-    return celestialCloudTransmission(world,sunDirectionFromAngles(c.fx2.z,c.outdoor.w),c.weather.yz,c.fog.w);
+    return celestialCloudTransmission(world,sunDirectionFromAngles(c.fx2.z,c.outdoor.w),c.weather.yz,c.fog.w,celestialCloudProjectionScale(c.outdoor.z));
 }
 float sunLight(uint sector,float light,float visible,float cloudTransmission,out float share) {
     float sunLevel=c.sun.w*cloudTransmission;
@@ -123,7 +123,7 @@ float flowLight(vec3 world,vec3 normal,uint sector,float light) {
 // surface data, sun and sky light, occlusion and the distance fade. shown is
 // the light before contact shading; sunShare and skyShare the parts that take
 // the sun's and the sky's tint.
-struct SectorLit { float light,shown,sunShare,skyShare,occlusion,sunTransmission; vec4 baked,direction; vec3 bounce,solarGlass,solarBounce; };
+struct SectorLit { float light,shown,sunShare,skyShare,occlusion,sunTransmission,skyFill; vec4 baked,direction; vec3 bounce,solarGlass,solarBounce; };
 SectorLit sectorLighting(vec3 normal,bool mapped,uint sector,uint bakeFlags) {
     float light=vLight,sunShare=0.0;
     // With global daylight disabled, cap sky-sector base illumination at
@@ -156,23 +156,27 @@ SectorLit sectorLighting(vec3 normal,bool mapped,uint sector,uint bakeFlags) {
         if(abs(normal.z)<=0.5) sectorVisibility*=sunWallFacing(normal,sunDirection);
         light=sunLight(sector,light,sectorVisibility,sunTransmission,sunShare);
     }
-    // Sky light: outdoors, surfaces that see less sky (under overhangs, in
-    // alcoves) drop light steps and the rest take a little of the sky's tint;
-    // indoors, surfaces that see sky through openings rise toward the sky
-    // sectors' light, the lift taking the tint; enclosed sky sectors blend
-    // toward the indoor rule by their enclosure. All in 1/16 steps. With
-    // window light (FEATURE_WINDOW_LIGHT) the openings light indoor surfaces from the
-    // bake, with direction, so they take no lift here.
-    float skyShare=0.0;
-    if(mapped&&c.fx2.y>0.0) {
-        float lift=round(max(0.0,c.fx2.y-light)*saturate(ambient.x*1.2)*0.7*16.0)/16.0;
-        float indoorShare=lift/max(light+lift,0.001);
-        if(sectorInfo[sector].w>0.0) {
+    // Atmospheric diffuse illumination is independent of direct celestial
+    // shadows and baked lamps. Read the same sky-access mask used by the
+    // ambient bake; no per-fragment ray and no auxiliary texture required.
+    float skyShare=0.0,skyFill=0.0;
+    if(mapped&&c.fx2.y>0.0&&c.outdoor.z>=0.0) {
+        int controls=int(c.outdoor.z);
+        bool skyEnabled=(controls&16)!=0;
+        float windowStrength=float(controls&15)*0.25;
+        float skyCast=fract(c.outdoor.z)*2.0;
+        float visible=saturate(ambient.x);
+        bool outdoors=sectorInfo[sector].w>0.0;
+        float gain=outdoors?(skyEnabled?1.0:0.0):((skyEnabled?0.35:0.0)+0.75*windowStrength);
+        skyFill=clamp(c.fx2.y*saturate(visible*1.2)*gain,0.0,0.60);
+        if(outdoors&&skyEnabled) {
             float enclosed=outdoorShape(sector).x;
-            float shaded=light-round(light*0.25*(1.0-ambient.x)*16.0)/16.0;
-            light=round(mix(shaded,light+lift,enclosed)*16.0)/16.0;
-            skyShare=mix(c.outdoor.z*ambient.x,indoorShare,enclosed);
-        } else if((bakeFlags&FEATURE_WINDOW_LIGHT)==0u) {skyShare=indoorShare;light+=lift;}
+            // Preserve the authored sector-light baseline and its sheltered
+            // contrast. Only the independent diffuse RGB is added later.
+            float shaded=light-round(light*0.25*(1.0-visible)*16.0)/16.0;
+            light=round(mix(shaded,light,enclosed)*16.0)/16.0;
+            skyShare=skyCast*visible*(1.0-enclosed)*0.65;
+        }
     }
     light=max(light,outdoorFloor);
     // Baked occlusion (FEATURE_BAKED_OCCLUSION) darkens the sector and baked light, not dynamic lights.
@@ -181,5 +185,5 @@ SectorLit sectorLighting(vec3 normal,bool mapped,uint sector,uint bakeFlags) {
     occlusion*=contact;
     if(c.effects.z==0.0) light*=clamp(1.0-vDistance/3200.0,0.35,1.0);
     else light=1.0;
-    return SectorLit(light,shownLight,sunShare,skyShare,occlusion,sunTransmission,baked,direction,bounce,solarGlass,solarBounce);
+    return SectorLit(light,shownLight,sunShare,skyShare,occlusion,sunTransmission,skyFill,baked,direction,bounce,solarGlass,solarBounce);
 }
