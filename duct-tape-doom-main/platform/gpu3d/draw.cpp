@@ -194,8 +194,8 @@ void bindWorld(SDL_GPURenderPass *pass,SDL_GPUTexture *reflection) {
     SDL_GPUTextureSamplerBinding samplers[]={
         {paletteTexture,nearestClamp},{seamTexture?gpu(seamTexture):dummySeam,nearestClamp},
         {contactTexture?gpu(contactTexture):dummyContact,linearClamp},{reflection?reflection:paletteTexture,linearClamp},
-        {paletteLUT,nearestClamp},{wallBakeTexture?gpu(wallBakeTexture):dummyBake,nearestClamp},
-        {flatLightTexture?gpu(flatLightTexture):dummyBake,nearestClamp},
+        {paletteLUT,nearestClamp},{wallBakeTexture?gpu(wallBakeTexture):dummyBakeArray,nearestClamp},
+        {flatLightTexture?gpu(flatLightTexture):dummyBakeArray,nearestClamp},
         {causticTexture?gpu(causticTexture):dummyContact,linearClamp},{causticPattern?gpu(causticPattern):dummyContact,nearestClamp},
         {wallDirectionTexture?gpu(wallDirectionTexture):dummyBake,nearestClamp},{flatDirectionTexture?gpu(flatDirectionTexture):dummyBake,nearestClamp},
         {dummyBake,nearestClamp},{shoreTexture?gpu(shoreTexture):dummyContact,linearClamp},{dummyRelief,nearestClamp}};

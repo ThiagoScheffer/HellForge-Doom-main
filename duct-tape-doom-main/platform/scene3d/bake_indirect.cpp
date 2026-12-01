@@ -60,7 +60,7 @@ void bakeBounce() {
         cacheWallChannel(wallBakeCells,atlasHeight,0,3,true)},[&](BakeKeyHash &hash) {
         // Bounce now consumes visibility-only wall alpha and applies the
         // actual directional cosine at the traced hit surface.
-        hash.text("directional-sun-bounce-radiance-v2");
+        hash.text("directional-sun-bounce-glass-transmission-v3");
         hash.fields(sun,lights,sunEnergy);
         auto albedo=[&](const auto &colors) {
             hash.length(colors.size());
@@ -80,7 +80,7 @@ void bakeBounce() {
     if(transient||!cache.restore()) {
     auto radiance=[&](const BakeHit &hit,float out[3]) {
         if(hit.kind==BakeHit::thing)return; // Decorations stay dark.
-        const uint8_t *light=nullptr;float visible=0;const std::array<float,3> *albedo=nullptr;
+        const uint8_t *light=nullptr,*glass=nullptr;float visible=0;const std::array<float,3> *albedo=nullptr;
         if(hit.kind==BakeHit::wall) {
             const BakeLine &line=bakeMap.lines[hit.line];
             int side=line.front==hit.sector?0:1;
@@ -90,7 +90,9 @@ void bakeBounce() {
             float along=(hit.x-strip.ax)*strip.dx+(hit.y-strip.ay)*strip.dy;
             int column=std::clamp((int)std::floor(along*strip.scale),0,strip.width-1);
             int row=std::clamp((int)std::floor((hit.z-strip.low)*strip.scale),0,strip.height-1);
-            light=&wallBakeCells[4*((size_t)(strip.y+row)*atlasStride+strip.x+column)];
+            const size_t offset=4*((size_t)(strip.y+row)*atlasStride+strip.x+column);
+            light=&wallBakeCells[offset];
+            if(!wallSolarGlassCells.empty())glass=&wallSolarGlassCells[offset];
             visible=light[3]/255.0f;
             const float wallNormal[3]={strip.dy,-strip.dx,0};
             visible*=std::max(0.0f,wallNormal[0]*sunDirection[0]+wallNormal[1]*sunDirection[1]);
@@ -100,12 +102,16 @@ void bakeBounce() {
             size_t cell=(size_t)cy*mapWidth+cx;bool ceiling=hit.kind==BakeHit::ceiling;
             albedo=&flatAlbedo[(size_t)hit.sector*2+ceiling];
             light=flatCell(ceiling?ceilingLight:floorLight,cell);
+            if(!flatSolarGlassCells.empty())glass=&flatSolarGlassCells[4*(cell+(ceiling?(size_t)mapWidth*mapHeight:0))];
             visible=ceiling?0:contactCells[4*cell+2]/255.0f*std::max(0.0f,sunDirection[2]);
         }
         // The surface shows its static light within the headroom its sector
         // leaves (fillHeadroom), as world.frag draws it.
         float shown[3]={};
-        if(lights) {for(int c=0;c<3;++c)shown[c]=light[c]/255.0f*2;fillHeadroom(shown,lighting(&sectors[hit.sector]));}
+        if(lights) {
+            for(int c=0;c<3;++c)shown[c]=light[c]/255.0f*2+(sun&&glass?solarTransmissionEnergy(glass[c],sunEnergy[c],1.0f):0.0f);
+            fillHeadroom(shown,lighting(&sectors[hit.sector]));
+        }
         for(int c=0;c<3;++c)out[c]=(*albedo)[c]*(sunEnergy[c]*visible+shown[c]);
     };
     auto gather=[&](int sector,float x,float y,float z,const float normal[3],uint32_t seed,float out[3]) {

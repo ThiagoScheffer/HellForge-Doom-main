@@ -10,6 +10,7 @@ std::vector<int> bakeOrder; // Strips that have texels, tallest first.
 int atlasHeight=0;
 std::vector<uint8_t> wallBakeCells;
 std::vector<uint8_t> flatLightCells;
+std::vector<uint8_t> wallSolarGlassCells,flatSolarGlassCells;
 BakeMap bakeMap;
 // Shared by the sun and light bakes, built once per level: the sector/line
 // map the rays walk, and a texel for every wall at the floor cell size.
@@ -116,12 +117,12 @@ void parallelFor(int count,const std::function<void(int)> &work,unsigned threads
     if(error)std::rethrow_exception(error);
 }
 void uploadWallBake() {
-    wallBakeTexture=gpuCreateTexture(GpuFormat::RGBA8,atlasStride,atlasHeight,wallBakeCells.data(),atlasStride*4);
+    wallBakeTexture=gpuCreateBakeTexture(atlasStride,atlasHeight,wallBakeCells.data(),wallSolarGlassCells.empty()?nullptr:wallSolarGlassCells.data());
     if(!wallBakeTexture)I_Error((char*)"Could not allocate surface maps");
 }
 void uploadFlatLight() {
     bakeWetness(); // The ground's wetness under the rain rides in the floor light's alpha.
-    flatLightTexture=gpuCreateTexture(GpuFormat::RGBA8,mapWidth,mapHeight*4,flatLightCells.data(),mapWidth*4);
+    flatLightTexture=gpuCreateBakeTexture(mapWidth,mapHeight*4,flatLightCells.data(),flatSolarGlassCells.empty()?nullptr:flatSolarGlassCells.data());
     if(!flatLightTexture)I_Error((char*)"Could not allocate surface maps");
 }
 // Wall vertex coordinates in the bake atlas; -1 leaves the wall without one.
@@ -135,7 +136,8 @@ void bakeWallCoordinates(const line_t &line,int side,float along,Vertex &vertex,
     vertex.sunV=s.y+(std::clamp(vertex.z,s.low,s.high)-s.low)*s.scale;
     if(strip) {vertex.red=(float)s.x;vertex.green=(float)s.y;vertex.blue=s.scale;}
 }
-void bakeAtlasNewLevel() {wallBakeTexture=nullptr;flatLightTexture=nullptr;}
+void bakeAtlasNewLevel() {wallBakeTexture=nullptr;flatLightTexture=nullptr;
+    std::vector<uint8_t>().swap(wallSolarGlassCells);std::vector<uint8_t>().swap(flatSolarGlassCells);}
 void bakeAtlasShutdown() {
     bakeAtlasNewLevel();
     bakeStrips.clear();bakeOrder.clear();wallBakeCells.clear();flatLightCells.clear();bakeMap={};

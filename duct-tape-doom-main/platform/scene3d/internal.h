@@ -3,6 +3,7 @@
 #ifndef DOOM_SCENE3D_INTERNAL_H
 #define DOOM_SCENE3D_INTERNAL_H
 #include "../shadow_lights.h"
+#include "../celestial_transmission.h"
 #include "../gore_giblets.h"
 #include "../pixel_surface_fx.h"
 #include <algorithm>
@@ -237,6 +238,7 @@ extern std::vector<int> bakeOrder;
 extern int atlasHeight;
 extern std::vector<uint8_t> wallBakeCells;
 extern std::vector<uint8_t> flatLightCells;
+extern std::vector<uint8_t> wallSolarGlassCells,flatSolarGlassCells;
 extern BakeMap bakeMap;
 void layoutBake();
 void parallelFor(int count,const std::function<void(int)> &work,unsigned threads=16);
@@ -262,6 +264,7 @@ std::array<float,3> skyHorizon();
 std::array<float,3> torchColor();
 // Light through stained glass, baked with the static lights (glass_light.cpp).
 void findGlassWindows();
+bool hasSolarGlassWindows();
 void addGlassLight(const BakeMap &map,int sector,float x,float y,float z,const float normal[3],float out[3]);
 void glassLightShutdown();
 extern std::vector<SunShaft> sunShafts;
@@ -351,6 +354,7 @@ void relightBrokenLight(const SurfaceLightKey &cell);
 // and, with apply, uploads what it baked. Every full bake calls it first.
 void finishRelight(bool apply=true);
 void relightMovingSectors();
+bool relightInFlight(); // Main-thread query; CPU atlas readers must not race the worker.
 
 // thing_light.cpp
 void clearStaticGrid();

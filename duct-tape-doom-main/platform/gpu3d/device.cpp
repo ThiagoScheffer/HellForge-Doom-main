@@ -10,7 +10,7 @@ static SDL_GPUCommandBuffer *uploadCommand; // Texture uploads, submitted before
 SDL_GPUTextureFormat depthFormat,swapchainFormat;
 int maxSamples=1;bool forceSingleSample=false;
 SDL_GPUSampler *linearRepeat,*linearClamp,*nearestClamp;
-SDL_GPUTexture *settingsTexture,*hudTexture,*paletteTexture,*paletteLUT,*dummySeam,*dummyContact,*dummyBake,*dummyRelief,*solidTexel;
+SDL_GPUTexture *settingsTexture,*hudTexture,*paletteTexture,*paletteLUT,*dummySeam,*dummyContact,*dummyBake,*dummyBakeArray,*dummyRelief,*solidTexel;
 static std::array<unsigned,256> paletteKey;
 SDL_GPUTexture *createTexture(SDL_GPUTextureFormat format,int w,int h,SDL_GPUTextureUsageFlags usage,
                               SDL_GPUSampleCount samples,SDL_GPUTextureType type,int depth) {
@@ -21,7 +21,7 @@ SDL_GPUTexture *createTexture(SDL_GPUTextureFormat format,int w,int h,SDL_GPUTex
 }
 // Uploads go through their own command buffer so they can be recorded at any
 // point, even while the frame is inside a render pass.
-static bool upload(SDL_GPUTexture *texture,int w,int h,int depth,const void *pixels,Uint32 bytes,Uint32 pixelsPerRow) {
+static bool upload(SDL_GPUTexture *texture,int w,int h,int depth,const void *pixels,Uint32 bytes,Uint32 pixelsPerRow,Uint32 layer=0,bool cycle=true) {
     SDL_GPUTransferBufferCreateInfo info={SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,bytes,0};
     SDL_GPUTransferBuffer *transfer=SDL_CreateGPUTransferBuffer(device,&info);
     if(!transfer)return false;
@@ -40,8 +40,8 @@ static bool upload(SDL_GPUTexture *texture,int w,int h,int depth,const void *pix
     }
     SDL_GPUTextureTransferInfo source={transfer,0,pixelsPerRow,(Uint32)h};
     SDL_GPUTextureRegion target={};
-    target.texture=texture;target.w=(Uint32)w;target.h=(Uint32)h;target.d=(Uint32)depth;
-    SDL_UploadToGPUTexture(copy,&source,&target,true);
+    target.texture=texture;target.layer=layer;target.w=(Uint32)w;target.h=(Uint32)h;target.d=(Uint32)depth;
+    SDL_UploadToGPUTexture(copy,&source,&target,cycle);
     SDL_EndGPUCopyPass(copy);
     SDL_ReleaseGPUTransferBuffer(device,transfer);
     return true;
@@ -121,7 +121,19 @@ GpuTextureRef gpuCreateTexture(GpuFormat format,int w,int h,const void *pixels,i
     SDL_ReleaseGPUTransferBuffer(device,transfer);
     return GpuTextureRef(new GpuTexture{texture});
 }
-bool gpuUpdateTexture(const GpuTextureRef &texture,GpuFormat format,const std::vector<std::array<int,4>> &rects,const void *pixels,int bytesPerRow) {
+GpuTextureRef gpuCreateBakeTexture(int w,int h,const void *base,const void *celestial) {
+    // Each upload addresses exactly one array layer. Cycling the second upload
+    // could discard the first layer, so both uploads target the same resource.
+    SDL_GPUTexture *texture=createTexture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,w,h,
+        SDL_GPU_TEXTUREUSAGE_SAMPLER,SDL_GPU_SAMPLECOUNT_1,SDL_GPU_TEXTURETYPE_2D_ARRAY,celestial?2:1);
+    if(!texture)return nullptr;
+    GpuTextureRef result(new GpuTexture{texture});
+    const Uint32 bytes=(Uint32)((size_t)w*h*4);
+    if(!upload(texture,w,h,1,base,bytes,(Uint32)w,0,false)||
+       (celestial&&!upload(texture,w,h,1,celestial,bytes,(Uint32)w,1,false)))return nullptr;
+    return result;
+}
+bool gpuUpdateTexture(const GpuTextureRef &texture,GpuFormat format,const std::vector<std::array<int,4>> &rects,const void *pixels,int bytesPerRow,int layer) {
     if(!texture||!device||rects.empty())return false;
     int pixelBytes=format==GpuFormat::R8?1:format==GpuFormat::RG8?2:format==GpuFormat::RGBA8?4:8;
     Uint32 bytes=0;
@@ -152,7 +164,7 @@ bool gpuUpdateTexture(const GpuTextureRef &texture,GpuFormat format,const std::v
         if(r[2]<=0||r[3]<=0)continue;
         SDL_GPUTextureTransferInfo source={transfer,offset,(Uint32)r[2],(Uint32)r[3]};
         SDL_GPUTextureRegion target={};
-        target.texture=texture->texture;target.x=(Uint32)r[0];target.y=(Uint32)r[1];target.w=(Uint32)r[2];target.h=(Uint32)r[3];target.d=1;
+        target.texture=texture->texture;target.layer=(Uint32)layer;target.x=(Uint32)r[0];target.y=(Uint32)r[1];target.w=(Uint32)r[2];target.h=(Uint32)r[3];target.d=1;
         // No cycling: the rest of the texture must keep its contents.
         SDL_UploadToGPUTexture(copy,&source,&target,false);
         offset+=(Uint32)(r[2]*r[3]*pixelBytes);
@@ -245,13 +257,15 @@ int I_Render3DInit(SDL_Window *window) {
     dummySeam=createTexture(SDL_GPU_TEXTUREFORMAT_R16G16B16A16_UNORM,1,1,SDL_GPU_TEXTUREUSAGE_SAMPLER);
     dummyContact=createTexture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,1,1,SDL_GPU_TEXTUREUSAGE_SAMPLER);
     dummyBake=createTexture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,1,1,SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    dummyBakeArray=createTexture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,1,1,SDL_GPU_TEXTUREUSAGE_SAMPLER,
+        SDL_GPU_SAMPLECOUNT_1,SDL_GPU_TEXTURETYPE_2D_ARRAY,1);
     dummyRelief=createTexture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,1,1,SDL_GPU_TEXTUREUSAGE_SAMPLER);
     solidTexel=createTexture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,1,1,SDL_GPU_TEXTUREUSAGE_SAMPLER);
-    if(!settingsTexture||!hudTexture||!paletteTexture||!dummySeam||!dummyContact||!dummyBake||!dummyRelief||!solidTexel) {I_Render3DShutdown();return 0;}
+    if(!settingsTexture||!hudTexture||!paletteTexture||!dummySeam||!dummyContact||!dummyBake||!dummyBakeArray||!dummyRelief||!solidTexel) {I_Render3DShutdown();return 0;}
     std::array<byte,8> zero={};const byte covered[4]={0,255,0,255}; // Index 0, full coverage, no emission.
     const byte level[4]={128,128,0,255}; // No slope, no grain.
     if(!upload(dummySeam,1,1,1,zero.data(),8,1)||!upload(dummyContact,1,1,1,zero.data(),4,1)||
-       !upload(dummyBake,1,1,1,zero.data(),4,1)||!upload(dummyRelief,1,1,1,level,4,1)||
+       !upload(dummyBake,1,1,1,zero.data(),4,1)||!upload(dummyBakeArray,1,1,1,zero.data(),4,1,0,false)||!upload(dummyRelief,1,1,1,level,4,1)||
        !upload(solidTexel,1,1,1,covered,4,1))
         I_Error((char*)"Could not upload the default GPU textures: %s",SDL_GetError());
     buildCloudTexture();
@@ -270,7 +284,7 @@ void I_Render3DShutdown(void) {
     sceneShutdown();
     flushUploads();
     releaseTargets();releaseReflection();width=height=0;
-    for(SDL_GPUTexture **t:{&settingsTexture,&hudTexture,&paletteTexture,&paletteLUT,&dummySeam,&dummyContact,&dummyBake,&dummyRelief,&solidTexel})release(*t);
+    for(SDL_GPUTexture **t:{&settingsTexture,&hudTexture,&paletteTexture,&paletteLUT,&dummySeam,&dummyContact,&dummyBake,&dummyBakeArray,&dummyRelief,&solidTexel})release(*t);
     releasePipelines();
     for(SDL_GPUSampler **s:{&linearRepeat,&linearClamp,&nearestClamp})release(*s,SDL_ReleaseGPUSampler);
     releaseFrameUploads();releaseLoading();

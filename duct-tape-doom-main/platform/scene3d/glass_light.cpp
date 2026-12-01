@@ -6,7 +6,8 @@
    the farther the light travels from the glass the softer it falls: a point
    averages the panes over a disc growing with that distance (glassSpread per
    unit), sharp pane shapes right below the window and a soft wash farther out.
-   This remains part of the static light bake; diffuse Window Light is separate. */
+   Bake source-neutral transmission separately; source tint and energy are
+   applied live. Diffuse Window Light remains separate. */
 #include "internal.h"
 
 namespace doom3d {
@@ -86,11 +87,15 @@ void findGlassWindows() {
     }
 }
 
+bool hasSolarGlassWindows() {
+    return settings.sun&&sunLevel>0&&std::any_of(glassWindows.begin(),glassWindows.end(),[](const GlassWindow &w){return w.sunExposure>0;});
+}
+
 void hashGlassBakeInputs(BakeKeyHash &hash) {
-    // Version the source-side exposure test independently of the global
-    // direct-sun bake. Pane light is only emitted when its source side can
-    // trace to the sky along the canonical solar direction.
-    hash.text("stained-glass-source-visibility-v2");
+    // Version the separated transmission layout and source-side exposure.
+    // Retain the source identity for the existing dependent bake contract;
+    // live weather and cloud transmission are deliberately absent.
+    hash.text("stained-glass-neutral-transmission-v3");
     hash.value(settings.sun);
     hash.value(sunLevel);
     hash.fields(sunDirection[0],sunDirection[1],sunDirection[2],
@@ -157,8 +162,8 @@ void addGlassLight(const BakeMap &map,int sector,float x,float y,float z,const f
             for(int c=0;c<3;++c)seen[c]+=rgb[c]/255.0f*image.emission[texel]/255.0f;
         }
         float fade=1-distance/glassReach;
-        float amount=glassStrength*facing*fade*w.sunExposure*sunLevel/samples;
-        for(int c=0;c<3;++c)out[c]+=seen[c]*amount*sunTint[c];
+        float amount=glassStrength*facing*fade*w.sunExposure/samples;
+        for(int c=0;c<3;++c)out[c]+=seen[c]*amount;
     }
 }
 void glassLightShutdown() {glassWindows.clear();}

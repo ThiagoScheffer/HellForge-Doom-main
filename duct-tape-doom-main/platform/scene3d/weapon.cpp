@@ -378,6 +378,9 @@ float weaponProbe[24]={};
 static std::array<float,18> weaponProbeTarget={};
 static uint64_t weaponProbeTime=0;static unsigned weaponProbeSerial=~0u;
 static void updateWeaponProbe(const Uniforms &camera,sector_t *sector) {
+    // A moving-sector job may be writing both atlas layers. Retain the last
+    // complete probe rather than reading its partial CPU results.
+    if(relightInFlight())return;
     uint64_t now=SDL_GetTicksNS();
     bool fresh=weaponProbeSerial!=r_levelserial;
     weaponProbeSerial=r_levelserial;
@@ -387,14 +390,21 @@ static void updateWeaponProbe(const Uniforms &camera,sector_t *sector) {
     const BakeSector &own=bakeMap.sectors[sector-sectors];
     eye[2]=std::clamp(eye[2],own.floor+1,std::max(own.floor+1,own.ceiling-1));
     bool glow=settings.emissive;
-    auto lit=[&](const std::array<float,3> &albedo,const Image *image,int at,const uint8_t *baked,float out[3]) {
+    const float skyProbeLevel=settings.sun?skyLevel*celestialProfile(activeCelestial).ambient:0.0f;
+    auto lit=[&](const std::array<float,3> &albedo,const Image *image,int at,const uint8_t *baked,const uint8_t *glass,float cloud,float out[3]) {
         float level=lighting(&sectors[at]),shown[3]={};
         if(baked&&bakedLightsActive) {for(int c=0;c<3;++c)shown[c]=baked[c]/255.0f*2;fillHeadroom(shown,level);}
+        if(glass&&bakedLightsActive&&camera.sun[3]>0) {
+            float transmitted[3];
+            for(int c=0;c<3;++c)transmitted[c]=solarTransmissionEnergy(glass[c],camera.sun[c],camera.sun[3],cloud);
+            fillHeadroom(transmitted,level);
+            for(int c=0;c<3;++c)shown[c]+=transmitted[c];
+        }
         float cover=glow&&image&&image->emissionWeight>0?image->emissionCoverage:0;
         for(int c=0;c<3;++c)out[c]=albedo[c]*(level+shown[c])*(1-cover)+(cover>0?image->emissionColor[c]*cover*0.9f:0);
     };
     auto radiance=[&](const BakeHit &hit,float out[3]) {
-        if(hit.kind==BakeHit::thing) {lit({0.4f,0.4f,0.4f},nullptr,hit.sector,nullptr,out);return;}
+        if(hit.kind==BakeHit::thing) {lit({0.4f,0.4f,0.4f},nullptr,hit.sector,nullptr,nullptr,1.0f,out);return;}
         if(hit.kind==BakeHit::wall) {
             const line_t &line=lines[hit.line];
             int side=line.frontsector==&sectors[hit.sector]?0:1;
@@ -402,27 +412,31 @@ static void updateWeaponProbe(const Uniforms &camera,sector_t *sector) {
             const side_t &facing=sides[line.sidenum[side]];
             short texture=hit.part==1?facing.toptexture:hit.part==2?facing.bottomtexture:facing.midtexture;
             Image *image=texture>0?&wallImage(texturetranslation[texture]):nullptr;
-            const uint8_t *baked=nullptr;
+            const uint8_t *baked=nullptr,*glass=nullptr;
             const BakeStrip &strip=bakeStrips.size()>(size_t)hit.line*2+side?bakeStrips[(size_t)hit.line*2+side]:BakeStrip{};
             if(!wallBakeCells.empty()&&strip.x>=0) {
                 float along=(hit.x-strip.ax)*strip.dx+(hit.y-strip.ay)*strip.dy;
                 int column=std::clamp((int)std::floor(along*strip.scale),0,strip.width-1);
                 int row=std::clamp((int)std::floor((hit.z-strip.low)*strip.scale),0,strip.height-1);
-                baked=&wallBakeCells[4*((size_t)(strip.y+row)*atlasStride+strip.x+column)];
+                const size_t offset=4*((size_t)(strip.y+row)*atlasStride+strip.x+column);
+                baked=&wallBakeCells[offset];
+                if(!wallSolarGlassCells.empty())glass=&wallSolarGlassCells[offset];
             }
-            lit(image?averageColor(*image):std::array<float,3>{0.5f,0.5f,0.5f},image,hit.sector,baked,out);
+            lit(image?averageColor(*image):std::array<float,3>{0.5f,0.5f,0.5f},image,hit.sector,baked,glass,glass?sunCloudTransmissionAt(hit.x,hit.y,hit.z):1.0f,out);
             return;
         }
         bool ceiling=hit.kind==BakeHit::ceiling;
         int pic=ceiling?sectors[hit.sector].ceilingpic:sectors[hit.sector].floorpic;
         Image &image=lumpImage(firstflat+flattranslation[pic],true);
-        const uint8_t *baked=nullptr;
+        const uint8_t *baked=nullptr,*glass=nullptr;
         if(!flatLightCells.empty()) {
             int cx=std::clamp((int)std::floor((hit.x-mapOrigin[0])/mapCell),0,mapWidth-1);
             int cy=std::clamp((int)std::floor((hit.y-mapOrigin[1])/mapCell),0,mapHeight-1);
-            baked=flatCell(ceiling?ceilingLight:floorLight,(size_t)cy*mapWidth+cx);
+            const size_t cell=(size_t)cy*mapWidth+cx;
+            baked=flatCell(ceiling?ceilingLight:floorLight,cell);
+            if(!flatSolarGlassCells.empty())glass=&flatSolarGlassCells[4*(cell+(ceiling?(size_t)mapWidth*mapHeight:0))];
         }
-        lit(averageColor(image),&image,hit.sector,baked,out);
+        lit(averageColor(image),&image,hit.sector,baked,glass,glass?sunCloudTransmissionAt(hit.x,hit.y,hit.z):1.0f,out);
     };
     std::array<float,18> target={};
     for(int axis=0;axis<6;++axis) {
@@ -437,7 +451,7 @@ static void updateWeaponProbe(const Uniforms &camera,sector_t *sector) {
             if(traceRay(bakeMap,(int)(sector-sectors),eye[0],eye[1],eye[2],direction,2048,SkyCeiling::escape,&hit)||hit.kind==BakeHit::none) {
                 // Open sky above, or nothing within reach: the sky's light, or the room's.
                 float level=lighting(sector);
-                for(int c=0;c<3;++c)out[c]=direction[2]>0.3f&&skyLevel>0?skyTint[c]*skyLevel:0.5f*level;
+                for(int c=0;c<3;++c)out[c]=direction[2]>0.3f&&skyProbeLevel>0?camera.fx[c+1]*skyProbeLevel:0.5f*level;
             } else radiance(hit,out);
             for(int c=0;c<3;++c)target[axis*3+c]+=out[c]/5;
         }

@@ -1,6 +1,7 @@
 /* Static lights baked at level load: lamps, glowing pools and window
    light, and the grid of lights that reach each map cell. */
 #include "internal.h"
+#include <new>
 
 namespace doom3d {
 int lightBakeKey=-1;
@@ -9,6 +10,7 @@ bool bakedLightsActive=false; // This frame's lights rely on the bake.
 
 std::vector<float> lampDrop;
 bool bakeOnlyActive=false; // ...and static lights come only from it.
+static bool solarGlassFallback=false; // Oversized/failed optional CPU allocation: retain 2.6 static glass.
 
 std::vector<BakeLight> bakeSources;
 std::vector<SurfaceLightKey> bakeSourceKeys;
@@ -147,7 +149,7 @@ static void encodeDirection(const float normal[3],const float towards[3],float t
 }
 // The static light at a surface point, unflickered, into out (rgb at half
 // scale, in 1/32 steps) and, if given, its bake-only direction texel.
-static void gatherStatic(const BakeMap &map,int sector,float x,float y,float z,const float normal[3],uint8_t *out,uint8_t *direction) {
+static void gatherStatic(const BakeMap &map,int sector,float x,float y,float z,const float normal[3],uint8_t *out,uint8_t *direction,uint8_t *glass) {
     int points=(int)bakeSources.size();
     float sum[3]={},towards[3]={},total=0,groups[flickerGroups]={},sheen=0;
     float window[3]={},windowTowards[3]={},windowTotal=0;
@@ -166,7 +168,14 @@ static void gatherStatic(const BakeMap &map,int sector,float x,float y,float z,c
         // The pool's own surface (facing the way the pool glows).
         else if(inside&&normal[2]*(bakeAreas[n-points].ceiling?-1:1)>0.5f)sheen+=weight;
     }
-    addGlassLight(map,sector,x,y,z,normal,sum);
+    if(glass||solarGlassFallback) {
+        float transmission[3]={};
+        addGlassLight(map,sector,x,y,z,normal,transmission);
+        for(int c=0;c<3;++c) {
+            if(glass)glass[c]=encodeSolarTransmission(transmission[c]);
+            else sum[c]+=transmission[c]*sunLevel*sunTint[c];
+        }
+    }
     float scale=capWindowLight(window);
     for(int c=0;c<3;++c) {sum[c]+=window[c];towards[c]+=windowTowards[c]*scale;}
     total+=windowTotal*scale;
@@ -182,16 +191,16 @@ void lightCell(const BakeMap &map,size_t i,bool only) {
     const BakeSector &s=map.sectors[sector];
     size_t layer=(size_t)mapWidth*mapHeight;
     if(sectors[sector].floorpic!=skyflatnum)
-        gatherStatic(map,sector,px,py,s.floor+1,up,flatCell(floorLight,i),only?&flatDirectionCells[4*i]:nullptr);
+        gatherStatic(map,sector,px,py,s.floor+1,up,flatCell(floorLight,i),only?&flatDirectionCells[4*i]:nullptr,flatSolarGlassCells.empty()?nullptr:&flatSolarGlassCells[4*i]);
     if(sectors[sector].ceilingpic!=skyflatnum)
-        gatherStatic(map,sector,px,py,s.ceiling-1,down,flatCell(ceilingLight,i),only?&flatDirectionCells[4*(layer+i)]:nullptr);
+        gatherStatic(map,sector,px,py,s.ceiling-1,down,flatCell(ceilingLight,i),only?&flatDirectionCells[4*(layer+i)]:nullptr,flatSolarGlassCells.empty()?nullptr:&flatSolarGlassCells[4*(layer+i)]);
 }
 // Static light for a wall strip's atlas texels.
 void lightStrip(const BakeMap &map,const BakeStrip &strip,bool only) {
     const float normal[3]={strip.dy,-strip.dx,0};
     forStripTexels(strip,[&](size_t i,float x,float y,float z) {
         size_t texel=i/atlasStride*atlasWidth+i%atlasStride;
-        gatherStatic(map,strip.sector,x,y,z,normal,&wallBakeCells[4*i],only?&wallDirectionCells[4*texel]:nullptr);
+        gatherStatic(map,strip.sector,x,y,z,normal,&wallBakeCells[4*i],only?&wallDirectionCells[4*texel]:nullptr,wallSolarGlassCells.empty()?nullptr:&wallSolarGlassCells[4*i]);
     });
 }
 // A window frame at night (Game_Mood shineOut): a thin indoor sector (at
@@ -575,6 +584,19 @@ void bakeLights() {
     }
     assignLampGroups(merged); // Before decorations take the groups left.
     findGlassWindows();
+    const bool exposedGlass=hasSolarGlassWindows();
+    solarGlassFallback=false;
+    if(exposedGlass&&solarTransmissionFits(flatLightCells.size(),wallBakeCells.size())) {
+        try {
+            flatSolarGlassCells.assign(flatLightCells.size(),0);
+            wallSolarGlassCells.assign(wallBakeCells.size(),0);
+        } catch(const std::bad_alloc &) {solarGlassFallback=true;}
+    } else solarGlassFallback=exposedGlass;
+    if(!exposedGlass||solarGlassFallback) {
+        std::vector<uint8_t>().swap(flatSolarGlassCells);
+        std::vector<uint8_t>().swap(wallSolarGlassCells);
+    }
+    if(solarGlassFallback)fprintf(stderr,"3D celestial glass: optional atlas exceeds budget or allocation failed; using static glass.\n");
     for(int i=0;i<numsectors;++i)for(mobj_t *thing=sectors[i].thinglist;thing;thing=thing->snext)
         if(nominalDecorationLight(*thing)) {
             bindReactiveLamp(*thing,sources.size());
@@ -586,6 +608,7 @@ void bakeLights() {
         sourceGroups.push_back((uint8_t)(light.flickerSector>=0?lampGroupOf[light.flickerSector]:0));
         bakeSourceKeys.resize(sources.size()-1);bakeSourceKeys.push_back(light.key);
     }
+    if(!flatSolarGlassCells.empty())fprintf(stderr,"3D celestial glass: %zu extra atlas bytes.\n",flatSolarGlassCells.size()+wallSolarGlassCells.size());
     // Directions (and flicker groups) with bake-only lights, or for lamps that switch.
     bool directed=only||lampGroupCount>0;
     firstWindowSource=(int)sources.size();
@@ -611,7 +634,10 @@ void bakeLights() {
     } else {wallDirectionCells.clear();flatDirectionCells.clear();}
     // Old disk entries were baked with the previous emitter/sector model.
     BakeCache cache("lights_hf2",{cacheChannel(flatLightCells,0,(size_t)mapWidth*mapHeight*2,3),
-        cacheWallChannel(wallBakeCells,atlasHeight,0,3),cacheField(wallDirectionCells),cacheField(flatDirectionCells)});
+        cacheWallChannel(wallBakeCells,atlasHeight,0,3),
+        cacheChannel(flatSolarGlassCells,0,flatSolarGlassCells.empty()?0:(size_t)mapWidth*mapHeight*2,3),
+        wallSolarGlassCells.empty()?CacheField{nullptr,0,4,3}:cacheWallChannel(wallSolarGlassCells,atlasHeight,0,3),
+        cacheField(wallDirectionCells),cacheField(flatDirectionCells)},[&](BakeKeyHash &hash){hash.value(solarGlassFallback);});
     if(!cache.restore()) {
     cache.dispatch(mapHeight);
     parallelFor(mapHeight,[&](int y) {for(int x=0;x<mapWidth;++x)lightCell(bakeMap,(size_t)y*mapWidth+x,directed);});

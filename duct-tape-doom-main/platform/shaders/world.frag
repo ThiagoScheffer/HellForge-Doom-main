@@ -24,8 +24,9 @@ layout(set=2,binding=6) uniform sampler3D paletteLUT;
 // Baked lighting: walls in an atlas (rgb light at half scale, a sun; bounce in
 // the right half), and four map-space layers stacked in rows: floor light,
 // ceiling light, floor bounce, ceiling bounce (rgb at half scale).
-layout(set=2,binding=7) uniform sampler2D wallBake;
-layout(set=2,binding=8) uniform sampler2D flatLight;
+// Optional layer 1 holds source-neutral stained-glass transmission at the same coordinates.
+layout(set=2,binding=7) uniform sampler2DArray wallBake;
+layout(set=2,binding=8) uniform sampler2DArray flatLight;
 // Caustics: map cells near liquids hold the liquid's tint and a proximity;
 // the pattern (R8, 64x64) comes from the level's main liquid flat.
 layout(set=2,binding=9) uniform sampler2D causticMap;
@@ -317,6 +318,13 @@ void main() {
         float visibility=clamp(lit.baked.a,0.0,1.0);
         float facing=max(dot(normal,sunDirection),0.0);
         directSun=c.sun.rgb*(c.sun.w*globalSunDirectScale*visibility*facing*lit.sunTransmission);
+    }
+    // Colored transmission is independent of lamp flicker/dimming. Apply the
+    // active celestial RGB/energy once, then the same projected cloud field.
+    // This is direct transmitted light, not an artificial emitter.
+    if(mapped&&c.bake.x>0.0&&c.sun.w>0.0&&any(greaterThan(lit.solarGlass,vec3(0)))) {
+        vec3 transmitted=lit.solarGlass*c.sun.rgb*(c.sun.w*lit.sunTransmission);
+        directSun+=transmitted*bakeKept(transmitted,bakeHeadroom(lit.shown))*lit.occlusion;
     }
     // The weather pulse is signed so this opt-in stays independent of sky flashes.
     bool worldHaze=c.haze.w>0.0&&c.effects.z==0.0&&(vMode&MODE_SCREEN)==0u;

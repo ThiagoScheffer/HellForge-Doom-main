@@ -267,6 +267,8 @@ void finishRelight(bool apply) {
         int w=lb[2]-lb[0]+1,h=lb[3]-lb[1]+1;
         gpuUpdateTexture(flatLightTexture,GpuFormat::RGBA8,{{lb[0],lb[1]+floorLight*mapHeight,w,h},{lb[0],lb[1]+ceilingLight*mapHeight,w,h}},
                          flatLightCells.data(),mapWidth*4);
+        if(!flatSolarGlassCells.empty())
+            gpuUpdateTexture(flatLightTexture,GpuFormat::RGBA8,{{lb[0],lb[1]+floorLight*mapHeight,w,h},{lb[0],lb[1]+ceilingLight*mapHeight,w,h}},flatSolarGlassCells.data(),mapWidth*4,1);
         if(job.only)gpuUpdateTexture(flatDirectionTexture,GpuFormat::RGBA8,{{lb[0],lb[1],w,h},{lb[0],lb[1]+mapHeight,w,h}},flatDirectionCells.data(),mapWidth*4);
         for(size_t n=0;n<job.gridList.size();++n)staticGrid[job.gridList[n]]=job.gridResults[n];
         for(size_t s=0;s<job.lost.size();++s)
@@ -282,14 +284,16 @@ void finishRelight(bool apply) {
         gpuUpdateTexture(contactTexture,GpuFormat::RGBA8,{{sb[0],sb[1],w,h}},contactCells.data(),mapWidth*4);
         invalidateSunActorVisibility();
     }
-    std::vector<std::array<int,4>> rects,directions;
+    std::vector<std::array<int,4>> rects,directions,glassRects;
     for(size_t index=0;index<job.strips.size();++index) {
         if(!job.strips[index])continue;
         const BakeStrip &strip=bakeStrips[index];
         rects.push_back({strip.x,strip.y,strip.width,strip.height});
         if(job.only&&(job.strips[index]&1))directions.push_back(rects.back());
+        if(!wallSolarGlassCells.empty()&&(job.strips[index]&1))glassRects.push_back(rects.back());
     }
     gpuUpdateTexture(wallBakeTexture,GpuFormat::RGBA8,rects,wallBakeCells.data(),atlasStride*4);
+    if(!glassRects.empty())gpuUpdateTexture(wallBakeTexture,GpuFormat::RGBA8,glassRects,wallSolarGlassCells.data(),atlasStride*4,1);
     gpuUpdateTexture(wallDirectionTexture,GpuFormat::RGBA8,directions,wallDirectionCells.data(),atlasWidth*4);
     if(job.diagnostic)fprintf(stderr,"Lighting relight tic %d: sources %llu marks %llu strip_tests %llu setup %.3f mark %.3f worker %.3f upload_cpu %.3f ms\n",
         gametic,(unsigned long long)job.sourceTests,(unsigned long long)job.markCalls,(unsigned long long)job.stripTests,
@@ -297,6 +301,7 @@ void finishRelight(bool apply) {
 }
 // Called each frame before geometry: follows sector heights into bakeMap,
 // applies a finished re-bake and starts the next.
+bool relightInFlight() {return relight.running;}
 void relightMovingSectors() {
     if(relight.running&&relight.done)finishRelight();
     if(bakeMap.sectors.size()!=(size_t)numsectors)return;

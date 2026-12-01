@@ -67,10 +67,10 @@ vec2 crackAt(vec2 t,vec2 center,float reach,uint seed) {
 // The baked wetness at a ground texel (-1: none baked), each texel reading
 // a cell up to half a cell off, so the steps meet in ragged whole texels.
 float bakedWetness(vec2 t) {
-    ivec2 size=textureSize(flatLight,0),layer=max(size/ivec2(1,4),ivec2(1));
+    ivec2 size=textureSize(flatLight,0).xy,layer=max(size/ivec2(1,4),ivec2(1));
     vec2 jitter=vec2(wearHash(ivec2(t),0x2545f491u),wearHash(ivec2(t),0x7f4a7c15u))-0.5;
     ivec2 cell=clamp(ivec2(floor((t-c.map.xy)*c.map.z+jitter)),ivec2(0),layer-1);
-    float a=texelFetch(flatLight,cell,0).a;
+    float a=texelFetch(flatLight,ivec3(cell,0),0).a;
     return a>0.0?(a*255.0-1.0)/254.0:-1.0;
 }
 Wear surfaceWear(vec3 world,vec3 normal,uint sector,uint flags,bool standingWater) {

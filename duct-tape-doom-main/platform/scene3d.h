@@ -31,10 +31,12 @@ enum class GpuFormat { R8, RG8, RGBA8, RGBA16Uint };
 // Backend hooks used while the scene builds its resources.
 // levels>1: pixels holds that many mip levels packed tightly one after another.
 GpuTextureRef gpuCreateTexture(GpuFormat format,int width,int height,const void *pixels,int bytesPerRow,int levels=1);
+// Bake textures use 2D arrays, even when only the base layer is present.
+GpuTextureRef gpuCreateBakeTexture(int width,int height,const void *base,const void *celestial);
 // Replaces rects (x, y, width, height) of a texture with the same rects of
 // pixels, an image of the texture's size; the rest keeps its contents.
 // Returns true once the upload has been queued.
-bool gpuUpdateTexture(const GpuTextureRef &texture,GpuFormat format,const std::vector<std::array<int,4>> &rects,const void *pixels,int bytesPerRow);
+bool gpuUpdateTexture(const GpuTextureRef &texture,GpuFormat format,const std::vector<std::array<int,4>> &rects,const void *pixels,int bytesPerRow,int layer=0);
 // Reads an emissive mask image as value*alpha in [0,1]; false if unreadable or the wrong size.
 bool platformReadMask(const char *path,int width,int height,std::vector<float> &values);
 // The most MSAA samples the GPU offers for the world targets (1: none).

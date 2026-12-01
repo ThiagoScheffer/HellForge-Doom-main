@@ -43,6 +43,24 @@ float globalCloudNoise(vec2 uv) {
                  0.10*sin(3.0*x+2.0*y),0.0,1.0);
 }
 
+// Shared analytic cloud projection for world and standalone glass reflections.
+float celestialCloudTransmission(vec3 world,vec3 sunDirection,vec2 wind,float time) {
+    if(sunDirection.z<=0.16)return 1.0;
+    float windLength=length(wind);
+    wind=windLength>0.001?wind/windLength:normalize(vec2(68.0,22.0));
+    vec2 traveled=wind*(110.0*max(time,0.0));
+    vec2 slope=sunDirection.xy/sunDirection.z;
+    vec2 upper=(world.xy+slope*(4340.0-world.z)-traveled*0.25)/14000.0;
+    vec2 lower=(world.xy+slope*(2622.0-world.z)-traveled*0.90)/5700.0+vec2(0.19,0.63);
+    float highField=globalCloudNoise(upper);
+    float lowField=globalCloudNoise(lower);
+    // The thresholds account for the base field's 0.59 weight in the sky blend.
+    float high=smoothstep(0.424,0.805,highField)*smoothstep(0.025,0.21,sunDirection.z)*0.59;
+    float low=smoothstep(0.483,0.822,lowField)*smoothstep(0.085,0.31,sunDirection.z)*0.74;
+    float cover=1.0-(1.0-high)*(1.0-low);
+    return clamp(1.0-0.65*cover,0.35,1.0);
+}
+
 #ifdef VERTEX
 #define VARYING out
 #else

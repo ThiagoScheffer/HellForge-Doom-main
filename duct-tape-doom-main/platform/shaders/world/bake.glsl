@@ -53,11 +53,14 @@ float bakeFlicker(float packedAlpha) {
     if(group==0u) return 1.0;
     return 1.0-float(packed&15u)/15.0*(1.0-c.flicker[group>>2u][group&3u]);
 }
-vec4 bakedSurface(vec3 normal,uint sector,out vec3 bounce,out vec2 ambient,out vec4 direction) {
+vec4 bakedSurface(vec3 normal,uint sector,out vec3 bounce,out vec2 ambient,out vec4 direction,out vec3 solarGlass) {
+    solarGlass=vec3(0);
     bounce=vec3(0);ambient=vec2(0,1);direction=vec4(0.5,0.5,0,0);
     bool texelAligned=(uint(c.flashlightTint.w)&FEATURE_TEXEL_BAKE)!=0u,directed=c.bake.z!=0.0;
+    bool glassActive=c.bake.x>0.0&&c.sun.w>0.0&&
+        (abs(normal.z)>0.5?textureSize(flatLight,0).z:textureSize(wallBake,0).z)>1;
     if(abs(normal.z)>0.5&&texelAligned) {
-        ivec2 lightSize=textureSize(flatLight,0),layer=max(lightSize/ivec2(1,4),ivec2(1));
+        ivec2 lightSize=textureSize(flatLight,0).xy,layer=max(lightSize/ivec2(1,4),ivec2(1));
         int row=normal.z<-0.5?layer.y:0;
         vec2 g=(floor(vWorld.xy)+0.5-c.map.xy)*c.map.z-0.5;
         ivec2 q=ivec2(floor(g));vec2 f=fract(g);
@@ -72,30 +75,33 @@ vec4 bakedSurface(vec3 normal,uint sector,out vec3 bounce,out vec2 ambient,out v
                 toward+=d.rgb*w;lit=bakeFlicker(d.a);
                 if(w>heaviest) {heaviest=w;group=d.a;}
             }
-            light+=texelFetch(flatLight,cell+ivec2(0,row),0).rgb*w*lit;
-            vec4 b=texelFetch(flatLight,min(cell+ivec2(0,row+2*layer.y),lightSize-1),0);
+            light+=texelFetch(flatLight,ivec3(cell+ivec2(0,row),0),0).rgb*w*lit;
+            if(glassActive)solarGlass+=texelFetch(flatLight,ivec3(cell+ivec2(0,row),1),0).rgb*w;
+            vec4 b=texelFetch(flatLight,ivec3(min(cell+ivec2(0,row+2*layer.y),lightSize-1),0),0);
             bounced+=b.rgb*w*lit;open+=unpackAmbient(b.a)*w;
             sun+=texelFetch(contact,cell,0).b*w;total+=w;
         }
         if(total>0.0) {
-            bounce=bounced/total*2.0;ambient=open/total;
+            bounce=bounced/total*2.0;ambient=open/total;solarGlass*=2.0/total;
             if(directed) direction=vec4(toward/total,group);
             return vec4(light/total*2.0,normal.z>0.5?sun/total:-1.0);
         }
     }
     if(abs(normal.z)>0.5) {
+        solarGlass=vec3(0);
         ivec2 cell=ivec2(floor((vWorld.xy-c.map.xy)*c.map.z)),size=textureSize(contact,0);
         float sun=normal.z>0.5?texelFetch(contact,clamp(cell,ivec2(0),size-1),0).b:-1.0;
-        ivec2 lightSize=textureSize(flatLight,0),layer=max(lightSize/ivec2(1,4),ivec2(1));
+        ivec2 lightSize=textureSize(flatLight,0).xy,layer=max(lightSize/ivec2(1,4),ivec2(1));
         ivec2 lightCell=clamp(cell,ivec2(0),layer-1)+ivec2(0,normal.z<-0.5?layer.y:0);
-        vec4 b=texelFetch(flatLight,min(lightCell+ivec2(0,2*layer.y),lightSize-1),0);
+        vec4 b=texelFetch(flatLight,ivec3(min(lightCell+ivec2(0,2*layer.y),lightSize-1),0),0);
         if(directed) direction=texelFetch(flatDirection,clamp(cell,ivec2(0),layer-1)+ivec2(0,normal.z<-0.5?layer.y:0),0);
         float lit=bakeFlicker(direction.a);
         bounce=b.rgb*2.0*lit;ambient=unpackAmbient(b.a);
-        return vec4(texelFetch(flatLight,min(lightCell,lightSize-1),0).rgb*2.0*lit,sun);
+        if(glassActive)solarGlass=texelFetch(flatLight,ivec3(min(lightCell,lightSize-1),1),0).rgb*2.0;
+        return vec4(texelFetch(flatLight,ivec3(min(lightCell,lightSize-1),0),0).rgb*2.0*lit,sun);
     }
     if(vSun.x<0.0) return vec4(0,0,0,-1);
-    ivec2 size=textureSize(wallBake,0),lightSize=max(size/ivec2(2,1),ivec2(1));
+    ivec2 size=textureSize(wallBake,0).xy,lightSize=max(size/ivec2(2,1),ivec2(1));
     if(texelAligned&&vTint.z>0.0&&(vMode&MODE_BLOOD)==0u) {
         // Wall texture u runs along the wall, v down from the anchor.
         vec2 offset=vec2(floor(vUV.x)+0.5-vUV.x,vUV.y-floor(vUV.y)-0.5);
@@ -110,20 +116,22 @@ vec4 bakedSurface(vec3 normal,uint sector,out vec3 bounce,out vec2 ambient,out v
                 toward+=d.rgb*w;lit=bakeFlicker(d.a);
                 if(w>heaviest) {heaviest=w;group=d.a;}
             }
-            vec4 cellBake=texelFetch(wallBake,cell,0);
+            vec4 cellBake=texelFetch(wallBake,ivec3(cell,0),0);
             baked+=vec4(cellBake.rgb*lit,cellBake.a)*w;
-            vec4 b=texelFetch(wallBake,min(cell+ivec2(lightSize.x,0),size-1),0);
+            if(glassActive)solarGlass+=texelFetch(wallBake,ivec3(cell,1),0).rgb*w;
+            vec4 b=texelFetch(wallBake,ivec3(min(cell+ivec2(lightSize.x,0),size-1),0),0);
             bounced+=b.rgb*w*lit;open+=unpackAmbient(b.a)*w;
         }
-        bounce=bounced*2.0;ambient=open;
+        bounce=bounced*2.0;ambient=open;solarGlass*=2.0;
         if(directed) direction=vec4(toward,group);
         return vec4(baked.rgb*2.0,baked.a);
     }
     ivec2 cell=clamp(ivec2(floor(vSun)),ivec2(0),lightSize-1);
-    vec4 b=texelFetch(wallBake,min(cell+ivec2(lightSize.x,0),size-1),0);
+    vec4 b=texelFetch(wallBake,ivec3(min(cell+ivec2(lightSize.x,0),size-1),0),0);
     if(directed) direction=texelFetch(wallDirection,cell,0);
     float lit=bakeFlicker(direction.a);
     bounce=b.rgb*2.0*lit;ambient=unpackAmbient(b.a);
-    vec4 baked=texelFetch(wallBake,cell,0);
+    vec4 baked=texelFetch(wallBake,ivec3(cell,0),0);
+    if(glassActive)solarGlass=texelFetch(wallBake,ivec3(cell,1),0).rgb*2.0;
     return vec4(baked.rgb*2.0*lit,baked.a);
 }
