@@ -238,7 +238,11 @@ extern std::vector<int> bakeOrder;
 extern int atlasHeight;
 extern std::vector<uint8_t> wallBakeCells;
 extern std::vector<uint8_t> flatLightCells;
+// Layer 1: direct stained glass in the direct regions; source-neutral
+// celestial bounce in the existing bounce regions. No extra sampler.
 extern std::vector<uint8_t> wallSolarGlassCells,flatSolarGlassCells;
+extern bool solarGlassLayerActive;
+bool ensureCelestialAtlas();
 extern BakeMap bakeMap;
 void layoutBake();
 void parallelFor(int count,const std::function<void(int)> &work,unsigned threads=16);
@@ -252,6 +256,7 @@ void sunShutdown();
 extern bool sunBaked;
 extern float sunLevel;
 extern std::array<float,3> sunTint;
+std::array<float,3> liveCelestialTint();
 extern float sunAzimuth[2];
 extern float sunDirection[3];
 // Keep in sync with globalSunDirectScale in shaders/world/sector_light.glsl.

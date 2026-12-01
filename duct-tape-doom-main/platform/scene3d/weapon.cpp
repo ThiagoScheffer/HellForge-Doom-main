@@ -391,7 +391,7 @@ static void updateWeaponProbe(const Uniforms &camera,sector_t *sector) {
     eye[2]=std::clamp(eye[2],own.floor+1,std::max(own.floor+1,own.ceiling-1));
     bool glow=settings.emissive;
     const float skyProbeLevel=settings.sun?skyLevel*celestialProfile(activeCelestial).ambient:0.0f;
-    auto lit=[&](const std::array<float,3> &albedo,const Image *image,int at,const uint8_t *baked,const uint8_t *glass,float cloud,float out[3]) {
+    auto lit=[&](const std::array<float,3> &albedo,const Image *image,int at,const uint8_t *baked,const uint8_t *glass,const uint8_t *bounce,const uint8_t *solarBounce,float cloud,float out[3]) {
         float level=lighting(&sectors[at]),shown[3]={};
         if(baked&&bakedLightsActive) {for(int c=0;c<3;++c)shown[c]=baked[c]/255.0f*2;fillHeadroom(shown,level);}
         if(glass&&bakedLightsActive&&camera.sun[3]>0) {
@@ -400,11 +400,17 @@ static void updateWeaponProbe(const Uniforms &camera,sector_t *sector) {
             fillHeadroom(transmitted,level);
             for(int c=0;c<3;++c)shown[c]+=transmitted[c];
         }
+        // Reuse the same ray hit and sample the existing bounce regions.
+        // No new probe rays or changing the weapon reflection texture layout.
+        if(camera.bake[1]>0)for(int c=0;c<3;++c) {
+            if(bounce)shown[c]+=decodeSolarTransmission(bounce[c])*camera.bake[1];
+            if(solarBounce)shown[c]+=celestialBounceEnergy(solarBounce[c],camera.sun[c],camera.sun[3],cloud)*camera.bake[1];
+        }
         float cover=glow&&image&&image->emissionWeight>0?image->emissionCoverage:0;
         for(int c=0;c<3;++c)out[c]=albedo[c]*(level+shown[c])*(1-cover)+(cover>0?image->emissionColor[c]*cover*0.9f:0);
     };
     auto radiance=[&](const BakeHit &hit,float out[3]) {
-        if(hit.kind==BakeHit::thing) {lit({0.4f,0.4f,0.4f},nullptr,hit.sector,nullptr,nullptr,1.0f,out);return;}
+        if(hit.kind==BakeHit::thing) {lit({0.4f,0.4f,0.4f},nullptr,hit.sector,nullptr,nullptr,nullptr,nullptr,1.0f,out);return;}
         if(hit.kind==BakeHit::wall) {
             const line_t &line=lines[hit.line];
             int side=line.frontsector==&sectors[hit.sector]?0:1;
@@ -412,7 +418,7 @@ static void updateWeaponProbe(const Uniforms &camera,sector_t *sector) {
             const side_t &facing=sides[line.sidenum[side]];
             short texture=hit.part==1?facing.toptexture:hit.part==2?facing.bottomtexture:facing.midtexture;
             Image *image=texture>0?&wallImage(texturetranslation[texture]):nullptr;
-            const uint8_t *baked=nullptr,*glass=nullptr;
+            const uint8_t *baked=nullptr,*glass=nullptr,*bounce=nullptr,*solarBounce=nullptr;
             const BakeStrip &strip=bakeStrips.size()>(size_t)hit.line*2+side?bakeStrips[(size_t)hit.line*2+side]:BakeStrip{};
             if(!wallBakeCells.empty()&&strip.x>=0) {
                 float along=(hit.x-strip.ax)*strip.dx+(hit.y-strip.ay)*strip.dy;
@@ -420,23 +426,33 @@ static void updateWeaponProbe(const Uniforms &camera,sector_t *sector) {
                 int row=std::clamp((int)std::floor((hit.z-strip.low)*strip.scale),0,strip.height-1);
                 const size_t offset=4*((size_t)(strip.y+row)*atlasStride+strip.x+column);
                 baked=&wallBakeCells[offset];
-                if(!wallSolarGlassCells.empty())glass=&wallSolarGlassCells[offset];
+                if(solarGlassLayerActive)glass=&wallSolarGlassCells[offset];
+                if(camera.bake[1]>0) {
+                    bounce=&wallBakeCells[offset+4*atlasWidth];
+                    if(!wallSolarGlassCells.empty()&&camera.sun[3]>0)solarBounce=&wallSolarGlassCells[offset+4*atlasWidth];
+                }
             }
-            lit(image?averageColor(*image):std::array<float,3>{0.5f,0.5f,0.5f},image,hit.sector,baked,glass,glass?sunCloudTransmissionAt(hit.x,hit.y,hit.z):1.0f,out);
+            lit(image?averageColor(*image):std::array<float,3>{0.5f,0.5f,0.5f},image,hit.sector,baked,glass,bounce,solarBounce,(glass||solarBounce)?sunCloudTransmissionAt(hit.x,hit.y,hit.z):1.0f,out);
             return;
         }
         bool ceiling=hit.kind==BakeHit::ceiling;
         int pic=ceiling?sectors[hit.sector].ceilingpic:sectors[hit.sector].floorpic;
         Image &image=lumpImage(firstflat+flattranslation[pic],true);
-        const uint8_t *baked=nullptr,*glass=nullptr;
+        const uint8_t *baked=nullptr,*glass=nullptr,*bounce=nullptr,*solarBounce=nullptr;
         if(!flatLightCells.empty()) {
             int cx=std::clamp((int)std::floor((hit.x-mapOrigin[0])/mapCell),0,mapWidth-1);
             int cy=std::clamp((int)std::floor((hit.y-mapOrigin[1])/mapCell),0,mapHeight-1);
             const size_t cell=(size_t)cy*mapWidth+cx;
             baked=flatCell(ceiling?ceilingLight:floorLight,cell);
-            if(!flatSolarGlassCells.empty())glass=&flatSolarGlassCells[4*(cell+(ceiling?(size_t)mapWidth*mapHeight:0))];
+            const size_t cells=(size_t)mapWidth*mapHeight;
+            const size_t offset=4*(cell+(ceiling?cells:0));
+            if(solarGlassLayerActive)glass=&flatSolarGlassCells[offset];
+            if(camera.bake[1]>0) {
+                bounce=flatCell(ceiling?ceilingBounce:floorBounce,cell);
+                if(!flatSolarGlassCells.empty()&&camera.sun[3]>0)solarBounce=&flatSolarGlassCells[offset+8*cells];
+            }
         }
-        lit(averageColor(image),&image,hit.sector,baked,glass,glass?sunCloudTransmissionAt(hit.x,hit.y,hit.z):1.0f,out);
+        lit(averageColor(image),&image,hit.sector,baked,glass,bounce,solarBounce,(glass||solarBounce)?sunCloudTransmissionAt(hit.x,hit.y,hit.z):1.0f,out);
     };
     std::array<float,18> target={};
     for(int axis=0;axis<6;++axis) {

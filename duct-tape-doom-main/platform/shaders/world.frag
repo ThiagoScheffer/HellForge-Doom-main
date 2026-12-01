@@ -24,7 +24,8 @@ layout(set=2,binding=6) uniform sampler3D paletteLUT;
 // Baked lighting: walls in an atlas (rgb light at half scale, a sun; bounce in
 // the right half), and four map-space layers stacked in rows: floor light,
 // ceiling light, floor bounce, ceiling bounce (rgb at half scale).
-// Optional layer 1 holds source-neutral stained-glass transmission at the same coordinates.
+// Optional layer 1 holds source-neutral glass transmission (direct regions)
+// and celestial bounce (bounce regions, RGB at quarter scale).
 layout(set=2,binding=7) uniform sampler2DArray wallBake;
 layout(set=2,binding=8) uniform sampler2DArray flatLight;
 // Caustics: map cells near liquids hold the liquid's tint and a proximity;
@@ -304,7 +305,7 @@ void main() {
     // weapon bring theirs from the CPU (lampTint in baked_lighting.h).
     vec3 lampTint=!sprite&&(vMode&MODE_ROCK)!=0u?vec3(1):unpackUnorm4x8(vLampTint).rgb;
     if(mapped&&c.bake.x>0.0&&c.effects.z==0.0) {
-        vec3 colored=lit.baked.rgb+lit.bounce*c.bake.y*c.bake.w;float peak=max(colored.r,max(colored.g,colored.b));
+        vec3 colored=lit.baked.rgb+(lit.bounce+lit.solarBounce)*c.bake.y*c.bake.w;float peak=max(colored.r,max(colored.g,colored.b));
         if(peak>0.0) lampTint=mix(vec3(1),colored/peak,peak/(peak+lit.shown)*bakeOverloadScale(colored));
     }
     vec3 illumination=vec3(light)*lampTint*mix(vec3(1),c.sun.rgb,lit.sunShare)*mix(vec3(1),c.fx.yzw,lit.skyShare),specular=vec3(0);
@@ -326,6 +327,9 @@ void main() {
         vec3 transmitted=lit.solarGlass*c.sun.rgb*(c.sun.w*lit.sunTransmission);
         directSun+=transmitted*bakeKept(transmitted,bakeHeadroom(lit.shown))*lit.occlusion;
     }
+    // Reflected celestial light is not a local lamp: keep it outside the
+    // lamp overload budget, just like the direct global source.
+    if(mapped)directSun+=lit.solarBounce*c.bake.y*lit.occlusion;
     // The weather pulse is signed so this opt-in stays independent of sky flashes.
     bool worldHaze=c.haze.w>0.0&&c.effects.z==0.0&&(vMode&MODE_SCREEN)==0u;
     bool stormSurface=c.weather.w>0.0&&c.effects.z==0.0&&(vMode&MODE_SCREEN)==0u;

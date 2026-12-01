@@ -191,16 +191,16 @@ void lightCell(const BakeMap &map,size_t i,bool only) {
     const BakeSector &s=map.sectors[sector];
     size_t layer=(size_t)mapWidth*mapHeight;
     if(sectors[sector].floorpic!=skyflatnum)
-        gatherStatic(map,sector,px,py,s.floor+1,up,flatCell(floorLight,i),only?&flatDirectionCells[4*i]:nullptr,flatSolarGlassCells.empty()?nullptr:&flatSolarGlassCells[4*i]);
+        gatherStatic(map,sector,px,py,s.floor+1,up,flatCell(floorLight,i),only?&flatDirectionCells[4*i]:nullptr,!solarGlassLayerActive?nullptr:&flatSolarGlassCells[4*i]);
     if(sectors[sector].ceilingpic!=skyflatnum)
-        gatherStatic(map,sector,px,py,s.ceiling-1,down,flatCell(ceilingLight,i),only?&flatDirectionCells[4*(layer+i)]:nullptr,flatSolarGlassCells.empty()?nullptr:&flatSolarGlassCells[4*(layer+i)]);
+        gatherStatic(map,sector,px,py,s.ceiling-1,down,flatCell(ceilingLight,i),only?&flatDirectionCells[4*(layer+i)]:nullptr,!solarGlassLayerActive?nullptr:&flatSolarGlassCells[4*(layer+i)]);
 }
 // Static light for a wall strip's atlas texels.
 void lightStrip(const BakeMap &map,const BakeStrip &strip,bool only) {
     const float normal[3]={strip.dy,-strip.dx,0};
     forStripTexels(strip,[&](size_t i,float x,float y,float z) {
         size_t texel=i/atlasStride*atlasWidth+i%atlasStride;
-        gatherStatic(map,strip.sector,x,y,z,normal,&wallBakeCells[4*i],only?&wallDirectionCells[4*texel]:nullptr,wallSolarGlassCells.empty()?nullptr:&wallSolarGlassCells[4*i]);
+        gatherStatic(map,strip.sector,x,y,z,normal,&wallBakeCells[4*i],only?&wallDirectionCells[4*texel]:nullptr,!solarGlassLayerActive?nullptr:&wallSolarGlassCells[4*i]);
     });
 }
 // A window frame at night (Game_Mood shineOut): a thin indoor sector (at
@@ -569,6 +569,7 @@ void bakeLights() {
     loadingStage(LoadStage::Lights);
     finishRelight();
     lightBakeKey=lightBakeInputs();++lightBakeSerial;
+    bounceKey=-1; // The auxiliary atlas may be cleared/replaced by this bake.
     bool only=lightBakeKey&2;
     resetReactiveLampBindings();
     if(flatLightCells.empty())return;
@@ -585,14 +586,15 @@ void bakeLights() {
     assignLampGroups(merged); // Before decorations take the groups left.
     findGlassWindows();
     const bool exposedGlass=hasSolarGlassWindows();
-    solarGlassFallback=false;
-    if(exposedGlass&&solarTransmissionFits(flatLightCells.size(),wallBakeCells.size())) {
-        try {
-            flatSolarGlassCells.assign(flatLightCells.size(),0);
-            wallSolarGlassCells.assign(wallBakeCells.size(),0);
-        } catch(const std::bad_alloc &) {solarGlassFallback=true;}
-    } else solarGlassFallback=exposedGlass;
-    if(!exposedGlass||solarGlassFallback) {
+    solarGlassLayerActive=exposedGlass&&ensureCelestialAtlas();
+    solarGlassFallback=exposedGlass&&!solarGlassLayerActive;
+    // Keep an already allocated layer for an imminent bounce bake. Never
+    // leave stale direct glass or bounce values in a reused layer.
+    if(solarGlassLayerActive||(settings.bounce&&settings.sun&&sunLevel>0&&
+                             !flatSolarGlassCells.empty()&&!wallSolarGlassCells.empty())) {
+        std::fill(flatSolarGlassCells.begin(),flatSolarGlassCells.end(),0);
+        std::fill(wallSolarGlassCells.begin(),wallSolarGlassCells.end(),0);
+    } else {
         std::vector<uint8_t>().swap(flatSolarGlassCells);
         std::vector<uint8_t>().swap(wallSolarGlassCells);
     }
@@ -608,7 +610,7 @@ void bakeLights() {
         sourceGroups.push_back((uint8_t)(light.flickerSector>=0?lampGroupOf[light.flickerSector]:0));
         bakeSourceKeys.resize(sources.size()-1);bakeSourceKeys.push_back(light.key);
     }
-    if(!flatSolarGlassCells.empty())fprintf(stderr,"3D celestial glass: %zu extra atlas bytes.\n",flatSolarGlassCells.size()+wallSolarGlassCells.size());
+    if(solarGlassLayerActive)fprintf(stderr,"3D celestial glass: %zu extra atlas bytes.\n",flatSolarGlassCells.size()+wallSolarGlassCells.size());
     // Directions (and flicker groups) with bake-only lights, or for lamps that switch.
     bool directed=only||lampGroupCount>0;
     firstWindowSource=(int)sources.size();
@@ -635,8 +637,8 @@ void bakeLights() {
     // Old disk entries were baked with the previous emitter/sector model.
     BakeCache cache("lights_hf2",{cacheChannel(flatLightCells,0,(size_t)mapWidth*mapHeight*2,3),
         cacheWallChannel(wallBakeCells,atlasHeight,0,3),
-        cacheChannel(flatSolarGlassCells,0,flatSolarGlassCells.empty()?0:(size_t)mapWidth*mapHeight*2,3),
-        wallSolarGlassCells.empty()?CacheField{nullptr,0,4,3}:cacheWallChannel(wallSolarGlassCells,atlasHeight,0,3),
+        cacheChannel(flatSolarGlassCells,0,solarGlassLayerActive?(size_t)mapWidth*mapHeight*2:0,3),
+        !solarGlassLayerActive?CacheField{nullptr,0,4,3}:cacheWallChannel(wallSolarGlassCells,atlasHeight,0,3),
         cacheField(wallDirectionCells),cacheField(flatDirectionCells)},[&](BakeKeyHash &hash){hash.value(solarGlassFallback);});
     if(!cache.restore()) {
     cache.dispatch(mapHeight);

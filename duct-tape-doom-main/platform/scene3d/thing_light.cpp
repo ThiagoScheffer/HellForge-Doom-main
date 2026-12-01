@@ -176,17 +176,27 @@ std::array<float,3> bakedLightAt(float x,float y,float z,const sector_t *sector,
         float flicker=1-statics.groupShare*(1-groupFlicker(statics.group));
         for(float &c:result)c*=flicker;
     }
+    std::array<float,3> celestialBounce{};
     if(settings.bounce&&bounceKey>=0&&!flatLightCells.empty()) {
         int cx=std::clamp((int)std::floor((x-mapOrigin[0])/mapCell),0,mapWidth-1);
         int cy=std::clamp((int)std::floor((y-mapOrigin[1])/mapCell),0,mapHeight-1);
         size_t cell=(size_t)cy*mapWidth+cx;
+        const bool celestial=settings.sun&&sunLevel>0&&!flatSolarGlassCells.empty();
+        const size_t cells=(size_t)mapWidth*mapHeight;
+        const uint8_t *floorSolar=celestial?&flatSolarGlassCells[4*(2*cells+cell)]:nullptr;
+        const uint8_t *ceilingSolar=celestial?&flatSolarGlassCells[4*(3*cells+cell)]:nullptr;
+        const bool exposed=celestial&&(floorSolar[0]||floorSolar[1]||floorSolar[2]||ceilingSolar[0]||ceilingSolar[1]||ceilingSolar[2]);
+        const float energy=exposed?sunLevel*std::clamp(sunWeatherFactor,0.35f,1.f)*sunCloudTransmissionAt(x,y,z):0.f;
+        const auto tint=exposed?liveCelestialTint():std::array<float,3>{};
         for(int c=0;c<3;++c) {
-            statics.bounce[c]=(flatCell(floorBounce,cell)[c]+flatCell(ceilingBounce,cell)[c])/255.0f*bounceStrength;
-            result[c]+=statics.bounce[c];
+            const float bounced=(flatCell(floorBounce,cell)[c]+flatCell(ceilingBounce,cell)[c])/255.0f*bounceStrength;
+            if(exposed)celestialBounce[c]=0.5f*(decodeCelestialBounce(floorSolar[c])+decodeCelestialBounce(ceilingSolar[c]))*tint[c]*energy*bounceStrength;
+            statics.bounce[c]=bounced+celestialBounce[c];
+            result[c]+=bounced;
         }
     }
     float combinedKept=bakeOverloadScale(result.data());
-    for(float &c:result)c*=combinedKept;
+    for(int c=0;c<3;++c)result[c]=result[c]*combinedKept+celestialBounce[c];
     if(sample)*sample=statics;
     return result;
 }

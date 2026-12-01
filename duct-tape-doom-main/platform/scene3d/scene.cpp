@@ -933,10 +933,8 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         const float weatherSun=std::clamp(sunWeatherFactor,0.35f,1.0f);
         // Cold Deimos air scatters the surviving direct light toward ice blue.
         // Keep eclipse chromaticity intact and leave local lightning independent.
-        const float cold=episodeAtmosphereNow==2&&!isEclipse(activeCelestial)
-            ?0.30f*std::clamp(deimosBlizzardNow,0.f,1.f):0.f;
-        constexpr float iceTint[3]={.70f,.83f,1.f};
-        for(int c=0;c<3;++c)camera.sun[c]=sun?sunTint[c]*(1-cold)+iceTint[c]*cold:0;
+        const auto celestialTint=liveCelestialTint();
+        for(int c=0;c<3;++c)camera.sun[c]=sun?celestialTint[c]:0;
         // One runtime transmission drives world, sprite, material and sky
         // direct-sun terms. The underlying bake remains clear-weather data.
         camera.sun[3]=sun?sunLevel*weatherSun:0;
@@ -952,7 +950,8 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         // bake.z: 1 bake-only lights (directions and flicker groups), -1
         // flicker groups only, for lamps that switch with their sector.
         bool directions=wallDirectionTexture&&flatDirectionTexture;
-        camera.bake[0]=bakedLightsActive;camera.bake[2]=directions?(bakeOnlyActive?1.0f:lampGroupCount>0?-1.0f:0.0f):0.0f;
+        // bake.x: 0 disabled, 1 static only, 2 also has direct solar glass.
+        camera.bake[0]=bakedLightsActive?(solarGlassLayerActive?2.f:1.f):0.f;camera.bake[2]=directions?(bakeOnlyActive?1.0f:lampGroupCount>0?-1.0f:0.0f):0.0f;
         if(const mobj_t *viewer=players[displayplayer].mo) {
             float at[3]={units(viewer->x),units(viewer->y),0};
             updateLampGroups(at);

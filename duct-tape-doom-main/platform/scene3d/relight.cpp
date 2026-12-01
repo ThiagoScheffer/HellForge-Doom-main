@@ -267,7 +267,7 @@ void finishRelight(bool apply) {
         int w=lb[2]-lb[0]+1,h=lb[3]-lb[1]+1;
         gpuUpdateTexture(flatLightTexture,GpuFormat::RGBA8,{{lb[0],lb[1]+floorLight*mapHeight,w,h},{lb[0],lb[1]+ceilingLight*mapHeight,w,h}},
                          flatLightCells.data(),mapWidth*4);
-        if(!flatSolarGlassCells.empty())
+        if(solarGlassLayerActive)
             gpuUpdateTexture(flatLightTexture,GpuFormat::RGBA8,{{lb[0],lb[1]+floorLight*mapHeight,w,h},{lb[0],lb[1]+ceilingLight*mapHeight,w,h}},flatSolarGlassCells.data(),mapWidth*4,1);
         if(job.only)gpuUpdateTexture(flatDirectionTexture,GpuFormat::RGBA8,{{lb[0],lb[1],w,h},{lb[0],lb[1]+mapHeight,w,h}},flatDirectionCells.data(),mapWidth*4);
         for(size_t n=0;n<job.gridList.size();++n)staticGrid[job.gridList[n]]=job.gridResults[n];
@@ -290,7 +290,7 @@ void finishRelight(bool apply) {
         const BakeStrip &strip=bakeStrips[index];
         rects.push_back({strip.x,strip.y,strip.width,strip.height});
         if(job.only&&(job.strips[index]&1))directions.push_back(rects.back());
-        if(!wallSolarGlassCells.empty()&&(job.strips[index]&1))glassRects.push_back(rects.back());
+        if(solarGlassLayerActive&&(job.strips[index]&1))glassRects.push_back(rects.back());
     }
     gpuUpdateTexture(wallBakeTexture,GpuFormat::RGBA8,rects,wallBakeCells.data(),atlasStride*4);
     if(!glassRects.empty())gpuUpdateTexture(wallBakeTexture,GpuFormat::RGBA8,glassRects,wallSolarGlassCells.data(),atlasStride*4,1);

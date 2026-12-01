@@ -282,7 +282,7 @@ uint64_t bakeUpstreamIdentity(bool sunlight) {
     data=static_cast<const uint8_t*>(wall.data);
     for(int y=0;y<atlasHeight;++y)for(int x=0;x<atlasWidth;++x)
         digest=hashBytes(digest,data+4*((size_t)y*atlasStride+x),wall.width);
-    if(!sunlight&&!flatSolarGlassCells.empty()) {
+    if(!sunlight&&solarGlassLayerActive&&!flatSolarGlassCells.empty()) {
         data=flatSolarGlassCells.data();
         for(size_t i=0;i<cells*2;++i)digest=hashBytes(digest,data+i*4,3);
         data=wallSolarGlassCells.data();

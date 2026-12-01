@@ -407,6 +407,13 @@ float sunCloudTransmissionAt(float x,float y,float z) {
     const float cover=1.0f-(1.0f-high)*(1.0f-low);
     return std::clamp(1.0f-0.65f*cover,0.35f,1.0f);
 }
+std::array<float,3> liveCelestialTint() {
+    const float cold=episodeAtmosphereNow==2&&!isEclipse(activeCelestial)
+        ?0.30f*std::clamp(deimosBlizzardNow,0.f,1.f):0.f;
+    std::array<float,3> tint{};
+    for(int c=0;c<3;++c)tint[c]=weatherCelestialTint(sunTint[c],c,cold);
+    return tint;
+}
 static float sunLightAtSample(float x,float y,float z,const sector_t *sector,float light,float visible) {
     if(!sector||!settings.sun||sunLevel<=0||contactCells.empty())return light;
     const float weather=std::clamp(sunWeatherFactor,0.35f,1.0f);

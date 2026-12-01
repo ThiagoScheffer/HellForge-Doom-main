@@ -22,5 +22,22 @@ inline float decodeSolarTransmission(uint8_t value) {return value*(2.0f/255.0f);
 inline float solarTransmissionEnergy(uint8_t value,float tint,float energy,float cloud=1.0f) {
     return decodeSolarTransmission(value)*tint*energy*cloud;
 }
+// Indirect solar coefficients are source-neutral. A hit contributes at most
+// 1 unit of direct exposure plus 2 units of decoded glass transmission;
+// encode at quarter scale to leave headroom without clipping that range.
+constexpr float celestialBounceRange=4.0f;
+inline uint8_t encodeCelestialBounce(float coefficient) {
+    return static_cast<uint8_t>(std::lround(std::clamp(coefficient/celestialBounceRange,0.0f,1.0f)*255.0f));
+}
+inline float decodeCelestialBounce(uint8_t coefficient) {
+    return coefficient*(celestialBounceRange/255.0f);
+}
+inline float celestialBounceEnergy(uint8_t coefficient,float tint,float energy,float cloud) {
+    return decodeCelestialBounce(coefficient)*tint*energy*cloud;
+}
+inline float weatherCelestialTint(float tint,int channel,float cold) {
+    constexpr float ice[3]={.70f,.83f,1.f};
+    return tint*(1.0f-cold)+ice[channel]*cold;
+}
 }
 #endif

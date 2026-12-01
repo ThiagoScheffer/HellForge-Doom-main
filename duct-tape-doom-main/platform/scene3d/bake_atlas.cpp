@@ -3,6 +3,7 @@
 #include "internal.h"
 #include <mutex>
 #include <exception>
+#include <new>
 
 namespace doom3d {
 std::vector<BakeStrip> bakeStrips;
@@ -11,6 +12,21 @@ int atlasHeight=0;
 std::vector<uint8_t> wallBakeCells;
 std::vector<uint8_t> flatLightCells;
 std::vector<uint8_t> wallSolarGlassCells,flatSolarGlassCells;
+bool solarGlassLayerActive=false;
+bool ensureCelestialAtlas() {
+    if(!solarTransmissionFits(flatLightCells.size(),wallBakeCells.size()))return false;
+    if(flatSolarGlassCells.size()==flatLightCells.size()&&wallSolarGlassCells.size()==wallBakeCells.size())return true;
+    try {
+        flatSolarGlassCells.assign(flatLightCells.size(),0);
+        wallSolarGlassCells.assign(wallBakeCells.size(),0);
+        return true;
+    } catch(const std::bad_alloc &) {
+        std::vector<uint8_t>().swap(flatSolarGlassCells);
+        std::vector<uint8_t>().swap(wallSolarGlassCells);
+        solarGlassLayerActive=false;
+        return false;
+    }
+}
 BakeMap bakeMap;
 // Shared by the sun and light bakes, built once per level: the sector/line
 // map the rays walk, and a texel for every wall at the floor cell size.
@@ -136,7 +152,7 @@ void bakeWallCoordinates(const line_t &line,int side,float along,Vertex &vertex,
     vertex.sunV=s.y+(std::clamp(vertex.z,s.low,s.high)-s.low)*s.scale;
     if(strip) {vertex.red=(float)s.x;vertex.green=(float)s.y;vertex.blue=s.scale;}
 }
-void bakeAtlasNewLevel() {wallBakeTexture=nullptr;flatLightTexture=nullptr;
+void bakeAtlasNewLevel() {wallBakeTexture=nullptr;flatLightTexture=nullptr;solarGlassLayerActive=false;
     std::vector<uint8_t>().swap(wallSolarGlassCells);std::vector<uint8_t>().swap(flatSolarGlassCells);}
 void bakeAtlasShutdown() {
     bakeAtlasNewLevel();

@@ -474,7 +474,7 @@ bubbles from this optin are much better visually
 check("splashes","Splashes",&s.splashes,"Ripple rings where things land, wade or are shot in liquids, and spouts where shots and projectiles hit them. "
 "Things standing in liquids sink in; nukage, slime, blood and lava splash thick and bubble.")}}}},
 					
-					we could link it to create a nice bubble out and a better ripples effect that matches it, also move options
+we could link it to create a nice bubble out and a better ripples effect that matches it, also move options
 like bubble acid and lava to the correct liquid settings, since it affect liquids.
 					
 quick just: make the pupils of this texture sw2_7 to follow the player like the sw2_8, do not change texture or shape, only increase the effect immersion of the eyes following the player.
@@ -505,6 +505,20 @@ RW46_3 - old computer screen need addd green text emmisive led lighing
 immerison liquid:
 
 we alread have effect as shooting the liquid reaction splashes - now we can add options to splash on shooting - so it can spread on wall or over monsters. if acid or lava it will burn as we alread have the effect implemented.
+
+
+
+fluidplasma problems:
+COLORED HUD AMMO/type DISPLAY: should be same way as shotgun buckshot/slug place on hud. current wrong at midle screen.
+charging effect at end of plasmagun should use same fire effects as rocket Soft Glow
+Ion Discharge: should Interrupts eligible walking monsters 120 ticks - and it can spread across closest nearby monster that are touching eachother - Effect should use similar to the BGF9000 lighting bolt on lights that spread, monster with the ion discharge will have a shock eletric effect.
+
+Thermal Overcharge: Will spread super hot burns on all monstes that it pass, triggering fire effect - similar fire effect as the burning treee on Inferno - platform/pixel_surface_fx.h	fireVisual(), burningWoodTexel() - that will boil the monsters alive. 12 damage every 35 tics for up to 175 tics.
+
+
+improve invisiblity powerup to make player much more invisble to monsters - monster that are idle will be blind to player, monster that already saw will keep normal trying to attack and miss behaviour
+
+
 
 
 https://doom.fandom.com/wiki/Thing_types
