@@ -41,9 +41,9 @@ const std::vector<int> &bakeGridLights(float x,float y) {
 
 // The light bake's low bits: 1 emissive textures, 2 bake-only lights; upper bits version and qualify the bake inputs.
 int lightBakeInputs() {
-    const bool outward=settings.windowLight&&levelMood().shineOut;
+    const bool outward=settings.windowLight&&levelMood().shineOut&&!cycleReference;
     return (1<<24)|(3<<15)| // v2.9: inward diffuse sky is no longer a static emitter.
-    (settings.sun?(int(activeCelestial)<<20):0)|
+    (settings.sun?(int(activeCelestial)<<20):0)|(cycleReference?1<<25:0)|
     (settings.emissive?1:0)|(settings.bakeOnlyLights?2:0)|(outward?4:0)|(settings.dimLitRooms?8:0)|
     (outward?(int)std::lround(settings.windowStrength*4)<<4:0)|
     (settings.dimLitRooms?(int)std::lround(settings.unlitDarkening*20)<<8:0)|(settings.sun?1<<14:0)|
@@ -211,7 +211,7 @@ void lightStrip(const BakeMap &map,const BakeStrip &strip,bool only) {
 // FLAT14 room has its frames at 255 in a 224 room). Its room, the brightest
 // of those, is what shines through it; any other sector is its own room.
 static const sector_t *nightRoom(const sector_t *sector) {
-    if(!levelMood().shineOut||sector->ceilingpic==skyflatnum)return sector;
+    if(!levelMood().shineOut||cycleReference||sector->ceilingpic==skyflatnum)return sector;
     int sky=-1;const sector_t *room=nullptr;
     float x0=INFINITY,y0=INFINITY,x1=-INFINITY,y1=-INFINITY;
     for(int n=0;n<sector->linecount;++n) {
@@ -387,7 +387,7 @@ static std::vector<std::array<float,3>> nightRoomColors(const std::vector<BakeLi
 }
 static void addWindowLights(std::vector<BakeLight> &sources) {
     const game_mood &mood=levelMood();
-    if(!mood.shineOut)return;
+    if(!mood.shineOut||cycleReference)return;
     const auto roomColors=nightRoomColors(sources);
     int shining=0;
     for(int i=0;i<numlines;++i) {
@@ -525,7 +525,9 @@ void bakeLights() {
     findGlassWindows();
     const bool exposedGlass=hasSolarGlassWindows();
     solarGlassLayerActive=exposedGlass&&ensureCelestialAtlas();
-    solarGlassFallback=exposedGlass&&!solarGlassLayerActive;
+    solarGlassFallback=exposedGlass&&!solarGlassLayerActive&&!cycleReference;
+    if(exposedGlass&&!solarGlassLayerActive&&cycleReference)
+        fprintf(stderr,"3D atmospheric cycle: omitting solar glass (auxiliary atlas unavailable).\n");
     // Keep an already allocated layer for an imminent bounce bake. Never
     // leave stale direct glass or bounce values in a reused layer.
     if(solarGlassLayerActive||(settings.bounce&&settings.sun&&sunLevel>0&&
@@ -577,7 +579,8 @@ void bakeLights() {
         cacheWallChannel(wallBakeCells,atlasHeight,0,3),
         cacheChannel(flatSolarGlassCells,0,solarGlassLayerActive?(size_t)mapWidth*mapHeight*2:0,3),
         !solarGlassLayerActive?CacheField{nullptr,0,4,3}:cacheWallChannel(wallSolarGlassCells,atlasHeight,0,3),
-        cacheField(wallDirectionCells),cacheField(flatDirectionCells)},[&](BakeKeyHash &hash){hash.value(solarGlassFallback);});
+        cacheField(wallDirectionCells),cacheField(flatDirectionCells)},[&](BakeKeyHash &hash){hash.value(solarGlassFallback);
+        if(cycleReference)hash.text("atmospheric-cycle-stable-reference-v1");});
     if(!cache.restore()) {
     cache.dispatch(mapHeight);
     parallelFor(mapHeight,[&](int y) {for(int x=0;x<mapWidth;++x)lightCell(bakeMap,(size_t)y*mapWidth+x,directed);});

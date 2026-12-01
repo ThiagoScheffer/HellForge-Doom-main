@@ -36,9 +36,14 @@ layout(std140,set=3,binding=3) uniform HellforgeSky {
     vec4 fireHeader; // count, nearest radius (without scenery), wind speed, haze blend
     vec4 fireSmokeDark,fireSmokeWarm,fireFlameOuter,fireFlameCore;
     SkyFireSource fireSources[4];
-    vec4 optical; // x: optional dusk optical halo.
+    vec4 optical; // x: dusk halo; y: atmosphere active; z: incoming cloud front.
 };
 layout(location=0) out vec4 outColor;
+// Independent luminous sky effects are composited before the legacy mood
+// multiplication. Compensate only in the optional atmospheric modes.
+vec3 skyEmissionGain() {
+    return optical.y>0.5?1.0/max(c.mood.x*c.mood.yzw,vec3(.02)):vec3(1.0);
+}
 #include "indexed.glsl"
 // The flashlight beam ends at geometry; through the sky it would gather its
 // whole length of fog and seem to light the sky itself.
@@ -363,6 +368,7 @@ void main() {
     vec3 boltCore=bloodHell&&crimson?vec3(1.65,.31,.43):
                  crimson?vec3(1.60,.59,.34):
                  coldElectrical?vec3(1.14,1.55,1.74):vec3(1.19,1.40,1.68);
+    boltCore*=skyEmissionGain();
     float boltAmount=0.0;
     bool boltVisible=strikeLayer==0?!obscured:
         near.coverage<1.0&&(strikeLayer==2||middle.coverage<1.0);
@@ -391,7 +397,7 @@ void main() {
             vec3 stormLight=vec3(0.0);
             if(stormFlash>0.0) {
                 float halo=hellforgeBoltHalo(angle,rise,c.style.y);
-                stormLight=vec3(.51,.55,.68)*stormFlash*(.06+.54*halo);
+                stormLight=vec3(.51,.55,.68)*stormFlash*(.06+.54*halo)*skyEmissionGain();
             }
             SkyAtmosphereResult atmosphere=renderSkyAtmosphere(color.rgb,ray,angle,key,stormLight);
             color.rgb=atmosphere.color;
@@ -409,7 +415,7 @@ void main() {
             float halo=hellforgeBoltHalo(angle,rise,c.style.y);
             vec3 scatter=crimson?vec3(.37,.065,.075):
                          coldElectrical?vec3(.20,.33,.41):vec3(.18,.23,.34);
-            stormLight=scatter*(stormFlash*halo*0.70);
+            stormLight=scatter*(stormFlash*halo*0.70)*skyEmissionGain();
         }
         // City metadata changes from warm smoke to painted panes at
         // the cutout. Pane values only reach the foreground composite.
@@ -433,7 +439,7 @@ void main() {
             vec3 scatter=bloodHell&&crimson?vec3(.39,.045,.11):
                          crimson?vec3(0.37,0.065,0.04):
                          coldElectrical?vec3(0.20,0.33,0.41):vec3(0.18,0.23,0.34);
-            color.rgb+=scatter*(stormFlash*cloudCover*(0.12+0.34*halo));
+            color.rgb+=scatter*(stormFlash*cloudCover*(0.12+0.34*halo))*skyEmissionGain();
         }
     }
     if(!useAtmosphere&&cloudProfile==0&&citySmoke&&foregroundMask<1.0) {

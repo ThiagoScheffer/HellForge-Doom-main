@@ -143,6 +143,21 @@ static SkyAtmosphereKind atmosphereKind(const Image &sky) {
     }
 }
 
+// Recognized stock artwork only: custom palettes/skies retain their authored look.
+doom_cycle::Environment atmosphericEnvironment(const Image &sky) {
+    using E=doom_cycle::Environment;
+    if(sky.skyPalette!=stockSkyPalette)return E::Unknown;
+    switch(sky.skyArtwork) {
+        case SkyArtwork::ColdMountains:return E::Phobos;
+        case SkyArtwork::RedMountains:return E::Deimos;
+        case SkyArtwork::Inferno:return E::Inferno;
+        case SkyArtwork::OrangeClouds:return E::E4;
+        case SkyArtwork::BrownClouds:return E::Starport;
+        case SkyArtwork::BurningCity:return E::City;
+        case SkyArtwork::BloodHell:return E::BloodHell;
+        default:return E::Unknown;
+    }
+}
 // Keep the existing configuration key and API for compatibility with 2.9.
 bool cloudPresetArtwork(const Image &sky) {
     return sky.skyPalette==stockSkyPalette&&atmosphericPresetEligible(gamemode==commercial,
@@ -156,7 +171,7 @@ int brownSkyVariantFor(const Image &sky) {
     const bool eligible=cloudPresetArtwork(sky);
     const int mode=resolvedSkyMode(settings.immersiveSky,gamemode==commercial,gameepisode,gamemap);
     const bool phobos=eligible&&gamemode!=commercial&&gameepisode==1&&sky.skyArtwork==SkyArtwork::ColdMountains;
-    const bool authoredSun=levelMood().sun!=0;
+    const bool authoredSun=levelMood().sun!=0||cycleReference;
     if(!eligible||!settings.doom2DeepSky||mode<2||settings.moonlight||
        (!authoredSun&&!phobos)||settings.doom2SkyVariant<=0)return 0;
     // When Deep sky was enabled after the texture was first loaded, terrain
@@ -178,7 +193,7 @@ const SkyAtmosphereProfile *skyAtmosphereProfile(const Image &sky) {
        cached->second.profile.kind!=atmosphereKind(sky))return nullptr;
     const int variant=brownSkyVariantFor(sky);
     if(variant) {
-        const int bin=brownSkyWeatherBin(brownClearStorm(rainNow,stormCurtainNow));
+        const int bin=brownSkyWeatherBin(liveStormCoverage());
         return &cached->second.brownVariants[variant-1][bin];
     }
     return &cached->second.profile;
@@ -393,7 +408,7 @@ static const SkyDepthCacheEntry &loadSkyDepth(const Image &sky) {
             // Same effective preset as the world-light bake, including when
             // the painted profile failed but the shaped terrain succeeded.
             const int variant=brownSkyVariantFor(sky);
-            const int bin=brownSkyWeatherBin(brownClearStorm(rainNow,stormCurtainNow));
+            const int bin=brownSkyWeatherBin(liveStormCoverage());
             entry->terrain.scene.atmosphere=variant?&entry->terrainVariants[variant-1][bin]:&entry->terrainAtmosphere;
         }
         return entry->terrain;

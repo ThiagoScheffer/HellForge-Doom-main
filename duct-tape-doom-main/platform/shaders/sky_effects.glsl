@@ -141,10 +141,11 @@ SkyEffects sampleSkyEffects(float angle,float rise,vec2 axis,vec3 opacity,vec3 h
         float smokeAlpha=density*(1.0-upperBlend*(.28+.25*(1.0-cloudTransmission)));
         SkyLayerSample flame=skyFlame(source,local,time);
         SkyFireLight light=skyFireIllumination(source,local,density,time);
-        smoke=mix(smoke,fireSmokeWarm.rgb,light.scatter);
-        vec4 glow=vec4(fireSmokeWarm.rgb*light.halo,light.halo);
+        vec3 emissionGain=skyEmissionGain();
+        smoke=mix(smoke,fireSmokeWarm.rgb*emissionGain,light.scatter);
+        vec4 glow=vec4(fireSmokeWarm.rgb*light.halo*emissionGain,light.halo);
         vec4 sampleLayer=vec4(smoke*smokeAlpha,smokeAlpha)+glow*(1.0-smokeAlpha);
-        sampleLayer=vec4(flame.color*flame.alpha,flame.alpha)+sampleLayer*(1.0-flame.alpha);
+        sampleLayer=vec4(flame.color*flame.alpha*emissionGain,flame.alpha)+sampleLayer*(1.0-flame.alpha);
         effects.layers[slot]=sampleLayer+effects.layers[slot]*(1.0-sampleLayer.a);
 #if defined(SKY_EFFECTS_DEBUG)
     #if SKY_EFFECTS_DEBUG == 1

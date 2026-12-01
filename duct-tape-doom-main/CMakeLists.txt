@@ -460,7 +460,7 @@ if(DOOM_BUILD_SDL)
     set(DOOM_BAKE_COMMON
         platform/baked_lighting.h platform/flash_lighting.h
         platform/scene3d/internal.h platform/scene3d/bake_atlas.cpp
-        platform/scene3d/bake_cache_key.h)
+        platform/scene3d/bake_cache_key.h platform/atmospheric_cycle.h)
     function(doom_bake_fingerprint domain)
         set(manifest "HELLFORGE_BAKE:${domain}\n")
         foreach(source IN LISTS DOOM_BAKE_COMMON ARGN)
@@ -788,6 +788,9 @@ if(BUILD_TESTING)
         target_compile_options(doom-storm-rules-tests PRIVATE -UNDEBUG)
     endif()
     add_test(NAME storm-rules COMMAND doom-storm-rules-tests)
+    add_executable(doom-atmospheric-cycle-tests tests/atmospheric_cycle.cpp)
+    target_compile_features(doom-atmospheric-cycle-tests PRIVATE cxx_std_17)
+    add_test(NAME atmospheric-cycle-rules COMMAND doom-atmospheric-cycle-tests)
     add_executable(doom-episode-profile-tests tests/episode_profile_rules.cpp)
     target_compile_features(doom-episode-profile-tests PRIVATE cxx_std_17)
     if(MSVC)

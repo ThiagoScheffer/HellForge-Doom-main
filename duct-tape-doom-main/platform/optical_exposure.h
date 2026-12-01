@@ -8,7 +8,7 @@ struct SmoothExposure {
     bool ready=false;
     void reset() {*this={};}
     static float blend(float dt,float tau) {return -std::expm1(-dt/tau);}
-    float step(float measured,float dt,int model,bool darkCelestial) {
+    float step(float measured,float dt,int model,bool darkCelestial,float cycleDay=1.f) {
         if(!std::isfinite(measured)) measured=.05f;
         const float target=std::log2(std::clamp(measured,.05f,2.f));
         if(!ready) {meterEV=adaptedEV=target;outputEV=0.f;ready=true;return 1.f;}
@@ -20,6 +20,7 @@ struct SmoothExposure {
         float ceiling=std::min(doom_lighting_model::exposureUpperLimit(model),
             1.f+.5f*std::clamp((meter-.18f)/.42f,0.f,1.f));
         if(darkCelestial)ceiling=std::min(ceiling,1.0625f);
+        ceiling=std::min(ceiling,1.0625f+.4375f*std::clamp(cycleDay,0.f,1.f));
         const float high=std::log2(ceiling),low=std::log2(.6f);
         // Soft dead zone rather than a threshold that jumps by a fixed step.
         const float delta=.5f*(meterEV-adaptedEV);

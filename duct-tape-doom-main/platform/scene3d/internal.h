@@ -5,6 +5,7 @@
 #include "../shadow_lights.h"
 #include "../celestial_transmission.h"
 #include "../atmospheric_skylight.h"
+#include "../atmospheric_cycle.h"
 #include "../gore_giblets.h"
 #include "../pixel_surface_fx.h"
 #include <algorithm>
@@ -208,7 +209,16 @@ float sectorHeight(const sector_t *sector,bool ceiling);
 // outdoor light, sun, window light turned round, rain and its angle.
 const game_mood &levelMood();
 // applyNight=false returns the authored outdoor level for sky-level derivation.
-float lighting(const sector_t *sector,bool bright=false,bool applyNight=true);
+// The fourth argument excludes live clock/weather from stable bake inputs.
+float lighting(const sector_t *sector,bool bright=false,bool applyNight=true,bool runtime=true);
+extern doom_cycle::Environment cycleEnvironment;
+extern doom_cycle::State cycleFrame;
+extern bool cycleReference;
+bool atmosphericSessionAllowed();
+bool dynamicWeatherAllowed();
+doom_cycle::Environment atmosphericEnvironment(const Image &sky);
+float liveStormCoverage();
+extern float dynamicCloudNow;
 
 // caustics.cpp
 void causticsShutdown();

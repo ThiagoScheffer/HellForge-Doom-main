@@ -28,7 +28,7 @@ vec3 deepCityFacade(vec3 facade,vec2 at,float distance,float window,float smoke,
         vec2 pane=floor(at/vec2(2.0,2.0));
         float phase=fract(sin(dot(pane,vec2(31.17,11.23)))*4129.28);
         float flicker=sin(c.fog.w*(.6+phase*1.9)+phase*6.2831853);
-        facade+=vec3(.135,.065,.020)*window*flicker*(1.0-.55*haze);
+        facade+=vec3(.135,.065,.020)*window*(optical.y>0.5?max(flicker,0.0):flicker)*(1.0-.55*haze)*skyEmissionGain();
     }
     return max(facade,vec3(0.0));
 }

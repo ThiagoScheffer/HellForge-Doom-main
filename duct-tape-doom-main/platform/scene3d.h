@@ -181,7 +181,9 @@ struct Settings {
     int dust=1; // Specks glinting in sunbeams and the flashlight beam.
     int embers=1; // A few sparks rising from flames, blown along by the game's wind.
     int authored=1; // Authored episodes (Game_Mood): hand-picked looks for the game's own maps (DOOM's E1 night in the rain); off: the derived look everywhere.
-    int weather=1; // Rain under the sky: 0 never, 1 authored episode, 2 always.
+    int weather=1; // Rain: 0 never, 1 authored, 2 always, 3 dynamic weather.
+    int atmosphericClock=0; // 0 authored, 1 gameplay clock, 2 computer local time.
+    float atmosphericCycleMinutes=12.f;
     int stormMode=0; // 0 Off, 1 subtle, 2 normal, 3 dramatic; only with rain.
     int stormStrongFlashes=1; // Reduce lightning intensity for photosensitivity.
     int stormBolts=1; // World-anchored procedural sky bolts, Off for simple flashes.
@@ -379,6 +381,9 @@ extern Profile profile;
 extern Settings settings;
 extern CelestialSource activeCelestial;
 extern float sunWeatherFactor;
+// Optional atmospheric presentation controls for the sky backend.
+bool atmosphericOpticsActive();
+float atmosphericCloudCoverage();
 extern SDL_Window *gameWindow;
 extern FlashSet flashes;
 // What the GPU gets: flashes with first/count into lightWords, the blockers

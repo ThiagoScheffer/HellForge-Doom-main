@@ -74,7 +74,10 @@ void bakeBounce() {
     // Reuse the unused bounce regions of layer 1, including on maps without
     // stained glass. The same 128 MiB aggregate CPU-layer budget applies.
     const bool split=sun&&ensureCelestialAtlas();
-    if(sun&&!split)fprintf(stderr,"3D celestial bounce: auxiliary atlas unavailable; using static combined bounce.\n");
+    if(sun&&!split)fprintf(stderr,cycleReference?
+        "3D atmospheric cycle: omitting solar bounce (auxiliary atlas unavailable).\n":
+        "3D celestial bounce: auxiliary atlas unavailable; using static combined bounce.\n");
+    const bool includeSun=sun&&(split||!cycleReference);
     const size_t flatBounceOffset=(size_t)mapWidth*mapHeight*8;
     const size_t flatBounceCount=(size_t)mapWidth*mapHeight*2;
     if(!split&&!flatSolarGlassCells.empty()) {
@@ -86,7 +89,7 @@ void bakeBounce() {
     }
     const int step=std::max(1,(int)std::lround(16/mapCell));
     std::array<float,3> sunEnergy={};
-    if(sun)for(int c=0;c<3;++c)sunEnergy[c]=sunTint[c]*sunLevel;
+    if(includeSun)for(int c=0;c<3;++c)sunEnergy[c]=sunTint[c]*sunLevel;
     std::vector<std::array<float,3>> flatAlbedo((size_t)numsectors*2,{0.5f,0.5f,0.5f});
     for(int i=0;i<numsectors;++i)for(int ceiling=0;ceiling<2;++ceiling) {
         int pic=ceiling?sectors[i].ceilingpic:sectors[i].floorpic;
@@ -116,6 +119,7 @@ void bakeBounce() {
         // actual directional cosine at the traced hit surface.
         hash.text("celestial-bounce-split-v1");
         hash.fields(sun,lights,split,sunEnergy);
+        if(cycleReference)hash.text("atmospheric-cycle-stable-reference-v1");
         auto albedo=[&](const auto &colors) {
             hash.length(colors.size());
             for(const auto &color:colors)hash.value(color);
@@ -127,7 +131,7 @@ void bakeBounce() {
         if(sun) {hash.text(DOOM_SUN_BAKE_HASH);hash.value(sunDirection);hash.component(bakeUpstreamIdentity(true));}
         if(lights) {
             hash.text(DOOM_DIRECT_BAKE_HASH);hash.component(bakeUpstreamIdentity(false));
-            for(int i=0;i<numsectors;++i)hash.value(lighting(&sectors[i]));
+            for(int i=0;i<numsectors;++i)hash.value(lighting(&sectors[i],false,true,false));
         }
     });
     const bool transient=lights&&reactiveLampBakeModified();
@@ -167,7 +171,7 @@ void bakeBounce() {
             if(sun&&glass)transmission[c]=decodeSolarTransmission(glass[c]);
         }
         splitBounceRadiance(albedo->data(),lamp,transmission,sunEnergy.data(),visible,
-                            lights?lighting(&sectors[hit.sector]):0.f,split,out);
+                            lights?lighting(&sectors[hit.sector],false,true,false):0.f,split,out);
     };
     auto gather=[&](int sector,float x,float y,float z,const float normal[3],uint32_t seed,float out[6]) {
         // Same 16 rays as 2.7: accumulate both sources in a single traversal.

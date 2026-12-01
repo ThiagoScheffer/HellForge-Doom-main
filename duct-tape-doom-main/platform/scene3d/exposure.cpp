@@ -99,11 +99,12 @@ void updateExposure(Uniforms &camera) {
         resetExposure();camera.fx[0]=1;return;
     }
     const bool darkCelestial=!settings.sun||activeCelestial!=CelestialSource::Sun;
+    const float cycleDay=cycleFrame.active?cycleFrame.day:1.f;
     if(settings.eyeAdaptation==2) {
         if(leveltime!=adaptTic) {
             const float target=viewLight(camera);
             const float dt=adaptTic<0?0.f:(leveltime-adaptTic)/(float)TICRATE;
-            exposure=atmosphericExposureStep(target,dt,adaptedLight,model,darkCelestial);
+            exposure=atmosphericExposureStep(target,dt,adaptedLight,model,darkCelestial,cycleDay);
             adaptTic=leveltime;
         }
     } else {
@@ -116,7 +117,7 @@ void updateExposure(Uniforms &camera) {
         // Freeze during paused/menu views; do not accumulate their elapsed time.
         if(paused||menuactive||I_Render3DSettingsOpen()) {camera.fx[0]=exposure;return;}
         if(leveltime!=adaptTic) {measuredLight=viewLight(camera);adaptTic=leveltime;}
-        exposure=smoothExposure.step(measuredLight,dt,model,darkCelestial);
+        exposure=smoothExposure.step(measuredLight,dt,model,darkCelestial,cycleDay);
     }
     camera.fx[0]=exposure;
 }

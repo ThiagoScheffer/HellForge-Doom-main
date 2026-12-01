@@ -331,7 +331,7 @@ const game_mood &levelMood() {
     }
     return mood;
 }
-float lighting(const sector_t *sector,bool bright,bool applyNight) {
+float lighting(const sector_t *sector,bool bright,bool applyNight,bool runtime) {
     if(bright) return 1;
     const int model=effectiveLightingModel(settings);
     const bool outdoor=sector->ceilingpic==skyflatnum;
@@ -348,11 +348,15 @@ float lighting(const sector_t *sector,bool bright,bool applyNight) {
         if(outdoor) {
             if(applyNight&&!settings.sun)level=0.12f;
             else {
-                level*=levelMood().outdoor;
+                level*=cycleReference?1.f:levelMood().outdoor;
                 if(applyNight)level*=celestialProfile(activeCelestial).ambient;
             }
         }
         level=std::clamp(level,0.12f,1.0f);
+    }
+    if(runtime&&applyNight&&outdoor&&settings.sun) {
+        if(cycleFrame.active)level*=cycleFrame.ambient;
+        if(dynamicWeatherAllowed())level*=doom_cycle::weatherAmbient(dynamicCloudNow);
     }
     if(index<shotDim.size())level*=shotDim[index]; // Rooms whose lamps were shot out (shot_lights.cpp).
     return level;

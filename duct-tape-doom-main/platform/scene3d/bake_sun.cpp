@@ -9,8 +9,8 @@ float sunLevel=0; // Typical sky-sector light; indoor sun patches rise toward it
 float celestialDaylightScale=1.f,celestialCloudProjectionScale=1.f;
 static int activeSolarVariant=0;
 float liveCelestialTransmission() {
-    return celestialBeamTransmission(sunWeatherFactor,activeCelestial==CelestialSource::Sun&&activeSolarVariant!=0,
-        brownClearStorm(rainNow,stormCurtainNow));
+    const bool solarGate=activeCelestial==CelestialSource::Sun&&(activeSolarVariant!=0||dynamicWeatherAllowed());
+    return celestialBeamTransmission(sunWeatherFactor,solarGate,liveStormCoverage())*cycleFrame.energy;
 }
 std::array<float,3> sunTint={1,1,1};
 float sunAzimuth[2]={1,0}; // Horizontal direction toward the baked sun (sunElevation high).
@@ -124,7 +124,7 @@ void bakeSun() {
     }
     const float radians=doomPi/180.0f;
     const int skyMode=resolvedSkyMode(settings.immersiveSky,gamemode==commercial,gameepisode,gamemap);
-    activeCelestial=selectCelestial(settings.moonlight!=0,settings.hellBloodEclipse!=0,skyMode,
+    activeCelestial=selectCelestial(settings.moonlight!=0,settings.hellBloodEclipse!=0||(cycleReference&&doom_cycle::hell(cycleEnvironment)),skyMode,
         sky.skyArtwork==SkyArtwork::Inferno,sky.skyArtwork==SkyArtwork::BloodHell);
     const auto profile=celestialProfile(activeCelestial);
     float yaw=-(best+0.5f)*2*doomPi/(4.0f*sky.width);
@@ -157,10 +157,10 @@ void bakeSun() {
     sunYaw=yaw;sunGlow=glow*glow*(3-2*glow)*daylight; // no sun in a night sky
     if(activeCelestial==CelestialSource::Moon)sunGlow=0.95f;
     else if(isEclipse(activeCelestial))sunGlow=0; // The existing corona is the visible source.
-    else if(!levelMood().sun&&!activeSolarVariant)sunGlow=0;
+    else if(!levelMood().sun&&!activeSolarVariant&&!cycleReference)sunGlow=0;
     // A selected Phobos Clear/Dusk profile is an explicit daylight override.
     // The selector retains the authored sun flag for all other skies.
-    const bool celestialEnabled=activeCelestial!=CelestialSource::Sun||levelMood().sun||activeSolarVariant!=0;
+    const bool celestialEnabled=activeCelestial!=CelestialSource::Sun||levelMood().sun||activeSolarVariant!=0||cycleReference;
     sunGlow*=std::sqrt(celestialDaylightScale);
     // Apparent sunset radiance is not the same as incident world energy.
     if(celestialEnabled&&activeSolarVariant==2)sunGlow=1.f;
@@ -170,7 +170,8 @@ void bakeSun() {
         fprintf(stderr,"Phobos sky: artwork=%d fingerprint=%016llx requested=%d effective=%d authoredSun=%d deep=%d mode=%d moon=%d rain=%.2f curtain=%.2f\n",
             int(sky.skyArtwork),(unsigned long long)sky.skyFingerprint,settings.doom2SkyVariant,
             activeSolarVariant,levelMood().sun,settings.doom2DeepSky,skyMode,settings.moonlight,rainNow,stormCurtainNow);
-    const float celestialLevel=celestialEnabled?level*profile.energy*celestialDaylightScale:0.f;
+    const float eclipsePeak=cycleReference&&isEclipse(activeCelestial)?doom_cycle::hellPeakBoost:1.f;
+    const float celestialLevel=celestialEnabled?level*profile.energy*celestialDaylightScale*eclipsePeak:0.f;
     const float direction[3]={std::cos(yaw)*std::cos(elevation),std::sin(yaw)*std::cos(elevation),std::sin(elevation)};
     float sunLength=std::hypot(direction[0],direction[1]),sunX=direction[0]/sunLength,sunY=direction[1]/sunLength;
     sunAzimuth[0]=sunX;sunAzimuth[1]=sunY;
@@ -443,7 +444,7 @@ std::array<float,3> liveCelestialTint() {
     const float cold=episodeAtmosphereNow==2&&!isEclipse(activeCelestial)
         ?0.30f*std::clamp(deimosBlizzardNow,0.f,1.f):0.f;
     std::array<float,3> tint{};
-    for(int c=0;c<3;++c)tint[c]=weatherCelestialTint(sunTint[c],c,cold);
+    for(int c=0;c<3;++c)tint[c]=weatherCelestialTint(sunTint[c],c,cold)*cycleFrame.tint[c];
     return tint;
 }
 static float sunLightAtSample(float x,float y,float z,const sector_t *sector,float light,float visible) {

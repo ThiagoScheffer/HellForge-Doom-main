@@ -325,6 +325,8 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
         int clouds=deep&&depthMode>0.0f?(int)artwork:0;
         SkyUniforms uniforms{};
         uniforms.optical[0]=settings.celestialGlare?1.f:0.f;
+        uniforms.optical[1]=atmosphericOpticsActive()?1.f:0.f;
+        uniforms.optical[2]=atmosphericCloudCoverage();
         auto *legacy=uniforms.legacy;
         legacy[0]=(float)skyMode;
         legacy[1]=skyArt.livingProfile==LS_SKY?(float)skyArt.livingVariant:0.0f;
@@ -351,6 +353,14 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
             uniforms.dark=pack(atmosphere->cloudDark,atmosphere->nearOpacity);
             uniforms.middle=pack(atmosphere->cloudMiddle,atmosphere->farOpacity);
             uniforms.light=pack(atmosphere->cloudLight,atmosphere->windSpeed);
+            // Existing Clear/Dusk profiles already incorporate storm coverage.
+            // City and the original cloudy profiles get a modest cloud-density lift.
+            const float front=uniforms.optical[2];
+            if(front>0.f&&(artwork==SkyArtwork::BurningCity||settings.doom2SkyVariant==0)) {
+                uniforms.horizon[3]=std::clamp(uniforms.horizon[3]+.25f*front,0.f,1.f);
+                uniforms.dark[3]=std::clamp(uniforms.dark[3]+.18f*front,0.f,1.f);
+                uniforms.middle[3]=std::clamp(uniforms.middle[3]+.14f*front,0.f,1.f);
+            }
             uniforms.projection={atmosphere->nearAltitude,atmosphere->nearScale,atmosphere->farScale,atmosphere->paintedSky};
             uniforms.wind={skyAtmosphereHeading[0],skyAtmosphereHeading[1],atmosphere->horizonFade,atmosphere->sceneryHaze};
             if(depthScene)uniforms.scenery={depthScene->farRadius,depthScene->farFirstRow,

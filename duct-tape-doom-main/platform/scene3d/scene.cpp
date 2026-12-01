@@ -226,11 +226,70 @@ static float chromaticDisplacement(float fraction) {
     return std::min(strength,1.f)*gain*doom_terror::maxDisplacement1080;
 }
 
+// Cosmetic clock: P_Ticker already calls this callback after its pause and
+// slow-motion gates. No native state or save format is changed.
+doom_cycle::Environment cycleEnvironment=doom_cycle::Environment::Unknown;
+doom_cycle::State cycleFrame{};
+bool cycleReference=false;
+static doom_cycle::Clock gameplayClock;
+static doom_cycle::LocalClock localClock;
+static uint64_t localClockSample=0,localClockFrame=0;
+static int previousClockMode=0;
+bool atmosphericSessionAllowed() {
+    return settings.accelerated&&Game_WadKind()==DOOM_WAD_DOOM&&!netgame&&!lan_session&&!deathmatch&&!demorecording&&!demoplayback&&!arcade_active;
+}
+bool dynamicWeatherAllowed() {
+    return settings.weather==3&&atmosphericSessionAllowed()&&doom_cycle::livingWeather(cycleEnvironment);
+}
+bool atmosphericOpticsActive() {return cycleFrame.active||dynamicWeatherAllowed();}
+float atmosphericCloudCoverage() {return dynamicWeatherAllowed()?dynamicCloudNow:0.f;}
+static void refreshCycleReference() {
+    cycleEnvironment=atmosphericEnvironment(wallImage(skytexture));
+    // Explicit moonlight remains a user override. Hell uses the existing
+    // eclipse only in its supported immersive sky mode.
+    const bool hell=doom_cycle::hell(cycleEnvironment);
+    const int mode=resolvedSkyMode(settings.immersiveSky,gamemode==commercial,gameepisode,gamemap);
+    const bool next=atmosphericSessionAllowed()&&settings.atmosphericClock!=0&&settings.sun&&
+        !settings.moonlight&&cycleEnvironment!=doom_cycle::Environment::Unknown&&(!hell||mode==4);
+    if(next!=cycleReference) {
+        finishRelight();cycleReference=next;
+        sunBaked=false;lightBakeKey=-1;bounceKey=-1;ambientKey=-1;
+        invalidateSunActorVisibility();
+    }
+}
+static void updateCycleFrame() {
+    const int mode=cycleReference?settings.atmosphericClock:0;
+    if(mode!=previousClockMode) {localClockSample=localClockFrame=0;localClock={};previousClockMode=mode;}
+    double second=gameplayClock.phase;
+    if(mode==1&&tickTime&&!paused&&!menuactive&&!r_photoactive)
+        second=gameplayClock.sample(worldInterpolation(SDL_GetTicksNS()));
+    if(mode==2) {
+        const uint64_t now=SDL_GetTicksNS();
+        localClock.advance(localClockFrame&&now>=localClockFrame?double(now-localClockFrame)/1e9:0.);
+        localClockFrame=now;
+        if(!localClockSample||now-localClockSample>=1000000000ull) {
+            localClockSample=now;
+            const std::time_t raw=std::time(nullptr);std::tm local{};
+            if(raw!=std::time_t(-1)) {
+#ifdef _WIN32
+                const bool ok=localtime_s(&local,&raw)==0;
+#else
+                const bool ok=localtime_r(&raw,&local)!=nullptr;
+#endif
+                if(ok)localClock.read(local.tm_hour*3600+local.tm_min*60+local.tm_sec);
+            }
+        }
+        second=localClock.phase;
+    }
+    cycleFrame=doom_cycle::evaluate(mode!=0,cycleEnvironment,second,effectiveLightingModel(settings));
+}
 static void beforeTic() {
     updateTerror();
     if(!paused)tickBloodFootsteps();
     if(gamestate==GS_LEVEL&&!paused)tickHellfire();
     if(gamestate!=GS_LEVEL||!players[displayplayer].mo||paused) {tickTime=0;return;}
+    if(settings.atmosphericClock==1&&atmosphericSessionAllowed()&&!menuactive&&!r_photoactive)
+        gameplayClock.tick(settings.atmosphericCycleMinutes,TICRATE);
     renderViewPlace(players[displayplayer]);
     mobj_t *mo=players[displayplayer].mo;
     snapshotWeaponPositions();
@@ -531,10 +590,11 @@ void applySettings() {
     bakedAuthored=settings.authored;
     // These options change the direction or radiance of the single baked
     // celestial source. Invalidate dependents even if daylight is OFF.
-    static std::array<int,5> previousCelestial={-1,-1,-1,-1,-1};
-    const std::array<int,5> requestedCelestial={settings.moonlight,settings.hellBloodEclipse,
-        (settings.hellBloodEclipse||settings.doom2SkyVariant)?settings.immersiveSky:0,
-        settings.doom2SkyVariant,settings.doom2SkyVariant?settings.doom2DeepSky:0};
+    static std::array<int,6> previousCelestial={-1,-1,-1,-1,-1,-1};
+    const std::array<int,6> requestedCelestial={settings.moonlight,settings.hellBloodEclipse,
+        (settings.hellBloodEclipse||settings.doom2SkyVariant||settings.atmosphericClock)?settings.immersiveSky:0,
+        settings.doom2SkyVariant,settings.doom2SkyVariant?settings.doom2DeepSky:0,
+        settings.atmosphericClock!=0};
     if(previousCelestial[0]>=0&&previousCelestial!=requestedCelestial) {
         sunBaked=false;lightBakeKey=-1;bounceKey=-1;
         invalidateSunActorVisibility();
@@ -905,6 +965,11 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         const bool loading=loadingOnThisThread();
         if(loading)beginBakeCacheSession(level);
         if(level) {planStages(true);startLevel();}
+        if(settings.atmosphericClock||settings.weather==3||cycleReference)refreshCycleReference();
+        else cycleEnvironment=doom_cycle::Environment::Unknown;
+        updateCycleFrame();
+        // Seed dynamic map-entry weather before the first rendered frame.
+        if(level&&settings.weather==3)watchWeather();
         syncBakeThings();
         if(!level)planStages(false);
         const int model=effectiveLightingModel(settings);
@@ -934,6 +999,14 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         const auto celestial=celestialProfile(activeCelestial);
         if(!settings.sun)camera.mood[0]*=0.18f;
         else camera.mood[0]*=celestial.sky;
+        if(cycleFrame.active) {
+            // Remove authored permanent dawn darkness only for this stable
+            // cycle reference; preserve the episode's palette and weather.
+            camera.mood[0]=celestial.sky*cycleFrame.sky*
+                (isEclipse(activeCelestial)?doom_cycle::hellPeakBoost:1.f);
+            for(int c=0;c<3;++c)camera.mood[c+1]*=cycleFrame.tint[c];
+        }
+        if(dynamicWeatherAllowed())camera.mood[0]*=doom_cycle::weatherAmbient(dynamicCloudNow);
         const float weatherSun=std::clamp(sunWeatherFactor,0.35f,1.0f);
         const float beamWeather=liveCelestialTransmission();
         // Cold Deimos air scatters the surviving direct light toward ice blue.
@@ -962,14 +1035,18 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         const bool cloudyE4=gamemode!=commercial&&primarySky.skyArtwork==SkyArtwork::OrangeClouds;
         const bool brown=gamemode==commercial&&primarySky.skyArtwork==SkyArtwork::BrownClouds;
         const int brownVariant=brownSkyVariantFor(primarySky);
-        const float skyStorm=brownClearStorm(rainNow,stormCurtainNow);
+        const float skyStorm=liveStormCoverage();
         celestialCloudProjectionScale=brownCloudProjectionScale(brownVariant,skyStorm);
         camera.outdoor[2]=packAtmosphericControls(settings.sun!=0,settings.skyLight!=0,settings.windowLight!=0,
             settings.windowStrength,game.skyCast,celestialCloudProjectionScale);
         if(brownVariant==2)camera.mood[0]*=.82f;
         liveSkylight=atmosphericSkylight(skyFillKind(episodeAtmosphereNow,cloudyE1,brown,cloudyE4),activeCelestial,
-            skyTint,brownVariant,weatherSun,deimosBlizzardNow,brownClearStorm(rainNow,stormCurtainNow),
-            levelMood().sun!=0||brownVariant!=0,settings.sun!=0);
+            skyTint,brownVariant,weatherSun,deimosBlizzardNow,liveStormCoverage(),
+            levelMood().sun!=0||brownVariant!=0||cycleReference,settings.sun!=0);
+        if(cycleFrame.active) {
+            liveSkylight.strength*=cycleFrame.diffuse;
+            for(int c=0;c<3;++c)liveSkylight.tint[c]*=cycleFrame.tint[c];
+        }
         for(int c=0;c<3;++c)camera.fx[1+c]=settings.sun?liveSkylight.tint[c]:skyTint[c];
         camera.fx2[1]=atmosphericSkyLevel();
         bakedLightsActive=settings.bakedLights&&lightBakeKey==lightBakeInputs();
@@ -1125,7 +1202,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         camera.fx2[1]=atmosphericSkyLevel();
         // Outdoor haze in the sky's horizon color (Game_Sun), with the fog.
         const auto airHorizon=brownVariant==1?mixSkyTint({.56f,.60f,.65f},horizon,
-            float(brownSkyWeatherBin(brownClearStorm(rainNow,stormCurtainNow)))/16.f):
+            float(brownSkyWeatherBin(liveStormCoverage()))/16.f):
             brownVariant==2?std::array<float,3>{.54f,.31f,.19f}:horizon;
         for(int c=0;c<3;++c)camera.haze[c]=airHorizon[c]*camera.mood[0]*camera.mood[1+c];
         // Match the sky shader's exposure for the authored aerosol colors.
@@ -1181,6 +1258,8 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
              episodeAtmosphereNow==5?
                 doom_episode::bloodHellHaze(bloodHellMistNow):
                 std::clamp(game.haze+stormHazeNow+extraHaze,0.f,1.f)):0.f;
+        if(settings.fog&&dynamicWeatherAllowed()&&(starport||city))
+            camera.haze[3]=std::clamp(camera.haze[3]+stormHazeNow*(1.f-camera.haze[3]),0.f,1.f);
         const unsigned skip=profile.enabled?profile.skip:0;
         if(skip&I_RENDER3D_SKIP_MIST)mistVertices.clear();
         else buildMist(camera);

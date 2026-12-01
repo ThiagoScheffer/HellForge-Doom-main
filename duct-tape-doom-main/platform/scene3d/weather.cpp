@@ -37,6 +37,8 @@ void drawHellfireGlow(const Uniforms &camera,lab::Vec at,float width,float heigh
 
 float rainNow=0,wetNow=0,glassWetNow=0;
 float sunWeatherFactor=1.0f;
+float dynamicCloudNow=0.f;
+float liveStormCoverage() {return doom_cycle::coverage(dynamicWeatherAllowed()?dynamicCloudNow:0.f,rainNow,stormCurtainNow);}
 int stormBoltLayerNow=0;
 float stormFlashNow=0,stormBoltNow=0,stormBoltAzimuthNow=0,stormBoltSeedNow=0;
 float stormCurtainNow=0,stormHazeNow=0;
@@ -51,6 +53,8 @@ hellfire::State fallingHellfire;
 unsigned weatherLevelSerial=~0u,soakPaneSerial=~0u;
 uint32_t weatherSeed=0;
 doom_storm::State stormState;
+doom_cycle::Front livingFront;
+bool livingFrontActive=false;
 // Only coordinates survive an event: never retain a mobj_t* across tics.
 struct TreeStrike {
     float x=0,y=0,ground=0,crownZ=0,skyZ=0,crownOffset=0;
@@ -111,7 +115,10 @@ int weatherTic=-1;
 std::vector<float> soak,paneInputs,sillReserve;
 std::vector<uint8_t> openPanes;
 int paneGlassMode=-1;
-bool rainy() {return settings.weather==2||(settings.weather==1&&levelMood().rain);}
+bool rainy() {
+    if(dynamicWeatherAllowed())return livingFront.sample().rain>0.f;
+    return settings.weather==2||((settings.weather==1||settings.weather==3)&&levelMood().rain);
+}
 // Conservative authored gate: use the existing game-profile authority rather
 // than guessing from sky color or assigning a custom PWAD the classic E3 look.
 doom_episode::Profile episodeProfile() {
@@ -201,7 +208,13 @@ void newLevel() {
     episodeAtmosphereNow=static_cast<int>(episodeProfile());
     storm_audio::muteQueued();
     windSpeed=90+50*hashUnit(3,4,weatherSeed);
-    rainNow=rainy()?downpour(0):0;wetNow=rainNow>.05f?rainfx::initialRainyMoisture:0.f;glassWetNow=rainNow;
+    livingFrontActive=dynamicWeatherAllowed();dynamicCloudNow=0.f;livingFront={};
+    if(livingFrontActive) {
+        // Cosmetic entropy only; new map entries vary between playthroughs.
+        livingFront.reset(weatherSeed^uint32_t(SDL_GetTicksNS())^r_levelserial,true);
+        const auto front=livingFront.sample();dynamicCloudNow=front.cloud;rainNow=front.rain;
+    } else rainNow=rainy()?downpour(0):0;
+    wetNow=rainNow>.05f?rainfx::initialRainyMoisture:0.f;glassWetNow=rainNow;
     soak.clear();paneInputs.clear();sillReserve.clear();openPanes.clear();paneGlassMode=-1;soakPaneSerial=~0u;
     fprintf(stderr,"3D weather: %s.\n",rainy()?levelMood().rain?"authored rain":"rain everywhere":"dry");
 }
@@ -542,6 +555,14 @@ void watchWeather() {
     }
     weatherTic=leveltime;
     float t=leveltime/(float)TICRATE,gust=valueNoise(t,0,4,weatherSeed^0x68e31da4u);
+    const bool dynamic=dynamicWeatherAllowed();
+    if(dynamic!=livingFrontActive) {
+        livingFrontActive=dynamic;livingFront={};
+        if(dynamic)livingFront.reset(weatherSeed^uint32_t(SDL_GetTicksNS())^r_levelserial,false);
+    }
+    if(dynamic)livingFront.tick(1./TICRATE);
+    const auto front=dynamic?livingFront.sample():doom_cycle::Weather{};
+    dynamicCloudNow=front.cloud;
     const bool rainEnabled=rainy();
     episodeAtmosphereNow=static_cast<int>(episodeProfile());
     // Independent slow storm front; regular rain is unchanged when the
@@ -550,12 +571,12 @@ void watchWeather() {
         leveltime,TICRATE,settings.stormMode,rainEnabled&&settings.accelerated,
         settings.stormAtmosphere!=0,weatherSeed^0x43b817a9u,
         std::clamp(settings.stormWindMode,0,2));
-    const float baseRain=rainEnabled?downpour(t):0.f;
+    const float baseRain=dynamic?front.rain*(.85f+.15f*gust):(rainEnabled?downpour(t):0.f);
     // A/B behavior is unchanged when atmospheric progression is disabled.
     rainNow=atmosphere.curtain>0.f?
         std::clamp(baseRain*atmosphere.rainScale,0.f,1.f):baseRain;
-    stormCurtainNow=atmosphere.curtain;
-    stormHazeNow=atmosphere.haze;
+    stormCurtainNow=dynamic?atmosphere.curtain*front.rain:atmosphere.curtain;
+    stormHazeNow=dynamic?std::max(atmosphere.haze*front.rain,.16f*front.cloud):atmosphere.haze;
     // Deimos is a dry, abrasive blizzard even with Rain=Never or Storm=Off.
     // Its extra gusts only change wind speed; heading stays map-authored.
     const bool deimos=episodeAtmosphereNow==int(doom_episode::Profile::Deimos);
@@ -566,7 +587,7 @@ void watchWeather() {
     const bool starport=episodeAtmosphereNow==int(doom_episode::Profile::Starport);
     const doom_episode::Sandstorm sand=doom_episode::starportStorm(
         starport?leveltime:-1,TICRATE,weatherSeed^0x53b7a41du);
-    starportDustNow=sand.intensity;
+    starportDustNow=sand.intensity*(dynamic?1.f-.75f*std::max(front.rain,wetNow):1.f);
     starportGustNow=sand.gust;
     const doom_episode::CityAir cityAir=doom_episode::burningCity(
         episodeAtmosphereNow==int(doom_episode::Profile::BurningCity)?leveltime:-1,
@@ -582,7 +603,7 @@ void watchWeather() {
     // the storm curtain is derived from the same front as rainNow.
     // The existing diffuse sky/sector baseline remains available, and the
     // factor is smoothed on the game-tic clock to avoid visible pumping.
-    float sunObscuration=0.0f;
+    float sunObscuration=dynamic?.54f*front.cloud:0.f;
     sunObscuration=std::max(sunObscuration,0.48f*std::clamp(rainNow,0.0f,1.0f));
     sunObscuration=std::max(sunObscuration,0.54f*std::clamp(stormCurtainNow,0.0f,1.0f));
     sunObscuration=std::max(sunObscuration,0.38f*std::clamp(deimosBlizzardNow,0.0f,1.0f));
@@ -599,14 +620,17 @@ void watchWeather() {
 
     // All other episodes retain the original rain/wind calculation.
     float wx,wy;rainHeading(wx,wy);
-    float speed=windSpeed*(0.6f+0.8f*gust)*atmosphere.windScale*
+    const float frontWind=dynamic?doom_cycle::mix(1.f,atmosphere.windScale,front.wind):atmosphere.windScale;
+    float speed=windSpeed*(0.6f+0.8f*gust)*frontWind*
                       (deimos?blizzard.windScale:starport?sand.windScale:
                        episodeAtmosphereNow==int(doom_episode::Profile::BurningCity)?cityAir.windScale:
                        episodeAtmosphereNow==int(doom_episode::Profile::BloodHell)?bloodAir.windScale:1.f);
-    const bool liveWind=atmosphere.curtain>0.f&&settings.stormWindMode>0;
+    if(dynamic) speed*=1.f+1.25f*front.wind;
+    const bool liveWind=dynamic||(atmosphere.curtain>0.f&&settings.stormWindMode>0);
     float visualX=wx,visualY=wy;
     if(liveWind) {
-        const float cs=std::cos(atmosphere.headingOffset),sn=std::sin(atmosphere.headingOffset);
+        const float heading=atmosphere.headingOffset*(dynamic?front.wind:1.f);
+        const float cs=std::cos(heading),sn=std::sin(heading);
         visualX=wx*cs-wy*sn;visualY=wx*sn+wy*cs;
         speed=std::min(speed,420.f);
     }
@@ -664,7 +688,7 @@ void watchWeather() {
         episodeAtmosphereNow==int(doom_episode::Profile::Deimos)||
         episodeAtmosphereNow==int(doom_episode::Profile::BloodHell))&&settings.episodeLightning!=0;
     const bool active=settings.accelerated&&(
-        (rainNow>.01f&&settings.weather!=0)||themedDryStorm);
+        (rainNow>.01f&&settings.weather!=0&&(!dynamic||(front.severity>.60f&&front.rain>.28f)))||themedDryStorm);
     doom_storm::Frame storm=doom_storm::advance(stormState,leveltime,TICRATE,
         settings.stormMode,active,settings.stormStrongFlashes!=0,
         weatherSeed^0x6a2b9b51u,settings.stormBolts!=0);
@@ -2532,6 +2556,7 @@ void buildHellfire(const Uniforms &camera) {
 
 void resetRainWeather() {
     rainNow=wetNow=glassWetNow=0;
+    dynamicCloudNow=0.f;livingFront={};livingFrontActive=false;
     sunWeatherFactor=1.0f;
     soak.clear();paneInputs.clear();sillReserve.clear();openPanes.clear();paneGlassMode=-1;
     wetCells.clear();wetLevelSerial=~0u;

@@ -20,7 +20,7 @@ vec3 burningCitySmoke(vec3 ray,float angle,vec3 sky,out float coverage) {
     float drift=texture(skyCloudPattern,vec2(u*5.0-t*0.021,z*7.0-t*0.036)+vec2(0.27,0.41)).r;
     float smoke=smoothstep(0.29,0.78,mix(bank,drift,0.32));
     float aloft=smoothstep(-0.06,0.14,z)*(1.0-smoothstep(0.21,0.58,z));
-    coverage=0.11*smoke*aloft;
+    coverage=(0.11+0.24*optical.z)*smoke*aloft;
     float haze=0.075*(1.0-smoothstep(-0.06,0.26,z));
     return mix(sky,vec3(0.33,0.28,0.25),haze+coverage);
 }
@@ -168,12 +168,13 @@ vec3 atmosphericCloudDecks(vec3 ray,float longitude,vec3 sky,vec3 art,int profil
             thickness=1.21;
         }
     }
+    if(city)bias+=.18*optical.z;
     float core=smoothstep(0.38,0.76,density+bias);
     float far=0.25*smoothstep(0.44,0.80,farField+bias*0.72);
     float mid=0.71*core;
     float near=0.19*smoothstep(0.51,0.83,detail*0.64+middle*0.36+bias)*fine;
     if(city) {
-        float smokeBand=1.0-smoothstep(0.25,0.65,height);
+        float smokeBand=1.0-smoothstep(0.25,0.65+.26*optical.z,height);
         far*=(deep?.85:.32)*smokeBand;
         mid*=(deep?.88:.58)*smokeBand;
         near*=(deep?.96:.70)*smokeBand;
@@ -204,13 +205,13 @@ vec3 atmosphericCloudDecks(vec3 ray,float longitude,vec3 sky,vec3 art,int profil
     // projecting the detailed painted skulls onto the eclipse itself.
     pigment=mix(pigment,tint,0.63*corona);
     vec3 lit=pigment*(1.02-0.37*shadow)+illumination*(0.032+exposed*(0.13+0.10*sun));
-    lit+=illumination*heat*(0.05+0.12*exposed)
+    lit+=illumination*heat*(0.05+0.12*exposed)*skyEmissionGain()
         +c.sun.rgb*(sun*0.12*exposed)
         +stormLight*(0.46+0.54*exposed)
         +vec3(.19,.023,.017)*(corona*(.11+.15*exposed));
     if(deep) {
         if(city) {
-            vec3 ember=vec3(.92,.32,.065);
+            vec3 ember=vec3(.92,.32,.065)*skyEmissionGain();
             sky+=ember*(heat*.15+fire.y*.20)*smoothstep(.002,.12,cover);
             lit+=ember*(heat*(.13+.19*exposed)+fire.y*.27);
         } else if(profile==SKY_ART_BROWN_CLOUDS) {
