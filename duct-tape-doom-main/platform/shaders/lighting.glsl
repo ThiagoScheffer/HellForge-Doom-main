@@ -191,7 +191,7 @@ vec4 fogAlong(vec3 end) {
     vec3 ray=delta/distance;
     float transmission=exp(-heightFogTau(c.eye.z,end.z,distance,c.fog.x,c.fog.y,c.fog.z));
     distance=min(distance,2000.0); // Bound only the approximate light-glow work.
-    vec3 glow=fogHaze(c.fx.yzw)*(1.0-transmission);
+    vec3 glow=fogHaze(c.fx.yzw)*atmosphericFogScale(c.outdoor.z,c.mood.x)*(1.0-transmission);
 #ifndef NO_LOCAL_FOG
     for(uint n=0u;n<fogA.x;++n) {
         uint i=fogLight(n);

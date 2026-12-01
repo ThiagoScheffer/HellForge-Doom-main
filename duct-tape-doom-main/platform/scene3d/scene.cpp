@@ -1125,12 +1125,16 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
             float(brownSkyWeatherBin(brownClearStorm(rainNow,stormCurtainNow)))/16.f):
             brownVariant==2?std::array<float,3>{.54f,.31f,.19f}:horizon;
         for(int c=0;c<3;++c)camera.haze[c]=airHorizon[c]*camera.mood[0]*camera.mood[1+c];
+        // Match the sky shader's exposure for the authored aerosol colors.
+        // Density remains independent: night fog still obscures distant objects,
+        // but no longer emits the same bright veil as daylight.
+        const float hazeRadiance=std::clamp(camera.mood[0],0.0f,settings.sun?1.0f:0.18f);
         // The outdoor-only sector-haze path also handles Inferno's dry,
         // red-brown atmosphere. It never re-bakes lighting or fogs indoors.
         if(episodeAtmosphereNow==1) {
             const std::array<float,3> infernoHaze={.37f,.12f,.085f};
             for(int c=0;c<3;++c)camera.haze[c]=
-                camera.haze[c]*.30f+infernoHaze[c]*.70f;
+                camera.haze[c]*.30f+infernoHaze[c]*.70f*hazeRadiance;
         }
         if(episodeAtmosphereNow==2) {
             // D2.1: opaque-looking, cold airborne powder at distance.
@@ -1138,26 +1142,26 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
             // keep indoor rooms and baked lighting untouched.
             const std::array<float,3> deimosHaze={.43f,.46f,.56f};
             for(int c=0;c<3;++c)camera.haze[c]=
-                camera.haze[c]*.12f+deimosHaze[c]*.88f;
+                camera.haze[c]*.12f+deimosHaze[c]*.88f*hazeRadiance;
         }
         if(episodeAtmosphereNow==3) {
             // E1: warm brown dusk dust in open-sky geometry, without
             // touching baked light, indoor rooms or the rain wetness path.
             const std::array<float,3> sandHaze={.52f,.345f,.22f};
             for(int c=0;c<3;++c)camera.haze[c]=
-                camera.haze[c]*.18f+sandHaze[c]*.82f;
+                camera.haze[c]*.18f+sandHaze[c]*.82f*hazeRadiance;
         }
         if(episodeAtmosphereNow==4) {
             // E2: charcoal pollution haze, only where the outdoor mask permits.
             const std::array<float,3> smokeHaze={.255f,.245f,.235f};
             for(int c=0;c<3;++c)camera.haze[c]=
-                camera.haze[c]*.10f+smokeHaze[c]*.90f;
+                camera.haze[c]*.10f+smokeHaze[c]*.90f*hazeRadiance;
         }
         if(episodeAtmosphereNow==5) {
             // E3: chilling crimson-grey fog, independent of water rain.
             const std::array<float,3> bloodHaze={.33f,.205f,.245f};
             for(int c=0;c<3;++c)camera.haze[c]=
-                camera.haze[c]*.12f+bloodHaze[c]*.88f;
+                camera.haze[c]*.12f+bloodHaze[c]*.88f*hazeRadiance;
         }
         // D2.2: outdoor Deimos fog begins within the same depth range as
         // windblown ice. Its strength is a separate F4 choice, not particle count.

@@ -20,8 +20,14 @@ void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool g
     bool staticDetail=staticShare>0.05&&dot(staticLight,vec3(0.299,0.587,0.114))>0.02;
     uint material=uint(frameMean.a)&15u;
     bool ice=material==1u&&!blood&&!glassy;
+    // The old lamp-only detail gate left unlit metal/palette materials with
+    // zero gloss even when the global source or the sky reached them.
+    // Do not enable extra relief work on explicitly matte materials.
+    bool skyGlossMaterial=material<=2u||material==4u||material==6u||material==8u;
+    bool celestialDetail=mapped&&skyGlossMaterial&&!blood&&!glassy&&
+        (c.sun.w*max(baked.a,0.0)*lit.sunTransmission>0.001||lit.skyFill>0.002);
     bool detail=(vMode&MODE_ROCK)==0u&&(bakeFlags&FEATURE_SURFACE_DETAIL)!=0u&&
-                (any(notEqual(mask,uvec2(0)))||staticDetail||ice);
+                (any(notEqual(mask,uvec2(0)))||staticDetail||ice||celestialDetail);
     // Glass is smooth: its bulge replaces the artwork's bump detail,
     // and it takes a tighter, stronger highlight than painted metal.
     float busy=0.0;
@@ -72,7 +78,22 @@ void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool g
     shininess=mix(shininess,46.0,water);
     vec3 view=normalize(c.eye.xyz-vWorld);
     vec3 lampSpecular=vec3(0);
-    // Wet blood glints only under dynamic lights, in a brighter palette
+    // Only actual ice uses the broader frosted lobe. The blizzard fog toggle
+    // must not affect material roughness. Do not change local lamp highlights.
+    bool frostIce=ice&&c.style.w<=-3.0&&c.style.w>-5.0;
+    // Existing geometric sky access supplies broad reflected sky radiance.
+    // A surface with zero sky access gets none; an overcast surface may reflect the sky
+    // without a coherent solar highlight. Water uses its existing ripple normal.
+    // True liquid mirrors already sample the rendered sky: do not add a second
+    // analytic diffuse reflection to them. Keep the existing monitor glass sheen.
+    if(mapped&&!blood&&!glassy&&(vMode&(MODE_MIRROR_FLOOR|MODE_ROCK))==0u&&
+       (bakeFlags&FEATURE_SURFACE_DETAIL)!=0u&&lit.skyFill>0.0&&gloss>0.0) {
+        vec3 reflected=reflect(-view,bumped);
+        float weight=atmosphericReflectionWeight(lit.skyFill*occlusion,gloss,
+            dot(bumped,view),reflected.z,frostIce);
+        specular+=c.fx.yzw*weight;
+    }
+    // Wet blood glints under local and direct celestial lights, in a brighter palette
     // color of its own red rather than white: a small, sharp highlight
     // in two hard steps, so a flat splat never lights up as a whole.
     bool wet=blood&&vTint.r>0.0;
@@ -87,11 +108,13 @@ void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool g
         float sunVisibility=clamp(lit.baked.a,0.0,1.0);
         float directSun=c.sun.w*globalSunDirectScale*sunVisibility*sunFacing*lit.sunTransmission;
         if(directSun>0.0) {
-            float highlight=pow(saturate(dot(bumped,normalize(sunDirection+view))),shininess);
+            vec3 halfVector=sunDirection+view;
+            halfVector*=inversesqrt(max(dot(halfVector,halfVector),1e-8));
+            float highlight=pow(saturate(dot(bumped,halfVector)),frostIce?shininess*0.65:shininess);
             float grazing=saturate(sunFacing*4.0);
-            specular+=c.sun.rgb*directSun*highlight*gloss*grazing*0.45;
+            specular+=c.sun.rgb*directSun*highlight*gloss*grazing*(frostIce?0.34:0.45);
             if(wet) {
-                float wetHighlight=pow(saturate(dot(bumped,normalize(sunDirection+view))),40.0);
+                float wetHighlight=pow(saturate(dot(bumped,halfVector)),40.0);
                 wetHighlight=wetHighlight>0.6?1.0:wetHighlight>0.3?0.5:0.0;
                 specular+=wetColor*c.sun.rgb*directSun*wetHighlight*vTint.r*0.6*grazing;
             }

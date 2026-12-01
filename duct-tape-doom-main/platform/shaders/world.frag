@@ -416,7 +416,9 @@ void main() {
     if(waterFinish>0.015) {
         vec3 view=normalize(c.eye.xyz-vWorld);
         float grazing=pow(1.0-clamp(dot(normal,view),0.0,1.0),3.0);
-        vec3 localLight=clamp(illumination,vec3(0),vec3(1));
+        vec3 skySheen=(mapped&&c.effects.z==0.0&&!blood&&!glassy&&
+            (vMode&(MODE_MIRROR_FLOOR|MODE_ROCK))==0u)?c.fx.yzw*(lit.skyFill*lit.occlusion):vec3(0);
+        vec3 localLight=clamp(illumination-skySheen,vec3(0),vec3(1));
         specular+=localLight*vec3(0.88,0.96,1.0)*waterFinish*grazing*0.075*(1.0-clamp(emission,0.0,1.0));
     }
     // Quantize illumination rather than albedo: the artwork keeps its colors.
@@ -477,22 +479,32 @@ void main() {
     bool frostedFuzz=false;
     if(worldHaze&&hazeSector!=noSector&&sectorInfo[hazeSector].w>0.0) {
         float open=clamp(1.0-outdoorShape(hazeSector).x,0.0,1.0);
+        // One exposure multiplication, at the end of the shader. The old
+        // c.haze.rgb*c.fx.x here applied eye adaptation twice to the veil.
+        vec3 hazeColor=c.haze.rgb;
+        bool volcanic=(c.style.w<=-1.0&&c.style.w>-3.0)||c.style.w<=-9.0;
+        if(volcanic&&c.sun.w>0.0&&open>0.0) {
+            vec3 delta=vWorld-c.eye.xyz;
+            vec3 ray=delta*inversesqrt(max(dot(delta,delta),1e-8));
+            vec3 source=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
+            hazeColor+=c.sun.rgb*volcanicForwardScatter(dot(ray,source),c.sun.w);
+        }
         if(c.style.w<=-9.0) {
             // E3: cold crimson fog starts in the same space as blood drips.
             float strength=clamp(c.haze.w,0.0,1.0);
             float veil=strength*(1.0-exp(-max(vDistance-38.0,0.0)/255.0));
-            color.rgb=mix(color.rgb,c.haze.rgb*c.fx.x,clamp(open*veil,0.0,1.0));
+            color.rgb=mix(color.rgb,hazeColor,clamp(open*veil,0.0,1.0));
         } else if(c.style.w<=-7.0&&c.style.w>-9.0) {
             // E2: layered pollution; middle distance fades to smoky charcoal.
             float strength=clamp(c.haze.w,0.0,1.0);
             float veil=strength*(1.0-exp(-max(vDistance-70.0,0.0)/360.0));
-            color.rgb=mix(color.rgb,c.haze.rgb*c.fx.x,clamp(open*veil,0.0,1.0));
+            color.rgb=mix(color.rgb,hazeColor,clamp(open*veil,0.0,1.0));
         } else if(c.style.w<=-5.0&&c.style.w>-7.0) {
             // E1: Starport dusk dust begins closer than the general horizon
             // haze, but remains masked to actually exposed outdoor surfaces.
             float strength=clamp(c.haze.w,0.0,1.0);
             float veil=strength*(1.0-exp(-max(vDistance-85.0,0.0)/400.0));
-            color.rgb=mix(color.rgb,c.haze.rgb*c.fx.x,clamp(open*veil,0.0,1.0));
+            color.rgb=mix(color.rgb,hazeColor,clamp(open*veil,0.0,1.0));
         } else if(deimos) {
             // Restrict whiteout explicitly to Deimos [-5,-3]; do not let
             // reserved E1/E2/E3 profile codes inherit Deimos fog.
@@ -502,9 +514,9 @@ void main() {
             float veil=strength*(1.0-exp(-max(vDistance-onset,0.0)/extinctionRange));
             frostedFuzz=sprite&&(vMode&MODE_FUZZ)!=0u&&open*veil>0.0;
             if(frostedFuzz)color.rgb*=0.3;
-            color.rgb=mix(color.rgb,c.haze.rgb*c.fx.x,clamp(open*veil,0.0,1.0));
+            color.rgb=mix(color.rgb,hazeColor,clamp(open*veil,0.0,1.0));
         } else {
-            color.rgb=mix(color.rgb,c.haze.rgb*c.fx.x,
+            color.rgb=mix(color.rgb,hazeColor,
                 open*c.haze.w*0.6*(1.0-exp(-max(vDistance-256.0,0.0)/1400.0)));
         }
     }

@@ -27,6 +27,26 @@ vec3 fogHaze(vec3 skyTint) {
     float saturation=max(hue.r,max(hue.g,hue.b))-min(hue.r,min(hue.g,hue.b));
     return mix(vec3(0.045,0.055,0.065),0.07*mix(vec3(1),hue,0.65),saturation);
 }
+// Ambient air radiance follows the visible sky's mood, not the direct beam.
+// Keep extinction and local-lamp scattering independent of celestial lighting.
+float atmosphericFogScale(float packedControls,float moodBrightness) {
+    return clamp(moodBrightness,0.0,packedControls<0.0?0.18:1.0);
+}
+// A broad, bounded forward lobe for the volcanic aerosol veil. The energy
+// is the live celestial intensity (already weather/beam gated), not disc glow.
+float volcanicForwardScatter(float cosine,float energy) {
+    float t=clamp((cosine-0.45)/0.55,0.0,1.0);
+    return 0.16*clamp(energy,0.0,1.0)*t*t*t;
+}
+// Broad sky reflection, not a directional sun spot. Sky access and local AO
+// are included in skyEnergy; the reflected elevation rejects ground rays.
+float atmosphericReflectionWeight(float skyEnergy,float gloss,float facing,float reflectedZ,bool frost) {
+    float edge=1.0-clamp(facing,0.0,1.0);
+    float horizon=clamp((reflectedZ+(frost?0.25:0.12))/(frost?0.65:0.62),0.0,1.0);
+    horizon=horizon*horizon*(3.0-2.0*horizon);
+    return clamp(skyEnergy,0.0,0.60)*clamp(gloss,0.0,1.0)*horizon*
+        (0.045+0.24*edge*edge*edge)*(frost?0.8:1.0);
+}
 // Canonical world-space direction from a surface toward the global sun.
 // The CPU bake, sky disc, glass and world shader all use these same angles.
 vec3 sunDirectionFromAngles(float yaw,float elevation) {

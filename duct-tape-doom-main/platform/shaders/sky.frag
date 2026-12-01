@@ -566,6 +566,20 @@ void main() {
         float gray=dot(color.rgb,vec3(0.299,0.587,0.114));
         color.rgb=mix(color.rgb,vec3(gray)*vec3(0.94,0.99,1.08),bleach);
     }
+    // Use the same broad volcanic forward lobe as the world aerosol veil.
+    // This is not another light source and does not change eclipse position,
+    // core, or the baked visibility. Clouds soften the sky-only halo.
+    // Keep the halo behind skyline/foreground and outside the dark eclipse disc.
+    if((inferno||bloodHell)&&c.haze.w>0.0&&c.sun.w>0.0&&foregroundMask<1.0&&!obscured) {
+        float cosine=dot(ray,skySunDirection());
+        float outer=1.0;
+        if(eclipse) {
+            float chord2=2.0-2.0*dot(ray,bloodEclipseCenter(eclipseRidge>0.0));
+            outer=smoothstep(0.131*0.131,0.155*0.155,chord2);
+        }
+        color.rgb+=c.sun.rgb*volcanicForwardScatter(cosine,c.sun.w)*
+            (0.35*c.haze.w*(1.0-foregroundMask)*(1.0-0.65*clamp(cloudCover,0.0,1.0))*outer);
+    }
     // Brief diffuse electrical illumination of the visible sky only.
     // No full-screen flash: underground rooms and closed ceilings stay dark.
     if(stormFlash>0.0&&!deepStorm) {

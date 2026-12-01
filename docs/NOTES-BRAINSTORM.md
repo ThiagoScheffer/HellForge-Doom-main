@@ -519,6 +519,10 @@ Thermal Overcharge: Will spread super hot burns on all monstes that it pass, tri
 improve invisiblity powerup to make player much more invisble to monsters - monster that are idle will be blind to player, monster that already saw will keep normal trying to attack and miss behaviour
 
 
+lostsoul should not drop blood when being hit - its made of bones and fire.
+
+
+
 
 
 https://doom.fandom.com/wiki/Thing_types
