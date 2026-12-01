@@ -184,8 +184,12 @@ SkyAtmosphereProfile analyzeMaskedSkyAtmosphere(const uint8_t *indexed,int width
     return profile;
 }
 
+bool supportsCloudSkyPreset(SkyAtmosphereKind kind) {
+    return kind==SkyAtmosphereKind::DuskStorm||kind==SkyAtmosphereKind::DoomMountains||
+           kind==SkyAtmosphereKind::DoomOrange;
+}
 SkyAtmosphereProfile brownSkyAtmosphere(const SkyAtmosphereProfile &original,int variant,float storm) {
-    if(original.kind!=SkyAtmosphereKind::DuskStorm||(variant!=1&&variant!=2))return original;
+    if(!supportsCloudSkyPreset(original.kind)||(variant!=1&&variant!=2))return original;
     auto p=original;
     storm=std::clamp(storm,0.f,1.f);
     if(variant==1&&storm>=1.f)return original;
@@ -207,7 +211,7 @@ SkyAtmosphereProfile brownSkyAtmosphere(const SkyAtmosphereProfile &original,int
         p.farOpacity=blend(.19f,original.farOpacity,storm);
         p.paintedSky=blend(0.f,original.paintedSky,storm);
     } else {
-        p.horizon={.54f,.31f,.19f};p.zenith={.16f,.20f,.31f};
+        p.horizon={.64f,.30f,.12f};p.zenith={.13f,.16f,.27f};
         p.cloudDark={.12f,.105f,.15f};p.cloudMiddle={.30f,.23f,.24f};
         p.cloudLight={.72f,.43f,.25f};
         p.coverage=blend(.36f,std::max(.60f,original.coverage),storm);

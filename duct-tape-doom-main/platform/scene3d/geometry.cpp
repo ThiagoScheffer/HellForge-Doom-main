@@ -1493,13 +1493,13 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         }
         bool found = std::any_of(lights.lights.begin(), lights.lights.end(), [](const auto &light)
                                  { return light.strength > 0.025f; });
-        if (!found && settings.sun && sunLevel > 0 && !contactCells.empty())
+        if (!found && settings.sun && sunLevel > 0 && liveCelestialTransmission()>0 && !contactCells.empty())
         {
             int cx = std::clamp((int)std::floor((x - mapOrigin[0]) / mapCell), 0, mapWidth - 1), cy = std::clamp((int)std::floor((y - mapOrigin[1]) / mapCell), 0, mapHeight - 1);
             float visible = contactCells[4 * ((size_t)cy * mapWidth + cx) + 2] / 255.0f;
             if (visible > 0.5f)
                 lights.add({x+sunDirection[0]*1000, y+sunDirection[1]*1000, z+sunDirection[2]*1000,
-                    0.6f*visible*celestialProfile(activeCelestial).energy*celestialDaylightScale*sunWeatherFactor*sunCloudTransmissionAt(x,y,z)});
+                    0.6f*visible*celestialProfile(activeCelestial).energy*celestialDaylightScale*liveCelestialTransmission()*sunCloudTransmissionAt(x,y,z)});
         }
         int frame = self->frame & FF_FRAMEMASK;
         if (frame < sprites[self->sprite].numframes)

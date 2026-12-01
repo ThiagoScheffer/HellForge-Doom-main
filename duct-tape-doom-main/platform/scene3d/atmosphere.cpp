@@ -32,7 +32,8 @@ void buildShafts(const Uniforms &camera) {
         if(across<1e-3f)continue;
         // Seen down the axis a ribbon turns edge-on, so it fades out.
         float facing=std::min(1.0f,across/distance*2.5f),far=std::clamp((1600-distance)/500,0.0f,1.0f);
-        float alpha=s.strength*facing*far*sunWeatherFactor*celestialProfile(activeCelestial).energy*celestialDaylightScale;
+        const float cloud=sunCloudTransmissionAt(s.x+d[0]*half,s.y+d[1]*half,s.z+d[2]*half);
+        float alpha=s.strength*facing*far*liveCelestialTransmission()*cloud*celestialProfile(activeCelestial).energy*celestialDaylightScale;
         if(alpha<0.02f)continue;
         for(float &c:side)c*=14/across;
         auto vertex=[&](float u,float v) {
@@ -229,7 +230,7 @@ void buildHeat(const Uniforms &camera) {
 void buildDust(const Uniforms &camera) {
     if(!settings.dust||camera.effects[2]!=0||seamCells.empty())return;
     const Flash *beam=flashlightOn&&flashes.count&&flashes.lights[0].direction[3]>0?&flashes.lights[0]:nullptr;
-    bool sun=settings.sun&&sunLevel>0&&!contactCells.empty();
+    bool sun=settings.sun&&sunLevel>0&&liveCelestialTransmission()>0&&!contactCells.empty();
     if(!beam&&!sun)return;
     constexpr float cell=48;
     float t=leveltime/(float)TICRATE;
@@ -260,7 +261,7 @@ void buildDust(const Uniforms &camera) {
             float lift=(p[2]-floor)/std::tan(sunElevation);
             int fx=std::clamp((int)std::floor((p[0]-sunAzimuth[0]*lift-mapOrigin[0])/mapCell),0,mapWidth-1);
             int fy=std::clamp((int)std::floor((p[1]-sunAzimuth[1]*lift-mapOrigin[1])/mapCell),0,mapHeight-1);
-            float visible=contactCells[4*((size_t)fy*mapWidth+fx)+2]/255.0f*0.6f*sunWeatherFactor*celestialProfile(activeCelestial).energy*celestialDaylightScale;
+            float visible=contactCells[4*((size_t)fy*mapWidth+fx)+2]/255.0f*0.6f*liveCelestialTransmission()*sunCloudTransmissionAt(p[0],p[1],p[2])*celestialProfile(activeCelestial).energy*celestialDaylightScale;
             bright+=visible;for(int c=0;c<3;++c)color[c]+=camera.sun[c]*visible;
         }
         if(bright<0.05f)continue;

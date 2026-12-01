@@ -9,24 +9,34 @@ namespace doom3d {
 // Diffuse atmospheric radiance is independent of the directional source's
 // visibility, cloud projection and lamp flicker. All values are artistic
 // exposure ratios, not lux. Use the geometry bake only as a sky-access mask.
-enum class SkyFillKind { Neutral, E1Cloudy, Deimos, Inferno, Brown, City, Blood };
+enum class SkyFillKind { Neutral, E1Cloudy, Deimos, Inferno, Brown, City, Blood, E4Cloudy };
 struct AtmosphericSkylight { float strength=0.f; std::array<float,3> tint{1.f,1.f,1.f}; };
 inline constexpr float mixSky(float a,float b,float t) {return a+(b-a)*t;}
 inline constexpr std::array<float,3> mixSkyTint(std::array<float,3> a,std::array<float,3> b,float t) {
     return {mixSky(a[0],b[0],t),mixSky(a[1],b[1],t),mixSky(a[2],b[2],t)};
 }
-inline constexpr SkyFillKind skyFillKind(int episodeAtmosphere,bool cloudyE1,bool brownArtwork) {
+inline constexpr SkyFillKind skyFillKind(int episodeAtmosphere,bool cloudyE1,bool brownArtwork,bool cloudyE4=false) {
     switch(episodeAtmosphere) {
         case 1:return SkyFillKind::Inferno;
         case 2:return SkyFillKind::Deimos;
         case 3:return SkyFillKind::Brown;
         case 4:return SkyFillKind::City;
         case 5:return SkyFillKind::Blood;
-        default:return cloudyE1?SkyFillKind::E1Cloudy:brownArtwork?SkyFillKind::Brown:SkyFillKind::Neutral;
+        default:return cloudyE1?SkyFillKind::E1Cloudy:cloudyE4?SkyFillKind::E4Cloudy:brownArtwork?SkyFillKind::Brown:SkyFillKind::Neutral;
     }
 }
-inline constexpr float daylightProfileScale(bool cloudyE1,int brownVariant) {
-    return cloudyE1?.80f:brownVariant==2?.68f:1.f;
+// Cloud-only stock skies have diffuse daylight but no coherent solar beam.
+// Clear and dusk keep a directional source; moon and eclipse bypass this rule.
+inline constexpr float daylightProfileScale(bool cloudArtwork,int variant) {
+    return !cloudArtwork?1.f:variant==2?.42f:variant==1?1.f:0.f;
+}
+inline constexpr float duskElevationDegrees=12.f;
+inline constexpr float celestialBeamTransmission(float weather,bool variantSolar,float storm) {
+    const float t=std::clamp((storm-.25f)/.60f,0.f,1.f);
+    return std::clamp(weather,.35f,1.f)*(variantSolar?1.f-t*t*(3.f-2.f*t):1.f);
+}
+inline constexpr bool atmosphericPresetEligible(bool commercial,bool mountains,bool orange,bool brown) {
+    return commercial?brown:(mountains||orange);
 }
 // Same rain/curtain input is used by the visible Clear-sky preset. A gradual
 // return to the original cloud field avoids clear-blue skies in heavy rain.
@@ -43,6 +53,7 @@ inline AtmosphericSkylight atmosphericSkylight(SkyFillKind kind,CelestialSource 
     auto tint=art;
     switch(kind) {
         case SkyFillKind::E1Cloudy:strength=.43f;tint=mixSkyTint(art,{.74f,.85f,1.f},.62f);break;
+        case SkyFillKind::E4Cloudy:strength=.36f;tint=mixSkyTint(art,{1.f,.78f,.53f},.60f);break;
         case SkyFillKind::Deimos:strength=.37f;tint=mixSkyTint({.55f,.75f,1.f},{.68f,.86f,1.f},std::clamp(cold,0.f,1.f));break;
         case SkyFillKind::Inferno:strength=.27f;tint={1.f,.46f,.27f};break;
         case SkyFillKind::Brown:strength=.35f;tint=mixSkyTint(art,{1.f,.82f,.63f},.65f);break;
@@ -50,7 +61,7 @@ inline AtmosphericSkylight atmosphericSkylight(SkyFillKind kind,CelestialSource 
         case SkyFillKind::Blood:strength=.24f;tint={1.f,.39f,.47f};break;
         default:break;
     }
-    if(kind==SkyFillKind::Brown&&source==CelestialSource::Sun) {
+    if((kind==SkyFillKind::Brown||kind==SkyFillKind::E1Cloudy||kind==SkyFillKind::E4Cloudy)&&source==CelestialSource::Sun) {
         if(brownVariant==1) {
             const float storm=float(brownSkyWeatherBin(clearStorm))/16.f;
             strength=mixSky(.31f,strength,storm);

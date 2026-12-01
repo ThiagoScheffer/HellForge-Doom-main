@@ -201,7 +201,7 @@ struct Settings {
     int immersiveSky=0; // Milestone C sky profiles: 0 Off, 1 Auto, 2 Rocky, 3 Ice, 4 Inferno, 5 City.
     int hellBloodEclipse=0;
     int doom2DeepSky=0;
-    int doom2SkyVariant=0; // Recognized brown RSKY1: 0 original cloudy, 1 clear breaks, 2 dusk.
+    int doom2SkyVariant=0; // Stock SKY1/SKY4/RSKY1: 0 overcast, 1 clear breaks, 2 dusk. Legacy config key retained.
     int skyFireSmoke=0;
     int reactiveDecorations=0;
     int destructibleOrganicDecorations=1;

@@ -13,6 +13,7 @@ struct SkyAtmosphereCacheEntry {
     std::array<std::array<SkyAtmosphereProfile,17>,2> brownVariants{};
     SkyPaintedScenery scenery;
     SkyAtmosphereProfile terrainAtmosphere;
+    std::array<std::array<SkyAtmosphereProfile,17>,2> terrainVariants{};
     SkyDepthCacheEntry terrain;
 };
 // Only validated 256x128 composites using stock PLAYPAL enter this cache.
@@ -142,12 +143,17 @@ static SkyAtmosphereKind atmosphereKind(const Image &sky) {
     }
 }
 
+// Keep the existing configuration key and API for compatibility with 2.9.
+bool cloudPresetArtwork(const Image &sky) {
+    return sky.skyPalette==stockSkyPalette&&atmosphericPresetEligible(gamemode==commercial,
+        sky.skyArtwork==SkyArtwork::ColdMountains,sky.skyArtwork==SkyArtwork::OrangeClouds,
+        sky.skyArtwork==SkyArtwork::BrownClouds);
+}
 int brownSkyVariantFor(const Image &sky) {
-    if(gamemode!=commercial||!settings.doom2DeepSky||settings.moonlight||!levelMood().sun||
-       resolvedSkyMode(settings.immersiveSky,true,gameepisode,gamemap)<2||
-       sky.skyArtwork!=SkyArtwork::BrownClouds||sky.skyPalette!=stockSkyPalette)return 0;
+    if(!cloudPresetArtwork(sky)||!settings.doom2DeepSky||settings.moonlight||!levelMood().sun||
+       resolvedSkyMode(settings.immersiveSky,gamemode==commercial,gameepisode,gamemap)<2)return 0;
     const auto cached=skyAtmosphereCache.find(sky.skyFingerprint);
-    if(cached==skyAtmosphereCache.end()||cached->second.profile.kind!=SkyAtmosphereKind::DuskStorm)return 0;
+    if(cached==skyAtmosphereCache.end()||!supportsCloudSkyPreset(cached->second.profile.kind))return 0;
     return std::clamp(settings.doom2SkyVariant,0,2);
 }
 
@@ -178,7 +184,7 @@ static const SkyAtmosphereProfile &cacheSkyAtmosphere(const Image &sky,const byt
     auto &cached=entry->second;
     if(!added)return cached.profile;
     cached.profile=analyzeMaskedSkyAtmosphere(sky.pixels.data(),sky.width,sky.height,palette,mask,kind);
-    if(kind==SkyAtmosphereKind::DuskStorm&&cached.profile.kind==kind)
+    if(supportsCloudSkyPreset(kind)&&cached.profile.kind==kind)
         for(int variant=1;variant<=2;++variant)for(int bin=0;bin<=16;++bin)
             cached.brownVariants[variant-1][bin]=brownSkyAtmosphere(cached.profile,variant,float(bin)/16.f);
     if(devparm&&kind==SkyAtmosphereKind::BurningCityDusk) {
@@ -356,9 +362,19 @@ static const SkyDepthCacheEntry &loadSkyDepth(const Image &sky) {
             entry.terrain.attempted=true;
             const auto *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
             entry.terrain.scene=buildSkyTerrain(sky,palette,*profile,entry.terrainAtmosphere);
+            if(entry.terrain.scene.atlas)
+                for(int variant=1;variant<=2;++variant)for(int bin=0;bin<=16;++bin)
+                    entry.terrainVariants[variant-1][bin]=brownSkyAtmosphere(entry.terrainAtmosphere,variant,float(bin)/16.f);
             if(!entry.terrain.scene.atlas&&devparm)
                 fprintf(stderr,"Sky terrain: %016llx rejected; using painted SKY1.\n",
                         (unsigned long long)sky.skyFingerprint);
+        }
+        if(entry.terrain.scene.atlas) {
+            // The backend uses scene.atmosphere for shaped SKY1 terrain. Swap
+            // only its stable profile pointer, never regenerate the terrain.
+            const int variant=brownSkyVariantFor(sky);
+            const int bin=brownSkyWeatherBin(brownClearStorm(rainNow,stormCurtainNow));
+            entry.terrain.scene.atmosphere=variant?&entry.terrainVariants[variant-1][bin]:&entry.terrainAtmosphere;
         }
         return entry.terrain;
     }

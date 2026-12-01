@@ -7,6 +7,11 @@ bool sunBaked=false;
 CelestialSource activeCelestial=CelestialSource::Sun;
 float sunLevel=0; // Typical sky-sector light; indoor sun patches rise toward it.
 float celestialDaylightScale=1.f,celestialCloudProjectionScale=1.f;
+static int activeSolarVariant=0;
+float liveCelestialTransmission() {
+    return celestialBeamTransmission(sunWeatherFactor,activeCelestial==CelestialSource::Sun&&activeSolarVariant!=0,
+        brownClearStorm(rainNow,stormCurtainNow));
+}
 std::array<float,3> sunTint={1,1,1};
 float sunAzimuth[2]={1,0}; // Horizontal direction toward the baked sun (sunElevation high).
 float sunDirection[3]={0,0,1};
@@ -57,8 +62,8 @@ void bakeSun() {
     loadingStage(LoadStage::Sun);
     finishRelight();
     invalidateSunActorVisibility();
-    sunBaked=true;sunLevel=0;celestialDaylightScale=1.f;
-    sunShafts.clear();
+    sunBaked=true;sunLevel=0;celestialDaylightScale=1.f;activeSolarVariant=0;
+    sunShafts.clear();beamAir.clear();
     activeCelestial=CelestialSource::Sun;
     if(contactCells.empty())return;
     std::vector<float> skyLights;
@@ -134,19 +139,19 @@ void bakeSun() {
         sunShade=game.shade*profile.shade;sunGain=game.gain*profile.gain;
     }
     if(activeCelestial==CelestialSource::Sun) {
-        const bool cloudyE1=gamemode!=commercial&&gameepisode==1&&sky.skyArtwork==SkyArtwork::ColdMountains;
         const int variant=brownSkyVariantFor(sky);
-        celestialDaylightScale=daylightProfileScale(cloudyE1,variant);
+        activeSolarVariant=variant;
+        celestialDaylightScale=daylightProfileScale(cloudPresetArtwork(sky),variant);
         sunShade*=celestialDaylightScale;sunGain*=celestialDaylightScale;
         if(variant==2) {
-            elevation=35.f*radians;
-            sunTint=mixSkyTint(sunTint,{1.f,.68f,.40f},.70f);
+            elevation=duskElevationDegrees*radians;
+            sunTint=mixSkyTint(sunTint,{1.f,.42f,.12f},.85f);
         } else if(variant==1) sunTint=mixSkyTint(sunTint,{1.f,.93f,.80f},.45f);
     }
     sunElevation=elevation;
     // The sky disc, glass highlights and world surfaces must share the
-    // direction used by the CPU visibility bake. Ordinary sun retains the
-    // 35..60 degree band; the eclipse uses its authored disc position.
+    // direction used by the CPU visibility bake. Dusk uses the low horizon
+    // angle; the eclipse uses its authored disc position.
     sunDiscElevation=sunElevation;
     float bright=(float)std::pow(total/(9.0*sky.height),0.25),glow=std::clamp((bright-0.2f)/0.4f,0.0f,1.0f);
     sunYaw=yaw;sunGlow=glow*glow*(3-2*glow)*daylight; // no sun in a night sky
@@ -155,6 +160,8 @@ void bakeSun() {
     else if(!levelMood().sun)sunGlow=0;
     const bool celestialEnabled=activeCelestial!=CelestialSource::Sun||levelMood().sun;
     sunGlow*=std::sqrt(celestialDaylightScale);
+    // Apparent sunset radiance is not the same as incident world energy.
+    if(celestialEnabled&&activeSolarVariant==2)sunGlow=1.f;
     const float celestialLevel=celestialEnabled?level*profile.energy*celestialDaylightScale:0.f;
     const float direction[3]={std::cos(yaw)*std::cos(elevation),std::sin(yaw)*std::cos(elevation),std::sin(elevation)};
     float sunLength=std::hypot(direction[0],direction[1]),sunX=direction[0]/sunLength,sunY=direction[1]/sunLength;
@@ -164,7 +171,8 @@ void bakeSun() {
     BakeCache cache("sun",{cacheChannel(contactCells,2,(size_t)mapWidth*mapHeight),
         cacheWallChannel(wallBakeCells,atlasHeight,3,1)},[](BakeKeyHash &hash) {
         // Version the visibility-only wall alpha and tighter aperture penumbra.
-        hash.text("sun-aperture-penumbra-v3");
+        hash.text("sun-aperture-penumbra-v4-cloud-presets");
+        hash.value(sunLevel>0.f);
     });
     if(!cache.restore()) {
 
@@ -172,13 +180,16 @@ void bakeSun() {
     parallelFor(mapHeight,[&](int y) {
         for(int x=0;x<mapWidth;++x) {
             size_t i=(size_t)y*mapWidth+x;
-            int visible=sunCell(bakeMap,i,direction);
+            int visible=sunLevel>0.f?sunCell(bakeMap,i,direction):0;
             if(visible<0)continue;
             contactCells[4*i+2]=(uint8_t)visible;
         }
     });
     cache.dispatch((int)bakeOrder.size());
-    parallelFor((int)bakeOrder.size(),[&](int n) {sunStrip(bakeMap,bakeStrips[bakeOrder[n]],direction);});
+    // In overcast mode clear the visibility channels without tracing rays.
+    const float noDirection[3]={0.f,0.f,0.f};
+    const float *bakeDirection=sunLevel>0.f?direction:noDirection;
+    parallelFor((int)bakeOrder.size(),[&](int n) {sunStrip(bakeMap,bakeStrips[bakeOrder[n]],bakeDirection);});
     cache.store();
     }
     cache.beginUpload();
@@ -428,7 +439,8 @@ std::array<float,3> liveCelestialTint() {
 }
 static float sunLightAtSample(float x,float y,float z,const sector_t *sector,float light,float visible) {
     if(!sector||!settings.sun||sunLevel<=0||contactCells.empty())return light;
-    const float weather=std::clamp(sunWeatherFactor,0.35f,1.0f);
+    const float weather=liveCelestialTransmission();
+    if(weather<=0.f)return light; // Match the shader when the direct beam is fully obscured.
     const float direct=weather*sunCloudTransmissionAt(x,y,z);
     const float effectiveSunLevel=sunLevel*direct;
     float lifted=light+std::round(std::max(0.0f,effectiveSunLevel-light)*visible*16)/16;
@@ -457,6 +469,6 @@ float seamLightAt(float x,float y,const sector_t *sector,float fallback) {
     if(cell.own!=own||cell.neighbor==noSector)return fallback;
     return fallback+(lighting(&sectors[cell.neighbor])-fallback)*(cell.weight&255)/510.0f;
 }
-void sunNewLevel() {invalidateSunActorVisibility();activeCelestial=CelestialSource::Sun;sunLevel=0;celestialDaylightScale=1.f;sunBaked=false;skyOpeningOf.clear();skyOpenings.clear();sunShafts.clear();beamAir.clear();}
+void sunNewLevel() {activeSolarVariant=0;invalidateSunActorVisibility();activeCelestial=CelestialSource::Sun;sunLevel=0;celestialDaylightScale=1.f;sunBaked=false;skyOpeningOf.clear();skyOpenings.clear();sunShafts.clear();beamAir.clear();}
 void sunShutdown() {sunNewLevel();sunLevel=0;}
 } // namespace doom3d

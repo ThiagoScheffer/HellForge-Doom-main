@@ -69,6 +69,16 @@ vec3 skyVisibleSun(vec3 color,vec3 ray,float transmission) {
         return mix(color,max(color,lunar),saturate(disc*c.fx2.w*transmission))+
             lunar*halo*c.fx2.w*transmission;
     }
+    // Only the ordinary solar dusk profile uses a low canonical elevation.
+    // The moon branch above and eclipse compositor remain unchanged.
+    if(c.outdoor.w>0.0&&c.outdoor.w<0.30) {
+        float disc=1.0-smoothstep(0.059,0.070,a);
+        float halo=exp(-a*a/0.032)*0.52+exp(-a/0.38)*0.14;
+        vec3 orange=vec3(1.0,0.38,0.07);
+        vec3 core=mix(orange,vec3(1.0,0.70,0.24),disc);
+        float strength=c.fx2.w*transmission;
+        return mix(color,max(color,core),saturate(disc*strength))+orange*halo*strength;
+    }
     float disc=1.0-smoothstep(0.016,0.024,a),glow=exp(-a*a/0.012)*0.45+exp(-a/0.35)*0.12;
     float amount=saturate(disc*0.75+glow)*c.fx2.w*transmission;
     return mix(color,max(color,c.sun.rgb),saturate(disc*c.fx2.w*transmission))+c.sun.rgb*amount*(1.0-disc*0.5);

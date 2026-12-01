@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="85c291173766a6d50f444d422b807bc800894a10514dcd610fe730f021f166bc">
+<settings source="platform/settings_panel.cpp" source_sha256="dc173039b9c88c19bc68bb136a5f71a3ba9b4837d9df4ae2e3e20e0c232a7ebf">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -218,7 +218,7 @@
   <option key="bounce_light" title="Bounce light" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="bounce_tint" title="Room color from bounce" category="Advanced" kind="slider" min="0" max="4" step="0.5" />
   <option key="sky_light" title="Atmospheric skylight" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="doom2_sky_variant" title="Doom II brown sky" category="Advanced" kind="choice" choices="0=Original cloudy|1=Clear breaks|2=Dusk" />
+  <option key="doom2_sky_variant" title="Cloudy sky atmosphere" category="Advanced" kind="choice" choices="0=Original cloudy|1=Clear breaks|2=Dusk" />
   <option key="baked_occlusion" title="Ambient occlusion" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="decoration_shadows" title="Decoration shadows" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="texel_lighting" title="Texel-aligned baked light" category="Advanced" kind="check" choices="0=Off|1=On" />

@@ -186,7 +186,7 @@ std::array<float,3> bakedLightAt(float x,float y,float z,const sector_t *sector,
         const uint8_t *floorSolar=celestial?&flatSolarGlassCells[4*(2*cells+cell)]:nullptr;
         const uint8_t *ceilingSolar=celestial?&flatSolarGlassCells[4*(3*cells+cell)]:nullptr;
         const bool exposed=celestial&&(floorSolar[0]||floorSolar[1]||floorSolar[2]||ceilingSolar[0]||ceilingSolar[1]||ceilingSolar[2]);
-        const float energy=exposed?sunLevel*std::clamp(sunWeatherFactor,0.35f,1.f)*sunCloudTransmissionAt(x,y,z):0.f;
+        const float energy=exposed?sunLevel*liveCelestialTransmission()*sunCloudTransmissionAt(x,y,z):0.f;
         const auto tint=exposed?liveCelestialTint():std::array<float,3>{};
         for(int c=0;c<3;++c) {
             const float bounced=(flatCell(floorBounce,cell)[c]+flatCell(ceilingBounce,cell)[c])/255.0f*bounceStrength;

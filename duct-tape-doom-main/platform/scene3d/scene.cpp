@@ -932,19 +932,20 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         if(!settings.sun)camera.mood[0]*=0.18f;
         else camera.mood[0]*=celestial.sky;
         const float weatherSun=std::clamp(sunWeatherFactor,0.35f,1.0f);
+        const float beamWeather=liveCelestialTransmission();
         // Cold Deimos air scatters the surviving direct light toward ice blue.
         // Keep eclipse chromaticity intact and leave local lightning independent.
         const auto celestialTint=liveCelestialTint();
         for(int c=0;c<3;++c)camera.sun[c]=sun?celestialTint[c]:0;
         // One runtime transmission drives world, sprite, material and sky
         // direct-sun terms. The underlying bake remains clear-weather data.
-        camera.sun[3]=sun?sunLevel*weatherSun:0;
-        camera.fx2[2]=sunYaw;camera.fx2[3]=sun&&settings.sunDisc?sunGlow*weatherSun:0;
+        camera.sun[3]=sun?sunLevel*beamWeather:0;
+        camera.fx2[2]=sunYaw;camera.fx2[3]=sun&&settings.sunDisc?sunGlow*beamWeather:0;
         // outdoor: weather-scaled shade/gain, sky color share, and canonical elevation.
         // A negative sky-share marks the master daylight switch OFF without
         // changing the 400-byte Camera uniform or adding a descriptor.
         game_sun game;Game_Sun(&game);
-        camera.outdoor[0]=sunShade*weatherSun;camera.outdoor[1]=sunGain*weatherSun;
+        camera.outdoor[0]=sunShade*beamWeather;camera.outdoor[1]=sunGain*beamWeather;
         camera.outdoor[3]=sunDiscElevation;
         // Prepare the immutable frame's diffuse profile before CPU geometry
         // workers sample it. The visibility bake remains purely geometric.
@@ -954,7 +955,8 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
             skyTint=skyColor();horizon=skyHorizon();tintedSky=skytexture;tintedLevel=r_levelserial;
         }
         const Image &primarySky=wallImage(skytexture);
-        const bool cloudyE1=gamemode!=commercial&&gameepisode==1&&primarySky.skyArtwork==SkyArtwork::ColdMountains;
+        const bool cloudyE1=gamemode!=commercial&&primarySky.skyArtwork==SkyArtwork::ColdMountains;
+        const bool cloudyE4=gamemode!=commercial&&primarySky.skyArtwork==SkyArtwork::OrangeClouds;
         const bool brown=gamemode==commercial&&primarySky.skyArtwork==SkyArtwork::BrownClouds;
         const int brownVariant=brownSkyVariantFor(primarySky);
         const float skyStorm=brownClearStorm(rainNow,stormCurtainNow);
@@ -962,7 +964,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         camera.outdoor[2]=packAtmosphericControls(settings.sun!=0,settings.skyLight!=0,settings.windowLight!=0,
             settings.windowStrength,game.skyCast,celestialCloudProjectionScale);
         if(brownVariant==2)camera.mood[0]*=.82f;
-        liveSkylight=atmosphericSkylight(skyFillKind(episodeAtmosphereNow,cloudyE1,brown),activeCelestial,
+        liveSkylight=atmosphericSkylight(skyFillKind(episodeAtmosphereNow,cloudyE1,brown,cloudyE4),activeCelestial,
             skyTint,brownVariant,weatherSun,deimosBlizzardNow,brownClearStorm(rainNow,stormCurtainNow),
             levelMood().sun!=0,settings.sun!=0);
         for(int c=0;c<3;++c)camera.fx[1+c]=settings.sun?liveSkylight.tint[c]:skyTint[c];
