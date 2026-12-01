@@ -14,7 +14,7 @@ struct alignas(16) SkyUniforms {
     float legacy[16];
     std::array<float,4> horizon,zenith,dark,middle,light,projection,wind,scenery;
     doom3d::SkyFireSmokeGpuBlock fireSmoke;
-    std::array<float,4> optical; // x: optional dusk glare; remaining slots reserved.
+    std::array<float,4> optical; // dusk glare, atmosphere active, cloud front, night stars.
 };
 static_assert(offsetof(SkyUniforms,horizon)==64 && offsetof(SkyUniforms,scenery)==176 &&
               offsetof(SkyUniforms,fireSmoke)==192 && offsetof(SkyUniforms,optical)==592 && sizeof(SkyUniforms)==608);
@@ -327,6 +327,9 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
         uniforms.optical[0]=settings.celestialGlare?1.f:0.f;
         uniforms.optical[1]=atmosphericOpticsActive()?1.f:0.f;
         uniforms.optical[2]=atmosphericCloudCoverage();
+        // Require the validated atmospheric background; do not paint stars
+        // onto an unresolved stock/custom panorama or a transferred Hell sky.
+        if(atmosphere)uniforms.optical[3]=atmosphericNightStars(skyArt);
         auto *legacy=uniforms.legacy;
         legacy[0]=(float)skyMode;
         legacy[1]=skyArt.livingProfile==LS_SKY?(float)skyArt.livingVariant:0.0f;

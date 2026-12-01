@@ -384,6 +384,7 @@ extern float sunWeatherFactor;
 // Optional atmospheric presentation controls for the sky backend.
 bool atmosphericOpticsActive();
 float atmosphericCloudCoverage();
+float atmosphericNightStars(const Image &sky);
 extern SDL_Window *gameWindow;
 extern FlashSet flashes;
 // What the GPU gets: flashes with first/count into lightWords, the blockers

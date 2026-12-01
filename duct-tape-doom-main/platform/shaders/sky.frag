@@ -36,7 +36,7 @@ layout(std140,set=3,binding=3) uniform HellforgeSky {
     vec4 fireHeader; // count, nearest radius (without scenery), wind speed, haze blend
     vec4 fireSmokeDark,fireSmokeWarm,fireFlameOuter,fireFlameCore;
     SkyFireSource fireSources[4];
-    vec4 optical; // x: dusk halo; y: atmosphere active; z: incoming cloud front.
+    vec4 optical; // x: dusk halo; y: atmosphere active; z: incoming cloud front; w: night stars.
 };
 layout(location=0) out vec4 outColor;
 // Independent luminous sky effects are composited before the legacy mood
@@ -58,6 +58,7 @@ vec3 skyEmissionGain() {
 #include "sky_eclipse.glsl"
 #include "sky_depth.glsl"
 #include "sky_atmosphere.glsl"
+#include "sky_stars.glsl"
 vec3 skyAir(vec3 color,vec3 low,float amount) {
     float luma=dot(color,vec3(0.299,0.587,0.114));
     return mix(color,mix(vec3(luma),low,0.6),amount);
@@ -218,6 +219,10 @@ void main() {
     vec2 screen=vUV*2.0-1.0;
     vec3 ray=normalize(c.forward.xyz+c.right.xyz*screen.x/c.projection.x-c.up.xyz*screen.y/c.projection.y);
 #endif
+    // Derivatives are evaluated before any divergent sky/scenery branches.
+    // Angular footprint keeps subpixel stars soft as the camera turns.
+    float starFootprint=0.0;
+    if(optical.w>0.0)starFootprint=max(length(dFdx(ray)),length(dFdy(ray)));
     // Both the world-anchored plate and the depth shells use this same
     // perspective ray and the same cylindrical artwork convention.
     float horizontal=max(length(ray.xy),1e-4);
@@ -455,6 +460,14 @@ void main() {
         // The visible sun sits behind moving cloud layers, while baked
         // world illumination remains unchanged in this prototype.
         color.rgb=skyVisibleSun(color.rgb,ray,1.0-0.80*cloudCover);
+    }
+    // Stars are behind the scenery, never on a wall/roof or inside clouds.
+    // Independent sky emission bypasses the day/night mood multiplier, but
+    // still receives the existing atmospheric fog and eye response below.
+    if(optical.w>0.0&&useAtmosphere&&!obscured&&c.effects.z==0.0&&ray.z>0.06) {
+        float gaps=1.0-smoothstep(0.08,0.42,cloudCover);
+        if(gaps>0.0)color.rgb+=nightStarField(ray,starFootprint)*
+            (optical.w*gaps)*skyEmissionGain();
     }
     // Resolve the shells back to front, over the existing smoke and celestial layers.
     if(composedScenery||(fireHeader.x>0.0&&!depthScene)) {

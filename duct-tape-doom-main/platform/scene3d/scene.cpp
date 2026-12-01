@@ -1,4 +1,5 @@
 #include "../level_lifecycle.h"
+#include "../night_stars.h"
 #include "../terror_immersion.h"
 extern "C" {
 #include "i_lan.h"
@@ -243,6 +244,14 @@ bool dynamicWeatherAllowed() {
 }
 bool atmosphericOpticsActive() {return cycleFrame.active||dynamicWeatherAllowed();}
 float atmosphericCloudCoverage() {return dynamicWeatherAllowed()?dynamicCloudNow:0.f;}
+float atmosphericNightStars(const Image &sky) {
+    if(!cycleFrame.active||cycleFrame.day>=.12f||!doom_cycle::livingWeather(cycleEnvironment))return 0.f;
+    const auto artwork=atmosphericEnvironment(sky);
+    if(artwork!=cycleEnvironment)return 0.f;
+    const bool openPreset=artwork==doom_cycle::Environment::City||brownSkyVariantFor(sky)>0;
+    return doom_cycle::nightStarVisibility(cycleFrame,cycleEnvironment,artwork,
+        openPreset,rainNow,liveStormCoverage());
+}
 static void refreshCycleReference() {
     cycleEnvironment=atmosphericEnvironment(wallImage(skytexture));
     // Explicit moonlight remains a user override. Hell uses the existing

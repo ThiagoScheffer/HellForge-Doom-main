@@ -1,4 +1,5 @@
 #include "../platform/atmospheric_cycle.h"
+#include "../platform/night_stars.h"
 #include "../platform/optical_exposure.h"
 #include "../platform/atmospheric_exposure.h"
 #include "../platform/atmospheric_skylight.h"
@@ -22,6 +23,25 @@ int main(){
             if(e){check(s.active);if(t<18000||t>=72000){check(near(s.energy,hell(env)?.2:0));check(s.diffuse>0);check(near(s.ambient,hell(env)?std::max(.2f,nightRetention(m)):nightRetention(m)));}if(t>=28800&&t<=61200)check(s.energy==1&&s.diffuse==1&&s.ambient==1&&s.sky==1);}
         }
     }
+    unsigned starCases=0;
+    for(int e=0;e<8;++e)for(int art=0;art<8;++art)for(int model=0;model<3;++model)
+        for(int hour=0;hour<24;++hour)for(bool open:{false,true})for(bool enabled:{false,true}) {
+            const auto env=Environment(e),sky=Environment(art);
+            auto s=evaluate(enabled,env,hour*3600.,model);
+            const float clear=nightStarVisibility(s,env,sky,open,0,0);
+            check(clear>=0&&clear<=1);
+            if(!enabled||env!=sky||!livingWeather(env)||(!open&&env!=Environment::City)||s.day>=.12f)check(clear==0);
+            else if(s.day==0)check(clear==1);
+            float previous=clear;
+            for(int i=0;i<=100;++i) {
+                float v=nightStarVisibility(s,env,sky,open,0,i/100.f);
+                check(v>=0&&v<=previous+1e-6f);previous=v;
+                check(nightStarVisibility(s,env,sky,open,.025f,i/100.f)==0);
+                ++starCases;
+            }
+            check(previous==0);
+        }
+    std::printf("%u night-star eligibility/weather cases passed\n",starCases);
     for(int minutes=6;minutes<=60;++minutes){
         Clock c;const int total=minutes*60*35;
         for(int i=0;i<total;++i)c.tick(float(minutes));
