@@ -31,6 +31,19 @@ inline constexpr std::array<DetailBudget,3> detailBudgets{{
 }};
 
 inline float unit(float v) {return std::clamp(v,0.f,1.f);}
+// Anchor spawn height to the world, not the viewer: changing camera height
+// must not change the flight period and phase of every visible drop.
+inline float outdoorRainTop(float floor,float ceiling) {
+    return std::max(ceiling,floor+256.f);
+}
+struct CurtainFall {float z,fade;};
+inline CurtainFall curtainFall(float now,float speed,float phase,float bottom,float top) {
+    const float height=top-bottom;
+    if(height<=0.f||speed<=0.f)return {bottom,0.f};
+    const float travel=std::fmod(now*speed+height*unit(phase),height);
+    const float edge=std::min(24.f,height*.2f);
+    return {top-travel,unit(std::min(travel,height-travel)/edge)};
+}
 inline float approach(float moisture,float supply,float dt,float soak,float dry) {
     return unit(moisture+(supply>rainThreshold?unit(supply)*dt/soak:-dt/dry));
 }

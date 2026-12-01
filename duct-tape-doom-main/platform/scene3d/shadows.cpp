@@ -4,8 +4,64 @@
 #include "../decoration_ambience_rules.h"
 #include "../monster_profile.h"
 #include "../sprite_frustum.h"
+#include "pickup_contact.h"
 
 namespace doom3d {
+// A small neutral contact patch, not a projected sprite silhouette. One
+// shared RG8 mask uses the existing shadow batch and depth-tested pass.
+void addPickupContactShadow(const mobj_t &thing,const Image &image,float x,float y,float z,const Uniforms &camera,float localLight) {
+    using namespace pickup_contact;
+    if(!thing.info||!(thing.flags&MF_SPECIAL)||!(thing.info->flags&MF_SPECIAL)||
+       (thing.flags&(MF_MISSILE|MF_CORPSE|MF_SPAWNCEILING|MF_NOGRAVITY|MF_FLOAT))||
+       camera.effects[2]!=0||image.width<=0||image.height<=0)return;
+    const float distance=std::hypot(x-camera.eye[0],y-camera.eye[1]);
+    if(distance>=maxDistance)return;
+    const auto *sub=R_PointInSubsector((fixed_t)(x*FRACUNIT),(fixed_t)(y*FRACUNIT));
+    if(!sub||!sub->sector)return;
+    const auto *sector=sub->sector;
+    const size_t index=sector-sectors;
+    if(index>=sectorFloors.size()||index>=sectorMist.size()||sector->floorpic==skyflatnum||sectorMist[index].liquid)return;
+    const float floor=floorZ(sector);
+    const float alpha=opacity(std::max(lighting(sector),localLight),z-floor,distance);
+    if(alpha<.015f)return;
+    const float r=radius(float(image.width),float(image.height),units(thing.radius));
+    const std::array<Point,4> footprint={Point{x-r,y-r},Point{x+r,y-r},Point{x+r,y+r},Point{x-r,y+r}};
+    // Retain scratch capacity on the render thread, like addEnemyShadow.
+    static std::vector<Point> polygon,scratch;
+    static const int key=allocateGeneratedImageKey();
+    static unsigned failedLevel=~0u;
+    if(failedLevel==r_levelserial)return;
+    for(int leaf:sectorFloors[index]) {
+        const auto &b=floorBounds[leaf];
+        if(b[2]<x-r||b[0]>x+r||b[3]<y-r||b[1]>y+r)continue;
+        const auto &receiver=floors[leaf];if(receiver.size()<3)continue;
+        polygon.assign(receiver.begin(),receiver.end());
+        for(size_t n=0;n<footprint.size()&&!polygon.empty();++n) {
+            Point a=footprint[n],b=footprint[(n+1)%footprint.size()];
+            clipInto(polygon,a,{b.x-a.x,b.y-a.y},false,scratch);polygon.swap(scratch);
+        }
+        if(polygon.size()<3)continue;
+        auto found=images.find(key);
+        if(found==images.end()) {
+            std::array<byte,maskSize*maskSize*2> pixels{};
+            for(int v=0;v<maskSize;++v)for(int u=0;u<maskSize;++u)
+                pixels[2*(v*maskSize+u)+1]=(byte)std::lround(255.f*coverage((u+.5f)/maskSize,(v+.5f)/maskSize));
+            // Cosmetic allocation failure must not abort the game.
+            auto mask=upload(maskSize,maskSize,pixels.data(),0,0,nullptr,nullptr,nullptr,false,false);
+            if(!mask.texture){failedLevel=r_levelserial;return;}
+            found=images.emplace(key,std::move(mask)).first;
+        }
+        // Shadow batches resolve their image as -1-lump, including generated
+        // images. All pickup shadows share this one batch.
+        auto &out=shadowBatches[-1-key];
+        auto vertex=[&](Point p) {
+            return Vertex{p.x,p.y,floor+2*decalLift(p.x,p.y,camera),
+                (p.x-x+r)*maskSize/(2*r),(p.y-y+r)*maskSize/(2*r),alpha,0};
+        };
+        for(size_t n=1;n+1<polygon.size();++n)
+            for(Point p:{polygon[0],polygon[n],polygon[n+1]})out.push_back(vertex(p));
+    }
+}
 // The strongest visible shot or projectile supplies a world-space light here.
 // Contact shadows stay separate and remain after the transient shadow fades.
 void addEnemyShadow(const mobj_t &thing,const Image &image,int lump,bool flip,

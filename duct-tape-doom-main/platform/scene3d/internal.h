@@ -503,6 +503,7 @@ void worldVisibilityShutdown();
 
 // shadows.cpp
 struct RagdollCard;
+void addPickupContactShadow(const mobj_t &thing,const Image &image,float x,float y,float z,const Uniforms &camera,float localLight);
 void addEnemyShadow(const mobj_t &thing,const Image &image,int lump,bool flip,
                     float x,float y,float z,const Uniforms &camera,const ShadowLight *light=nullptr,bool anyThing=false,const RagdollCard *card=nullptr);
 void flashlightSilhouette(const mobj_t &thing,const Image &image,int lump,bool flip,float x,float y,float z,const Uniforms &camera,const Flash &beam,const RagdollCard *card=nullptr,float roll=0,float pivot=0,float pivotDown=0);

@@ -3,8 +3,8 @@
    or the player asks for rain everywhere. It pours from the start to the
    end of the map, driven slant by a wind of its own, apart from the sun:
    the way the episode's mood says (rainAngle), or the level picks it.
-   Drawn as streaks of whole Doom pixels stepping at the tic rate, like the
-   debris, falling from the sky ceiling and splashing where they land; on
+   Drawn as streaks of whole Doom pixels with interpolated render time,
+   falling from the sky ceiling and splashing where they land; on
    liquids they ring. Through a broken window the wind blows it in, and the
    floor and wall under the window soak (wear.cpp draws them wet). The ground
    under the sky soaks and dries using shelter baked once (bakeWetness). The glass draws its drops itself (glass.frag), the ground its
@@ -1027,7 +1027,7 @@ static void buildStormCurtains(const Uniforms &camera,float now) {
         const sector_t *sector=sectorAt(centerX,centerY);
         if(!sector||sector->ceilingpic!=skyflatnum)continue;
         const float bottom=floorZ(sector)+12.f;
-        const float top=std::max(ceilZ(sector),camera.eye[2]+100.f)-14.f;
+        const float top=rainfx::outdoorRainTop(floorZ(sector),ceilZ(sector))-14.f;
         if(top-bottom<36.f)continue;
         const float phase=hashUnit(gx,gy,salt^3u);
         // Horizontal sweep repeats per cell; fade the curtain near its wrap.
@@ -1046,13 +1046,14 @@ static void buildStormCurtains(const Uniforms &camera,float now) {
             const float y=centerY+wx*across+wy*sweep;
             const sector_t *at=sectorAt(x,y);
             if(!at||at->ceilingpic!=skyflatnum)continue;
-            const float localFloor=floorZ(at)+10.f;
-            const float localTop=std::max(ceilZ(at),camera.eye[2]+100.f)-14.f;
-            if(localTop-localFloor<32.f)continue;
             const float speed=440.f+70.f*hashUnit(n,gx,salt^4u);
-            const float fall=localTop-localFloor;
-            const float z=localFloor+std::fmod(now*speed+fall*hashUnit(n,gy,salt^5u),fall);
-            const float opacity=alpha*(.65f+.35f*hashUnit(n,gy,salt^6u));
+            // One vertical cycle per curtain cell: sweeping across another
+            // sector must not rephase it. Fade both ends of the wrap, and
+            // reject drops that would cross the receiving floor.
+            const auto fall=rainfx::curtainFall(now,speed,hashUnit(n,gy,salt^5u),bottom,top);
+            const float z=fall.z;
+            if(z<floorZ(at)+10.f||fall.fade<.015f)continue;
+            const float opacity=alpha*fall.fade*(.65f+.35f*hashUnit(n,gy,salt^6u));
             streak(camera,x,y,z,rainWind[0],rainWind[1],-speed,
                    12.f,1,tint,opacity);
         }
@@ -1303,7 +1304,7 @@ void drawRainCell(const Uniforms &camera,int gx,int gy,float now,float density,f
     if(distance>96&&(dx*fx+dy*fy)<-.3f*distance&&cullBehind)return;
     const sector_t *sector=sectorAt(x0,y0);
     if(!sector||sector->ceilingpic!=skyflatnum) return;
-    float floor=floorZ(sector),top=std::max(ceilZ(sector),camera.eye[2]+160),height=top-floor;
+    float floor=floorZ(sector),top=rainfx::outdoorRainTop(floor,ceilZ(sector)),height=top-floor;
     if(height<8) return;
     uint32_t seed=hash32((uint32_t)gx*73856093u^(uint32_t)gy*19349663u^weatherSeed);
     float speed=520*(0.85f+0.3f*hashUnit(gx,gy,weatherSeed^3u)),fall=height/speed,period=fall+0.15f;
@@ -1496,7 +1497,7 @@ void buildRain(const Uniforms &camera) {
     const auto &puddles=rainPuddles();
     RainDetailFrame frame{limit.blocks,puddles};
     const bool raining=settings.weather&&rainNow>rainfx::rainThreshold;
-    const float now=float(leveltime)/TICRATE;
+    const float now=gameSeconds();
     int puddleCount=0;
     const auto nearPuddles=nearbySources<rainfx::maxPuddles>(camera,puddles,limit.puddles,384.f,puddleCount,
         [](const auto &p){return settings.rainPuddles&&p.amount>rainfx::moistureThreshold;});

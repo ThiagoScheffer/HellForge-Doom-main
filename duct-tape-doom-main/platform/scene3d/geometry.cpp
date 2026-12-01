@@ -1100,6 +1100,14 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         const int shadowLump=putrid?-1-putridKey:lump;
         const auto *shadowCard=putrid?&putridShadow:nullptr;
         const size_t casterIndex=casters.size();
+        // Pickups use a neutral contact patch instead of the enemy's
+        // projected silhouette. Reuse already computed local illumination.
+        if (!self && !reaction && !ragdoll && (thing->flags & MF_SPECIAL)) {
+            const float localLight=std::max({lit.baked[0],lit.baked[1],lit.baked[2],
+                lit.beam[0],lit.beam[1],lit.beam[2],lit.pulse[0],lit.pulse[1],lit.pulse[2],
+                lit.sunVisibility*lit.sunCloudTransmission*camera.sun[3]});
+            addPickupContactShadow(*thing,image,x,y,z,camera,localLight);
+        }
         if (!reaction && !self && !acidCorpse && !ragdoll)
             addEnemyShadow(*thing, shadowImage, shadowLump, flipped(rotation), x, y, z, camera, nullptr, false, shadowCard);
         if (!putrid && !reaction && !self && !acidCorpse && !ragdoll && beam && !(thing->flags & (MF_MISSILE | MF_NOBLOCKMAP | MF_SPECIAL)) && (thing->flags & (MF_SOLID | MF_SHOOTABLE)) && !(death.frame & FF_FULLBRIGHT))
