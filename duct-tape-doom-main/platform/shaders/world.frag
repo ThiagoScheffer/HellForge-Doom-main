@@ -314,7 +314,7 @@ void main() {
     // Keep the initial energy conservative so the existing sector-light
     // baseline remains legible while outdoor surfaces gain directional depth.
     vec3 directSun=vec3(0);
-    if(mapped&&c.sun.w>0.0&&lit.baked.a>=0.0) {
+    if(mapped&&c.sun.w>0.0&&lit.baked.a>0.0) {
         vec3 sunDirection=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
         float visibility=clamp(lit.baked.a,0.0,1.0);
         float facing=max(dot(normal,sunDirection),0.0);

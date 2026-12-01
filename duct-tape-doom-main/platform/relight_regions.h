@@ -1,9 +1,19 @@
 #ifndef HELLFORGE_RELIGHT_REGIONS_H
 #define HELLFORGE_RELIGHT_REGIONS_H
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 namespace doom3d {
+// Bounds use the same inclusive x0,y0,x1,y1 convention as relight.cpp.
+// Empty bounds have max < min. Avoid scanning unrelated map columns.
+inline std::array<int,2> relightRowRange(int y,const int *a,const int *b,int width) {
+    int first=width,last=-1;
+    for(const int *r:{a,b})if(r[0]<=r[2]&&y>=r[1]&&y<=r[3]) {
+        first=std::min(first,r[0]);last=std::max(last,r[2]);
+    }
+    return {first,last};
+}
 // Immutable XY bounds only: sector heights, light values and bake texels stay
 // live. Inclusive overlap matches the original wall-strip marking predicate.
 class RelightRegions {

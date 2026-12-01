@@ -519,7 +519,11 @@ Thermal Overcharge: Will spread super hot burns on all monstes that it pass, tri
 improve invisiblity powerup to make player much more invisble to monsters - monster that are idle will be blind to player, monster that already saw will keep normal trying to attack and miss behaviour
 
 
+Demons adjusts:
 lostsoul should not drop blood when being hit - its made of bones and fire.
+spectro: no need for gibs or gore and blood - its invisible - no wasting resource on it.
+
+
 
 
 

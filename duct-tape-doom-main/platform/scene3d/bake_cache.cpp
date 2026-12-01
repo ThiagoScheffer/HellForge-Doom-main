@@ -1,6 +1,10 @@
 /* Versioned disk cache of numeric bake channels. A hit skips tracing only:
    source lists, masks, lamp groups, sky metadata and GPU uploads still run. */
 #include "internal.h"
+#include "bake_cache_io.h"
+#ifdef DOOM_TEST_DRIVER
+#include <sstream>
+#endif
 #ifndef DOOM_BAKE_CODE_HASH
 #error The bake cache requires a configured numerical fingerprint
 #endif
@@ -17,7 +21,7 @@ namespace {
 namespace fs=std::filesystem;
 constexpr uint64_t seed=14695981039346656037ull;
 constexpr uint64_t limit=1024ull*1024*1024;
-constexpr uint64_t entryLimit=64ull*1024*1024;
+constexpr uint64_t entryLimit=bake_cache_io::entryLimit;
 constexpr uint32_t format=1;
 constexpr uint32_t keySchema=2;
 #ifdef DOOM_TEST_DRIVER
@@ -190,39 +194,23 @@ uint64_t sizeOf(const std::vector<CacheField> &fields) {
     return size;
 }
 std::vector<uint8_t> pack(const std::vector<CacheField> &fields,size_t size) {
-    std::vector<uint8_t> data;data.reserve(size);
-    for(auto f:fields) {
-        auto *p=static_cast<const uint8_t*>(f.data);
-        if(f.stride==f.width&&!f.gap) {if(f.count)data.insert(data.end(),p,p+f.count*f.width);}
-        else for(size_t i=0;i<f.count;++i)data.insert(data.end(),p+i*f.stride+(f.row?i/f.row*f.gap:0),p+i*f.stride+(f.row?i/f.row*f.gap:0)+f.width);
-    }
+    std::vector<uint8_t> data(size);size_t at=0;
+    for(auto f:fields)bake_cache_io::spans(static_cast<const uint8_t*>(f.data),f.count,f.stride,f.width,f.row,f.gap,
+        [&](const uint8_t *p,size_t n){memcpy(data.data()+at,p,n);at+=n;});
     return data;
 }
-// Byte runs keep zero-filled atlases small, without a new compression dependency.
+#ifdef DOOM_TEST_DRIVER
+// Keep the storage self-test exercising the same streaming codec as production.
 std::vector<uint8_t> encode(const std::vector<uint8_t> &data) {
-    std::vector<uint8_t> out;
-    for(size_t i=0;i<data.size();) {
-        size_t run=1;while(run<128&&i+run<data.size()&&data[i+run]==data[i])++run;
-        if(run>=3) {out.push_back(uint8_t(128+run-1));out.push_back(data[i]);i+=run;continue;}
-        size_t begin=i;i+=run;
-        while(i<data.size()&&i-begin<128) {
-            if(i+2<data.size()&&data[i]==data[i+1]&&data[i]==data[i+2])break;
-            ++i;
-        }
-        out.push_back(uint8_t(i-begin-1));out.insert(out.end(),data.begin()+begin,data.begin()+i);
-    }
-    return out;
+    std::ostringstream out(std::ios::binary);uint64_t bytes=0;
+    if(!bake_cache_io::encode(data,out,bytes))throw std::runtime_error("test encode failed");
+    const auto encoded=out.str();return {encoded.begin(),encoded.end()};
 }
 bool decode(const std::vector<uint8_t> &in,std::vector<uint8_t> &out,size_t expected) {
-    out.reserve(expected);
-    for(size_t i=0;i<in.size();) {
-        unsigned tag=in[i++],count=(tag&127)+1;
-        if(count>expected-out.size())return false;
-        if(tag&128) {if(i==in.size())return false;out.insert(out.end(),count,in[i++]);}
-        else {if(count>in.size()-i)return false;out.insert(out.end(),in.begin()+i,in.begin()+i+count);i+=count;}
-    }
-    return out.size()==expected;
+    std::istringstream stream(std::string(in.begin(),in.end()),std::ios::binary);
+    return bake_cache_io::decode(stream,in.size(),out,expected);
 }
+#endif
 size_t evict(const fs::path &folder,uint64_t budget=limit) {
     struct Entry {fs::path path;fs::file_time_type time;uint64_t size;};std::vector<Entry> entries;uint64_t total=0;
     std::error_code ec;
@@ -414,33 +402,25 @@ bool BakeCache::readEntry() {
         if(!in||header[0]!=0x3145484341435444ull) {readResult="REJECTED_INVALID_HEADER";return false;}
         if(header[1]!=format) {readResult="REJECTED_FORMAT_MISMATCH";return false;}
         if(header[2]!=key) {readResult="REJECTED_KEY_MISMATCH";return false;}
-        if(header[3]!=expected||header[4]>expected+expected/128+16) {readResult="REJECTED_SIZE_MISMATCH";return false;}
+        if(header[3]!=expected||header[4]>bake_cache_io::encodedLimit(expected)) {readResult="REJECTED_SIZE_MISMATCH";return false;}
         in.seekg(0,std::ios::end);
         if(!in) {readResult="READ_FAILED";return false;}
         if(in.tellg()!=std::streamoff(sizeof(header)+header[4])) {readResult="REJECTED_SIZE_MISMATCH";return false;}
         loadingLabel(labels(stage).restore);
         loadingTick();
         in.seekg(sizeof(header));
-        std::vector<uint8_t> compressed((size_t)header[4]),data;
-        in.read((char*)compressed.data(),(std::streamsize)compressed.size());
-        if(!in) {readResult="READ_FAILED";return false;}
-        if(!decode(compressed,data,(size_t)expected)) {readResult="DECODE_FAILED";return false;}
+        std::vector<uint8_t> data;
+        if(!bake_cache_io::decode(in,header[4],data,(size_t)expected)) {
+            readResult=in.bad()?"READ_FAILED":"DECODE_FAILED";return false;
+        }
         if(payloadChecksum(data,outputIdentity)!=header[5]) {readResult="REJECTED_CHECKSUM";return false;}
         // Publish only after the entire entry validates. No partial restoration.
         verifying=M_CheckParm((char*)"-verifybakecache")!=0;
         if(verifying)verification=std::move(data);
         else {
             size_t at=0;
-            for(auto f:fields) {
-                auto *p=static_cast<uint8_t*>(f.data);
-                if(f.stride==f.width&&!f.gap) {
-                    if(f.count)memcpy(p,data.data()+at,f.count*f.width);
-                    at+=f.width*f.count;
-                } else for(size_t i=0;i<f.count;++i) {
-                    memcpy(p+i*f.stride+(f.row?i/f.row*f.gap:0),data.data()+at,f.width);
-                    at+=f.width;
-                }
-            }
+            for(auto f:fields)bake_cache_io::spans(static_cast<uint8_t*>(f.data),f.count,f.stride,f.width,f.row,f.gap,
+                [&](uint8_t *p,size_t n){memcpy(p,data.data()+at,n);at+=n;});
         }
         hasOutputIdentity=!verifying;
         std::error_code ec;
@@ -488,8 +468,9 @@ void BakeCache::store() {
         }
         checksum=payloadChecksum(data,outputIdentity);
         hasOutputIdentity=true;
-        auto compressed=encode(data);
-        uint64_t header[]={0x3145484341435444ull,format,key,data.size(),compressed.size(),checksum};
+        // Reserve the format-1 header, stream the identical RLE payload, then
+        // fill in its encoded length before flushing and atomically publishing.
+        uint64_t header[]={0x3145484341435444ull,format,key,data.size(),0,checksum};
         failure="WRITE_FAILED";
         fs::path destination=fs::u8path(path);
         fs::create_directories(destination.parent_path());
@@ -498,7 +479,10 @@ void BakeCache::store() {
         temporary+="."+std::to_string(SDL_GetPerformanceCounter())+"."+std::to_string(nonce())+".tmp";
         std::ofstream out(temporary,std::ios::binary|std::ios::trunc);
         out.write((char*)header,sizeof(header));
-        out.write((char*)compressed.data(),(std::streamsize)compressed.size());
+        if(!out||!bake_cache_io::encode(data,out,header[4]))throw std::runtime_error("cache payload write failed");
+        if(header[4]>bake_cache_io::encodedLimit(expected))throw std::runtime_error("cache payload exceeds format bound");
+        out.seekp(0);
+        out.write((char*)header,sizeof(header));
         out.flush();
 #ifdef DOOM_TEST_DRIVER
         if(injectWriteFailure)out.setstate(std::ios::badbit);
@@ -508,7 +492,7 @@ void BakeCache::store() {
         if(out.fail())throw std::runtime_error("close failed");
         failure="ATOMIC_PUBLISH_FAILED";
         if(!SDL_RenamePath(temporary.u8string().c_str(),path.c_str()))throw std::runtime_error(SDL_GetError());
-        stored=sizeof(header)+compressed.size();writeResult="STORED";
+        stored=sizeof(header)+header[4];writeResult="STORED";
         if(session&&session==report.id)report.wrote=true;
         else evict(root());
     } catch(const std::exception &e) {

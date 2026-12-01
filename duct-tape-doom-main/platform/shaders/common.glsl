@@ -70,7 +70,7 @@ float celestialCloudProjectionScale(float packed) {
 }
 // Shared analytic cloud projection for world and standalone glass reflections.
 float celestialCloudTransmission(vec3 world,vec3 sunDirection,vec2 wind,float time,float strength) {
-    if(sunDirection.z<=0.16)return 1.0;
+    if(strength<=0.0||sunDirection.z<=0.16)return 1.0;
     float windLength=length(wind);
     wind=windLength>0.001?wind/windLength:normalize(vec2(68.0,22.0));
     vec2 traveled=wind*(110.0*max(time,0.0));

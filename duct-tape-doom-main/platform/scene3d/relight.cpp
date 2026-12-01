@@ -255,7 +255,8 @@ static void startRelight() {
         const int *sb=job.sunBounds;
         if(y1>=y0)job.pool->each(y1-y0+1,[&](int row) {
             int y=y0+row;
-            for(int x=0;x<mapWidth;++x) {
+            const auto range=relightRowRange(y,job.lightBounds,job.sunBounds,mapWidth);
+            for(int x=range[0];x<=range[1];++x) {
                 if(job.cancelling())return;
                 size_t i=(size_t)y*mapWidth+x;uint8_t mark=job.cells[i];
                 if(mark&1)lightCell(job.map,i,job.only);

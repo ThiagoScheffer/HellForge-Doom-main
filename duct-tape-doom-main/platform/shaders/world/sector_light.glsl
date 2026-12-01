@@ -142,14 +142,19 @@ SectorLit sectorLighting(vec3 normal,bool mapped,uint sector,uint bakeFlags) {
     light*=contact;
     vec3 bounce=vec3(0),solarGlass=vec3(0),solarBounce=vec3(0);vec2 ambient=vec2(0,1);vec4 direction=vec4(0.5,0.5,0,0);
     vec4 baked=mapped?bakedSurface(normal,sector,bounce,ambient,direction,solarGlass,solarBounce):vec4(0,0,0,-1);
-    float sunTransmission=mapped&&c.sun.w>0.0&&(baked.a>=0.0||any(greaterThan(solarGlass,vec3(0)))||any(greaterThan(solarBounce,vec3(0))))?globalCloudTransmission(vWorld):1.0;
+    bool outdoors=mapped&&sectorInfo[sector].w>0.0;
+    // A zero-visibility indoor sample has no direct energy or shadow shade.
+    // Outdoor shadow contrast still needs cloud transmission even at zero visibility.
+    bool needsCloud=baked.a>0.0||(outdoors&&baked.a>=0.0)||
+        any(greaterThan(solarGlass,vec3(0)))||any(greaterThan(solarBounce,vec3(0)));
+    float sunTransmission=mapped&&c.sun.w>0.0&&needsCloud?globalCloudTransmission(vWorld):1.0;
     // Reflected solar energy has its own baked coefficient. Use receiver-side
     // cloud projection as a broad approximation to the nearby bounce sources.
     // Lamp flicker has already been applied only to layer 0 in bakedSurface.
     solarBounce*=c.sun.rgb*(c.sun.w*sunTransmission);
     // Under a sky, sun shadow and sky occlusion stop at the light of the
     // indoor sectors the sector opens into (see outdoorShape).
-    float outdoorFloor=mapped&&sectorInfo[sector].w>0.0?min(light,outdoorShape(sector).y):0.0;
+    float outdoorFloor=outdoors?min(light,outdoorShape(sector).y):0.0;
     if(mapped&&c.sun.w>0.0&&baked.a>=0.0) {
         vec3 sunDirection=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
         float sectorVisibility=baked.a;
@@ -166,7 +171,6 @@ SectorLit sectorLighting(vec3 normal,bool mapped,uint sector,uint bakeFlags) {
         float windowStrength=float(controls&15)*0.25;
         float skyCast=fract(c.outdoor.z)*2.0;
         float visible=saturate(ambient.x);
-        bool outdoors=sectorInfo[sector].w>0.0;
         float gain=outdoors?(skyEnabled?1.0:0.0):((skyEnabled?0.35:0.0)+0.75*windowStrength);
         skyFill=clamp(c.fx2.y*saturate(visible*1.2)*gain,0.0,0.60);
         if(outdoors&&skyEnabled) {

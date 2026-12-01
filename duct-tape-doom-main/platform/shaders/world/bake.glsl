@@ -57,6 +57,7 @@ vec4 bakedSurface(vec3 normal,uint sector,out vec3 bounce,out vec2 ambient,out v
     solarGlass=vec3(0);solarBounce=vec3(0);
     bounce=vec3(0);ambient=vec2(0,1);direction=vec4(0.5,0.5,0,0);
     bool texelAligned=(uint(c.flashlightTint.w)&FEATURE_TEXEL_BAKE)!=0u,directed=c.bake.z!=0.0;
+    bool sampleSun=c.sun.w>0.0&&normal.z>0.5;
     bool celestialLayer=c.sun.w>0.0&&
         (abs(normal.z)>0.5?textureSize(flatLight,0).z:textureSize(wallBake,0).z)>1;
     bool glassActive=c.bake.x>1.0&&celestialLayer;
@@ -82,7 +83,8 @@ vec4 bakedSurface(vec3 normal,uint sector,out vec3 bounce,out vec2 ambient,out v
             vec4 b=texelFetch(flatLight,ivec3(min(cell+ivec2(0,row+2*layer.y),lightSize-1),0),0);
             bounced+=b.rgb*w*lit;open+=unpackAmbient(b.a)*w;
             if(solarBounceActive)solarBounce+=texelFetch(flatLight,ivec3(min(cell+ivec2(0,row+2*layer.y),lightSize-1),1),0).rgb*w;
-            sun+=texelFetch(contact,cell,0).b*w;total+=w;
+            if(sampleSun)sun+=texelFetch(contact,cell,0).b*w;
+            total+=w;
         }
         if(total>0.0) {
             bounce=bounced/total*2.0;ambient=open/total;solarGlass*=2.0/total;solarBounce*=4.0/total;
@@ -93,7 +95,7 @@ vec4 bakedSurface(vec3 normal,uint sector,out vec3 bounce,out vec2 ambient,out v
     if(abs(normal.z)>0.5) {
         solarGlass=vec3(0);solarBounce=vec3(0);
         ivec2 cell=ivec2(floor((vWorld.xy-c.map.xy)*c.map.z)),size=textureSize(contact,0);
-        float sun=normal.z>0.5?texelFetch(contact,clamp(cell,ivec2(0),size-1),0).b:-1.0;
+        float sun=normal.z>0.5?(sampleSun?texelFetch(contact,clamp(cell,ivec2(0),size-1),0).b:0.0):-1.0;
         ivec2 lightSize=textureSize(flatLight,0).xy,layer=max(lightSize/ivec2(1,4),ivec2(1));
         ivec2 lightCell=clamp(cell,ivec2(0),layer-1)+ivec2(0,normal.z<-0.5?layer.y:0);
         vec4 b=texelFetch(flatLight,ivec3(min(lightCell+ivec2(0,2*layer.y),lightSize-1),0),0);

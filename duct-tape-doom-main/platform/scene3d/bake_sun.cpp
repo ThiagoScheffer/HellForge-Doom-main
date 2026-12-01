@@ -417,7 +417,8 @@ static float cloudSmooth(float low,float high,float value) {
     return t*t*(3.0f-2.0f*t);
 }
 float sunCloudTransmissionAt(float x,float y,float z) {
-    if(!settings.sunCloudShadows||!settings.sun||sunLevel<=0||sunDirection[2]<=0.16f)return 1.0f;
+    if(!settings.sunCloudShadows||!settings.sun||sunLevel<=0||sunDirection[2]<=0.16f||
+       celestialCloudProjectionScale<=0.f||liveCelestialTransmission()<=0.f)return 1.0f;
     float wx=rainWind[0],wy=rainWind[1],wind=std::hypot(wx,wy);
     if(wind>0.001f){wx/=wind;wy/=wind;}
     else {wx=68.0f/std::hypot(68.0f,22.0f);wy=22.0f/std::hypot(68.0f,22.0f);}

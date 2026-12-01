@@ -102,7 +102,7 @@ void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool g
     // visibility comes from the sun bake and its highlight follows the
     // material's bumped normal, gloss and roughness. Keep this outside the
     // local-lamp overload budget; there is only one global source.
-    if(mapped&&c.sun.w>0.0&&lit.baked.a>=0.0&&(gloss>0.0||wet)) {
+    if(mapped&&c.sun.w>0.0&&lit.baked.a>0.0&&(gloss>0.0||wet)) {
         vec3 sunDirection=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
         float sunFacing=max(dot(normal,sunDirection),0.0);
         float sunVisibility=clamp(lit.baked.a,0.0,1.0);
