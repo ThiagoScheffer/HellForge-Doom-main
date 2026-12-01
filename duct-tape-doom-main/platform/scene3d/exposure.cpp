@@ -1,6 +1,7 @@
 /* Eye adaptation to the light around the player, and the flashlight
    tint and bounce from what it lights. */
 #include "internal.h"
+#include "../atmospheric_exposure.h"
 #ifdef DOOM_MONSTER_BENCHMARK
 extern "C" int mp_bench_light_clock;
 #endif
@@ -24,10 +25,11 @@ static Bounce bounce={},targetBounce={};
 // pump the exposure.
 static float adaptedLight=-1,exposure=1;static int adaptTic=-1;static unsigned adaptLevelSerial;
 static int adaptedLightingModel=-1;
+static std::array<int,3> adaptedCelestial={-1,-1,-1};
 static std::vector<std::pair<float,int>> steadyLights;
 static float steadyLight(const sector_t *sector) {
     auto &held=steadyLights[sector-sectors];
-    float now=lighting(sector),value=held.second<0?now:std::max(now,held.first-(leveltime-held.second)*0.01f);
+    float now=lighting(sector),value=(held.second<0||held.second>leveltime)?now:std::max(now,held.first-(leveltime-held.second)*0.01f);
     held={value,leveltime};
     return value;
 }
@@ -37,39 +39,59 @@ static float viewLight(const Uniforms &camera) {
         return sunLightAt(x,y,z,sector,seamLightAt(x,y,sector,steadyLight(sector)))+
             .299f*sky[0]+.587f*sky[1]+.114f*sky[2];
     };
-    float own=lightAt(camera.eye[0],camera.eye[1],camera.eye[2],players[displayplayer].mo->subsector->sector);
-    float fx=camera.forward[0],fy=camera.forward[1],flat=std::hypot(fx,fy);
-    if(flat<0.2f)return own;
-    fx/=flat;fy/=flat;
-    WallHit hit;
-    float reach=firstSolidWall(camera.eye[0],camera.eye[1],camera.eye[2],fx,fy,camera.forward[2]/flat,512,hit)?hit.t:512;
-    float sum=0;int count=0;
-    for(float d:{64.0f,160.0f,320.0f}) {
-        float t=std::min(d,reach-8);if(t<8)break;
-        float px=camera.eye[0]+fx*t,py=camera.eye[1]+fy*t;
-        sum+=lightAt(px,py,camera.eye[2],R_PointInSubsector((fixed_t)(px*FRACUNIT),(fixed_t)(py*FRACUNIT))->sector);++count;
+    const sector_t *origin=players[displayplayer].mo->subsector->sector;
+    if(std::abs(camera.eye[0])<32768.f&&std::abs(camera.eye[1])<32768.f)
+        origin=R_PointInSubsector((fixed_t)(camera.eye[0]*FRACUNIT),(fixed_t)(camera.eye[1]*FRACUNIT))->sector;
+    float own=lightAt(camera.eye[0],camera.eye[1],camera.eye[2],origin);
+    if(bakeMap.sectors.size()!=(size_t)numsectors)return own;
+    float direction[3]={camera.forward[0],camera.forward[1],camera.forward[2]};
+    float length=std::sqrt(direction[0]*direction[0]+direction[1]*direction[1]+direction[2]*direction[2]);
+    if(length<.001f)return own;
+    for(float &c:direction)c/=length;
+    if(std::hypot(direction[0],direction[1])<.2f)return own;
+    // Walk the same sector/mask geometry as the bake instead of scanning all
+    // linedefs. Meter only positions along the actual pitched view ray.
+    int originIndex=int(origin-sectors);const auto &bounds=bakeMap.sectors[originIndex];
+    if(camera.eye[2]<=bounds.floor||camera.eye[2]>=bounds.ceiling)return own;
+    BakeHit hit;
+    float reach=512.f;
+    if(!traceRay(bakeMap,originIndex,camera.eye[0],camera.eye[1],camera.eye[2],direction,reach,SkyCeiling::escape,&hit)) {
+        if(hit.kind==BakeHit::none)return own;
+        reach=std::sqrt((hit.x-camera.eye[0])*(hit.x-camera.eye[0])+(hit.y-camera.eye[1])*(hit.y-camera.eye[1])+
+                        (hit.z-camera.eye[2])*(hit.z-camera.eye[2]));
     }
-    return count?own*0.4f+sum/count*0.6f:own;
+    float sum=0.f,total=0.f,last=0.f;
+    const float distances[]={48.f,128.f,288.f},weights[]={.50f,.32f,.18f};
+    for(int n=0;n<3;++n) {
+        float t=std::min(distances[n],reach-8.f);if(t<8.f||t-last<8.f)break;
+        float px=camera.eye[0]+direction[0]*t,py=camera.eye[1]+direction[1]*t,pz=camera.eye[2]+direction[2]*t;
+        // Avoid fixed-point overflow near the edge of classic map coordinates.
+        if(std::abs(px)>=32768.f||std::abs(py)>=32768.f)break;
+        const sector_t *sector=R_PointInSubsector((fixed_t)(px*FRACUNIT),(fixed_t)(py*FRACUNIT))->sector;
+        if(pz<=units(sector->floorheight)||pz>=units(sector->ceilingheight))break;
+        sum+=weights[n]*lightAt(px,py,pz,sector);total+=weights[n];last=t;
+    }
+    // Retain local exposure as a strong anchor. Do not amplify the weight
+    // of one near-wall sample just because the longer samples were blocked.
+    return own*(1.f-.5f*total)+.5f*sum;
 }
 void updateExposure(Uniforms &camera) {
     const int model=effectiveLightingModel(settings);
-    if(adaptedLightingModel!=model||adaptLevelSerial!=r_levelserial||steadyLights.size()!=(size_t)numsectors) {
+    const std::array<int,3> celestial={settings.sun,int(activeCelestial),settings.doom2SkyVariant};
+    if(adaptedLightingModel!=model||adaptedCelestial!=celestial||adaptLevelSerial!=r_levelserial||
+       steadyLights.size()!=(size_t)numsectors||leveltime<adaptTic) {
+        adaptedCelestial=celestial;
         adaptedLightingModel=model;adaptLevelSerial=r_levelserial;
         adaptedLight=-1;exposure=1;adaptTic=-1;steadyLights.assign(numsectors,{0.0f,-1});
     }
     if(!settings.eyeAdaptation||camera.effects[2]!=0||!players[displayplayer].mo) {
-        adaptedLight=-1;exposure=1;camera.fx[0]=1;return;
+        adaptedLight=-1;adaptTic=-1;exposure=1;camera.fx[0]=1;return;
     }
     if(leveltime!=adaptTic) {
         float target=viewLight(camera);
-        if(adaptedLight<0)adaptedLight=target;
-        else {
-            float dt=std::clamp((leveltime-adaptTic)/(float)TICRATE,0.0f,0.5f),tau=target>adaptedLight?0.5f:1.6f;
-            adaptedLight+=(target-adaptedLight)*(1-std::exp(-dt/tau));
-        }
+        float dt=adaptTic<0?0.f:(leveltime-adaptTic)/(float)TICRATE;
+        exposure=atmosphericExposureStep(target,dt,adaptedLight,model,!settings.sun||activeCelestial!=CelestialSource::Sun);
         adaptTic=leveltime;
-        float ratio=std::sqrt(target/std::max(adaptedLight,0.05f));
-        exposure=doom_lighting_model::quantizedExposure(ratio,model);
     }
     camera.fx[0]=exposure;
 }

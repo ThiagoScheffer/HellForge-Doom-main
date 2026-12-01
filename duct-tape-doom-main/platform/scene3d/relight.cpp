@@ -3,6 +3,7 @@
 #include "internal.h"
 #include "frame_workers.h"
 #include "../relight_regions.h"
+#include "../sky_access.h"
 
 namespace doom3d {
 // Moving sectors re-light (settings.movingRelight): bakeMap follows doors,
@@ -11,7 +12,8 @@ namespace doom3d {
 // door at once. Each change re-bakes, on a background thread, the static
 // light within reach of every baked light whose radius touches the sector,
 // and the sun on floors and walls up to the distance the sector's opening
-// can throw it. Bounce, sky light, flow and sunbeams keep the level's start.
+// can throw it. Local sky access and occlusion also refresh; bounce, flow
+// and sunbeam geometry keep the level's start.
 // One re-bake runs at a time; changes meanwhile wait for the next.
 struct Relight {
     bool diagnostic=false;
@@ -22,14 +24,17 @@ struct Relight {
     std::unique_ptr<FrameWorkers> pool;
     std::atomic<bool> done{false};
     std::atomic<bool> cancelled{false};
-    bool running=false,lights=false,only=false,grid=false,sun=false;
+    bool running=false,lights=false,only=false,grid=false,sun=false,ambient=false,hasSky=false;
     BakeMap map; // bakeMap as it was when the re-bake started.
     float sunDirection[3]={};
-    // Per map cell, wall strip and grid cell: 1 re-light, 2 re-sun.
+    // Per map cell and wall strip: 1 re-light, 2 re-sun, 4 ambient.
     std::vector<uint8_t> cells,strips,gridCells;
     std::vector<uint8_t> markedSources,markedAreas;
     std::vector<uint8_t> verifyStrips;
-    int lightBounds[4],sunBounds[4]; // Marked cells: x0, y0, x1, y1 inclusive.
+    int lightBounds[4],sunBounds[4],ambientBounds[4]; // Marked cells: x0, y0, x1, y1 inclusive.
+    std::vector<uint8_t> ambientSkyFlats; // Geometry/material flags captured before launching.
+    std::vector<uint8_t> ambientCells; // Two packed bytes per flat cell.
+    std::vector<std::vector<uint8_t>> ambientStrips; // Staged alpha only; CPU readers see committed values.
     std::vector<int16_t> sunCells; // Floor sun over sunBounds; -1 unchanged.
     std::vector<size_t> gridList;
     std::vector<StaticCell> gridResults;
@@ -69,7 +74,7 @@ static void markRelight(float x0,float y0,float x1,float y1,uint8_t bit) {
     int cx0=std::clamp((int)std::floor((x0-mapOrigin[0])/mapCell),0,mapWidth-1),cx1=std::clamp((int)std::floor((x1-mapOrigin[0])/mapCell),0,mapWidth-1);
     int cy0=std::clamp((int)std::floor((y0-mapOrigin[1])/mapCell),0,mapHeight-1),cy1=std::clamp((int)std::floor((y1-mapOrigin[1])/mapCell),0,mapHeight-1);
     for(int y=cy0;y<=cy1;++y)for(int x=cx0;x<=cx1;++x)relight.cells[(size_t)y*mapWidth+x]|=bit;
-    int *b=bit==1?relight.lightBounds:relight.sunBounds;
+    int *b=bit==1?relight.lightBounds:bit==2?relight.sunBounds:relight.ambientBounds;
     b[0]=std::min(b[0],cx0);b[1]=std::min(b[1],cy0);b[2]=std::max(b[2],cx1);b[3]=std::max(b[3],cy1);
     auto linear=[&](std::vector<uint8_t> &marked) {for(int index:bakeOrder) {
         const BakeStrip &strip=bakeStrips[index];
@@ -132,6 +137,9 @@ static void startRelight() {
     job.grid=job.lights&&staticSerial==lightBakeSerial&&!staticGrid.empty();
     job.sun=sunBaked&&sunLevel>0&&contactTexture&&wallBakeTexture;
     std::vector<int> pending;pending.swap(relightPending);
+    job.ambient=!pending.empty()&&ambientKey>=0&&ambientKey==bakeThingsKey&&
+        flatLightTexture&&wallBakeTexture&&!flatLightCells.empty()&&!wallBakeCells.empty();
+    job.hasSky=job.ambient&&std::any_of(bakeMap.sectors.begin(),bakeMap.sectors.end(),[](const BakeSector &s){return s.sky;});
     // Shot-out fixtures (shot_lights.cpp) leave the bake. The merged lights
     // they were part of take the tiles left of them (remergeBakeSource), or
     // go dark, at once, as things read them live, and here, with no re-bake
@@ -150,7 +158,7 @@ static void startRelight() {
         applyReactiveLampRemovals(job.gone,job.kept);
         invalidateStaticSamples();
     }
-    if(!job.lights&&!job.sun)return;
+    if(!job.lights&&!job.sun&&!job.ambient)return;
     const bool legacy=M_CheckParm((char*)"-linearrelightmarks")!=0;
     if(!legacy)prepareStripRegions();
     // Several moving sectors often reach the same source. Mark its unchanged
@@ -159,7 +167,7 @@ static void startRelight() {
     job.cells.assign((size_t)mapWidth*mapHeight,0);job.strips.assign(bakeStrips.size(),0);
     if(M_CheckParm((char*)"-verifyrelightmarks"))job.verifyStrips.assign(bakeStrips.size(),0);
     job.gridCells.assign(job.grid?staticGrid.size():0,0);
-    for(int *b:{job.lightBounds,job.sunBounds}) {b[0]=b[1]=INT_MAX;b[2]=b[3]=-1;}
+    for(int *b:{job.lightBounds,job.sunBounds,job.ambientBounds}) {b[0]=b[1]=INT_MAX;b[2]=b[3]=-1;}
     if(job.lights)for(const auto *changed:{&job.gone,&job.kept})for(const BakeLight &light:*changed)
         if(light.strength>0)markRelight(light.x-light.radius,light.y-light.radius,light.x+light.radius,light.y+light.radius,1);
     const float elevation=sunElevation;
@@ -193,6 +201,12 @@ static void startRelight() {
                 markRelight(area.low[0]-area.radius,area.low[1]-area.radius,area.high[0]+area.radius,area.high[1]+area.radius,1);
             }
         }
+        if(job.ambient) {
+            // Include a coarse interpolation halo; far-away sky paths remain
+            // a load-time approximation. AO-only maps need just the near radius.
+            const float reach=(job.hasSky?skyRelightRadius:skyOcclusionRadius)+std::max(16.f,2.f*mapCell);
+            markRelight(x0-reach,y0-reach,x1+reach,y1+reach,ambientRelightBit);
+        }
         if(job.sun) {
             // Sun through the sector reaches floors and walls this far away from the sun.
             float reach=std::min((high-low)/std::tan(elevation)+16,1024.0f);
@@ -200,15 +214,27 @@ static void startRelight() {
             markRelight(x0+std::min(sx,0.0f),y0+std::min(sy,0.0f),x1+std::max(sx,0.0f),y1+std::max(sy,0.0f),2);
         }
     }
-    if(job.lightBounds[2]<0&&job.sunBounds[2]<0)return;
+    if(job.lightBounds[2]<0&&job.sunBounds[2]<0&&job.ambientBounds[2]<0)return;
     if(M_CheckParm((char*)"-verifyrelightmarks")) {
         if(job.strips!=job.verifyStrips)I_Error((char*)"Indexed relight strips differ from linear overlap");
-        fprintf(stderr,"Lighting region verification: exact light/sun strip masks, %zu strips.\n",job.strips.size());
+        fprintf(stderr,"Lighting region verification: exact light/sun/ambient strip masks, %zu strips.\n",job.strips.size());
     }
     job.map=bakeMap;
     for(int c=0;c<3;++c)job.sunDirection[c]=sunDirection[c];
     const int *sb=job.sunBounds;
     job.sunCells.assign(sb[2]>=0?(size_t)(sb[2]-sb[0]+1)*(sb[3]-sb[1]+1):0,-1);
+    const int *ab=job.ambientBounds;
+    job.ambientCells.assign(ab[2]>=0?2*(size_t)(ab[2]-ab[0]+1)*(ab[3]-ab[1]+1):0,0);
+    job.ambientStrips.clear();
+    if(ab[2]>=0) {
+        job.ambientSkyFlats.resize(numsectors);
+        for(int i=0;i<numsectors;++i)job.ambientSkyFlats[i]=(sectors[i].floorpic==skyflatnum?1:0)|(sectors[i].ceilingpic==skyflatnum?2:0);
+        job.ambientStrips.resize(bakeStrips.size());
+        for(int index:bakeOrder)if(job.strips[index]&ambientRelightBit) {
+            const auto &strip=bakeStrips[index];
+            job.ambientStrips[index].resize((size_t)strip.width*strip.height);
+        }
+    }
     job.gridList.clear();
     for(size_t i=0;i<job.gridCells.size();++i)if(job.gridCells[i])job.gridList.push_back(i);
     job.gridResults.assign(job.gridList.size(),{});
@@ -227,7 +253,7 @@ static void startRelight() {
 #endif
         int y0=std::min(job.lightBounds[1],job.sunBounds[1]),y1=std::max(job.lightBounds[3],job.sunBounds[3]);
         const int *sb=job.sunBounds;
-        job.pool->each(y1-y0+1,[&](int row) {
+        if(y1>=y0)job.pool->each(y1-y0+1,[&](int row) {
             int y=y0+row;
             for(int x=0;x<mapWidth;++x) {
                 if(job.cancelling())return;
@@ -237,13 +263,27 @@ static void startRelight() {
             }
         });
         std::vector<int> strips;
-        if(!job.cancelling())for(int index:bakeOrder)if(job.strips[index])strips.push_back(index);
+        if(!job.cancelling())for(int index:bakeOrder)if(job.strips[index]&3)strips.push_back(index);
         job.pool->each((int)strips.size(),[&](int n) {
             if(job.cancelling())return;
             const BakeStrip &strip=bakeStrips[strips[n]];
             if(job.strips[strips[n]]&1)lightStrip(job.map,strip,job.only);
             if(job.strips[strips[n]]&2)sunStrip(job.map,strip,job.sunDirection);
         });
+        if(!job.cancelling()&&job.ambientBounds[2]>=0) {
+            const int *ab=job.ambientBounds;const int width=ab[2]-ab[0]+1;
+            sampleAmbientRegion(job.map,job.hasSky,job.ambientSkyFlats,{ab[0],ab[1],ab[2],ab[3]},&job.cells,&job.strips,
+                [&](int count,const std::function<void(int)> &work) {
+                    job.pool->each(count,[&](int n){if(!job.cancelling())work(n);});
+                },
+                [&](size_t cell,bool ceiling,uint8_t value) {
+                    size_t x=cell%mapWidth,y=cell/mapWidth;
+                    job.ambientCells[2*((y-ab[1])*width+x-ab[0])+ceiling]=value;
+                },
+                [&](int index,int column,int row,uint8_t value) {
+                    job.ambientStrips[index][(size_t)row*bakeStrips[index].width+column]=value;
+                });
+        }
         if(!job.cancelling())job.pool->each((int)job.gridList.size(),[&](int n) {
             if(job.cancelling())return;
             size_t i=job.gridList[n];
@@ -284,17 +324,44 @@ void finishRelight(bool apply) {
         gpuUpdateTexture(contactTexture,GpuFormat::RGBA8,{{sb[0],sb[1],w,h}},contactCells.data(),mapWidth*4);
         invalidateSunActorVisibility();
     }
+    const int *ab=job.ambientBounds;
+    if(ab[2]>=0) {
+        int w=ab[2]-ab[0]+1,h=ab[3]-ab[1]+1;
+        for(int y=0;y<h;++y)for(int x=0;x<w;++x) {
+            size_t cell=(size_t)(ab[1]+y)*mapWidth+ab[0]+x;
+            if(!(job.cells[cell]&ambientRelightBit)||seamCells[cell].own==noSector)continue;
+            size_t at=2*((size_t)y*w+x);
+            flatCell(floorBounce,cell)[3]=job.ambientCells[at];
+            flatCell(ceilingBounce,cell)[3]=job.ambientCells[at+1];
+        }
+        gpuUpdateTexture(flatLightTexture,GpuFormat::RGBA8,
+            {{ab[0],ab[1]+floorBounce*mapHeight,w,h},{ab[0],ab[1]+ceilingBounce*mapHeight,w,h}},flatLightCells.data(),mapWidth*4);
+    }
     std::vector<std::array<int,4>> rects,directions,glassRects;
     for(size_t index=0;index<job.strips.size();++index) {
         if(!job.strips[index])continue;
         const BakeStrip &strip=bakeStrips[index];
-        rects.push_back({strip.x,strip.y,strip.width,strip.height});
-        if(job.only&&(job.strips[index]&1))directions.push_back(rects.back());
-        if(solarGlassLayerActive&&(job.strips[index]&1))glassRects.push_back(rects.back());
+        const std::array<int,4> rect={strip.x,strip.y,strip.width,strip.height};
+        if(job.strips[index]&3)rects.push_back(rect);
+        if(job.only&&(job.strips[index]&1))directions.push_back(rect);
+        if(solarGlassLayerActive&&(job.strips[index]&1))glassRects.push_back(rect);
+        if(job.strips[index]&ambientRelightBit) {
+            const auto &values=job.ambientStrips[index];
+            for(int row=0;row<strip.height;++row)for(int column=0;column<strip.width;++column)
+                wallBakeCells[4*((size_t)(strip.y+row)*atlasStride+strip.x+column+atlasWidth)+3]=
+                    values[(size_t)row*strip.width+column];
+            rects.push_back({strip.x+atlasWidth,strip.y,strip.width,strip.height});
+        }
     }
     gpuUpdateTexture(wallBakeTexture,GpuFormat::RGBA8,rects,wallBakeCells.data(),atlasStride*4);
     if(!glassRects.empty())gpuUpdateTexture(wallBakeTexture,GpuFormat::RGBA8,glassRects,wallSolarGlassCells.data(),atlasStride*4,1);
     gpuUpdateTexture(wallDirectionTexture,GpuFormat::RGBA8,directions,wallDirectionCells.data(),atlasWidth*4);
+    if(job.diagnostic&&ab[2]>=0) {
+        size_t wallTexels=0;for(const auto &values:job.ambientStrips)wallTexels+=values.size();
+        fprintf(stderr,"Lighting ambient relight tic %d: flat bounds %d x %d, wall texels %zu.\n",
+            gametic,ab[2]-ab[0]+1,ab[3]-ab[1]+1,wallTexels);
+    }
+    job.ambientCells.clear();job.ambientStrips.clear();job.ambientSkyFlats.clear();
     if(job.diagnostic)fprintf(stderr,"Lighting relight tic %d: sources %llu marks %llu strip_tests %llu setup %.3f mark %.3f worker %.3f upload_cpu %.3f ms\n",
         gametic,(unsigned long long)job.sourceTests,(unsigned long long)job.markCalls,(unsigned long long)job.stripTests,
         job.setupMs,job.markNs/1e6,job.workerMs,(SDL_GetTicksNS()-uploadBegin)/1e6);
@@ -320,6 +387,7 @@ void stopRelight() {
     if(relight.running){fprintf(stderr,"3D reload: joining active relight worker.\n");fflush(stderr);}
     finishRelight(false);relightPending.clear();brokenPending.clear();
     relight.map={};relight.gridList.clear();relight.gridResults.clear();
+    std::vector<uint8_t>().swap(relight.ambientCells);relight.ambientStrips.clear();relight.ambientSkyFlats.clear();
     stripRegions.reset();stripRegionsLevel=~0u;
 }
 void cancelRelight() {

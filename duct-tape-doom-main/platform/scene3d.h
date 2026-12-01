@@ -215,7 +215,7 @@ struct Settings {
     int windowStreaks=1; // Dark rain runs down the outside walls below windows, rusty on metal; inside too once rain blows through a broken one.
     int playerShadow=1; // The player's own sprite shadow from the sun or a strong light.
     int doorLight=1; // Light from a bright room spills through a door as it opens.
-    int movingRelight=1; // Baked lamp light and sun re-bake around doors, lifts and lowering walls as they move.
+    int movingRelight=1; // Baked lamp light, sun and local sky access refresh around moving sectors.
     int texelLight=1; // Baked light, sun and bounce blend per texture pixel instead of hard map cells.
     int skyLight=1; // Live atmospheric fill, using baked geometric sky visibility.
     int bakedAO=1; // Corners, ledges and alcoves darken, baked at level load.

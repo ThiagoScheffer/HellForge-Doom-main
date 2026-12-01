@@ -2,6 +2,7 @@
    and light flowing between sectors. */
 #include "internal.h"
 #include "../celestial_bounce.h"
+#include "../sky_access.h"
 
 namespace doom3d {
 int bounceKey=-1;
@@ -312,73 +313,7 @@ void syncBakeThings() {
     if(rebake) {sunBaked=false;lightBakeKey=-1;bounceKey=-1;ambientKey=-1;flowKey=-1;}
     if(key)fprintf(stderr,"3D bake: %zu decorations occlude baked light.\n",bakeMap.things.size());
 }
-// Spreads samples taken every step cells over the cells between them,
-// bilinearly within one sector or wall strip; values are per sample channels.
-// Floors and ceilings: sample(sector,x,y,ceiling,out) at block centers,
-// write(cell,ceiling,value) per cell. Walls: sample(strip,x,y,z,out) and
-// write(atlas texel,value).
-template<int Channels,class FlatSample,class FlatWrite,class WallSample,class WallWrite>
-static void bakeSpread(BakeCache &cache,int step,FlatSample flatSample,FlatWrite flatWrite,WallSample wallSample,WallWrite wallWrite) {
-    using Value=std::array<float,Channels>;
-    int blocksX=(mapWidth+step-1)/step,blocksY=(mapHeight+step-1)/step;
-    std::vector<Value> samples((size_t)blocksX*blocksY*2);
-    std::vector<int> sampleSector((size_t)blocksX*blocksY,noSector);
-    cache.dispatch(blocksY);
-    parallelFor(blocksY,[&](int by) {
-        for(int bx=0;bx<blocksX;++bx) {
-            int x=std::min(bx*step+step/2,mapWidth-1),y=std::min(by*step+step/2,mapHeight-1);
-            size_t b=(size_t)by*blocksX+bx;int sector=seamCells[(size_t)y*mapWidth+x].own;
-            sampleSector[b]=sector;if(sector==noSector)continue;
-            for(int ceiling=0;ceiling<2;++ceiling)flatSample(sector,x,y,ceiling!=0,samples[b*2+ceiling]);
-        }
-    });
-    cache.dispatch(mapHeight);
-    parallelFor(mapHeight,[&](int y) {
-        for(int x=0;x<mapWidth;++x) {
-            size_t i=(size_t)y*mapWidth+x;int sector=seamCells[i].own;
-            if(sector==noSector)continue;
-            float gx=(x-step/2)/(float)step,gy=(y-step/2)/(float)step;
-            int x0=(int)std::floor(gx),y0=(int)std::floor(gy);float fx=gx-x0,fy=gy-y0;
-            Value sum[2]={};float total=0;
-            for(int k=0;k<4;++k) {
-                int bx=x0+(k&1),by=y0+(k>>1);
-                if(bx<0||by<0||bx>=blocksX||by>=blocksY)continue;
-                size_t b=(size_t)by*blocksX+bx;if(sampleSector[b]!=sector)continue;
-                float w=((k&1)?fx:1-fx)*((k>>1)?fy:1-fy)+1e-4f;
-                for(int ceiling=0;ceiling<2;++ceiling)for(int c=0;c<Channels;++c)sum[ceiling][c]+=samples[b*2+ceiling][c]*w;
-                total+=w;
-            }
-            for(int ceiling=0;ceiling<2;++ceiling) {
-                Value value;
-                if(total>0)for(int c=0;c<Channels;++c)value[c]=sum[ceiling][c]/total;
-                else flatSample(sector,x,y,ceiling!=0,value);
-                flatWrite(i,ceiling!=0,value);
-            }
-        }
-    });
-    cache.dispatch((int)bakeOrder.size());
-    parallelFor((int)bakeOrder.size(),[&](int n) {
-        const BakeStrip &strip=bakeStrips[bakeOrder[n]];
-        int columns=(strip.width+step-1)/step,rows=(strip.height+step-1)/step;
-        std::vector<Value> coarse((size_t)columns*rows);
-        for(int cy=0;cy<rows;++cy)for(int cx=0;cx<columns;++cx) {
-            int column=std::min(cx*step+step/2,strip.width-1),row=std::min(cy*step+step/2,strip.height-1);
-            float along=std::clamp((column+0.5f)/strip.scale,0.5f,strip.length-0.5f);
-            float z=std::min(strip.low+(row+0.5f)/strip.scale,strip.high);
-            wallSample(strip,strip.ax+strip.dx*along+strip.dy*0.5f,strip.ay+strip.dy*along-strip.dx*0.5f,z,
-                       (uint32_t)bakeOrder[n]*7919u+cy*131u+cx,coarse[(size_t)cy*columns+cx]);
-        }
-        for(int row=0;row<strip.height;++row)for(int column=0;column<strip.width;++column) {
-            float gx=std::clamp((column-step/2)/(float)step,0.0f,columns-1.0f),gy=std::clamp((row-step/2)/(float)step,0.0f,rows-1.0f);
-            int x0=std::min((int)gx,columns-1),y0=std::min((int)gy,rows-1),x1=std::min(x0+1,columns-1),y1=std::min(y0+1,rows-1);
-            float fx=gx-x0,fy=gy-y0;Value value;
-            for(int c=0;c<Channels;++c)
-                value[c]=(coarse[(size_t)y0*columns+x0][c]*(1-fx)+coarse[(size_t)y0*columns+x1][c]*fx)*(1-fy)+
-                         (coarse[(size_t)y1*columns+x0][c]*(1-fx)+coarse[(size_t)y1*columns+x1][c]*fx)*fy;
-            wallWrite((size_t)(strip.y+row)*atlasStride+strip.x+column,value);
-        }
-    });
-}
+#include "ambient_sampling.inc"
 bool refreshSkyLevel() {
     std::vector<float> skyLights;
     for(int i=0;i<numsectors;++i)if(sectors[i].ceilingpic==skyflatnum)skyLights.push_back(lighting(&sectors[i],false,false));
@@ -390,12 +325,8 @@ bool refreshSkyLevel() {
     }
     return !skyLights.empty();
 }
-// Sky light and ambient occlusion, baked together from 12 cosine-weighted
-// rays per sample, every ~8 units: the share that escapes through a sky
-// ceiling (walls see at most half the sky, so theirs counts double) and how
-// open the surroundings are within 64 units. Each is stored in 16 steps,
-// like Doom's light levels, packed into the alpha of the bounce layers:
-// sky in the high nibble, openness in the low one.
+// Sky access and ambient occlusion share the existing bounce alpha byte.
+// The new aperture estimate augments only sky access, not occlusion.
 void bakeAmbient() {
     loadingStage(LoadStage::Ambient);
     finishRelight();
@@ -404,48 +335,22 @@ void bakeAmbient() {
     uint64_t start=SDL_GetTicksNS();
     const bool hasSky=refreshSkyLevel();
     BakeCache cache("ambient",{cacheChannel(flatLightCells,(size_t)mapWidth*mapHeight*8+3,(size_t)mapWidth*mapHeight*2),
-        cacheWallChannel(wallBakeCells,atlasHeight,3,1,true)},[&](BakeKeyHash &hash) {hash.value(hasSky);});
+        cacheWallChannel(wallBakeCells,atlasHeight,3,1,true)},[&](BakeKeyHash &hash) {
+            hash.text("sky-access-apertures-v1");hash.value(hasSky);
+        });
     if(!cache.restore()) {
-    // Occlusion counts only hits within 64 units; rays run on only to find
-    // the sky, so on maps without one they stop there, open either way.
-    float reach=hasSky?INFINITY:64;
-    auto gather=[&](int sector,float x,float y,float z,const float normal[3],uint32_t seed,std::array<float,2> &out) {
-        seed=seed*2654435761u;seed^=seed>>15;float rotation=(seed&1023)/1024.0f;
-        float sky=0,open=0;
-        for(int n=0;n<12;++n) {
-            float direction[3];BakeHit hit;
-            cosineDirection(normal,((n&3)+0.5f)/4,std::fmod(((n>>2)+0.5f)/3+rotation,1.0f),direction);
-            if(traceRay(bakeMap,sector,x,y,z,direction,reach,SkyCeiling::escape,&hit)) {sky+=reach==INFINITY;open+=1;continue;}
-            if(hit.kind==BakeHit::none) {open+=1;continue;}
-            open+=std::min(1.0f,std::sqrt((hit.x-x)*(hit.x-x)+(hit.y-y)*(hit.y-y)+(hit.z-z)*(hit.z-z))/64);
-        }
-        out={sky/12,open/12};
-    };
-    auto pack=[](float sky,float open) {
-        return (uint8_t)((std::lround(std::clamp(sky,0.0f,1.0f)*15)<<4)|std::lround(std::clamp(open,0.0f,1.0f)*15));
-    };
-    static const float up[3]={0,0,1},down[3]={0,0,-1};
-    bakeSpread<2>(cache,std::max(1,(int)std::lround(8/mapCell)),
-        [&](int sector,int x,int y,bool ceiling,std::array<float,2> &out) {
-            out={0,1};
-            int pic=ceiling?sectors[sector].ceilingpic:sectors[sector].floorpic;
-            if(pic==skyflatnum)return;
-            const BakeSector &s=bakeMap.sectors[sector];
-            gather(sector,mapOrigin[0]+(x+0.5f)*mapCell,mapOrigin[1]+(y+0.5f)*mapCell,ceiling?s.ceiling-1:s.floor+1,
-                   ceiling?down:up,(uint32_t)(y*mapWidth+x)*2+ceiling,out);
-        },
-        [&](size_t cell,bool ceiling,const std::array<float,2> &value) {flatCell(ceiling?ceilingBounce:floorBounce,cell)[3]=pack(value[0],value[1]);},
-        [&](const BakeStrip &strip,float x,float y,float z,uint32_t seed,std::array<float,2> &out) {
-            const float normal[3]={strip.dy,-strip.dx,0};
-            gather(strip.sector,x,y,z,normal,seed,out);out[0]*=2;
-        },
-        [&](size_t texel,const std::array<float,2> &value) {wallBakeCells[4*(texel+atlasWidth)+3]=pack(value[0],value[1]);});
-    cache.store();
+        std::vector<uint8_t> skyFlats(numsectors);
+        for(int i=0;i<numsectors;++i)skyFlats[i]=(sectors[i].floorpic==skyflatnum?1:0)|(sectors[i].ceilingpic==skyflatnum?2:0);
+        sampleAmbientRegion(bakeMap,hasSky,skyFlats,{0,0,mapWidth-1,mapHeight-1},nullptr,nullptr,
+            [&](int count,const std::function<void(int)> &work){cache.dispatch(count);parallelFor(count,work);},
+            [&](size_t cell,bool ceiling,uint8_t value){flatCell(ceiling?ceilingBounce:floorBounce,cell)[3]=value;},
+            [&](int index,int column,int row,uint8_t value){
+                const auto &strip=bakeStrips[index];
+                wallBakeCells[4*((size_t)(strip.y+row)*atlasStride+strip.x+column+atlasWidth)+3]=value;
+            });
+        cache.store();
     }
-    cache.beginUpload();
-    uploadFlatLight();
-    uploadWallBake();
-    cache.endUpload();
+    cache.beginUpload();uploadFlatLight();uploadWallBake();cache.endUpload();
     fprintf(stderr,"3D sky light and occlusion: sky level %.2f, %s; stage %.0f ms.\n",skyLevel,cache.outputSource(),(SDL_GetTicksNS()-start)/1e6);
 }
 // Sector light flow: from points every ~16 units, at chest height, 12 level

@@ -354,6 +354,12 @@ bool refreshSkyLevel();
 void bakeBounce();
 void syncBakeThings();
 void bakeAmbient();
+using AmbientDispatch=std::function<void(int,const std::function<void(int)> &)>;
+using AmbientFlatWrite=std::function<void(size_t,bool,uint8_t)>;
+using AmbientWallWrite=std::function<void(int,int,int,uint8_t)>;
+void sampleAmbientRegion(const BakeMap &map,bool hasSky,const std::vector<uint8_t> &skyFlats,const std::array<int,4> &bounds,
+    const std::vector<uint8_t> *cells,const std::vector<uint8_t> *strips,
+    const AmbientDispatch &dispatch,const AmbientFlatWrite &flatWrite,const AmbientWallWrite &wallWrite);
 void bakeFlow();
 float flowLightAt(float x,float y,const sector_t *sector,float light);
 
