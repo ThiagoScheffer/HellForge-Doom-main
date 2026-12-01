@@ -1418,8 +1418,9 @@ void monsterSkinReset() {skinPixelsBytes=0;stockSkinArtwork.clear();rejectedSkin
 // Three reusable tiers, cached per stock sprite LUMP and health band; never
 // per-monster textures. Uses original frame identity/regions; reject custom art.
 Image &monsterSkinImage(int type,int lump,Image &source,int health,int spawnHealth,int &key) {
+    if(P_BloodlessSpecies(type))return source;
     if(health<=0||spawnHealth<=0||health>=spawnHealth||lump<0||lump>20000000)return source;
-    // Preserve Prototype 1 exactly for the original four monster types.
+    // Preserve Prototype 1 for the three remaining original monster types.
     // New types are enabled only on verified stock artwork.
     doom_skin_regions::Kind added=doom_skin_regions::Kind::None;
     switch(type) {
@@ -1431,7 +1432,7 @@ Image &monsterSkinImage(int type,int lump,Image &source,int health,int spawnHeal
     case MT_POSSESSED:added=doom_skin_regions::Kind::Zombieman;break;
     default:break;
     }
-    const bool legacy=type==MT_TROOP||type==MT_BRUISER||type==MT_SERGEANT||type==MT_SHADOWS;
+    const bool legacy=type==MT_TROOP||type==MT_BRUISER||type==MT_SERGEANT;
     if(!legacy && added==doom_skin_regions::Kind::None)return source;
     // Preserve pristine artwork above 75% health; stages 1/2/3 are
     // 51-75%, 26-50%, and 1-25% respectively.
@@ -1461,7 +1462,7 @@ Image &monsterSkinImage(int type,int lump,Image &source,int health,int spawnHeal
         if(legacy) {
             // Approved Prototype 1 mask: intentionally byte-for-byte identical.
             float part=float(y+0.5f)/source.height;
-            if(part<(type==MT_SERGEANT||type==MT_SHADOWS?0.43f:0.32f)||part>0.89f)continue;
+            if(part<(type==MT_SERGEANT?0.43f:0.32f)||part>0.89f)continue;
             if(rgb[0]<28||rgb[0]<rgb[1]*1.055f||rgb[0]<rgb[2]*0.95f)continue;
         } else {
             // Cacodemon has no distinct head: avoid its central face and eye;

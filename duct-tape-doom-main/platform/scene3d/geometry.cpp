@@ -1191,7 +1191,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 ? burningWoodImage(baseImage,spriteKey,static_cast<unsigned>(fire.stage),fire.frame,spriteKey)
                 : !self && infernoTreeCharred(thing) ? charredImage(baseImage,spriteKey,spriteKey) : baseImage;
             Image &skinImage = (&treeImage==&baseImage && !self && !death.ragdoll && settings.monsterSkinDamage && thing->health>0 && thing->info &&
-                                !P_CombatCharred(thing) && !thing->player)
+                                !P_CombatCharred(thing) && !thing->player && P_BiologicalEffectsAllowed(thing))
                 ? monsterSkinImage(thing->type,lump,baseImage,thing->health,thing->info->spawnhealth,spriteKey)
                 : treeImage;
             // Terminal-state eligibility and age come from the corpse tracker.

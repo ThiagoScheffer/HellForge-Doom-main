@@ -158,7 +158,7 @@ void fluidWeaponAttack(player_t*player) {
     }
 }
 void fluidSawHit(player_t*player,mobj_t*victim){
-    if(fluidEnabled()&&player==&players[displayplayer]&&victim&&!(victim->flags&MF_NOBLOOD)&&victim->type!=MT_SKULL)fluidAnimation.sawHit(victim->type==MT_HEAD?1:(victim->type==MT_BRUISER||victim->type==MT_KNIGHT)?2:0);
+    if(fluidEnabled()&&player==&players[displayplayer]&&P_BiologicalEffectsAllowed(victim))fluidAnimation.sawHit(victim->type==MT_HEAD?1:(victim->type==MT_BRUISER||victim->type==MT_KNIGHT)?2:0);
 }
 static std::array<doomweapon::Motion,NUMPSPRITES> weaponMotion;
 static std::array<bool,NUMPSPRITES> weaponWasActive={};

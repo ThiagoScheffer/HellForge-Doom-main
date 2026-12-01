@@ -130,7 +130,7 @@ static void checkSprayLevel() {
 }
 static const sector_t *sectorAt(float x,float y) {return R_PointInSubsector((fixed_t)(x*FRACUNIT),(fixed_t)(y*FRACUNIT))->sector;}
 static bool bleeds(const mobj_t &thing) {
-    if(!thing.info||(thing.flags&MF_NOBLOOD))return false;
+    if(!thing.info||!P_BiologicalEffectsAllowed(&thing))return false;
     return (thing.info->flags&MF_COUNTKILL)||Game_ThingRole(thing.type)==GAME_THING_UNCOUNTED_MONSTER;
 }
 static bool sprayOn() {return settings.bloodSpray&&bloodOn();}
@@ -893,7 +893,7 @@ void forgetBloodSpray(const mobj_t *thing,CorpseLifetime lifetime) {
 }
 
 void combatHeadBlood(const wp_damage_event_t &event) {
-    if(!bloodOn())return;
+    if(!P_BiologicalEffectsAllowed(event.target)||!bloodOn())return;
     checkSprayLevel();BloodSourceScope source(event.target);++combatFeedbackStats.headBursts;
     float x=event.impact.x,y=event.impact.y,z=event.impact.z;
     float dx=x-units(event.source->x),dy=y-units(event.source->y),len=std::hypot(dx,dy);
@@ -997,8 +997,8 @@ void combatBleed(mobj_t *actor,int justApplied) {
     }
 }
 void sprayHit(const mobj_t *target,float x,float y,float z,float dx,float dy,float slope,int damage) {
-    BloodSourceScope bloodSource(target);
     if(!target||!bleeds(*target))return;
+    BloodSourceScope bloodSource(target);
     checkSprayLevel();
     // The game puts the hit 10 units short of the body. The exit spray
     // leaves the far side of it, along the shot, the harder the faster.
@@ -1018,6 +1018,7 @@ void sprayHit(const mobj_t *target,float x,float y,float z,float dx,float dy,flo
     }
 }
 void spraySawCut(const mobj_t &target,float x,float y,float z,float dx,float dy) {
+    if(!P_BiologicalEffectsAllowed(&target))return;
     checkSprayLevel();
     // Both sides of the blade shed blood from the entry side of the torso.
     // Use the same gravity, wall impacts and floor splats as bullet spatter.
@@ -1029,8 +1030,8 @@ void spraySawCut(const mobj_t &target,float x,float y,float z,float dx,float dy)
     burst(x,y,z, dy-dx*.30f,-dx-dy*.30f,spatter);
 }
 void sprayKill(const mobj_t &thing,float dx,float dy,float speed,float hitZ,bool gib,int overkill) {
-    BloodSourceScope bloodSource(&thing);
     if(!sprayOn()||!bleeds(thing)||suppressHazardCorpseBlood(thing))return;
+    BloodSourceScope bloodSource(&thing);
     checkSprayLevel();
     float x=units(thing.x),y=units(thing.y),feet=units(thing.z),tall=std::max(16.0f,units(thing.info->height)),r=units(thing.radius);
     float z=feet+(hitZ>=0?std::clamp(hitZ,tall*0.2f,tall*0.9f):tall*0.6f);
@@ -1047,8 +1048,8 @@ void sprayKill(const mobj_t &thing,float dx,float dy,float speed,float hitZ,bool
     if(count>=10)I_MadeSound(IMPACT_GORE_BURST,x,y,z);
 }
 void sprayHurt(const mobj_t &thing,float dx,float dy,float hitZ,int damage) {
-    BloodSourceScope bloodSource(&thing);
     if(!sprayOn()||!bleeds(thing))return;
+    BloodSourceScope bloodSource(&thing);
     checkSprayLevel();
     float tall=std::max(16.0f,units(thing.info->height)),z=units(thing.z)+(hitZ>=0?std::clamp(hitZ,tall*0.2f,tall*0.9f):tall*0.6f);
     float r=units(thing.radius),x=units(thing.x)+dx*r*0.5f,y=units(thing.y)+dy*r*0.5f;
@@ -1060,6 +1061,7 @@ static bool onLiquid(float x,float y) {
 }
 // The slap is heard with or without blood spray (it went quiet with the spray switch).
 void sprayLanding(const mobj_t &thing,float x,float y,float z,float speed) {
+    if(!P_BiologicalEffectsAllowed(&thing))return;
     const auto *sector=sectorAt(x,y);
     if(onLiquid(x,y)||(std::abs(z-units(sector->floorheight))<=.75f&&suppressHazardFloorBlood(int(sector-sectors))))return;
     if(speed>1.5f)I_MadeSound(IMPACT_GORE_SLAP,x,y,z);
@@ -1082,12 +1084,13 @@ static bool wallSlam(float x,float y,float z,float dx,float dy,float reach,float
     return true;
 }
 void sprayWallHit(const mobj_t &thing,float x,float y,float z,float dx,float dy,float speed) {
+    if(!P_BiologicalEffectsAllowed(&thing))return;
     BloodSourceScope source(&thing,bloodSourceTint);
     if(sprayOn())checkSprayLevel();
     wallSlam(x,y,z,dx,dy,16,std::clamp(18+speed*4,20.0f,34.0f),std::clamp((int)(2+speed*1.5f),3,8));
 }
 void spraySmear(const mobj_t &thing,float x,float y,float angle,float size) {
-    if(!sprayOn()||onLiquid(x,y))return;
+    if(!P_BiologicalEffectsAllowed(&thing)||!sprayOn()||onLiquid(x,y))return;
     BloodSourceScope source(&thing,bloodSourceTint);
     checkSprayLevel();
     bloodFloorSplat(x,y,(int)(sectorAt(x,y)-sectors),size,angle,1,false,gameSeconds(),BLOOD_SMEAR);
@@ -1096,7 +1099,7 @@ void spraySmear(const mobj_t &thing,float x,float y,float angle,float size) {
 // Wounds drip while they are fresh: about one drop a second from a big
 // hole, thinning out over twenty seconds, falling with the monster's step.
 static void drip(const mobj_t &thing) {
-    if(suppressHazardCorpseBlood(thing))return;
+    if(!P_BiologicalEffectsAllowed(&thing)||suppressHazardCorpseBlood(thing))return;
     BloodSourceScope bloodSource(&thing);
     WoundSpot spots[10];
     int count=woundSpots(&thing,spots,10,true);

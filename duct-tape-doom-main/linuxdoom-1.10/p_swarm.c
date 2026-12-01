@@ -13,7 +13,7 @@ void A_Look(mobj_t *actor);
 typedef struct {
     mobj_t *actor,*player;
     uint64_t epoch;
-    uint64_t key[16];
+    uint64_t key[17];
 } idle_entry_t;
 static idle_entry_t entries[SWARM_SLOTS];
 static uint64_t epoch=1;
@@ -53,16 +53,16 @@ static int eligible(mobj_t *actor){
     for(int i=1;i<MAXPLAYERS;++i)if(playeringame[i])return 0;
     return 1;
 }
-static void key(mobj_t *a,uint64_t result[16]){
+static void key(mobj_t *a,uint64_t result[17]){
     mobj_t *p=players[0].mo;
     const uint64_t values[]={a->x,a->y,a->z,a->height,a->angle,(unsigned)a->flags,a->health,(uintptr_t)a->subsector->sector,
-        p->x,p->y,p->z,p->height,(unsigned)p->flags,players[0].health,(uintptr_t)p->subsector->sector,a->lastlook};
+        p->x,p->y,p->z,p->height,(unsigned)p->flags,players[0].health,(uintptr_t)p->subsector->sector,a->lastlook,players[0].powers[pw_invisibility]>0};
     memcpy(result,values,sizeof(values));
 }
 int P_SwarmIdleSkip(mobj_t *actor){
     if(enabled||debugCounters)++stats.idle_checks;
     if(!eligible(actor))return 0;
-    idle_entry_t *entry=&entries[slot(actor)];uint64_t current[16];
+    idle_entry_t *entry=&entries[slot(actor)];uint64_t current[17];
     if(entry->actor!=actor||entry->player!=players[0].mo||entry->epoch!=epoch)return 0;
     key(actor,current);
     if(memcmp(entry->key,current,sizeof(current)))return 0;

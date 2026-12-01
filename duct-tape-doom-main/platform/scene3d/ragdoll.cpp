@@ -1309,18 +1309,18 @@ static void advanceRagdoll(const mobj_t &thing,Ragdoll &doll,int target) {
                !ragdollCorpseSurface(thing,contact)||
                enabledCorpseMedium(contact.sector)==corpse_environment::Medium::None)
                 bodySplash(wx,wy,hit,(float)thing.info->mass,units(thing.radius));
-            if(!(thing.flags&MF_NOBLOOD))sprayLanding(thing,wx,wy,doll.gz+doll.floorAt(doll.p[P_SPINE]),hit);
+            if(P_BiologicalEffectsAllowed(&thing))sprayLanding(thing,wx,wy,doll.gz+doll.floorAt(doll.p[P_SPINE]),hit);
         }
         doll.drop=drop;
         // A torso slamming into a wall splashes it where it hit, once (the corpse's own slam watch in
         // spray.cpp followed the thing, not the body).
-        if(!doll.splashed&&doll.hitPoint>=0&&doll.hitWall*dollSubsteps>slamSpeed&&!(thing.flags&MF_NOBLOOD)) {
+        if(!doll.splashed&&doll.hitPoint>=0&&doll.hitWall*dollSubsteps>slamSpeed&&P_BiologicalEffectsAllowed(&thing)) {
             doll.splashed=true;
             float wx,wy,dx,dy;world(doll.p[doll.hitPoint],wx,wy);worldWay(doll.hitWay*-1,dx,dy);
             sprayWallHit(thing,wx,wy,doll.gz+doll.p[doll.hitPoint].z,dx,dy,doll.hitWall*dollSubsteps);
         }
         // Down and sliding: a smear every so far behind its middle, thick end forward.
-        if(doll.lyingAt>=0&&slid>1.2f&&!(thing.flags&MF_NOBLOOD)) {
+        if(doll.lyingAt>=0&&slid>1.2f&&P_BiologicalEffectsAllowed(&thing)) {
             float size=std::clamp(units(thing.radius)*0.6f,9.0f,15.0f);
             if((doll.smearing+=slid)>=size*1.4f) {
                 doll.smearing=0;

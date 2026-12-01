@@ -2,6 +2,7 @@
 #include "../platform/monster_profile.h"
 #include "../platform/monster_wake_audit.h"
 #include "m_argv.h"
+#include "m_arcade.h"
 #include "p_arena.h"
 #include "p_imp_avoidance.h"
 #include "d_deh.h"
@@ -30,7 +31,7 @@
 // DESCRIPTION:
 //	Enemy thinking, AI.
 //	Action Pointer Functions
-//	that are associated with states/frames. 
+//	that are associated with states/frames.. 
 //
 //-----------------------------------------------------------------------------
 
@@ -46,6 +47,7 @@ rcsid[] = "$Id: p_enemy.c,v 1.5 1997/02/03 22:45:11 b1 Exp $";
 
 #include "doomdef.h"
 #include "p_local.h"
+#include "p_gameplay_effects.h"
 #include "p_digwall.h"
 #include "p_fluid.h"
 #include "p_swarm.h"
@@ -70,6 +72,16 @@ typedef struct {
     fixed_t ax,ay,az,ah,bx,by,bz,bh;
     subsector_t *as,*bs;
 } look_sight_t;
+static int enhancedInvisibility=1;
+void P_SetEnhancedInvisibility(int enabled) {
+    enabled=enabled!=0;
+    if(enhancedInvisibility!=enabled)P_SwarmWorldChanged();
+    enhancedInvisibility=enabled;
+}
+static boolean P_StealthBlocks(const mobj_t *target) {
+    return P_InvisibilityBlocksAcquisition(target,enhancedInvisibility && !arcade_active &&
+        P_GameplayEffectsCompatible(netgame,lan_session,deathmatch,demoplayback,demorecording));
+}
 static int ambushSightReuse=-1;
 void P_SetAmbushSightReuse(int enabled) {ambushSightReuse=enabled!=0;}
 boolean P_AmbushSightReuseActive(void) {
@@ -150,6 +162,8 @@ void A_Fall (mobj_t *actor);
 
 mobj_t*		soundtarget;
 
+static void P_RevealStealthAttack(mobj_t *target);
+
 void
 P_RecursiveSound
 ( sector_t*	sec,
@@ -210,6 +224,15 @@ P_NoiseAlert
 {
     if (P_Unseen (target))
 	return;
+    // Player weapon noise is emitted once per accepted attack (including
+    // charged plasma). Stealth blocks ordinary sound acquisition, but an
+    // attack exposes its source to idle monsters with geometric sight NOW.
+    // Do not leave a persistent sound target that could reveal the player
+    // later, after they have escaped the witnesses.
+    if (target == emmiter && P_StealthBlocks(target)) {
+        P_RevealStealthAttack(target);
+        return;
+    }
     soundtarget = target;
     validcount++;
     P_RecursiveSound (emmiter->subsector->sector, 0);
@@ -771,7 +794,7 @@ static boolean P_LookForPlayersImpl
 	if (player->health <= 0)
 	    continue;		// dead
 
-	if (P_Unseen (player->mo))
+	if (P_Unseen (player->mo) || P_StealthBlocks(player->mo))
 	    continue;
 
 	if (!P_AISight (actor, player->mo,WA_PLAYERS,previous))
@@ -859,6 +882,7 @@ void A_KeenDie (mobj_t* mo)
 // Stay in state until a player is sighted.
 //
 static void P_LookAction(mobj_t* actor);
+static void P_WakeSeenTarget(mobj_t *actor,int soundWake);
 void A_Look(mobj_t *actor) {
     hazardEscape(actor);
     WA_LookBegin(actor);
@@ -882,7 +906,7 @@ static mobj_t *P_FlashlightAwarenessTarget(mobj_t *actor,const look_sight_t *pre
         consoleplayer<0 || consoleplayer>=MAXPLAYERS || !playeringame[consoleplayer]) return NULL;
     player=&players[consoleplayer];target=player->mo;
     if(player->playerstate!=PST_LIVE || player->health<=0 || !target || target->health<=0 ||
-       !(target->flags&MF_SHOOTABLE) || P_Unseen(target))return NULL;
+       !(target->flags&MF_SHOOTABLE) || P_Unseen(target) || P_StealthBlocks(target))return NULL;
     if(!R_FlashlightIlluminates(actor) || !P_AISight(actor,target,WA_PLAYERS,previous))return NULL;
     return target;
 }
@@ -908,7 +932,7 @@ static void P_LookAction (mobj_t* actor)
 
     if (targ
 	&& (targ->flags & MF_SHOOTABLE)
-	&& !P_Unseen (targ) )
+	&& !P_Unseen (targ) && !P_StealthBlocks(targ) )
     {
 	actor->target = targ;
 
@@ -935,6 +959,13 @@ static void P_LookAction (mobj_t* actor)
 		
     // go into chase state
   seeyou:
+    P_WakeSeenTarget(actor,soundWake);
+}
+
+// Shared wake transition: preserve the usual sight sound, state action,
+// and profiling for both normal acquisition and witnessed attacks.
+static void P_WakeSeenTarget(mobj_t *actor,int soundWake)
+{
     if (actor->info->seesound)
     {
 	int		sound;
@@ -970,6 +1001,52 @@ static void P_LookAction (mobj_t* actor)
     MP_COUNT(MP_ACTIVATED,1);
     WA_Transition(actor,soundWake);
     P_SetMobjState (actor, actor->info->seestate);
+}
+
+// A witnessed attack is an event, not a persistent loss of invisibility.
+// Use the engine's existing sight test, including its REJECT fast path and
+// solid-map handling. Noise lets witnesses turn toward the player, so this
+// deliberately ignores facing (but never ignores blocking geometry).
+static void P_RevealStealthAttack(mobj_t *target)
+{
+    if (!target->subsector || !target->subsector->sector || target->health <= 0 ||
+        !(target->flags & MF_SHOOTABLE) || target->player->playerstate != PST_LIVE)
+        return;
+
+    // P_SetMobjState can execute a chase action and append new thinkers.
+    // Scan only the thinkers present when the attack was announced. Removal
+    // is deferred by P_RemoveThinker; skip any actor marked for removal.
+    thinker_t *end = thinkercap.prev;
+    for (thinker_t *th = thinkercap.next; th != &thinkercap; ) {
+        thinker_t *next = th->next;
+        if (th->function.acp1 == (actionf_p1)P_MobjThinker) {
+            mobj_t *actor = (mobj_t *)th;
+            if (actor != target && !actor->player && actor->health > 0 &&
+                (actor->flags & MF_SHOOTABLE) &&
+                ((actor->flags & MF_COUNTKILL) || actor->type == MT_SKULL) &&
+                !(actor->flags & (MF_CORPSE | MF_MISSILE | MF_SKULLFLY)) &&
+                actor->info && actor->info->seestate && actor->state &&
+                actor->state->action.acp1 == (actionf_p1)A_Look &&
+                actor->subsector && actor->subsector->sector &&
+                // Idle states can retain a stale target pointer. Do not
+                // dereference it here; respect an active target lock.
+                (!actor->target || actor->target == target || !actor->threshold) &&
+                !P_WeakpointBlind(actor) && !P_WeakpointEyeRage(actor)) {
+                WA_LookBegin(actor);
+                if (P_AISight(actor,target,WA_PLAYERS,NULL)) {
+                    actor->target = target;
+                    actor->threshold = 0;
+                    P_SwarmForget(actor);
+                    P_SwarmSoundWake();
+                    P_WakeSeenTarget(actor,1);
+                }
+                WA_LookEnd();
+            }
+        }
+        if (th == end || target->health <= 0 || !(target->flags & MF_SHOOTABLE))
+            break;
+        th = next;
+    }
 }
 
 

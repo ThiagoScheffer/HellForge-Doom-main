@@ -737,7 +737,7 @@ int criticalThing(mobj_t *target,critical_hit_t *result) {
 }
 
 void woundHit(mobj_t *target,fixed_t fx,fixed_t fy,fixed_t fz,fixed_t fdx,fixed_t fdy,fixed_t slope,int damage,const mobj_t *shooter) {
-    if(!settings.wounds)return;
+    if(!P_BiologicalEffectsAllowed(target)||!settings.wounds)return;
     SpriteImpact impact;
     auto captured=bulletImpacts.find(target);
     if(p_critical_trace&&shooter==bulletShooter&&captured!=bulletImpacts.end())impact=captured->second;
@@ -781,7 +781,7 @@ void woundHit(mobj_t *target,fixed_t fx,fixed_t fy,fixed_t fz,fixed_t fdx,fixed_
 bool sawWoundHit(mobj_t *target,mobj_t *shooter,float &z) {
     if(!settings.blood||!settings.accelerated||!target||target->health<=0||!shooter||!shooter->player||
        !P_WeakpointActive()||!p_wp_vulnerabilities||
-       (target->type!=MT_SERGEANT&&target->type!=MT_SHADOWS)||
+       target->type!=MT_SERGEANT||!P_BiologicalEffectsAllowed(target)||
        (criticalVoxelModel&&criticalVoxelModel(*target)))return false;
     if(prepareCriticalSurface)prepareCriticalSurface(target,shooter);
     auto surface=surfaces.find(target);
@@ -817,6 +817,7 @@ void forgetWounds(const mobj_t *thing) {
     forgetGore(thing,0);
 }
 int woundSpots(const mobj_t *thing,WoundSpot *out,int most,bool includeCritical) {
+    if(!P_BiologicalEffectsAllowed(thing))return 0;
     int count=0;
     if(includeCritical&&most>0&&thing->health>0&&goreLivingCavity(thing->type)&&
        goreActive()&&settings.goreBodyDamage) {
@@ -1051,6 +1052,7 @@ static bool goreMask(const mobj_t &actor,const Image &image,std::vector<byte> &m
 }
 
 bool woundMask(const mobj_t &thing,const Image &image,bool flipped,float rx,float ry,std::vector<byte> &mask) {
+    if(!P_BiologicalEffectsAllowed(&thing))return false;
     auto found=wounds.find(&thing);
     if((!settings.wounds&&!settings.blood)||found==wounds.end()||found->second.empty()||image.pixels.empty())
         return goreMask(thing,image,mask);

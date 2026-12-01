@@ -354,7 +354,7 @@ void combatImpact(const wp_damage_event_t *event) {
             (!e.dischargeId||headshotDischarge!=e.dischargeId)) {
             headshotUntil=gameSeconds()+.35f;headshotLevel=r_levelserial;headshotDischarge=e.dischargeId;
         }
-        if((settings.headshotFeedback&2)&&bloodOn()&&combatBurst(e,false))combatHeadBlood(e);
+        if((settings.headshotFeedback&2)&&P_BiologicalEffectsAllowed(e.target)&&bloodOn()&&combatBurst(e,false))combatHeadBlood(e);
         uint64_t soundShot=e.dischargeId?e.dischargeId:e.eventId;
         if(settings.headshotSound&&e.source==players[displayplayer].mo&&soundShot!=headshotSoundDischarge){
             headshotSoundDischarge=soundShot;I_HeadshotSound();++combatFeedbackStats.headSounds;

@@ -683,8 +683,13 @@ void bloodHit(mobj_t *target,mobj_t *shooter,fixed_t fx,fixed_t fy,fixed_t fz,fi
     bool sawTarget=target&&(target->type==MT_SERGEANT||target->type==MT_SHADOWS||target->type==MT_POSSESSED||target->type==MT_SHOTGUY||target->type==MT_CHAINGUY);
     bool boostedSaw=damage>0&&sawTrace&&sawTarget&&shooter&&shooter->player&&!(target->flags&MF_NOBLOOD)&&
         p_wp_vulnerabilities&&P_WeakpointActive();
-    const bool sawCut=boostedSaw&&(target->type==MT_SERGEANT||target->type==MT_SHADOWS);
+    const bool sawCut=boostedSaw&&target->type==MT_SERGEANT;
     int visualDamage=boostedSaw?std::max(damage,35):damage;
+    if(!P_BiologicalEffectsAllowed(target)) {
+        shotThrough(target,fx,fy,fz,fdx,fdy,visualDamage);
+        bodyHit(target,fx,fy,fz,fdx,fdy,visualDamage);
+        return;
+    }
     BloodSourceScope bloodSource(target);
     // Before damage and state transition: preserve the actual sprite-space pellet hit.
     goreCapture(target,shooter,fx,fy,fz,fdx,fdy,slope);
@@ -948,7 +953,7 @@ static void updateCorpsePools(float now) {
     // Permanent pools are owned by one death and use the visual body if rigged.
     for(auto &entry:pooledCorpses)entry.second.seen=false;
     for(int i=0;i<numsectors;++i)for(mobj_t *thing=sectors[i].thinglist;thing;thing=thing->snext) {
-        if(!(thing->flags&MF_CORPSE)||thing->health>0)continue;
+        if(!(thing->flags&MF_CORPSE)||thing->health>0||!P_BiologicalEffectsAllowed(thing))continue;
         const auto lifetime=corpseLifetime(thing);
         const auto marker=pooledCorpses.find(thing);
         const bool marked=marker!=pooledCorpses.end()&&marker->second.lifetime==lifetime;

@@ -10,6 +10,7 @@
 #include <vector>
 extern "C" {
 #include "p_local.h"
+#include "p_gameplay_effects.h"
 #include "p_arena.h"
 #include "p_weakpoints.h"
 #include "p_fluid_plasma.h"
@@ -196,7 +197,7 @@ int P_WeakpointCaptureFatalHeadshot(const wp_damage_event_t *event,const mobj_t 
                                   int before,int after,wp_fatal_headshot_t *out) {
     if(!P_FatalHeadshotVisual||!event||event->target!=target||!event->resolved||!event->eligible||
        !event->eventId||before<=0||after>0||!target||!target->info||target->player||
-       !(target->info->flags&MF_COUNTKILL)||(target->flags&(MF_NOBLOOD|MF_CORPSE))||
+       !(target->info->flags&MF_COUNTKILL)||!P_BiologicalEffectsAllowed(target)||(target->flags&MF_CORPSE)||
        (target->info->flags&MF_FLOAT)||mechanical(target->type)||
        (!P_WeakpointHuman(target->type)&&!P_WeakpointProfile(target->type))||
        !event->source||!event->source->player||event->inflictor!=event->source||

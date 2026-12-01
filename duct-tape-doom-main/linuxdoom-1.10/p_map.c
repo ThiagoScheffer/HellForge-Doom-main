@@ -39,6 +39,7 @@ static const char
 
 #include "doomdef.h"
 #include "p_local.h"
+#include "p_gameplay_effects.h"
 #include "p_solid.h"
 #include "p_digwall.h"
 #include "p_incendiary.h"
@@ -51,6 +52,13 @@ static const char
 // Data.
 #include "sounds.h"
 #include "d_deh.h"
+
+/* Preserve legacy simulation during demos and network play. Renderer-only
+ * species suppression remains safe there. */
+static int P_SuppressSpeciesBlood(const mobj_t *actor) {
+    return P_BloodlessSpecies(actor->type) &&
+        P_GameplayEffectsCompatible(netgame,lan_session,deathmatch,demoplayback,demorecording);
+}
 
 fixed_t tmbbox[4];
 mobj_t *tmthing;
@@ -1395,10 +1403,16 @@ boolean PTR_ShootTraverse(intercept_t *in)
     y = trace.y + FixedMul(trace.dy, frac);
     z = shootz + FixedMul(aimslope, FixedMul(frac, attackrange));
 
-    // Spawn bullet puffs or blod spots,
-    // depending on target type.
+    // Bloodless species use the native non-blood impact effect. Preserve
+    // the hit callback for body motion and shot-carry, not biological art.
     if (in->d.thing->flags & MF_NOBLOOD)
         P_SpawnPuff(x, y, z);
+    else if (P_SuppressSpeciesBlood(th))
+    {
+        P_SpawnPuff(x, y, z);
+        if (R_BloodHit)
+            R_BloodHit(th, shootthing, x, y, z, trace.dx, trace.dy, aimslope, hitDamage);
+    }
     else
     {
         /* Blood-only translation tag is saved with the ordinary actor flags. */
@@ -1786,6 +1800,12 @@ boolean PIT_ChangeSector(mobj_t *thing)
     // crunch bodies to giblets
     if (thing->health <= 0)
     {
+        // A crushed Spectre/Lost Soul must not turn into a generic bloody pile.
+        if (P_SuppressSpeciesBlood(thing))
+        {
+            P_RemoveMobj(thing);
+            return true;
+        }
         P_SetMobjState(thing, S_GIBS);
 
         thing->flags &= ~MF_SOLID;
@@ -1817,13 +1837,15 @@ boolean PIT_ChangeSector(mobj_t *thing)
     {
         P_DamageMobj(thing, NULL, NULL, 10);
 
-        // spray blood in a random direction
-        mo = P_SpawnMobj(thing->x,
-                         thing->y,
-                         thing->z + thing->height / 2, MT_BLOOD);
-
-        mo->momx = (P_Random() - P_Random()) << 12;
-        mo->momy = (P_Random() - P_Random()) << 12;
+        // Preserve original crushing damage; omit the biological effect only.
+        if (!P_SuppressSpeciesBlood(thing))
+        {
+            mo = P_SpawnMobj(thing->x,
+                             thing->y,
+                             thing->z + thing->height / 2, MT_BLOOD);
+            mo->momx = (P_Random() - P_Random()) << 12;
+            mo->momy = (P_Random() - P_Random()) << 12;
+        }
     }
 
     // keep checking (crush other things)

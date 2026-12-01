@@ -34,7 +34,7 @@ static std::array<PendingFatalHeadshot,16> pendingFatalHeadshots;
 
 void clearPendingFatalHeadshots() {pendingFatalHeadshots={};}
 void captureFatalHeadshot(const mobj_t *thing,const wp_fatal_headshot_t *event) {
-    if(!settings.fatalHeadshotEffects||!ragdollDeathsEnabled(settings)||
+    if(!P_BiologicalEffectsAllowed(thing)||!settings.fatalHeadshotEffects||!ragdollDeathsEnabled(settings)||
        levelSerial!=r_levelserial||gamestate!=GS_LEVEL)return;
     if(bodyLevelSerial!=r_levelserial) {bodyMotionShutdown();bodyLevelSerial=r_levelserial;}
     const auto existing=corpseLifetime(thing);
@@ -448,7 +448,8 @@ void watchBodies() {
         Body &body=found->second;body.seen=true;
         bool died=(body.alive||fatalHeadshot)&&!alive,hurt=alive&&thing->health<body.health;
         if(alive&&!body.alive) {invalidateCorpseLifetime(thing);hits.erase(thing);impulses.erase(thing);forgetDeath(thing);forgetWounds(thing);} // Raised again.
-        if(died||(hurt&&(settings.hitFlinch||spray))) {
+        const bool actorSpray=spray&&P_BiologicalEffectsAllowed(thing);
+        if(died||(hurt&&(settings.hitFlinch||actorSpray))) {
             float z=0,hdx=0,hdy=0,side=0;bool known=false;const mobj_t *attack=nullptr;
             auto hit=hits.find(thing);
             bool missile=false,blast=false;
@@ -464,7 +465,7 @@ void watchBodies() {
                 sprayKill(*thing,dx,dy,speed,known?z:-1,gibbed(*thing),std::max(0,-thing->health));
             };
             // Blood thrown by the blow (hitscan hits already sprayed their own).
-            if(spray&&(died||missile)) {
+            if(actorSpray&&(died||missile)) {
                 if(!died) {
                     float dx,dy,speed;pushOf(*thing,body,hdx,hdy,dx,dy,speed);
                     sprayHurt(*thing,dx,dy,z,body.health-thing->health);
@@ -485,7 +486,7 @@ void watchBodies() {
                     (!gib||(blast&&settings.deathBlast))&&
                     startRagdoll(*thing,dx,dy,speed,side,high,shot?z:-1,hitU,blast,fatalHeadshot&&!gib);
                 if(!useDoll)startDeath(*thing,dx,dy,speed,side,high,gib,attack,shot?z:-1,hitU);
-                if(spray&&fatalHeadshot&&(!useDoll||gib||!startFatalHeadSpray(*thing,*fatalHeadshot)))deathSpray();
+                if(actorSpray&&fatalHeadshot&&(!useDoll||gib||!startFatalHeadSpray(*thing,*fatalHeadshot)))deathSpray();
             }
         }
         body.pendingDeath=false;
