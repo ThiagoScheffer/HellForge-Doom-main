@@ -91,13 +91,17 @@ static const doom_regions::Mask &weakpointRegions(int type,const Image &image) {
     return found->second;
 }
 const std::vector<unsigned char> &weakpointRegionMask(int type,const Image &image) {return weakpointRegions(type,image).pixels;}
+static bool woundHeadPixel(const doom_regions::Mask &anatomy,size_t pixel) {
+    const auto region=anatomy.pixels[pixel];
+    return anatomy.eyes[pixel]||region==WP_HEAD||region==WP_FACE||region==WP_EYE||region==WP_BRAIN;
+}
 static mobj_t *bulletShooter=nullptr;
 static fixed_t bulletX,bulletY,bulletZ,bulletDx,bulletDy,bulletSlope,bulletRange;
 // Geometry supplies current placement when the target has not been drawn recently.
 void (*prepareCriticalSurface)(mobj_t*,mobj_t*)=nullptr;
 bool (*criticalVoxelModel)(const mobj_t&)=nullptr;
-// A lying drawing's body: its opaque columns, the middle row of each, and which end the head is.
-struct Lying { int first=-1,last=-1;bool headRight=true;std::vector<float> middle; };
+// A lying drawing's opaque span and the end that contains the head.
+struct Lying { int first=-1,last=-1;bool headRight=true; };
 static std::unordered_map<const Image*,Lying> lyings;
 constexpr size_t maxWounds=10;
 constexpr float maxRadius=3.0f;
@@ -586,6 +590,7 @@ void goreFinishShot(mobj_t *shooter,uint64_t discharge) {
 }
 
 void forgetGore(const mobj_t *actor,int death) {
+    wounds.erase(actor);surfaces.erase(actor);bulletImpacts.erase(actor);bulletResults.erase(actor);
     if(!death)bodyForgetHit(actor);
     if(!death&&goreDischarge) {
         if(actor==goreShooter){goreShots={};goreDischarge=0;goreShooter=nullptr;}
@@ -737,12 +742,17 @@ int criticalThing(mobj_t *target,critical_hit_t *result) {
 }
 
 void woundHit(mobj_t *target,fixed_t fx,fixed_t fy,fixed_t fz,fixed_t fdx,fixed_t fdy,fixed_t slope,int damage,const mobj_t *shooter) {
-    if(!P_BiologicalEffectsAllowed(target)||!settings.wounds)return;
+    if(!P_BiologicalEffectsAllowed(target)||target->health<=0||!settings.wounds)return;
+    // These floating monsters have no distinct torso to attach ordinary wounds to.
+    if(target->type==MT_HEAD||target->type==MT_PAIN)return;
     SpriteImpact impact;
     auto captured=bulletImpacts.find(target);
     if(p_critical_trace&&shooter==bulletShooter&&captured!=bulletImpacts.end())impact=captured->second;
     else if(!captureSpriteHit(target,fx,fy,fz,fdx,fdy,slope,shooter,impact))return;
+    if(impact.part==SpriteImpact::Head)return;
     const Image &image=*impact.image;auto point=impact.point;
+    const auto &anatomy=weakpointRegions(target->type,image);
+    if(woundHeadPixel(anatomy,(size_t)(int)point.v*image.width+(int)point.u))return;
     bool flipped=impact.flipped;float viewYaw=impact.viewYaw,sourceYaw=impact.sourceYaw;
     float height=image.top-point.v,across=flipped?image.width-image.left-point.u:point.u-image.left;
     uint32_t seed=hash32((uint32_t)std::lround(point.u*16)*73856093u^(uint32_t)std::lround(point.v*16)*19349663u^
@@ -762,6 +772,7 @@ void woundHit(mobj_t *target,fixed_t fx,fixed_t fy,fixed_t fz,fixed_t fdx,fixed_
             auto at=projected(w,image,flipped,std::cos(w.yaw-wound.yaw));
             doom_wounds::Point middle={(at.u+point.u)*0.5f,(at.v+point.v)*0.5f};
             if(!opaqueAt(image,middle))continue;
+            if(woundHeadPixel(anatomy,(size_t)(int)middle.v*image.width+(int)middle.u))continue;
             wound.radius=std::min(maxRadius,std::sqrt(w.radius*w.radius+wound.radius*wound.radius));
             wound.point=middle;wound.height=image.top-middle.v;
             wound.across=flipped?image.width-image.left-middle.u:middle.u-image.left;
@@ -813,13 +824,12 @@ bool sawWoundHit(mobj_t *target,mobj_t *shooter,float &z) {
     return true;
 }
 void forgetWounds(const mobj_t *thing) {
-    wounds.erase(thing);surfaces.erase(thing);bulletImpacts.erase(thing);bulletResults.erase(thing);
     forgetGore(thing,0);
 }
 int woundSpots(const mobj_t *thing,WoundSpot *out,int most,bool includeCritical) {
-    if(!P_BiologicalEffectsAllowed(thing))return 0;
+    if(!P_BiologicalEffectsAllowed(thing)||thing->health<=0)return 0;
     int count=0;
-    if(includeCritical&&most>0&&thing->health>0&&goreLivingCavity(thing->type)&&
+    if(includeCritical&&most>0&&goreLivingCavity(thing->type)&&
        goreActive()&&settings.goreBodyDamage) {
         const auto wound=goreLiving.find(thing);
         if(wound!=goreLiving.end()&&wound->second.region!=GoreRegion::Unknown&&goreSpriteActor(*thing)) {
@@ -859,17 +869,15 @@ static const Lying &lyingOf(const Image &image) {
     if(found!=lyings.end())return found->second;
     Lying &l=lyings[&image];
     int w=image.width,h=image.height;
-    l.middle.assign(w,-1);
     double upper=0,lower=0;int upperCount=0,lowerCount=0;
     for(int c=0;c<w;++c) {
-        int top=-1,bottom=-1;
+        bool opaque=false;
         for(int r=0;r<h;++r) if(image.pixels[((size_t)r*w+c)*2+1]) {
-            if(top<0)top=r;bottom=r;
+            opaque=true;
             if(r<h/2){upper+=c;++upperCount;}else{lower+=c;++lowerCount;}
         }
-        if(top<0)continue;
+        if(!opaque)continue;
         if(l.first<0)l.first=c;l.last=c;
-        l.middle[c]=(top+bottom+1)*0.5f;
     }
     l.headRight=!upperCount||!lowerCount||upper/upperCount>=lower/lowerCount;
     return l;
@@ -914,8 +922,7 @@ static byte sawMark(float x,float y,unsigned char stage,uint32_t seed) {
     return 0;
 }
 
-// Apply after ordinary wound masks, so an intact head cannot reappear on
-// later death frames. No texture rewriting and no extra GPU resources.
+// Fatal gore uses its own verified death frames and never inherits living wounds.
 static bool goreCorpseMask(const mobj_t &actor,const Image &image,std::vector<byte> &mask) {
     if(!goreActive()||actor.health>0||
        (actor.flags&MF_NOBLOOD)||image.pixels.empty())return false;
@@ -1022,7 +1029,7 @@ static bool goreLiveMask(const mobj_t &actor,const Image &image,std::vector<byte
         const auto torso=[&](int x,int y) {
             if(x<0||x>=w||y<0||y>=h)return false;
             const size_t i=(size_t)y*w+x;
-            return image.pixels[i*2+1]&&anatomy.pixels[i]==WP_BODY;
+            return image.pixels[i*2+1]&&anatomy.pixels[i]==WP_BODY&&!woundHeadPixel(anatomy,i);
         };
         for(int r=0;r<h;++r)for(int c=0;c<w;++c) {
             const size_t i=(size_t)r*w+c;
@@ -1046,22 +1053,13 @@ static bool goreLiveMask(const mobj_t &actor,const Image &image,std::vector<byte
     return any;
 }
 
-static bool goreMask(const mobj_t &actor,const Image &image,std::vector<byte> &mask) {
-    if(image.pixels.empty())return false;
-    return actor.health>0?goreLiveMask(actor,image,mask):goreCorpseMask(actor,image,mask);
-}
-
 bool woundMask(const mobj_t &thing,const Image &image,bool flipped,float rx,float ry,std::vector<byte> &mask) {
-    if(!P_BiologicalEffectsAllowed(&thing))return false;
+    if(!P_BiologicalEffectsAllowed(&thing)||image.pixels.empty())return false;
+    if(thing.health<=0)return goreCorpseMask(thing,image,mask);
     auto found=wounds.find(&thing);
-    if((!settings.wounds&&!settings.blood)||found==wounds.end()||found->second.empty()||image.pixels.empty())
-        return goreMask(thing,image,mask);
-    bool dead=thing.health<=0;
-    // Death drawings face the viewer; lying ones carry the holes along the body.
-    float tall=standingTop(thing);
-    bool lying=dead&&image.top<0.85f*tall;
-    const Lying *body=lying?&lyingOf(image):nullptr;
-    if(lying&&body->first<0)return goreMask(thing,image,mask);
+    if((!settings.wounds&&!settings.blood)||found==wounds.end()||found->second.empty())
+        return goreLiveMask(thing,image,mask);
+    const auto &anatomy=weakpointRegions(thing.type,image);
     float a=(float)(thing.angle*(2*doomPi/4294967296.0));
     int w=image.width,h=image.height;
     mask.assign((size_t)w*h,0);
@@ -1070,35 +1068,25 @@ bool woundMask(const mobj_t &thing,const Image &image,bool flipped,float rx,floa
         const bool saw=wound.kind==Wound::Kind::Saw;
         if(saw?(!settings.blood||!p_wp_vulnerabilities||!P_WeakpointActive()):!settings.wounds)continue;
         float facing=std::sin(a+wound.yaw)*rx-std::cos(a+wound.yaw)*ry;
-        if(!dead&&(saw?facing<0.18f:std::abs(facing)<0.4f))continue;
+        if(saw?facing<0.18f:std::abs(facing)<0.4f)continue;
         // Procedural bends then carry these source texels through the same
         // bodyQuads/fallQuads deformation as the rest of the drawing.
-        auto point=(dead||saw)?attached(wound,image):projected(wound,image,flipped,facing);
+        auto point=saw?attached(wound,image):projected(wound,image,flipped,facing);
         if(point.u<0||point.v<0)continue;
         float cu=point.u,cv=point.v;
-        if(lying&&!saw) {
-            float along=std::clamp(wound.height/std::max(1.0f,tall),0.05f,0.95f)*(body->last+1-body->first);
-            cu=body->headRight?body->first+along:body->last+1-along;
-            int column=std::clamp((int)cu,body->first,body->last);
-            if(body->middle[column]<0)continue;
-            cv=body->middle[column]-wound.across*0.3f;
-        }
         int c0=(int)std::floor(cu),r0=(int)std::floor(cv);
-        if(c0<0||r0<0||c0>=w||r0>=h||!image.pixels[((size_t)r0*w+c0)*2+1])continue;   // missed the body here
-        const doom_regions::Mask *sawAnatomy=nullptr;
-        if(saw) {
-            sawAnatomy=&weakpointRegions(thing.type,image);
-            if(!sawAnatomy->stock)continue;
-        }
+        if(c0<0||r0<0||c0>=w||r0>=h)continue;
+        const size_t center=(size_t)r0*w+c0;
+        if(!image.pixels[center*2+1]||woundHeadPixel(anatomy,center)||(saw&&!anatomy.stock))continue;
         int reach=saw?5:(int)std::ceil(wound.radius+2.5f);
         int up=saw?12:reach;
         int down=saw?12:(int)std::ceil(wound.radius+4);
-        float direction=dead?1.0f:((wound.flipped!=flipped)?-1.0f:1.0f)*(facing<0?-1.0f:1.0f);
+        float direction=((wound.flipped!=flipped)?-1.0f:1.0f)*(facing<0?-1.0f:1.0f);
         for(int r=std::max(0,r0-up);r<=std::min(h-1,r0+down);++r)
             for(int c=std::max(0,c0-reach);c<=std::min(w-1,c0+reach);++c) {
                 size_t i=(size_t)r*w+c;
-                if(!image.pixels[i*2+1]||mask[i]==WOUND_OPENING)continue;
-                if(sawAnatomy&&(sawAnatomy->pixels[i]!=WP_BODY||c<w/5||c>w*4/5||r<h/10||r>h*5/6))continue;
+                if(!image.pixels[i*2+1]||mask[i]==WOUND_OPENING||woundHeadPixel(anatomy,i))continue;
+                if(saw&&(anatomy.pixels[i]!=WP_BODY||c<w/5||c>w*4/5||r<h/10||r>h*5/6))continue;
                 byte mark=saw?
                     sawMark((c+0.5f-cu)*direction,r+0.5f-cv,wound.stage,wound.seed):
                     woundMark((c+0.5f-cu)*direction,r+0.5f-cv,wound.radius,wound.seed,settings.wounds==2);
@@ -1109,7 +1097,7 @@ bool woundMask(const mobj_t &thing,const Image &image,bool flipped,float rx,floa
                 any=any||mark!=0;
             }
     }
-    return goreMask(thing,image,mask)||any;
+    return goreLiveMask(thing,image,mask)||any;
 }
 
 bool recessedWoundIndex(byte &index) {

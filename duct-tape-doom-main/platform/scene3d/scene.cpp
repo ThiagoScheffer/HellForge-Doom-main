@@ -882,7 +882,8 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
     camera.materials[3]=settings.palette&&worldPending;
     // No bloom while the in-game settings panel covers the view: it would glow
     // through the dimmed backdrop and soften the panel's text.
-    camera.materials[1]=settings.emissive&&worldPending&&camera.effects[2]==0&&!I_Render3DSettingsOpen();
+    camera.materials[1]=settings.emissive&&settings.opticalBloomIntensity>0.f&&worldPending&&
+        camera.effects[2]==0&&!I_Render3DSettingsOpen()?float(std::clamp(settings.opticalBloom,0,2)):0.f;
     camera.fx[0]=1;
     camera.eye[3]=Game_WaterClarity();
     // The episode's mood: a dark outdoors dims its sky, a little less than the ground.

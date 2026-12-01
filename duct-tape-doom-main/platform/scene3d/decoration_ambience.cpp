@@ -519,7 +519,8 @@ int corpseDecayStage(const mobj_t *thing) {
        decayLevel!=r_levelserial)return 0;
     auto it=decayBodies.find(thing);
     if(it==decayBodies.end()||it->second.type!=thing->type||it->second.lifetime!=corpseLifetime(thing))return 0;
-    return doom_decay::stage(leveltime-it->second.firstSeen,settings.corpseDecayDelay,TICRATE);
+    const int stage=doom_decay::stage(leveltime-it->second.firstSeen,settings.corpseDecayDelay,TICRATE);
+    return stage==doom_decay::putridStage&&!corpsePutridSprite(thing->type)?stage-1:stage;
 }
 
 #ifdef DOOM_TEST_DRIVER

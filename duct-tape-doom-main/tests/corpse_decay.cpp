@@ -16,6 +16,8 @@ int main() {
         check(doom_decay::stage(first,delay,rate)==1,"stage 1 at the preset");
         check(doom_decay::stage(first+45*rate,delay,rate)==2,"stage 2 at +45 seconds");
         check(doom_decay::stage(first+120*rate,delay,rate)==3,"stage 3 at +120 seconds");
+        check(doom_decay::stage(first+180*rate-1,delay,rate)==3,"dry until the late transition");
+        check(doom_decay::stage(first+180*rate,delay,rate)==doom_decay::putridStage,"putrid remains at +180 seconds");
     }
     std::array<unsigned char,768> palette{};
     std::vector<unsigned char> original(width*height*2);
@@ -28,7 +30,7 @@ int main() {
     }
     auto unchanged=original;
     std::vector<unsigned char> previousFamily;
-    for(int family=0;family<5;++family) {
+    for(int family=0;family<=doom_decay::putridGreen;++family) {
         std::vector<unsigned char> direct,progressive,previous=original;
         check(doom_decay::paint(direct,original,width,height,palette.data(),3,family,43),"direct stage 3");
         for(int stage=1;stage<=3;++stage) {

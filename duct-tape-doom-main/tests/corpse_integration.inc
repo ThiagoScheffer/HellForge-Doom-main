@@ -140,16 +140,37 @@ static void corpseIntegrationFrame() {
         screenshot("corpse-stage2");
         break;
     case 4:
+        // The pool tick is throttled. Apply it before asserting this manual age jump.
+        testUpdateCorpsePools();
         check(stage==2&&uploads==2&&testCorpsePools(actor)==0&&testCorpsePools(neighbor)==1,"stage 2 removes only its pool");
         check(testSetCorpseAge(actor,240*TICRATE),"set stage 3");
         screenshot("corpse-stage3");
         break;
-    case 5:
+    case 5: {
         check(stage==3&&uploads==3&&testCorpsePools(actor)==0,"stage 3 stays dry");
+        const auto before=corpseDecayBytesUsed();
+        int brownKey=0,greenKey=0,impKey=0,reused=0,shotgunKey=0;
+        const auto *brown=putridCorpseImage(MT_POSSESSED,false,brownKey);
+        const auto *green=putridCorpseImage(MT_POSSESSED,true,greenKey);
+        const auto *imp=putridCorpseImage(MT_TROOP,false,impKey);
+        const auto *pinky=putridCorpseImage(MT_SERGEANT,false,reused);
+        const auto *shotgun=putridCorpseImage(MT_SHOTGUY,false,shotgunKey);
+        check(brown&&green&&imp&&brownKey!=greenKey&&brown->pixels!=green->pixels,
+              "putrid remnant colors upload as distinct indexed textures");
+        check(imp==pinky&&brown==shotgun&&impKey==reused&&brownKey==shotgunKey&&brown->width!=imp->width,
+              "human and demon remains use distinct stock silhouettes and share their variants");
+        check(!putridCorpseImage(MT_FATSO,false,reused),"unsupported species keeps its own corpse");
+        baseline+=corpseDecayBytesUsed()-before;
+        check(testSetCorpseAge(actor,300*TICRATE)&&corpseDecayStage(actor)==doom_decay::putridStage,"settled ragdoll reaches the putrid stage");
+        screenshot("corpse-putrid");
+        break;
+    }
+    case 6:
+        check(stage==3&&uploads==3&&testCorpsePools(actor)==0,"putrid remains bypass the old ragdoll card");
         settings.corpseDecomposition=0;
         screenshot("corpse-restored");
         break;
-    case 6: {
+    case 7: {
         check(stage==0&&uploads==4&&images.at(cardKey).pixels==fresh,"disabling decay restores exact pixels on same card");
         check(corpseDecayBytesUsed()==baseline&&testCorpsePools(actor)==0,"restoration releases the snapshot and preserves the marker");
         const auto oldNeighbor=corpseLifetime(neighbor);

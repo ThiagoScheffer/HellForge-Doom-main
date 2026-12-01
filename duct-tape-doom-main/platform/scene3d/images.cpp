@@ -1310,38 +1310,48 @@ Image &acidCorpseImage(int lump,Image &source,int &key) {
         source.left,source.top,nullptr,normals.data())).first->second;
 }
 
-Image *dissolvedCorpseImage(int &key) {
-    // Resolve the IWAD patch even when a PWAD overrides the same sprite name.
+static bool validCorpseRemnantPatch(int lump) {
+    const int size=W_LumpLength(lump);
+    if(size<8||size>65536)return false;
+    const byte *data=(const byte*)W_CacheLumpNum(lump,PU_CACHE);
+    const patch_t *patch=(const patch_t*)data;
+    int width=SHORT(patch->width),height=SHORT(patch->height);
+    if(width<=0||height<=0||width>256||height>256||8+4*width>size)return false;
+    for(int x=0;x<width;++x) {
+        size_t pos=(uint32_t)LONG(patch->columnofs[x]);
+        if(pos<(size_t)(8+4*width))return false;
+        while(pos<(size_t)size&&data[pos]!=255) {
+            if(pos+4>(size_t)size||pos+4+data[pos+1]>(size_t)size)return false;
+            pos+=4+data[pos+1];
+        }
+        if(pos>=(size_t)size)return false;
+    }
+    return true;
+}
+
+static int corpseRemnantLump(const char *name) {
+    // Keep stock remains independent of PWAD decoration replacements.
     static const lumpinfo_t *directory=nullptr;
     static unsigned level=~0u;
-    static int lump=-1;
+    static int pool=-1,blood=-1;
     if(directory!=lumpinfo||level!=r_levelserial) {
-        directory=lumpinfo;level=r_levelserial;lump=-1;
+        directory=lumpinfo;level=r_levelserial;pool=blood=-1;
         if(numlumps>0&&lumpinfo[0].handle>=0)
-            for(int i=0;i<numlumps;++i)
-                if(lumpinfo[i].handle==lumpinfo[0].handle&&!memcmp(lumpinfo[i].name,"POL5A0\0",8)) {
-                    lump=i;break;
-                }
+            for(int i=0;i<numlumps&&(pool<0||blood<0);++i) {
+                if(lumpinfo[i].handle!=lumpinfo[0].handle)continue;
+                if(pool<0&&!memcmp(lumpinfo[i].name,"POL5A0\0",8)&&validCorpseRemnantPatch(i))pool=i;
+                if(blood<0&&!memcmp(lumpinfo[i].name,"BRS1A0\0",8)&&validCorpseRemnantPatch(i))blood=i;
+            }
     }
+    return !strcmp(name,"BRS1A0")&&blood>=0?blood:pool;
+}
+
+Image *dissolvedCorpseImage(int &key) {
+    const int lump=corpseRemnantLump("POL5A0");
     if(lump<0||lump>=1000000)return nullptr;
     key=INT_MIN+lump;
     auto found=images.find(key);
     if(found!=images.end())return &found->second;
-    const int size=W_LumpLength(lump);
-    if(size<8||size>65536)return nullptr;
-    const byte *data=(const byte*)W_CacheLumpNum(lump,PU_CACHE);
-    const patch_t *patch=(const patch_t*)data;
-    int width=SHORT(patch->width),height=SHORT(patch->height);
-    if(width<=0||height<=0||width>256||height>256||8+4*width>size)return nullptr;
-    for(int x=0;x<width;++x) {
-        size_t pos=(uint32_t)LONG(patch->columnofs[x]);
-        if(pos<(size_t)(8+4*width))return nullptr;
-        while(pos<(size_t)size&&data[pos]!=255) {
-            if(pos+4>(size_t)size||pos+4+data[pos+1]>(size_t)size)return nullptr;
-            pos+=4+data[pos+1];
-        }
-        if(pos>=(size_t)size)return nullptr;
-    }
     return &acidCorpseImage(lump,lumpImage(lump,false),key);
 }
 
@@ -1626,10 +1636,9 @@ void corpseDecayImageReset() {
 // Each stage is a shared image, never an allocation per corpse. Work on the
 // WAD's currently loaded pixels and PLAYPAL, leaving transparency unchanged.
 Image &corpseDecayImage(int lump,Image &source,int stage,int family,int &key) {
-    if(stage<1||stage>3||lump<0||lump>20000000||family<0||family>4)return source;
-    // Distinct image keys for five palette families and three stages.
-    // 18 slots per lump prevent cross-family cache aliasing.
-    const int variantKey=-1200000000-18*lump-3*family-stage;
+    if(stage<1||stage>3||lump<0||lump>20000000||family<0||family>doom_decay::putridGreen)return source;
+    // 24 slots per lump keep the dry and putrid palettes separate.
+    const int variantKey=-1200000000-24*lump-3*family-stage;
     // The lump bound above also keeps this negative key inside signed int.
     if(rejectedDecayTextures.count(variantKey))return source;
     auto found=images.find(variantKey);
@@ -1671,6 +1680,16 @@ Image &corpseDecayImage(int lump,Image &source,int stage,int family,int &key) {
         std::fprintf(stderr,"HELLFORGE DECAY: TEXTURE built lump=%d stage=%d family=%d dimensions=%dx%d bytes=%zu used=%zu key=%d\n",
                      lump,stage,family,source.width,source.height,bytes,decayTextureBytes,variantKey);
     key=variantKey;return added.first->second;
+}
+
+Image *putridCorpseImage(int type,bool green,int &key) {
+    const char *name=corpsePutridSprite(type);
+    if(!name)return nullptr;
+    const int lump=corpseRemnantLump(name);
+    if(lump<0)return nullptr;
+    auto &source=lumpImage(lump,false);
+    auto &variant=corpseDecayImage(lump,source,3,green?doom_decay::putridGreen:doom_decay::putridBrown,key);
+    return &source==&variant?nullptr:&variant;
 }
 
 void imagesShutdown() {

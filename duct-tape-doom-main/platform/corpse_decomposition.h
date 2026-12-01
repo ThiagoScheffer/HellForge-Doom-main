@@ -14,11 +14,13 @@ namespace doom_decay {
 constexpr unsigned monsterLimit=200;
 constexpr unsigned trackedLimit=199;
 constexpr std::size_t textureBudget=8u*1024u*1024u; // estimated CPU+GPU image storage
+constexpr int putridStage=4;
+constexpr int putridBrown=5,putridGreen=6;
 
 inline int delayMinutes(int minutes) {
     return minutes==2||minutes==5||minutes==8||minutes==10?minutes:5;
 }
-// Stage 1 starts exactly after the chosen delay. Stages 2/3 follow at +45/+120 s.
+// Stages 2, 3 and 4 follow the chosen delay at +45, +120 and +180 seconds.
 inline int stage(int ageTics,int minutes,int ticrate) {
     if(ticrate<=0 || ageTics<0)return 0;
     const std::int64_t elapsed=ageTics;
@@ -26,7 +28,8 @@ inline int stage(int ageTics,int minutes,int ticrate) {
     if(elapsed<start)return 0;
     if(elapsed<start+std::int64_t(45)*ticrate)return 1;
     if(elapsed<start+std::int64_t(120)*ticrate)return 2;
-    return 3;
+    if(elapsed<start+std::int64_t(180)*ticrate)return 3;
+    return putridStage;
 }
 inline std::uint32_t mix32(std::uint32_t x) {
     x^=x>>16;x*=0x7feb352du;x^=x>>15;x*=0x846ca68bu;x^=x>>16;
@@ -42,7 +45,7 @@ inline int closest(const unsigned char *palette,float red,float green,float blue
     return best;
 }
 // Palette families: 0 humanoids, 1 Imp, 2 Pinky, 3 heavy red flesh
-// (Mancubus/Baron/Hell Knight), 4 Cacodemon blue-grey tissue.
+// (Mancubus/Baron/Hell Knight), 4 Cacodemon blue-grey tissue, and 5/6 putrid remains.
 // Only palette indices change. Alpha is copied byte-for-byte from the WAD.
 inline bool paint(std::vector<unsigned char> &out,const std::vector<unsigned char> &original,
                   int width,int height,const unsigned char *palette,int tier,int family,std::uint32_t seed) {
@@ -62,6 +65,8 @@ inline bool paint(std::vector<unsigned char> &out,const std::vector<unsigned cha
         else if(family==2){tr=l*.70f+30;tg=l*.63f+28;tb=l*.56f+27;} // faded Pinky flesh
         else if(family==3){tr=l*.71f+26;tg=l*.47f+20;tb=l*.43f+18;} // dried heavy flesh
         else if(family==4){tr=l*.45f+24;tg=l*.56f+30;tb=l*.69f+39;} // dried blue Cacodemon
+        else if(family==putridBrown){tr=l*.85f+36;tg=l*.55f+22;tb=l*.28f+12;}
+        else if(family==putridGreen){tr=l*.54f+17;tg=l*.84f+30;tb=l*.24f+10;}
         else {tr=l*.72f+30;tg=l*.70f+29;tb=l*.62f+28;} // dusty uniforms
         // Keep ink-black outlines recognizable and avoid crushing all sprite detail.
         const float s=l<22.f?strength*.24f:strength;

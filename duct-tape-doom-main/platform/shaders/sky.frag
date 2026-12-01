@@ -36,6 +36,7 @@ layout(std140,set=3,binding=3) uniform HellforgeSky {
     vec4 fireHeader; // count, nearest radius (without scenery), wind speed, haze blend
     vec4 fireSmokeDark,fireSmokeWarm,fireFlameOuter,fireFlameCore;
     SkyFireSource fireSources[4];
+    vec4 optical; // x: optional dusk optical halo.
 };
 layout(location=0) out vec4 outColor;
 #include "indexed.glsl"
@@ -77,7 +78,15 @@ vec3 skyVisibleSun(vec3 color,vec3 ray,float transmission) {
         vec3 orange=vec3(1.0,0.38,0.07);
         vec3 core=mix(orange,vec3(1.0,0.70,0.24),disc);
         float strength=c.fx2.w*transmission;
-        return mix(color,max(color,core),saturate(disc*strength))+orange*halo*strength;
+        // Gaze-dependent, sky-only veiling glow. Keep it behind cloud and
+        // foreground composition, so occluded sky pixels never receive it.
+        // It is deliberately not a lens flare or a full-screen exposure hack.
+        float opticalHalo=0.0;
+        if(optical.x>0.0&&c.effects.z==0.0) {
+            float gaze=smoothstep(0.90,0.998,dot(normalize(c.forward.xyz),skySunDirection()));
+            opticalHalo=optical.x*gaze*exp(-a*a/0.055)*0.13;
+        }
+        return mix(color,max(color,core),saturate(disc*strength))+orange*(halo+opticalHalo)*strength;
     }
     float disc=1.0-smoothstep(0.016,0.024,a),glow=exp(-a*a/0.012)*0.45+exp(-a/0.35)*0.12;
     float amount=saturate(disc*0.75+glow)*c.fx2.w*transmission;

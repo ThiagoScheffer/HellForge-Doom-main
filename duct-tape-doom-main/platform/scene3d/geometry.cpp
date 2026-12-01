@@ -2,6 +2,7 @@
 /* The visible world each frame: leaf visibility, walls, flats and things
    batched per texture. */
 #include "internal.h"
+#include "../corpse_decomposition.h"
 #include "../performance_trace.h"
 #include "../decoration_ambience_rules.h"
 #include "../sprite_mouth_stock.h"
@@ -1019,6 +1020,15 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         const bool acidCorpse=!reaction&&P_HazardAcidCorpse(thing);
         const bool lavaCorpse=!reaction&&P_HazardLavaCorpse(thing);
         const bool charred=lavaCorpse||P_CombatCharred(thing);
+        const int decay= !reaction && !self && !thing->player && !charred && !acidCorpse
+            ? corpseDecayStage(thing) : 0;
+        int putridKey=0;
+        Image *putrid=nullptr;
+        if(decay==doom_decay::putridStage) {
+            const auto lifetime=corpseLifetime(thing);
+            const bool green=(hash32(uint32_t(lifetime)^uint32_t(lifetime>>32))&1u)!=0;
+            putrid=putridCorpseImage(thing->type,green,putridKey);
+        }
         DeathView death = {thing->sprite, thing->frame, thing->angle, false, 1, 0, {}};
         bool directed = !self && !acidCorpse && deathView(*thing, fraction, death);
         if(reaction&&!death.ragdoll) {
@@ -1038,7 +1048,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         auto rotationFrom = [&](const float *eye)
         { return sf.rotate && !death.fall.active ? spriteRotation(units(thing->x) - eye[0], units(thing->y) - eye[1], death.facing) : 0u; };
         auto flipped = [&](unsigned seen)
-        { return (bool)sf.flip[seen] != death.mirror; };
+        { return !putrid && ((bool)sf.flip[seen] != death.mirror); };
         unsigned rotation = rotationFrom(camera.eye);
         int lump = firstspritelump + sf.lump[rotation];
         Image &image = lumpImage(lump, false);
@@ -1053,12 +1063,18 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         {
             dollDown = ragdollWhere(*death.ragdoll, fraction, x, y, z);
             i = (int)(R_PointInSubsector((fixed_t)(x * FRACUNIT), (fixed_t)(y * FRACUNIT))->sector - sectors);
+            if(putrid) {
+                CorpseRestLocation rest;
+                if(ragdollRestLocation(thing,rest)==CorpseRestState::Resting) {
+                    x=rest.x;y=rest.y;i=rest.sector;z=floorZ(&sectors[i]);
+                }
+            }
         }
         // Hit flinches and death jolts (body_motion.cpp): drawn in strips, a hop lifts the body.
         // A directed death scales the jolt by its phase and adds the landing's settle.
         BodyPose pose;
-        bool posed = !reaction && !self && !acidCorpse && !death.fall.active && (thing->flags & MF_COUNTKILL) && bodyPose(*thing, fraction, pose);
-        if (directed && !reaction)
+        bool posed = !putrid && !reaction && !self && !acidCorpse && !death.fall.active && (thing->flags & MF_COUNTKILL) && bodyPose(*thing, fraction, pose);
+        if (directed && !reaction && !putrid)
         {
             if (!posed)
                 pose = {};
@@ -1073,11 +1089,20 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         }
         if (posed)
             z += pose.lift;
-        const bool ragdoll = death.ragdoll != nullptr;
+        const bool ragdoll = !putrid && death.ragdoll != nullptr;
+        RagdollCard putridShadow{};
+        if(putrid) {
+            putridShadow.top=z+putrid->height;
+            putridShadow.half=putrid->width*.5f;
+            putridShadow.u1=putrid->width;putridShadow.v1=putrid->height;
+        }
+        const auto &shadowImage=putrid?*putrid:image;
+        const int shadowLump=putrid?-1-putridKey:lump;
+        const auto *shadowCard=putrid?&putridShadow:nullptr;
         const size_t casterIndex=casters.size();
         if (!reaction && !self && !acidCorpse && !ragdoll)
-            addEnemyShadow(*thing, image, lump, flipped(rotation), x, y, z, camera);
-        if (!reaction && !self && !acidCorpse && !ragdoll && beam && !(thing->flags & (MF_MISSILE | MF_NOBLOCKMAP | MF_SPECIAL)) && (thing->flags & (MF_SOLID | MF_SHOOTABLE)) && !(death.frame & FF_FULLBRIGHT))
+            addEnemyShadow(*thing, shadowImage, shadowLump, flipped(rotation), x, y, z, camera, nullptr, false, shadowCard);
+        if (!putrid && !reaction && !self && !acidCorpse && !ragdoll && beam && !(thing->flags & (MF_MISSILE | MF_NOBLOCKMAP | MF_SPECIAL)) && (thing->flags & (MF_SOLID | MF_SHOOTABLE)) && !(death.frame & FF_FULLBRIGHT))
             casters.push_back({thing, remnant?remnant:&image, remnant?-1-remnantKey:lump,
                 (bool)flipped(rotation), x, y, z, std::hypot(x - camera.eye[0], y - camera.eye[1])});
         auto pulse = lit.pulse, beamLight = lit.beam, baked = lit.baked;
@@ -1086,7 +1111,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         if (!reaction && !self && !acidCorpse && !ragdoll)
             for (const auto &light : shadowLights.lights)
                 if (light.strength > 0.025f)
-                    addEnemyShadow(*thing, image, lump, flipped(rotation), x, y, z, camera, &light);
+                    addEnemyShadow(*thing, shadowImage, shadowLump, flipped(rotation), x, y, z, camera, &light, false, shadowCard);
         float light = lighting(&sectors[i], death.frame & FF_FULLBRIGHT);
         unsigned mode = MODE_SPRITE | (thing->flags & MF_SHADOW ? MODE_FUZZ : 0);
         // Per-pixel lighting from silhouette normals (flipped with a mirrored frame, below).
@@ -1156,7 +1181,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         // The quad for one view: that view's frame, facing along its right.
         auto emit = [&](std::map<int, std::vector<Vertex>> &out, unsigned seen, float rx, float ry, bool collar)
         {
-            if (!reactiveRemnant && !acidCorpse && !lavaCorpse && !death.ragdoll &&
+            if (!putrid && !reactiveRemnant && !acidCorpse && !lavaCorpse && !death.ragdoll &&
                 drawVoxel(out, *thing, death.sprite, death.frame, death.facing, x, y, z, light, baked, packedStatics, tint, camera)) {
                 // Voxel substitution bypasses the sprite-texture path entirely.
                 // Report it explicitly instead of falsely diagnosing missing age data.
@@ -1197,9 +1222,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             // Terminal-state eligibility and age come from the corpse tracker.
             // Conventional WAD variants are shared. A baked ragdoll updates
             // its own card while keeping the shape used by lighting and shadows.
-            const int readyDecayStage = !reaction && !self && !thing->player && !charred && !acidCorpse
-                ? corpseDecayStage(thing) : 0;
-            const int decayStage = readyDecayStage && !death.ragdoll && death.sprite==thing->sprite
+            const int readyDecayStage = std::min(decay,doom_decay::putridStage-1);
+            const int decayStage = !putrid && readyDecayStage && !death.ragdoll && death.sprite==thing->sprite
                 ? readyDecayStage : 0;
             const int decayFamily=corpseDecayFamily(thing->type);
             const DecorationArt *art=!self&&!directed&&!sf.rotate?decorationArt(*thing,lump):nullptr;
@@ -1213,17 +1237,18 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             else if(!self&&!directed&&!sf.rotate)reactive=reactiveDecorationImage(*thing,lump,spriteKey);
             Image *residue=acidCorpse&&P_HazardDissolved(thing)?dissolvedCorpseImage(spriteKey):nullptr;
             if((acidCorpse||contactAcid)&&!residue)spriteKey=-1-lump;
-            Image &image=reactive?*reactive:residue?*residue:(acidCorpse||contactAcid)&&!death.ragdoll?acidCorpseImage(lump,sourceImage,spriteKey):
+            if(putrid)spriteKey=putridKey;
+            Image &image=putrid?*putrid:reactive?*reactive:residue?*residue:(acidCorpse||contactAcid)&&!death.ragdoll?acidCorpseImage(lump,sourceImage,spriteKey):
                 acidCoatedImage(thing,uncoatedImage,spriteKey,camera.eye[0],camera.eye[1],flipped(seen),
                                 uncoatedImage.eyeDamageMask.empty() ? nullptr : &sourceImage);
             // A traceable renderer hand-off is essential: isolated rule tests
             // cannot prove that the real game selects the new GPU texture.
-            if(readyDecayStage && !death.ragdoll && M_CheckParm((char*)"-decaydebug")) {
+            if(decay && (!death.ragdoll||putrid) && M_CheckParm((char*)"-decaydebug")) {
                 static int lastRenderDiagnostic=-1;
                 if(lastRenderDiagnostic<0||leveltime-lastRenderDiagnostic>=10*TICRATE) {
                     lastRenderDiagnostic=leveltime;
                     std::fprintf(stderr,"HELLFORGE DECAY: RENDER actor=%d stage=%d applied=%d actorSprite=%d drawnSprite=%d actorFrame=%d drawnFrame=%d fall=%d ragdoll=%d textureKey=%d\n",
-                                 int(thing->type),readyDecayStage,int(decayStage!=0 && &uncoatedImage!=&skinImage),
+                                 int(thing->type),decay,int(putrid||(decayStage!=0 && &uncoatedImage!=&skinImage)),
                                  int(thing->sprite),int(death.sprite),int(thing->frame&FF_FRAMEMASK),
                                  int(death.frame&FF_FRAMEMASK),int(death.fall.active),int(death.ragdoll!=nullptr),spriteKey);
                 }
@@ -1252,7 +1277,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 bottom += shift;
             }
             float fittedFeet = top - image.top;
-            if (death.fall.active && !death.fall.rig)
+            if (!putrid && death.fall.active && !death.fall.rig)
             {
                 // A fall's drawing set down on the floor, lifted, pressed flat.
                 float keep = 1 - death.fall.flatten;
@@ -1266,6 +1291,10 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 sink = -floorOverhang(thing, i, image); // fallback for other sprite types
             top -= sink;
             bottom -= sink;
+            if(putrid) {
+                left=-image.width*.5f;right=-left;
+                bottom=z-sink+.5f;top=bottom+image.height;
+            }
             if(acidCorpse) {
                 if(residue) {
                     const float scale=thing->type==MT_SERGEANT?1.3f:
@@ -1294,11 +1323,11 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             const bool flipImage=!residue&&flipped(seen);
             float u0 = flipImage ? image.width : 0, u1 = flipImage ? 0 : image.width;
             unsigned m = mode | ((mode & MODE_RELIT) && flipImage ? MODE_FLIPPED : 0);
-            if (collar && !self && !acidCorpse && !ragdoll)
+            if (!putrid && collar && !self && !acidCorpse && !ragdoll)
                 woundView(thing, players[displayplayer].mo, baseImage, flipped(seen), x, y, fittedFeet - sink, top, bottom, rx, ry, posed ? &pose : nullptr, (int)seen);
             // Wound holes (wounds.cpp): texels shot through, and their rims.
             std::vector<byte> holes;
-            bool wounded = !reaction && !self && !acidCorpse && !ragdoll && woundMask(*thing, baseImage, flipped(seen), rx, ry, holes);
+            bool wounded = !putrid && !reaction && !self && !acidCorpse && !ragdoll && woundMask(*thing, baseImage, flipped(seen), rx, ry, holes);
             const std::vector<byte> *cut = wounded ? &holes : nullptr;
             auto finish = [&](std::vector<Vertex> &batch, size_t from)
             {
@@ -1401,7 +1430,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             auto &vertices = out[spriteKey];
             size_t first = vertices.size();
             const BloodSourceScope woundTint(wounded?monsterBloodTint(thing):0);
-            if (death.fall.rig)
+            if (!putrid && death.fall.rig)
                 fallQuads(vertices, {0, 0, 0, 0, 0, light, m}, death.fall, x, y, z - sink, rx, ry, flipped(seen), cut);
             else if (posed)
                 bodyQuads(vertices, pose, {0, 0, 0, 0, 0, light, m}, x, y, fittedFeet - sink, rx, ry, left, right, image.top, image.height, u0, u1, cut);
@@ -1432,7 +1461,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             }
             if(art&&collar)
                 queueDecorationCritter(*thing,*art,baseImage,x,y,top,rx,ry,roll,pivotDown,flipped(seen));
-            if (demonImmersionEnabled && collar && !self && !reaction &&
+            if (!putrid && demonImmersionEnabled && collar && !self && !reaction &&
                 !death.fall.active && !death.fall.rig && !posed && !wounded && roll == 0.f)
                 drawDemonImmersion(*thing, lump, sourceImage, image, &sectors[i], camera, fraction,
                                    x, y, left, right, top, bottom, rx, ry, flipImage);

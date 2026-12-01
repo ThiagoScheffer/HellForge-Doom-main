@@ -10,7 +10,7 @@ layout(std140,set=3,binding=1) uniform Camera CAMERA_BLOCK c;
 layout(set=2,binding=4) uniform sampler2D photoDepth;
 layout(std140,set=3,binding=2) uniform Photo {
     vec4 photo;
-    vec4 shutter;
+    vec4 shutter; // Photo flash, optical bloom intensity, reserved, reserved.
     vec4 chromatic; // Displacement at 1080p, coverage (0-1), outer radius, reserved.
     vec4 sceneRect; // Active viewport bounds in image pixels.
     vec4 overlayRects[3];
@@ -111,7 +111,7 @@ void main() {
         color.rgb=applyChromaticAberration(vUV,sceneUV,color.rgb,coverage);
     if(bloomActive) {
         // Screen-like additive glow retains detail without clipping to white.
-        vec3 glow=textureLod(bloom,vUV,0.0).rgb*(1.0-coverage)*0.8;
+        vec3 glow=textureLod(bloom,vUV,0.0).rgb*(1.0-coverage)*(0.8*shutter.y);
          // Where much of the view glows (SIGIL's rooms walled in fire and red rock) the bloom gives way, as
         // the eye does, or it floods the view in one colour; lamps and screens in a room never come near.
         // From the bloom's last mip level, the whole view's average.

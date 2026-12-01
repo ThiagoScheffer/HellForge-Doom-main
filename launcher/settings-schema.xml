@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="86a06e2020045b03b14a8b81e8653080f442ebb41cf59ffaf575307e8814383e">
+<settings source="platform/settings_panel.cpp" source_sha256="9b1677f998a1dcea658dbfbcacdc304455dca1c9e8ff2952cd87ddf8bd987d1d">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -156,6 +156,9 @@
   <option key="texture_reactive_eyes" title="Reactive Demon Eyes" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="texture_chained_baron" title="Chained Baron" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="emissive" title="Emissive textures" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="optical_bloom" title="Bloom mode" category="Advanced" kind="choice" choices="0=Off|1=Selective|2=Legacy" />
+  <option key="optical_bloom_intensity" title="Bloom intensity" category="Advanced" kind="slider" min="0" max="1.5" step=".05" />
+  <option key="celestial_glare" title="Celestial optical glare" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="glossy_screens" title="Glossy monitor screens" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="live_readouts" title="Live readouts" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="glowing_eyes" title="Glowing eyes" category="Advanced" kind="check" choices="0=Off|1=On" />
@@ -228,7 +231,7 @@
   <option key="light_flow" title="Sector light flow" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="door_light" title="Door light spill" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="moving_relight" title="Moving doors re-light" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="eye_adaptation" title="Eye adaptation" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="eye_adaptation" title="Eye adaptation" category="Advanced" kind="choice" choices="0=Off|1=Smooth|2=Classic stepped" />
   <option key="flashlight_tint" title="Flashlight tint" category="Advanced" kind="slider" min="0" max="2" step="0.5" />
   <option key="flashlight_monster_awareness" title="Flashlight Alerts Monsters" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="classic_flashlight" title="Classic flashlight" category="Advanced" kind="check" choices="0=Off|1=On" />

@@ -2,6 +2,7 @@
    tint and bounce from what it lights. */
 #include "internal.h"
 #include "../atmospheric_exposure.h"
+#include "../optical_exposure.h"
 #ifdef DOOM_MONSTER_BENCHMARK
 extern "C" int mp_bench_light_clock;
 #endif
@@ -19,12 +20,19 @@ static Bounce bounce={},targetBounce={};
 
 // Eye adaptation: what the eye has settled to follows the light around and
 // ahead of the player, quickly toward brighter light and slowly toward
-// darker. Exposure is the square root of target over settled light, in
-// sixteenths like Doom's light levels, updated once per tic. Each sector's
-// light is held at its recent peak so flickering and strobing sectors don't
-// pump the exposure.
+// darker. Meter once per tic, but smooth presentation continuously in EV.
+// The classic quantized response remains available. Each sector's light is
+// held at its recent peak so flickering sectors do not pump exposure.
 static float adaptedLight=-1,exposure=1;static int adaptTic=-1;static unsigned adaptLevelSerial;
-static int adaptedLightingModel=-1;
+static int adaptedLightingModel=-1,adaptedMode=-1,adaptedPlayer=-1;
+static const mobj_t *adaptedActor=nullptr;
+static SmoothExposure smoothExposure;
+static float measuredLight=.05f;
+static uint64_t exposureClock=0;
+static void resetExposure() {
+    adaptedLight=-1;exposure=1;adaptTic=-1;exposureClock=0;
+    smoothExposure.reset();
+}
 static std::array<int,3> adaptedCelestial={-1,-1,-1};
 static std::vector<std::pair<float,int>> steadyLights;
 static float steadyLight(const sector_t *sector) {
@@ -78,20 +86,37 @@ static float viewLight(const Uniforms &camera) {
 void updateExposure(Uniforms &camera) {
     const int model=effectiveLightingModel(settings);
     const std::array<int,3> celestial={settings.sun,int(activeCelestial),settings.doom2SkyVariant};
+    const auto *actor=players[displayplayer].mo;
     if(adaptedLightingModel!=model||adaptedCelestial!=celestial||adaptLevelSerial!=r_levelserial||
-       steadyLights.size()!=(size_t)numsectors||leveltime<adaptTic) {
-        adaptedCelestial=celestial;
+       steadyLights.size()!=(size_t)numsectors||leveltime<adaptTic||
+       adaptedMode!=settings.eyeAdaptation||adaptedPlayer!=displayplayer||adaptedActor!=actor) {
+        adaptedCelestial=celestial;adaptedMode=settings.eyeAdaptation;
+        adaptedPlayer=displayplayer;adaptedActor=actor;
         adaptedLightingModel=model;adaptLevelSerial=r_levelserial;
-        adaptedLight=-1;exposure=1;adaptTic=-1;steadyLights.assign(numsectors,{0.0f,-1});
+        resetExposure();steadyLights.assign(numsectors,{0.0f,-1});
     }
-    if(!settings.eyeAdaptation||camera.effects[2]!=0||!players[displayplayer].mo) {
-        adaptedLight=-1;adaptTic=-1;exposure=1;camera.fx[0]=1;return;
+    if(!settings.eyeAdaptation||camera.effects[2]!=0||!actor) {
+        resetExposure();camera.fx[0]=1;return;
     }
-    if(leveltime!=adaptTic) {
-        float target=viewLight(camera);
-        float dt=adaptTic<0?0.f:(leveltime-adaptTic)/(float)TICRATE;
-        exposure=atmosphericExposureStep(target,dt,adaptedLight,model,!settings.sun||activeCelestial!=CelestialSource::Sun);
-        adaptTic=leveltime;
+    const bool darkCelestial=!settings.sun||activeCelestial!=CelestialSource::Sun;
+    if(settings.eyeAdaptation==2) {
+        if(leveltime!=adaptTic) {
+            const float target=viewLight(camera);
+            const float dt=adaptTic<0?0.f:(leveltime-adaptTic)/(float)TICRATE;
+            exposure=atmosphericExposureStep(target,dt,adaptedLight,model,darkCelestial);
+            adaptTic=leveltime;
+        }
+    } else {
+        uint64_t now=SDL_GetTicksNS();
+#ifdef DOOM_MONSTER_BENCHMARK
+        if(mp_bench_light_clock)now=(uint64_t)(leveltime+1)*1000000000ull/TICRATE;
+#endif
+        const float dt=exposureClock&&now>=exposureClock?float((now-exposureClock)*1e-9):0.f;
+        exposureClock=now;
+        // Freeze during paused/menu views; do not accumulate their elapsed time.
+        if(paused||menuactive||I_Render3DSettingsOpen()) {camera.fx[0]=exposure;return;}
+        if(leveltime!=adaptTic) {measuredLight=viewLight(camera);adaptTic=leveltime;}
+        exposure=smoothExposure.step(measuredLight,dt,model,darkCelestial);
     }
     camera.fx[0]=exposure;
 }
@@ -208,6 +233,6 @@ bool flashlightBounce(float position[3],float normal[2],std::array<float,3> &col
 void exposureShutdown() {
     flashlightTint={};flashlightTargetTint={};flashlightTime=0;flashlightSampleTime=0;
     bounce={};targetBounce={};
-    steadyLights.clear();adaptedLight=-1;exposure=1;
+    steadyLights.clear();resetExposure();adaptedActor=nullptr;adaptedPlayer=-1;
 }
 } // namespace doom3d

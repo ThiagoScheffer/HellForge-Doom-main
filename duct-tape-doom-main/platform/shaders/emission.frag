@@ -18,7 +18,7 @@ layout(set=2,binding=4) uniform sampler2D causticPattern;
 #define SECTOR_BINDING 5
 #endif
 layout(std430,set=2,binding=SECTOR_BINDING) readonly buffer Sectors { vec4 sectorInfo[]; };
-layout(std140,set=3,binding=0) uniform Blend { float blend; float poolBloom; float signalLED; };
+layout(std140,set=3,binding=0) uniform Blend { float blend; float poolBloom; float signalLED; float materialBloom; };
 layout(std140,set=3,binding=1) uniform Camera CAMERA_BLOCK c;
 layout(location=0) out vec4 outColor;
 #include "indexed.glsl"
@@ -43,13 +43,18 @@ void main() {
     if(!sprite&&poolBloom>0.0)e*=poolHalo;
     // Large luminous faces already have full-bright texels in the world pass.
     // A restrained halo leaves the palette detail visible in the final image.
+    bool selective=c.materials.y<1.5;
     float bloomStrength=sprite||poolBloom>0.0?2.5:0.85;
+    if(selective) {
+        bloomStrength=sprite?((vMode&MODE_PICKUP)!=0u?0.45:0.75):
+            poolBloom>0.0?0.25:clamp(materialBloom,0.0,0.95);
+    }
     if(!sprite&&(vMode>>MODE_SECTOR_SHIFT)>0u&&(uint(c.flashlightTint.w)&FEATURE_GLOW_EDGES)!=0u) {
         vec3 normal=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
         if(dot(normal,c.eye.xyz-vWorld)<0.0) normal=-normal;
         vec3 paint;float glow;
         if(poolHalo>0.0&&abs(normal.z)<=0.5&&edgeStrip(vWorld,normal,paint,glow)>0.0&&glow*poolHalo>e) {
-            color.rgb=paint;e=glow*poolHalo;bloomStrength=2.5;
+            color.rgb=paint;e=glow*poolHalo;bloomStrength=selective?0.25:2.5;
         }
     }
     // White strips glow in every channel at once and wash the view out up

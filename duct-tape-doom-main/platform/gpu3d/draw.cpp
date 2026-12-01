@@ -2,6 +2,7 @@
    data, resource binding, and the world and overlay draws the passes share. */
 #include "internal.h"
 #include "../scene3d/footprint_rules.h"
+#include "../optical_bloom.h"
 #include "../scene3d/sky_atmosphere.h"
 #include "../scene3d/sky_effects.h"
 #include "../shaders/living_surfaces.h"
@@ -13,9 +14,10 @@ struct alignas(16) SkyUniforms {
     float legacy[16];
     std::array<float,4> horizon,zenith,dark,middle,light,projection,wind,scenery;
     doom3d::SkyFireSmokeGpuBlock fireSmoke;
+    std::array<float,4> optical; // x: optional dusk glare; remaining slots reserved.
 };
 static_assert(offsetof(SkyUniforms,horizon)==64 && offsetof(SkyUniforms,scenery)==176 &&
-              offsetof(SkyUniforms,fireSmoke)==192 && sizeof(SkyUniforms)==592);
+              offsetof(SkyUniforms,fireSmoke)==192 && offsetof(SkyUniforms,optical)==592 && sizeof(SkyUniforms)==608);
 
 struct Arena { SDL_GPUBuffer *buffer=nullptr; Uint32 capacity=0; };
 static Arena vertexArena,blockerArena,sectorArena;
@@ -230,7 +232,12 @@ void bindSurface(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,int key,U
     // The crossfade, the weapon's surroundings (unused here), then the
     // liquid's frame and cycle averages.
     float blend[36]={binding.blend};
-    if(!world) blend[1]=binding.poolBloom?1.f:0.f;
+    if(!world) {
+        blend[1]=binding.poolBloom?1.f:0.f;
+        auto halo=[](const Image &im){return opticalBloomWeight(im.lightMaterial,im.emissionCoverage,im.signalLED);};
+        const float current=halo(*binding.image),nextHalo=halo(*binding.next);
+        blend[3]=current+(nextHalo-current)*std::clamp(binding.blend,0.f,1.f);
+    }
     blend[2]=binding.image->signalLED?1.f:0.f;
     // World surfaces can use the weapon-only slot for the gameplay eye.
     std::copy(binding.wallEyeViewer.begin(),binding.wallEyeViewer.end(),blend+4);
@@ -317,6 +324,7 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
         }
         int clouds=deep&&depthMode>0.0f?(int)artwork:0;
         SkyUniforms uniforms{};
+        uniforms.optical[0]=settings.celestialGlare?1.f:0.f;
         auto *legacy=uniforms.legacy;
         legacy[0]=(float)skyMode;
         legacy[1]=skyArt.livingProfile==LS_SKY?(float)skyArt.livingVariant:0.0f;

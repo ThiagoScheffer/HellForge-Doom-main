@@ -536,7 +536,7 @@ int testOwnedBloodMarks(CorpseLifetime lifetime);
 #endif
 void corpseDecayReset();
 void corpseDecayTick();
-int corpseDecayStage(const mobj_t *thing); // 0 fresh; 1-3 dry, independent of camera proximity.
+int corpseDecayStage(const mobj_t *thing); // 0 fresh, 1-3 dry, 4 putrid where supported.
 void decorationAmbienceReset();
 void decorationAmbienceBegin(const Uniforms &camera);
 void decorationAmbienceThing(const mobj_t *thing,const Uniforms &camera);
@@ -652,6 +652,7 @@ void monsterEyeInjuryReset();
 void monsterSkinReset(); // Before image atlas/map resources are destroyed.
 // Procedurally cached death-sprite variants; original art remains authoritative.
 Image &corpseDecayImage(int lump,Image &source,int stage,int family,int &key);
+Image *putridCorpseImage(int type,bool green,int &key);
 void corpseDecayImageReset();
 bool reserveCorpseDecayBytes(std::size_t bytes);
 void releaseCorpseDecayBytes(std::size_t bytes);
@@ -842,6 +843,13 @@ inline int corpseDecayFamily(int type) {
     case MT_FATSO:case MT_BRUISER:case MT_KNIGHT:return 3;
     case MT_HEAD:return 4;
     default:return 0;
+    }
+}
+inline const char *corpsePutridSprite(int type) {
+    switch(type) {
+    case MT_TROOP:case MT_SERGEANT:return "POL5A0";
+    case MT_POSSESSED:case MT_SHOTGUY:return "BRS1A0";
+    default:return nullptr;
     }
 }
 void forgetRagdoll(const mobj_t *thing);

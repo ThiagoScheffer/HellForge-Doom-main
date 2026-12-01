@@ -91,6 +91,9 @@ struct Settings {
     float fov=90;
     float flashlightTintGain=1;
     int emissive=1, fog=1, palette=0;
+    int opticalBloom=1; // 0 off, 1 selective, 2 legacy; independent of emissive lighting.
+    float opticalBloomIntensity=.65f;
+    int celestialGlare=1; // Restrained optical halo in the visible sky.
     int fogLightBudget=4;
     int voxelModels=1,voxelEyes=1;
     int keyPickupHands=1;
@@ -167,7 +170,7 @@ struct Settings {
      int softShotShadows=1; // Shots, projectiles and barrels light from a small body: shadow edges step per texel and soften into a dither.
     int softSprites=1; // Explosions and puffs stop slicing into walls; dithered toward floors.
     int heatHaze=0; // Stepped raster shimmer above lava, hot floors and flames.
-    int eyeAdaptation=1; // Brief stepped over/underexposure when the light changes.
+    int eyeAdaptation=1; // 0 off, 1 smooth (default), 2 classic stepped.
     int splashes=1; // Ripple rings where things land or walk in liquids, spouts where shots hit them; bubbles and sinking in thick ones.
     int environmentalFootprints=0, footprintWater=1, footprintBlood=1, footprintMud=1;
     int footprintPersistence=1; // Short, Normal, Long

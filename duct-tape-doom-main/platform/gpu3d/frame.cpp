@@ -44,7 +44,7 @@ static void present(SDL_GPUCommandBuffer *command,SDL_GPUTexture *target,const F
     SDL_PushGPUFragmentUniformData(command,1,&view.camera,sizeof(view.camera));
     PresentUniforms uniforms={
         {(float)r_photoactive,(float)r_photodof,r_photofocus,(float)r_photostyle},
-        {I_PhotoFlash(),0,0,0},
+        {I_PhotoFlash(),std::clamp(settings.opticalBloomIntensity,0.f,1.5f),0,0},
         {view.chromaticDisplacement,std::clamp(settings.chromaticAberrationCoverage/100.f,0.f,1.f),1.f,0.f},{},{}
     };
     if(view.chromaticDisplacement>0.f) {
