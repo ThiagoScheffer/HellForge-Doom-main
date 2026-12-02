@@ -34,7 +34,7 @@ static void setDystopian(SkyUniforms &u,const Image &art,bool emission) {
     u.dystopianPass[0]=emission?1.f:0.f;
     const int profile=dystopianProfileFor(art);
     if(!profile)return;
-    u.dystopianPass[1]=dystopianArtwork[0]&&dystopianArtwork[1]&&(settings.dystopianDetail>=2||profile==2)?1.f:0.f;
+    u.dystopianPass[1]=dystopianArtwork[0]&&dystopianArtwork[1]?1.f:0.f;
     u.dystopianPass[2]=float(std::clamp(settings.dystopianHazeIntensity,50,200))*.01f;
     u.dystopian={float(profile),float(std::clamp(settings.dystopianDetail,1,3)),
         float(std::clamp(settings.dystopianDensity,0,2)),float(std::clamp(settings.dystopianPower,0,3))};

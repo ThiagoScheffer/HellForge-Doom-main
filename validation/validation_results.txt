@@ -1,0 +1,23 @@
+PASS: 65 atlas entries; 17 approved Phobos padded regions unchanged in both atlases at all 5 mips; 48 new padded entries, nonoverlap, coverage/mask bounds, metadata and smoke source bounds; 42.625 MiB.
+PASS: 1,966,560 analytic projection samples, four profile count tables, 128 seeds per ring and wrapped adjacency.
+PASS: final generated C++ header syntax, g++ C++17.
+OpenGL: 4.5 (Core Profile) Mesa 25.0.7-2 renderer: llvmpipe (LLVM 19.1.7, 256 bits)
+fullscreen PASS 
+SURFACE PASS 
+testing phobos
+wrap 8.234284e-07 0.0064736307
+PASS phobos
+testing deimos
+wrap 6.1373606e-07 0.0033764988
+PASS deimos
+testing earth_megacity
+wrap 1.1818263e-06 0.0052602887
+PASS earth_megacity
+testing earth_industrial
+wrap 6.503414e-07 0.0053572655
+PASS earth_industrial
+testing lunar
+wrap 7.830597e-07 0.0074160993
+PASS lunar
+PASS: 18 Phobos standalone color/emission outputs match approved overlay byte-for-byte (3 detail tiers x 3 haze intensities x 2 output modes).
+Native Vulkan/SPIR-V and Metal compilation, full HELLFORGE build and gameplay checks NOT executed.

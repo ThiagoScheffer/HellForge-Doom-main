@@ -42,7 +42,7 @@ layout(std140,set=3,binding=3) uniform HellforgeSky {
     vec4 celestialOptions; // twilight weight, Mars angular radius, visibility, lit phase.
     vec4 dystopian; // profile, layer count, density, power state
     vec4 dystopianOptions; // emission, haze, motion, deterministic seed
-    vec4 dystopianPass; // emission-only, atlas available, Phobos haze multiplier, reserved
+    vec4 dystopianPass; // emission-only, atlas available, architectural haze multiplier, reserved
 };
 layout(location=0) out vec4 outColor;
 // Independent luminous sky effects are composited before the legacy mood

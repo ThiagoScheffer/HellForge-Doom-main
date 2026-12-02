@@ -245,7 +245,6 @@ DystopianSample dystopianScene(vec3 ray,float angle,float rise,float footprint,v
     float haze=dystopianOptions.y>.5&&c.materials.z>0.0?1.0:0.0;
     haze*=1.0+.45*clamp(c.haze.w,0.0,1.0)+.22*clamp(c.weather.x,0.0,1.0);
     bool atlas=dystopianPass.y>.5;
-    float phase=dystopianRand(uint(dystopianOptions.w),17u);
     // Dedicated Phobos depth system. Sky/celestial/weather passes are shared;
     // only architecture/terrain and their own atmosphere are replaced.
     if(atlas&&profile==2) {
@@ -266,18 +265,36 @@ DystopianSample dystopianScene(vec3 ray,float angle,float rise,float footprint,v
         }
         return result;
     }
+    if(atlas&&profile>=3&&profile<=6) {
+        // Weather tint follows the existing sky horizon; Lunar retains vacuum.
+        float weather=clamp(c.weather.x,0.0,1.0);
+        if(profile==3)pal.air=mix(vec3(.25,.36,.46),weatherAir,.23+.20*weather);
+        else if(profile==4)pal.air=mix(vec3(.13,.32,.35),weatherAir,.22+.22*weather);
+        else if(profile==5)pal.air=mix(vec3(.31,.34,.26),weatherAir,.24+.22*weather);
+        else pal.air=vec3(.20,.22,.26);
+        pal.warm=profile==4?vec3(1.0,.53,.17):vec3(1.0,.67,.25);
+        haze*=clamp(dystopianPass.z,0.0,2.0);
+        if(profile!=6) {
+            float veil=(1.0-smoothstep(.01,.44,rise))*min(.38,haze*(profile==3?.21:.16));
+            result=DystopianSample(dystopianPass.x<.5?pal.air*veil:vec3(0),vec3(0),veil);
+        }
+        const float radii[5]=float[](144000.0,72000.0,36000.0,12000.0,3600.0);
+        for(int layer=0;layer<5;++layer) {
+            if(quality==1&&layer!=0&&layer!=3)continue;
+            if(quality==2&&layer!=1&&layer!=3&&layer!=4)continue;
+            float radius=radii[layer];
+            vec2 direction=skyShellDirection(angle,rise,eyeBasis,radius);
+            result=dystopianOver(result,profileDistrict(direction,ray,eye,radius,layer,profile,pal,footprint,haze));
+        }
+        return result;
+    }
     // Low: middle only. Medium: far + middle. High: all three.
     for(int layer=0;layer<3;++layer) {
         if((quality==1&&layer!=1)||(quality==2&&layer==2))continue;
         float radius=layer==0?36000.0:layer==1?12000.0:3600.0;
         vec2 direction=skyShellDirection(angle,rise,eyeBasis,radius);
-        if(atlas) {
-            result=dystopianOver(result,artTerrain(direction,layer,profile,pal,footprint,haze,phase));
-            result=dystopianOver(result,artArchitecture(direction,layer,profile,pal,footprint,haze,phase));
-        } else {
-            result=dystopianOver(result,dystopianGround(direction,layer,profile,pal,footprint,haze));
-            result=dystopianOver(result,dystopianLayer(direction,layer,profile,pal,footprint,eyeBasis,haze));
-        }
+        result=dystopianOver(result,dystopianGround(direction,layer,profile,pal,footprint,haze));
+        result=dystopianOver(result,dystopianLayer(direction,layer,profile,pal,footprint,eyeBasis,haze));
     }
     return result;
 }
