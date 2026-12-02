@@ -907,6 +907,7 @@ P_KillMobj
     if (R_RevenantDeath && target->type == MT_UNDEAD && !(target->flags & MF_CORPSE))
         R_RevenantDeath(target);
 	
+    P_SmartAIForget(target);
     ED_Died(target);
     if (R_GoreForget) R_GoreForget(target,GORE_ACTOR_DIED);
     P_WeakpointDied(target);
@@ -1134,7 +1135,7 @@ damageMobj
     }
     
     // do the damage	
-    if(damage>0)P_PatrolRetire(target);
+    if(damage>0){P_PatrolRetire(target);P_SmartAIRetaliate(target,source);}
     if(!acid&&!p_wp_bleed_damage&&!p_wp_dot_damage)P_AggressiveDamage(target,inflictor,source,damage);
     if(!acid&&damage>0)Arcade_Impact(inflictor,source,target);
     Arcade_Damage(source,target,damage);

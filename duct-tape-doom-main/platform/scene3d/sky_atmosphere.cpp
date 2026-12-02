@@ -186,7 +186,7 @@ SkyAtmosphereProfile analyzeMaskedSkyAtmosphere(const uint8_t *indexed,int width
 
 bool supportsCloudSkyPreset(SkyAtmosphereKind kind) {
     return kind==SkyAtmosphereKind::DuskStorm||kind==SkyAtmosphereKind::DoomMountains||
-           kind==SkyAtmosphereKind::DoomOrange;
+           kind==SkyAtmosphereKind::DoomOrange||kind==SkyAtmosphereKind::BurningCityDusk;
 }
 SkyAtmosphereProfile brownSkyAtmosphere(const SkyAtmosphereProfile &original,int variant,float storm) {
     if(!supportsCloudSkyPreset(original.kind)||(variant!=1&&variant!=2))return original;

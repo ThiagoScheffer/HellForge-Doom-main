@@ -97,4 +97,9 @@ void P_SwarmEndTic(void){
     printf("SWARM tic %d: mobjs %u dormant %u awake %u pending 0 idle %llu reused %llu sound-wakes %llu spawned %llu\n",
         leveltime,stats.active,stats.dormant,stats.awake,(unsigned long long)stats.idle_checks,(unsigned long long)stats.reused_searches,
         (unsigned long long)stats.sound_wakes,(unsigned long long)stats.spawned);
+    smart_ai_stats_t smart=P_SmartAIStats();
+    if(smart.rangeRejected||smart.adaptiveDeferred||smart.groupWaits||smart.groupAdmissions)
+        printf("SMART AI tic %d: original %u range rejects %llu adaptive deferrals %llu group waits %llu admissions %llu active slots %u overflow %llu\n",
+            leveltime,smart.originalMonsters,smart.rangeRejected,smart.adaptiveDeferred,smart.groupWaits,
+            smart.groupAdmissions,smart.activeSlots,smart.groupOverflow);
 }

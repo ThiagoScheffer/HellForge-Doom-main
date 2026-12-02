@@ -704,6 +704,7 @@ static void P_RemoveMobjWithGoreEvent(mobj_t *mobj, int event)
 	AM_UnregisterKeyMobj(mobj);
     ED_Forget(mobj);
     WA_Remove(mobj);
+    P_SmartAIForget(mobj);
     P_SwarmForget(mobj);
 #ifdef DOOM_MONSTER_PROFILING
     if(mp_enabled)MP_ForgetActor(mobj);
@@ -953,6 +954,7 @@ void P_SpawnMapThing (mapthing_t* mthing)
 	return;
     }
     
+    P_SmartAICountOriginal(mthing,i);
     P_PatrolCountOriginal(i);
     if (ED_DeferOriginal(mthing,i)) return;
 

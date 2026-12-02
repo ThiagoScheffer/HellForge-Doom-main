@@ -21,6 +21,8 @@ int main() {
     assert(atmosphericPresetEligible(false,true,false,false));
     assert(atmosphericPresetEligible(false,false,true,false));
     assert(atmosphericPresetEligible(true,false,false,true));
+    assert(atmosphericPresetEligible(true,false,false,false,true));
+    assert(!atmosphericPresetEligible(false,false,false,false,true));
     assert(!atmosphericPresetEligible(true,true,true,false));
     assert(!atmosphericPresetEligible(false,false,false,true));
     assert(!atmosphericPresetEligible(false,false,false,false));
@@ -76,7 +78,7 @@ int main() {
     assert(clear.zenith[2]>clear.zenith[0]&&clear.coverage<original.coverage);
     assert(storm.horizon==original.horizon&&storm.zenith==original.zenith&&near(storm.coverage,original.coverage)&&near(storm.paintedSky,original.paintedSky));
     assert(dusk.horizon[0]>dusk.horizon[2]&&dusk.zenith[2]>dusk.zenith[0]);
-    for(auto kind:{SkyAtmosphereKind::DuskStorm,SkyAtmosphereKind::DoomMountains,SkyAtmosphereKind::DoomOrange}) {
+    for(auto kind:{SkyAtmosphereKind::DuskStorm,SkyAtmosphereKind::DoomMountains,SkyAtmosphereKind::DoomOrange,SkyAtmosphereKind::BurningCityDusk}) {
         original.kind=kind;original.nearAltitude=2130;original.nearScale=8030;original.horizonFade=.12f;
         assert(supportsCloudSkyPreset(kind));
         for(int variant=1;variant<=2;++variant)for(int bin=0;bin<=16;++bin) {
@@ -87,7 +89,7 @@ int main() {
             if(variant==1&&bin==16)assert(profile.horizon==original.horizon&&profile.zenith==original.zenith&&profile.paintedSky==original.paintedSky);
         }
     }
-    for(auto kind:{SkyAtmosphereKind::DoomDeimos,SkyAtmosphereKind::DoomInferno,SkyAtmosphereKind::InfernalAbyss,SkyAtmosphereKind::BurningCityDusk,SkyAtmosphereKind::Legacy}) {
+    for(auto kind:{SkyAtmosphereKind::DoomDeimos,SkyAtmosphereKind::DoomInferno,SkyAtmosphereKind::InfernalAbyss,SkyAtmosphereKind::Legacy}) {
         original.kind=kind;
         assert(!supportsCloudSkyPreset(kind));
         for(int variant=1;variant<=2;++variant)assert(brownSkyAtmosphere(original,variant,0).horizon==original.horizon);

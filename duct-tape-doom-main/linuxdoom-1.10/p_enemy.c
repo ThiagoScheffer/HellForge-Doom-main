@@ -103,6 +103,8 @@ static boolean P_AISight(mobj_t *a,mobj_t *b,int site,const look_sight_t *r) {
 #endif
 }
 
+#include "p_smartai.inc"
+
 // Data.
 #include "sounds.h"
 
@@ -783,7 +785,7 @@ static boolean P_LookBehind(mobj_t *actor,mobj_t *target,boolean preserveView)
 static boolean P_LookForPlayersImpl
 ( mobj_t*	actor,
   boolean	allaround,
-  const look_sight_t *previous )
+  const look_sight_t *previous, int *deferred )
 {
     int		c;
     int		stop;
@@ -818,6 +820,7 @@ static boolean P_LookForPlayersImpl
 	if (P_Unseen (player->mo) || P_StealthBlocks(player->mo))
 	    continue;
 
+        if(deferred&&!smartVisual(actor,player->mo,deferred))continue;
         if(earlyFacing&&P_LookBehind(actor,player->mo,true))continue;
 	if (!P_AISight (actor, player->mo,WA_PLAYERS,previous))
 	    continue;		// out of sight
@@ -832,17 +835,17 @@ static boolean P_LookForPlayersImpl
     return false;
 }
 
-static boolean P_LookForPlayersChecked(mobj_t *actor,boolean allaround,const look_sight_t *previous) {
+static boolean P_LookForPlayersChecked(mobj_t *actor,boolean allaround,const look_sight_t *previous,int *deferred) {
 #ifdef DOOM_MONSTER_PROFILING
     MP_Scope scope={0};if(mp_enabled)scope=MP_Begin(MP_PLAYERS);
 #endif
-    boolean result=P_LookForPlayersImpl(actor,allaround,previous);
+    boolean result=P_LookForPlayersImpl(actor,allaround,previous,deferred);
 #ifdef DOOM_MONSTER_PROFILING
     if(scope.active){if(result)MP_Count(MP_ACQUIRED,1);MP_End(scope);}
 #endif
     return result;
 }
-boolean P_LookForPlayers(mobj_t *actor,boolean allaround) {return P_LookForPlayersChecked(actor,allaround,NULL);}
+boolean P_LookForPlayers(mobj_t *actor,boolean allaround) {return P_LookForPlayersChecked(actor,allaround,NULL,NULL);}
 
 
 //
@@ -903,7 +906,7 @@ void A_Look(mobj_t *actor) {
     WA_LookEnd();
     P_PatrolIdle(actor);
 }
-static mobj_t *P_FlashlightAwarenessTarget(mobj_t *actor,const look_sight_t *previous,look_sight_t *failed)
+static mobj_t *P_FlashlightAwarenessTarget(mobj_t *actor,const look_sight_t *previous,look_sight_t *failed,int *deferred)
 {
     player_t *player;
     mobj_t *target;
@@ -915,6 +918,7 @@ static mobj_t *P_FlashlightAwarenessTarget(mobj_t *actor,const look_sight_t *pre
     player=&players[consoleplayer];target=player->mo;
     if(player->playerstate!=PST_LIVE || player->health<=0 || !target || target->health<=0 ||
        !(target->flags&MF_SHOOTABLE) || P_Unseen(target) || P_StealthBlocks(target))return NULL;
+    if(!smartVisual(actor,target,deferred))return NULL;
     if(!R_FlashlightIlluminates(actor))return NULL;
     if(!P_AISight(actor,target,WA_PLAYERS,previous)){
         if(P_AmbushSightReuseActive())P_RememberFalse(failed,actor,target);
@@ -937,7 +941,7 @@ static void P_LookAction (mobj_t* actor)
     mobj_t*	targ;
     look_sight_t failed={0};
     const look_sight_t *previous=NULL;
-    int soundWake=0;
+    int soundWake=0, deferred=0;
 	
     actor->threshold = 0;	// any shot will wake up
     targ = actor->subsector->sector->soundtarget;
@@ -960,14 +964,14 @@ static void P_LookAction (mobj_t* actor)
 	
 	
     {
-        mobj_t *flashlightTarget=P_FlashlightAwarenessTarget(actor,previous,&failed);
+        mobj_t *flashlightTarget=P_FlashlightAwarenessTarget(actor,previous,&failed,&deferred);
         if(failed.actor)previous=&failed;
         if(flashlightTarget){actor->target=flashlightTarget;P_SwarmForget(actor);goto seeyou;}
     }
     if(P_SwarmIdleSkip(actor))return;
     {int previousLook=actor->lastlook;
-    if (!P_LookForPlayersChecked (actor, false,previous) ){
-        P_SwarmIdleNegative(actor,previousLook);return;
+    if (!P_LookForPlayersChecked (actor, false,previous,&deferred) ){
+        if(!deferred)P_SwarmIdleNegative(actor,previousLook);return;
     }}
 		
     // go into chase state
@@ -1141,6 +1145,7 @@ void MP_BODY(A_Chase) (mobj_t*	actor)
     if (!actor->target
 	|| !(actor->target->flags&MF_SHOOTABLE))
     {
+        if(smartLimiter)P_SmartAIForget(actor);
 	// look for a new target
 	if (P_LookForPlayers(actor,true))
 	    return; 	// got a new target
@@ -1150,6 +1155,11 @@ void MP_BODY(A_Chase) (mobj_t*	actor)
     }
     
     if(hazardEscape(actor))return;
+    /* Only the optional large-map policy can hold normal ranged chase.
+       Keep target and native state; no thinkers, physics or sound wakes skipped. */
+    if(smartLimiter&&!P_WeakpointFrenzied(actor)&&!P_WeakpointEyeRage(actor)&&smartGroupWait(actor)){
+        actor->movedir=DI_NODIR;return;
+    }
     if(P_TacticsMove(actor))return;
     if(P_AggressiveManeuver(actor))return;
     int woundedAttack=P_WeakpointBleedOpportunity(actor);
@@ -1189,6 +1199,7 @@ void MP_BODY(A_Chase) (mobj_t*	actor)
         if (P_ImpFireballBlocked(actor))
             goto nomissile;
 	
+        if(smartLimiter&&!P_WeakpointFrenzied(actor)&&!P_WeakpointEyeRage(actor)&&!smartGroupStart(actor))goto nomissile;
 	P_AggressiveStartAttack(actor);
 	P_SetMobjState (actor, actor->info->missilestate);
 	actor->flags |= MF_JUSTATTACKED;

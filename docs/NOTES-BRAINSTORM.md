@@ -512,7 +512,6 @@ fluidplasma problems:
 COLORED HUD AMMO/type DISPLAY: should be same way as shotgun buckshot/slug place on hud. current wrong at midle screen.
 charging effect at end of plasmagun should use same fire effects as rocket Soft Glow
 Ion Discharge: should Interrupts eligible walking monsters 120 ticks - and it can spread across closest nearby monster that are touching eachother - Effect should use similar to the BGF9000 lightning bolt on lights that spread, monster with the ion discharge will have a shock eletric effect.
-
 Thermal Overcharge: Will spread super hot burns on all monstes that it pass, triggering fire effect - similar fire effect as the burning treee on Inferno - platform/pixel_surface_fx.h	fireVisual(), burningWoodTexel() - that will boil the monsters alive. 12 damage every 35 tics for up to 175 tics.
 
 
@@ -540,11 +539,12 @@ Can we adapt custom level - lights textures to auto emissive lightning? based on
 
 
 performance improvements:
-
 slime pool: should not emmit caustic reflections on walls - Because mud is completely opaque and packed with dirt, silt, and clay, light cannot pass through it to bend and create caustic patterns underneath.
 blood pool: should not emmit caustic reflections on walls - Because blood is heavily pigmented and mostly opaque, very little light passes through it to form true caustics
 
 revenants should not spread blood or bleeding, should spread dust or bones fragments - they are made of bone with a metal chest?
+
+
 
 destructible decorations improvements:
 Some lamps are current destroyable after normal shoots:
@@ -552,6 +552,10 @@ problem: but not by explosives
 COLUA0
 from TLMPA0to TLMPD0
 from TLP2A0 to  TLP2D0
+
+missing deadbodies:
+
+
 
 Monster texture immersion:
 we can rework on some monster to create immersive fear and design
@@ -564,8 +568,7 @@ lostsoul: SKULA1 - when its is idle or only moving around make it drop fire and 
 
 
 
-Cloud sky atmosphere:
-missing RSKY2 support - we cannot get new skies visual without it add to be supported.
+Implement missing: Cloud sky atmosphere: missing RSKY2 support - we cannot change new skies(Clear,Dusk,Cloudy) visual without it, add to be supported so user can change the visual sky of burning city, same as Starport .
 
 
 SmartAI adicional setting:
@@ -576,6 +579,11 @@ Short: enable monster attack only if near the player - 2 meters?
 Medium: monster will attack around 10 meters?
 - question is what is the distance for maps to help calculate it better.
 
+
+Patrol Mechanic:
+An option to allow a new interactive way of monsters, to be walking on paths on the map, so everytime
+the player start the game, the monsters are not in same position, they are on guard.
+Only for Zombieman,shotgunguy,heavyduke and pinkdemons.
 
 
 ------------------
@@ -619,6 +627,18 @@ Sun/Moon in the sky: This setting should be the main Global light source for ski
 
 We need to make the new Sky enviroment the master for any changes on skies for the project.
 if it Off - all changes will be the Game original art and style for Sky.
+
+
+Abyssal Creatures:
+To introduce a deep horror Monsters:
+DarkLostSoul: A variant of the lost soul but its a dark purple fire visual, it spawn from dead revenants
+it eats other normal Lostsouls and can put fire on contact with player or other monsters.
+its a Rare type
+
+Ghoul:a monstrous humanoid or demon-like creature in folklore and fiction, commonly associated with graveyards, luring travelers, or feeding on corpses and human flesh.
+Legendary type:
+Can appears from dead decorations POL3A0 HDB1A0 POL1A0 POL2A0
+
 
 
 

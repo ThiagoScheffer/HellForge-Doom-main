@@ -422,9 +422,9 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
             uniforms.middle=pack(atmosphere->cloudMiddle,atmosphere->farOpacity);
             uniforms.light=pack(atmosphere->cloudLight,atmosphere->windSpeed);
             // Existing Clear/Dusk profiles already incorporate storm coverage.
-            // City and the original cloudy profiles get a modest cloud-density lift.
+            // Original cloudy profiles get a modest cloud-density lift.
             const float front=uniforms.optical[2];
-            if(front>0.f&&(artwork==SkyArtwork::BurningCity||(!automaticCloudSky(skyArt)&&settings.doom2SkyVariant==0))) {
+            if(front>0.f&&!automaticCloudSky(skyArt)&&settings.doom2SkyVariant==0) {
                 uniforms.horizon[3]=std::clamp(uniforms.horizon[3]+.25f*front,0.f,1.f);
                 uniforms.dark[3]=std::clamp(uniforms.dark[3]+.18f*front,0.f,1.f);
                 uniforms.middle[3]=std::clamp(uniforms.middle[3]+.14f*front,0.f,1.f);

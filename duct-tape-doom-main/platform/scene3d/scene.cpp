@@ -568,6 +568,7 @@ void applySettings() {
       P_SwarmConfigure(settings.monsterHibernation,settings.swarmDebug);
     P_SetAmbushSightReuse(settings.ambushSightReuse);
     P_SetEnhancedInvisibility(settings.enhancedInvisibility);
+    P_SmartAIConfigure(settings.monsterSightRange,settings.adaptiveSightProcessing,settings.largeMapAttackGroups);
     R_ArenaAnnouncement=[](int safe){I_StartNamedSound(safe?"DuctTape/ArenaSafe":"DuctTape/ArenaUnsafe",snd_SfxVolume,128,128,100);};
     p_keydoorshield=settings.breakableWalls&&settings.keyDoorShield;p_switchdoorshield=settings.breakableWalls&&settings.switchDoorShield;
     R_DoorRocketImpact=settings.accelerated?rocketDoorImpact:nullptr;
@@ -661,6 +662,7 @@ static void earlyDirectorSettings(){
  loadSettings();P_AcidConfigure(settings.corrosiveBarrels);ED_ValidateConfig(&settings.encounter);ED_Configure(&settings.encounter);
  // Honor saved performance preferences before the initial map thinkers.
  P_SwarmConfigure(settings.monsterHibernation,settings.swarmDebug);
+ P_SmartAIConfigure(settings.monsterSightRange,settings.adaptiveSightProcessing,settings.largeMapAttackGroups);
  P_SetAmbushSightReuse(settings.ambushSightReuse||M_CheckParm((char*)"-ambushsightreuse"));
  P_IncendiaryConfigure(settings.incendiaryBarrels);
  P_HazardConfigure(settings.monsterEnvironmentDamage,settings.monsterHazardAvoidance,settings.acidCorpseDissolution);
@@ -679,6 +681,7 @@ void sceneInit(SDL_Window *window) {
     if(M_CheckParm((char*)"-ambushsightreuse"))settings.ambushSightReuse=1;
     P_SetAmbushSightReuse(settings.ambushSightReuse);
     P_SetEnhancedInvisibility(settings.enhancedInvisibility);
+    P_SmartAIConfigure(settings.monsterSightRange,settings.adaptiveSightProcessing,settings.largeMapAttackGroups);
     if(M_CheckParm((char*)"-rendercheck"))settings.accelerated=1;
     int fov=M_CheckParm((char*)"-fov");if(fov&&fov+1<myargc)settings.fov=std::clamp((float)atof(myargv[fov+1]),60.0f,120.0f);
     flashlightOn=M_CheckParm((char*)"-flashlight")!=0&&Game_HasEffect(GAME_EFFECT_FLASHLIGHT);

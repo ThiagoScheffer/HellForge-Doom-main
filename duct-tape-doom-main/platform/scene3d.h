@@ -212,7 +212,7 @@ struct Settings {
     int dystopianDetail=3, dystopianDensity=0, dystopianPower=1;
     int dystopianLights=1, dystopianHaze=1, dystopianMotion=1;
     int dystopianHazeIntensity=100; // Architectural atmosphere, percent; old on/off remains authoritative.
-    int doom2SkyVariant=0; // Stock SKY1/SKY4/RSKY1: manual when atmospheric cycle is off.
+    int doom2SkyVariant=0; // Stock SKY1/SKY4/RSKY1/RSKY2: manual when atmospheric cycle is off.
     int marsSky=0; // Optional fixed Mars disc, visual only, on recognized SKY1/SKY2.
     int skyFireSmoke=0;
     int reactiveDecorations=0;
@@ -322,6 +322,7 @@ struct Settings {
     int liquidProjectileImpacts=1;
     int progressiveGlass=1,hiddenMachinery=1,adjacentReverb=1;
     int persistentPursuit=0,aggressiveAI=0,advancedTactics=0,impFireballAvoidance=0,monsterPatrols=0;
+    int monsterSightRange=0,adaptiveSightProcessing=0,largeMapAttackGroups=0;
     int enhancedInvisibility=1; // Block ordinary idle acquisition while the powerup is active.
     float fluidGloveRed=239,fluidGloveGreen=239,fluidGloveBlue=239;
     float fluidShadeRed=2,fluidShadeGreen=2,fluidShadeBlue=2;

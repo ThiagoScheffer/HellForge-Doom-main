@@ -142,7 +142,8 @@ void bakeSun() {
     if(activeCelestial==CelestialSource::Sun) {
         const int variant=brownSkyVariantFor(sky);
         activeSolarVariant=variant;
-        celestialDaylightScale=daylightProfileScale(cloudPresetArtwork(sky),variant);
+        celestialDaylightScale=daylightProfileScale(cloudPresetArtwork(sky)&&
+            (sky.skyArtwork!=SkyArtwork::BurningCity||variant!=0),variant);
         sunShade*=celestialDaylightScale;sunGain*=celestialDaylightScale;
         if(variant==2) {
             elevation=duskElevationDegrees*radians;

@@ -163,7 +163,7 @@ doom_cycle::Environment atmosphericEnvironment(const Image &sky) {
 bool cloudPresetArtwork(const Image &sky) {
     return sky.skyPalette==stockSkyPalette&&atmosphericPresetEligible(gamemode==commercial,
         sky.skyArtwork==SkyArtwork::ColdMountains,sky.skyArtwork==SkyArtwork::OrangeClouds,
-        sky.skyArtwork==SkyArtwork::BrownClouds);
+        sky.skyArtwork==SkyArtwork::BrownClouds,sky.skyArtwork==SkyArtwork::BurningCity);
 }
 // Defined after sky_depth_terrain.inc. Preparation never selects a preset,
 // so calling it before the sun bake cannot recurse through loadSkyDepth().

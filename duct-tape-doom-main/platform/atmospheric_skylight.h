@@ -35,8 +35,8 @@ inline constexpr float celestialBeamTransmission(float weather,bool variantSolar
     const float t=std::clamp((storm-.25f)/.60f,0.f,1.f);
     return std::clamp(weather,.35f,1.f)*(variantSolar?1.f-t*t*(3.f-2.f*t):1.f);
 }
-inline constexpr bool atmosphericPresetEligible(bool commercial,bool mountains,bool orange,bool brown) {
-    return commercial?brown:(mountains||orange);
+inline constexpr bool atmosphericPresetEligible(bool commercial,bool mountains,bool orange,bool brown,bool city=false) {
+    return commercial?(brown||city):(mountains||orange);
 }
 // An explicit stock Phobos preset overrides the authored sun-hidden flag.
 // The original cloudy option and all other authored skies keep their rules.

@@ -257,6 +257,17 @@ boolean P_CheckSight (mobj_t* t1, mobj_t* t2);
 mobj_t *P_SpawnMissileDirectional(mobj_t *source,mobjtype_t type,angle_t yaw,fixed_t slope);
 void P_SetAmbushSightReuse(int enabled);
 void P_SetEnhancedInvisibility(int enabled);
+/* Optional Smart AI policies; no serialized actor data. */
+typedef struct {
+    unsigned originalMonsters, activeSlots;
+    unsigned long long rangeRejected, adaptiveDeferred, groupWaits, groupAdmissions, groupOverflow;
+} smart_ai_stats_t;
+void P_SmartAIConfigure(int range,int adaptive,int limiter);
+void P_SmartAIReset(void);
+void P_SmartAICountOriginal(const mapthing_t *point,int type);
+void P_SmartAIForget(mobj_t *actor);
+void P_SmartAIRetaliate(mobj_t *actor,const mobj_t *source);
+smart_ai_stats_t P_SmartAIStats(void);
 boolean P_AmbushSightReuseActive(void);
 void 	P_UseLines (player_t* player);
 

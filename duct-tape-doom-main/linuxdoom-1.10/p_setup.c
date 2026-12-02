@@ -861,7 +861,7 @@ P_SetupLevel
     int		lumpnum;
 	
     ED_Clear();
-    P_PatrolReset(); P_FluidReset(); P_GlobalDigReset(); ++r_levelserial;
+    P_SmartAIReset(); P_PatrolReset(); P_FluidReset(); P_GlobalDigReset(); ++r_levelserial;
     P_SwarmBeginLevel();
     totalkills = totalitems = totalsecret = wminfo.maxfrags = 0;
     wminfo.partime = 180;
