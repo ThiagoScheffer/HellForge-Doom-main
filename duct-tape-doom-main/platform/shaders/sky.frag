@@ -42,7 +42,7 @@ layout(std140,set=3,binding=3) uniform HellforgeSky {
     vec4 celestialOptions; // twilight weight, Mars angular radius, visibility, lit phase.
     vec4 dystopian; // profile, layer count, density, power state
     vec4 dystopianOptions; // emission, haze, motion, deterministic seed
-    vec4 dystopianPass; // emission-only render, architecture atlas available
+    vec4 dystopianPass; // emission-only, atlas available, Phobos haze multiplier, reserved
 };
 layout(location=0) out vec4 outColor;
 // Independent luminous sky effects are composited before the legacy mood
@@ -257,7 +257,7 @@ void main() {
         vec3 emission=vec3(0.0);
         if(dystopian.x>0.0&&dystopianOptions.x>0.5&&c.effects.z==0.0) {
             float footprint=dystopianPass.y>.5?dystopianFootprint*.5:dystopianFootprint;
-            DystopianSample scene=dystopianScene(ray,angle,rise,footprint);
+            DystopianSample scene=dystopianScene(ray,angle,rise,footprint,atmosphereZenith.w>0.0?atmosphereHorizon.rgb:vec3(.30,.25,.20));
             float snow=(c.style.w<=-3.0&&c.style.w>-5.0)?clamp(c.haze.w,0.0,1.0):0.0;
             float whiteout=(c.style.w<=-3.0&&c.style.w>-5.0)?(1.0-smoothstep(-.18,.83,ray.z))*(.11+.80*snow):0.0;
             vec3 mood=dystopianPass.y>.5?vec3(1.0):c.mood.x*c.mood.yzw;
@@ -585,7 +585,7 @@ void main() {
     }
     vec3 independentArchitectureLight=vec3(0.0);
     if(dystopian.x>0.0&&c.effects.z==0.0) {
-        DystopianSample architecture=dystopianScene(ray,angle,rise,dystopianFootprint);
+        DystopianSample architecture=dystopianScene(ray,angle,rise,dystopianFootprint,atmosphereZenith.w>0.0?atmosphereHorizon.rgb:vec3(.30,.25,.20));
         // The original sky grade is left intact; only background scenery is replaced.
         color.rgb=color.rgb*(1.0-architecture.coverage)+architecture.color;
         if(dystopianPass.y>.5)independentArchitectureLight=architecture.emission;

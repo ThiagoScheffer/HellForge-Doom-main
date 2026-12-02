@@ -234,7 +234,7 @@ DystopianSample dystopianGround(vec2 direction,int layer,int profile,DystopianPa
     vec3 ground=mix(pal.air,pal.wall*.60,exp(-tau));
     return DystopianSample(ground*coverage,vec3(0.0),coverage);
 }
-DystopianSample dystopianScene(vec3 ray,float angle,float rise,float footprint) {
+DystopianSample dystopianScene(vec3 ray,float angle,float rise,float footprint,vec3 weatherAir) {
     DystopianSample result=DystopianSample(vec3(0.0),vec3(0.0),0.0);
     if(ray.z>.78||ray.z<-.65)return result;
     int profile=int(dystopian.x),quality=int(dystopian.y);
@@ -246,14 +246,32 @@ DystopianSample dystopianScene(vec3 ray,float angle,float rise,float footprint) 
     haze*=1.0+.45*clamp(c.haze.w,0.0,1.0)+.22*clamp(c.weather.x,0.0,1.0);
     bool atlas=dystopianPass.y>.5;
     float phase=dystopianRand(uint(dystopianOptions.w),17u);
+    // Dedicated Phobos depth system. Sky/celestial/weather passes are shared;
+    // only architecture/terrain and their own atmosphere are replaced.
+    if(atlas&&profile==2) {
+        pal.air=mix(vec3(.55,.285,.135),weatherAir,.30+.24*clamp(c.weather.x,0.0,1.0));
+        pal.warm=vec3(1.0,.70,.23);
+        haze*=clamp(dystopianPass.z,.0,2.0);
+        // Architecture-owned low dust veil; sky/clouds are not replaced or
+        // recoloured above it. Fog off removes the entire additional veil.
+        float veil=(1.0-smoothstep(.01,.44,rise))*min(.38,haze*.18);
+        result=DystopianSample(dystopianPass.x<.5?pal.air*veil:vec3(0),vec3(0),veil);
+        const float radii[5]=float[](144000.0,72000.0,36000.0,12000.0,3600.0);
+        for(int layer=0;layer<5;++layer) {
+            if(quality==1&&layer!=0&&layer!=3)continue;
+            if(quality==2&&layer!=1&&layer!=3&&layer!=4)continue;
+            float radius=radii[layer];
+            vec2 direction=skyShellDirection(angle,rise,eyeBasis,radius);
+            result=dystopianOver(result,phobosDistrict(direction,ray,eye,radius,layer,pal,footprint,haze));
+        }
+        return result;
+    }
     // Low: middle only. Medium: far + middle. High: all three.
     for(int layer=0;layer<3;++layer) {
         if((quality==1&&layer!=1)||(quality==2&&layer==2))continue;
         float radius=layer==0?36000.0:layer==1?12000.0:3600.0;
         vec2 direction=skyShellDirection(angle,rise,eyeBasis,radius);
-        if(atlas&&profile==2) {
-            result=dystopianOver(result,phobosDistrict(direction,ray,eye,radius,layer,pal,footprint,haze));
-        } else if(atlas) {
+        if(atlas) {
             result=dystopianOver(result,artTerrain(direction,layer,profile,pal,footprint,haze,phase));
             result=dystopianOver(result,artArchitecture(direction,layer,profile,pal,footprint,haze,phase));
         } else {
