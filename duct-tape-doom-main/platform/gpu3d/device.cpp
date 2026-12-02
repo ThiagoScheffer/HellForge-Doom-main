@@ -10,7 +10,7 @@ static SDL_GPUCommandBuffer *uploadCommand; // Texture uploads, submitted before
 SDL_GPUTextureFormat depthFormat,swapchainFormat;
 int maxSamples=1;bool forceSingleSample=false;
 SDL_GPUSampler *linearRepeat,*linearClamp,*nearestClamp;
-SDL_GPUSampler *dystopianSampler;
+SDL_GPUSampler *dystopianSampler,*marsSampler;
 SDL_GPUTexture *settingsTexture,*hudTexture,*paletteTexture,*paletteLUT,*dummySeam,*dummyContact,*dummyBake,*dummyBakeArray,*dummyRelief,*solidTexel;
 static std::array<unsigned,256> paletteKey;
 SDL_GPUTexture *createTexture(SDL_GPUTextureFormat format,int w,int h,SDL_GPUTextureUsageFlags usage,
@@ -266,6 +266,8 @@ int I_Render3DInit(SDL_Window *window) {
     nearestClamp=sampler(SDL_GPU_FILTER_NEAREST,SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE);
     dystopianSampler=sampler(SDL_GPU_FILTER_LINEAR,SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,true);
     if(!dystopianSampler)fprintf(stderr,"Dystopian Ambient: atlas sampler unavailable, using procedural scenery.\n");
+    marsSampler=sampler(SDL_GPU_FILTER_LINEAR,SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,true);
+    if(!marsSampler)fprintf(stderr,"Mars artwork: mip sampler unavailable; using linear base-level filtering.\n");
     if(!linearRepeat||!linearClamp||!nearestClamp||!createPipelines()) {I_Render3DShutdown();return 0;}
     hudTexture=createTexture(SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,SCREENWIDTH,SCREENHEIGHT*3,SDL_GPU_TEXTUREUSAGE_SAMPLER);
     settingsTexture=createTexture(SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,DOOM_SETTINGS_WIDTH,DOOM_SETTINGS_HEIGHT,SDL_GPU_TEXTUREUSAGE_SAMPLER);
@@ -302,7 +304,7 @@ void I_Render3DShutdown(void) {
     releaseTargets();releaseReflection();width=height=0;
     for(SDL_GPUTexture **t:{&settingsTexture,&hudTexture,&paletteTexture,&paletteLUT,&dummySeam,&dummyContact,&dummyBake,&dummyBakeArray,&dummyRelief,&solidTexel})release(*t);
     releasePipelines();
-    for(SDL_GPUSampler **s:{&linearRepeat,&linearClamp,&nearestClamp,&dystopianSampler})release(*s,SDL_ReleaseGPUSampler);
+    for(SDL_GPUSampler **s:{&linearRepeat,&linearClamp,&nearestClamp,&dystopianSampler,&marsSampler})release(*s,SDL_ReleaseGPUSampler);
     releaseFrameUploads();releaseLoading();
     if(device) {
         if(gameWindow)SDL_ReleaseWindowFromGPUDevice(device,gameWindow);

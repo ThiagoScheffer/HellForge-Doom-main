@@ -493,6 +493,8 @@ void applySettings();
 void settingsChanged();
 void buildCloudTexture();
 void prepareDystopianArtwork();
+void prepareMarsArtwork();
+extern GpuTextureRef marsArtwork;
 extern std::array<GpuTextureRef,2> dystopianArtwork;
 Image &wallImage(int index);
 const GpuTextureRef &skyDepthTexture(const Image &sky);

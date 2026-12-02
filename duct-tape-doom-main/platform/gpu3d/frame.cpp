@@ -639,6 +639,7 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
     if(worldPending&&dystopianSampler&&settings.accelerated&&settings.immersiveSky&&
        settings.doom2DeepSky&&settings.dystopianProfile)
         prepareDystopianArtwork();
+    if(worldPending&&settings.marsSky)prepareMarsArtwork();
     drawReflection(render,view,camera);
     captureGlassProbes(render,camera);
     glassReflected=drawGlassReflection(render,view,camera);

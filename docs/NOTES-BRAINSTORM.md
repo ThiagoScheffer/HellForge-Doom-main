@@ -546,8 +546,46 @@ blood pool: should not emmit caustic reflections on walls - Because blood is hea
 
 revenants should not spread blood or bleeding, should spread dust or bones fragments - they are made of bone with a metal chest?
 
-decoration lambs - shot destroy , but not explosives
+destructible decorations improvements:
+Some lamps are current destroyable after normal shoots:
+problem: but not by explosives
+COLUA0
+from TLMPA0to TLMPD0
+from TLP2A0 to  TLP2D0
 
+Monster texture immersion:
+we can rework on some monster to create immersive fear and design
+Archvile: VILEA1D1 - VILEC8F2 (if idle or only moving) - its a fire demon type - we can add a some fire alive texturing to its skin to make it glowing and like its morphing
+
+pinkydemon: SARGA1 SARGB1 - when not attacking front view only: mouth and teeth has blood - we can add a driping blood effect - similiar to the Cacodemon.
+
+lostsoul: SKULA1 - when its is idle or only moving around make it drop fire and ambers - silimiar to painelemental fire dripping - burning or molten material falling.
+
+
+
+
+Cloud sky atmosphere:
+missing RSKY2 support.
+
+
+SmartAI adicional setting:
+Some maps have monster on long distances: AI sight calculation performance improvements
+We can create a setoff line of sight for monster in diferent distances:
+Off = game default
+Short: enable monster attack only if near the player - 2 meters?
+Medium: monster will attack around 10 meters?
+- question is what is the distance for maps to help calculate it better.
+
+
+
+Global illumination and Day and night conflict:
+moonlight at night:
+Sun/Moon in the sky:
+
+
+Episodes:
+authored episodes:
+episode atmosphere:
 
 
 https://doom.fandom.com/wiki/Thing_types

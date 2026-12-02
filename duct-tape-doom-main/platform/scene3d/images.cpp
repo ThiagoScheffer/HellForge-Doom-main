@@ -16,6 +16,7 @@
 #include "../adaptive_uac_art.h"
 #include <miniz.h>
 #include "dystopian_art.generated.h"
+#include "mars_planet.generated.h"
 
 namespace doom3d {
 // Keep all lazily loaded textures on the same recognition policy until the
@@ -47,6 +48,27 @@ void prepareDystopianArtwork() {
         // The procedural scenery remains usable under memory pressure.
     }
     fprintf(stderr,"Dystopian Ambient: architecture atlas unavailable, using procedural scenery.\n");
+}
+
+static bool marsArtworkAttempted=false;
+void prepareMarsArtwork() {
+    if(marsArtworkAttempted)return;
+    marsArtworkAttempted=true;
+    using namespace mars_planet_art;
+    try {
+        std::vector<unsigned char> pixels(bytes);
+        mz_ulong decoded=static_cast<mz_ulong>(pixels.size());
+        if(mz_uncompress(pixels.data(),&decoded,packed,static_cast<mz_ulong>(sizeof(packed)))!=MZ_OK||
+           decoded!=pixels.size()) {
+            fprintf(stderr,"Mars artwork: embedded texture could not be decompressed; using procedural fallback.\n");
+            return;
+        }
+        marsArtwork=gpuCreateTexture(GpuFormat::RGBA8,width,height,pixels.data(),width*4,levels);
+        if(!marsArtwork)
+            fprintf(stderr,"Mars artwork: GPU texture unavailable; using procedural fallback.\n");
+    } catch(const std::bad_alloc &) {
+        fprintf(stderr,"Mars artwork: insufficient memory; using procedural fallback.\n");
+    }
 }
 
 std::vector<unsigned> paletteLUTColors(const unsigned *palette) {
@@ -1763,5 +1785,6 @@ void imagesShutdown() {
     treeArtwork={};burningWoodBytes=0;
     skyDepthCache={};skyAtmosphereCache.clear();cloudTexture=nullptr;
     dystopianArtwork={};dystopianArtworkAttempted=false;
+    marsArtwork=nullptr;marsArtworkAttempted=false;
 }
 } // namespace doom3d

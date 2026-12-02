@@ -82,6 +82,7 @@ std::vector<TranslucentWorldBatch> translucentWorld;
 std::map<int,std::vector<Vertex>> transferredSkies;
 std::vector<Vertex> mistVertices,particleVertices,crestVertices,heatVertices,skyVertices,shaftVertices;
 GpuTextureRef seamTexture,contactTexture,cloudTexture,wallBakeTexture,flatLightTexture,causticTexture,causticPattern,shoreTexture;
+GpuTextureRef marsArtwork;
 GpuTextureRef wallDirectionTexture,flatDirectionTexture;
 float reflectionPlane=0;
 bool reflectionActive=false;

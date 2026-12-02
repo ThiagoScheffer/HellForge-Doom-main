@@ -12,6 +12,7 @@ layout(set=2,binding=2) uniform sampler2D skyCloudPattern;
 layout(set=2,binding=3) uniform sampler2D skyDepthArt;
 layout(set=2,binding=4) uniform sampler2D dystopianColorAtlas;
 layout(set=2,binding=5) uniform sampler2D dystopianEmissionAtlas;
+layout(set=2,binding=6) uniform sampler2D marsPlanet;
 layout(std140,set=3,binding=0) uniform Camera CAMERA_BLOCK c;
 layout(std140,set=3,binding=1) uniform Lights FLASH_BLOCK;
 layout(std140,set=3,binding=2) uniform Fog FOG_BLOCK;

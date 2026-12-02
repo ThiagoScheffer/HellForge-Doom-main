@@ -49,8 +49,9 @@ static void bindSkyImages(SDL_GPURenderPass *pass,const Image &art,SDL_GPUTextur
         return {dummyContact,nearestClamp};
     };
     const SDL_GPUTextureSamplerBinding images[]={{gpu(art.texture),linearRepeat},{paletteTexture,nearestClamp},
-        {gpu(cloudTexture),linearRepeat},{depth,linearRepeat},atlas(0),atlas(1)};
-    SDL_BindGPUFragmentSamplers(pass,0,images,6);
+        {gpu(cloudTexture),linearRepeat},{depth,linearRepeat},atlas(0),atlas(1),
+        {marsArtwork?gpu(marsArtwork):dummyContact,marsSampler?marsSampler:linearClamp}};
+    SDL_BindGPUFragmentSamplers(pass,0,images,7);
 }
 
 // The same sky fragments are reused with an emission-only uniform and the
