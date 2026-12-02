@@ -42,7 +42,7 @@ static bool solidSightResultsRequested(){
  return enabled;
 }
 static size_t solidRayCacheBudgetMiB(){
- if(solidMasterOff())return 64;
+ if(solidMasterOff()) return 128;
  // Conflicting explicit capacities resolve conservatively to the smallest.
  if(M_CheckParm((char*)"-solidraycache64"))return 64;
  if(M_CheckParm((char*)"-solidraycache128"))return 128;
