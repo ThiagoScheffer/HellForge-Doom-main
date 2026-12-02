@@ -1404,7 +1404,7 @@ boolean PTR_ShootTraverse(intercept_t *in)
     z = shootz + FixedMul(aimslope, FixedMul(frac, attackrange));
 
     // Bloodless species use the native non-blood impact effect. Preserve
-    // the hit callback for body motion and shot-carry, not biological art.
+    // the callback for body response and material-specific non-blood gore.
     if (in->d.thing->flags & MF_NOBLOOD)
         P_SpawnPuff(x, y, z);
     else if (P_SuppressSpeciesBlood(th))
@@ -1800,7 +1800,7 @@ boolean PIT_ChangeSector(mobj_t *thing)
     // crunch bodies to giblets
     if (thing->health <= 0)
     {
-        // A crushed Spectre/Lost Soul must not turn into a generic bloody pile.
+        // A crushed bloodless species must not turn into a generic bloody pile.
         if (P_SuppressSpeciesBlood(thing))
         {
             P_RemoveMobj(thing);

@@ -2,7 +2,7 @@
 // Part of world.frag, which declares the resources these read.
 // Caustic pattern rows per animation frame (see buildCaustics): 0 the plain
 // liquid flat, 1-4 caustics computed at 8, 24, 48 and 96 units above the
-// water, 5-6 the wave slope. Flags: 256 computed layers, 512 shapes grow
+// liquid, 5-6 the wave slope. Flags: 256 computed layers, 512 shapes grow
 // with distance, 2048 slope sway. Growing shapes give each layer its own
 // fixed size (2, 2.5, 3 and 4 units per texel; the plain flat 2) and blend
 // layers; scaling by the distance itself would shear the pattern, since
@@ -35,32 +35,33 @@ float causticPatternAt(vec2 coord,float distance,uint flags) {
     return mix(causticLayer(coord,1+l0,scales[l0],sway,flags),causticLayer(coord,2+l0,scales[l0+1],sway,flags),lf);
 }
 float causticSteps(float v) {return round(saturate(v*2.0-0.15)*4.0)/4.0;}
-// Walls: liquids sit in pits, so the light the water reflects plays on their
-// sides. The pattern follows the liquid flat's own animation, on the frame
+// Walls: liquids sit in pits, so light transmitted through the liquid plays
+// on their sides. The pattern follows the liquid flat's own animation, on the frame
 // its floor shows and crossfading the same way (texFilter.zw); only its
 // bright lines light up, over black. With computed layers it is the light
 // the flat's waves would actually gather, picked by how far the light has
-// traveled from the water: soft near it, sharp lines around 40 units, broader
+// traveled from the liquid: soft near it, sharp lines around 40 units, broader
 // above. Walls sample one cell toward their visible side and fade with
 // height above their floor. Ceilings (FEATURE_CEILING_CAUSTICS) take the pattern in map space,
 // so they mirror the floor below, and fade as their sector gets taller.
 // The ripples follow the light on the liquid's sector, not the wall's:
-// nothing below mid levels, full in bright rooms. Nukage, slime and lava glow
-// by themselves and keep a weak ripple. Dynamic lights reaching this point
+// nothing below mid levels, full in bright rooms. Nukage and lava glow by
+// themselves and keep a weak ripple. Opaque SLIME and BLOOD floors do not
+// seed the caustic map. Dynamic lights reaching this point
 // (the flashlight; with FEATURE_CAUSTICS_SHOTS also muzzle flashes and shots; static
-// lights only for the share the bake lacks) add their own: a flat surface mirrors the point below the
-// water, and where the ray toward that mirror image meets the water over a
-// liquid cell, the reflection lands here. It fades over its whole path, down
-// to the water and back up, faster than the direct light since the waves
+// lights only for the share the bake lacks) add their own: a flat surface
+// mirrors the point below the liquid, and where the ray toward that mirror
+// image meets the liquid over a liquid cell, the reflection lands here. It
+// fades over its whole path, down to the liquid and back up, faster than the direct light since the waves
 // spread it (the flashlight's long cone; short lights fade over their radius
-// anyway). FEATURE_CAUSTICS_ANGLE: water reflects more the flatter the light strikes
-// (Schlick's Fresnel), so aiming across a pool lights the walls and aiming
-// down barely does. The layer follows each light's distance from the water,
+// anyway). FEATURE_CAUSTICS_ANGLE: a liquid surface reflects more the flatter
+// the light strikes (Schlick's Fresnel), so aiming across a pool lights the walls and aiming
+// down barely does. The layer follows each light's distance from the liquid,
 // weighted by brightness. Light that passes through the liquid takes its
 // tint; what the surface reflects keeps the light's own color, so the
 // brightest lines also catch a little of it.
 // Sprites take the same light on their billboard (they face the eye), fading
-// with height above the water rather than above a sector floor.
+// with height above the liquid rather than above a sector floor.
 vec3 caustics(vec3 world,vec3 normal,uint sector,bool sprite) {
     uint flags=uint(c.flashlightTint.w);
     bool ceiling=normal.z<-0.5;

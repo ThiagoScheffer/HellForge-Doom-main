@@ -763,6 +763,7 @@ static void startLevel() {
     latchAdaptiveEmissive();
     oldThings.clear();oldHeights.clear();tickTime=0;
     resetWeaponPositions();
+    causticsShutdown(); // Release the previous level's map and reset lazy-build state.
     buildMap();
     // Anchor to the authored start in XY and the map datum in Z. These
     // stay fixed across camera movement, reflections and save reloads.
@@ -953,6 +954,9 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         diag=now;
     };
     FrameView view={};Uniforms &camera=view.camera;
+    // If caustics were disabled at map load, build them only when enabled.
+    // The edge-strip-only pattern remains available for glowing liquid edges.
+    if(worldPending)ensureCaustics();
     uint64_t prepareStart=profileStart();
     static unsigned profileSerial;
     if(profile.enabled) {profile.frame=I_Render3DFrameProfile{};profile.frame.serial=++profileSerial;pitch=0;}

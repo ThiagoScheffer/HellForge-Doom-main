@@ -685,14 +685,18 @@ void bloodHit(mobj_t *target,mobj_t *shooter,fixed_t fx,fixed_t fy,fixed_t fz,fi
         p_wp_vulnerabilities&&P_WeakpointActive();
     const bool sawCut=boostedSaw&&target->type==MT_SERGEANT;
     int visualDamage=boostedSaw?std::max(damage,35):damage;
+    // Revenants are bloodless but still use their material-specific bone gore.
+    // Capture that contact before the biological-effects early return; leave
+    // every other species on the original blood-scoped capture path.
+    const bool revenant=target&&target->type==MT_UNDEAD;
+    if(revenant)goreCapture(target,shooter,fx,fy,fz,fdx,fdy,slope);
     if(!P_BiologicalEffectsAllowed(target)) {
         shotThrough(target,fx,fy,fz,fdx,fdy,visualDamage);
         bodyHit(target,fx,fy,fz,fdx,fdy,visualDamage);
         return;
     }
     BloodSourceScope bloodSource(target);
-    // Before damage and state transition: preserve the actual sprite-space pellet hit.
-    goreCapture(target,shooter,fx,fy,fz,fdx,fdy,slope);
+    if(!revenant)goreCapture(target,shooter,fx,fy,fz,fdx,fdy,slope);
     shotThrough(target,fx,fy,fz,fdx,fdy,visualDamage);
     bodyHit(target,fx,fy,fz,fdx,fdy,visualDamage);
     float z=units(fz);

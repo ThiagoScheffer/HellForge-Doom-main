@@ -4,10 +4,11 @@
 #include "d_player.h"
 
 /* Species policy is independent of MF_SHADOW (also used by players).
- * Do not modify mobjinfo flags: old saves and DeHackEd definitions keep their
- * normal collision, damage, and state semantics. */
+ * Lost Souls, Spectres and Revenants have no biological blood. Do not modify
+ * mobjinfo flags: old saves and DeHackEd definitions keep their normal
+ * collision, damage, and state semantics. */
 static inline int P_BloodlessSpecies(int type) {
-    return type == MT_SKULL || type == MT_SHADOWS;
+    return type == MT_SKULL || type == MT_SHADOWS || type == MT_UNDEAD;
 }
 static inline int P_BiologicalEffectsAllowed(const mobj_t *actor) {
     return actor && !P_BloodlessSpecies(actor->type) && !(actor->flags & MF_NOBLOOD);

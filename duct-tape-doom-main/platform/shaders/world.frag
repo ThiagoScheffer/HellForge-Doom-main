@@ -28,8 +28,9 @@ layout(set=2,binding=6) uniform sampler3D paletteLUT;
 // and celestial bounce (bounce regions, RGB at quarter scale).
 layout(set=2,binding=7) uniform sampler2DArray wallBake;
 layout(set=2,binding=8) uniform sampler2DArray flatLight;
-// Caustics: map cells near liquids hold the liquid's tint and a proximity;
-// the pattern (R8, 64x64) comes from the level's main liquid flat.
+// Caustics: map cells near eligible liquids hold their tint and proximity;
+// the pattern (R8, 64x64) comes from the level's main eligible liquid flat.
+// Opaque SLIME and BLOOD floors do not seed the caustic map.
 layout(set=2,binding=9) uniform sampler2D causticMap;
 layout(set=2,binding=10) uniform sampler2D causticPattern;
 // Bake-only lights: where static light comes from (see encodeDirection in

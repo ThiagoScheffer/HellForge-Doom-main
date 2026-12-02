@@ -1,19 +1,20 @@
-/* Caustic and shoreline maps around liquids, built at level load. */
+/* Caustic and shoreline maps around liquids, prepared per level. */
 #include "internal.h"
 
 namespace doom3d {
-// Caustics on walls near liquids: map cells hold the liquid's sector (r, and
-// g's low 7 bits), whether it glows by itself (g's top bit: nukage, slime,
-// lava), its tint at full brightness in 3-3-2 bits (b) and a proximity (a),
-// so the shader can follow the light on the water as it changes. It spreads through open cells whose
-// floors sit near the liquid surface, so ledges and closed doors stop it;
-// void cells take their strongest neighbor for the walls on their boundary. The pattern
-// is every animation frame of the level's most common liquid flat, stacked,
+// Caustics on walls near eligible liquids: map cells hold the liquid's sector
+// (r, and g's low 7 bits), whether it glows by itself (g's top bit: toxic/hot
+// liquids such as nukage and lava), its tint at full brightness in 3-3-2 bits
+// (b) and a proximity (a), so the shader can follow the liquid's light as it
+// changes. It spreads through open cells whose floors sit near the liquid
+// surface, so ledges and closed doors stop it; void cells take their strongest
+// neighbor for the walls on their boundary. The pattern is every animation
+// frame of the level's most common eligible liquid flat, stacked,
 // keeping how far each texel (softened over its 3x3 neighbors, so lone bright
 // texels drop out) rises above the flat's mean brightness, so the ripples are
 // the WAD's own wave streaks and animate in step with the floor.
 // Each frame has causticLayers rows of 64x64: 0 that plain pattern; 1-4 real
-// caustics at causticHeights above the water, from reading the softened
+// caustics at causticHeights above the liquid, from reading the softened
 // brightness as wave height and bouncing overhead light off it (8x8 rays per
 // texel, splatted where they land; denser landing is brighter); 5-6 the wave
 // slope in x and y around 128. The wave strength comes from the flat's own
@@ -23,24 +24,78 @@ constexpr float causticRange=96,causticFocus=40;
 constexpr int causticLayers=7;
 constexpr float causticHeights[4]={8,24,48,96};
 std::vector<int> causticFrames;int causticSpeed=0;
+static bool causticsBuilt=false,causticsDeferred=false;
+
+static void appendEdgeStrip(std::vector<byte> &pattern,int &rows,const EdgeStrip *strip) {
+    if(!strip||strip->height<=0)return;
+    std::vector<byte> header(64,0);header[0]=(byte)strip->height;
+    const std::array<const std::vector<byte>*,4> parts={&header,&strip->index,&strip->paint,&strip->glow};
+    for(const auto *part:parts)pattern.insert(pattern.end(),part->begin(),part->end());
+    rows+=1+3*strip->height;
+    char name[9];R_TextureName(strip->texture,name);
+    fprintf(stderr,"3D liquid edges: %d rows from %s.\n",strip->height,name);
+}
+
+// The edge-strip shader shares this texture with caustics. When the expensive
+// caustic map is unavailable or disabled, retain a zeroed seven-layer header
+// so glowing liquid edges continue to render with their original row offsets.
+static void buildEdgeOnlyPattern(const EdgeStrip *strip) {
+    if(!strip||strip->height<=0)return;
+    std::vector<byte> pattern(4096*causticLayers,0);
+    int rows=64*causticLayers;
+    appendEdgeStrip(pattern,rows,strip);
+    causticPattern=gpuCreateTexture(GpuFormat::R8,64,rows,pattern.data(),64);
+    if(!causticPattern)I_Error((char*)"Could not allocate liquid edge pattern");
+}
+
 void buildCaustics() {
+    if(causticsBuilt&&!causticsDeferred)return;
     causticTexture=nullptr;causticPattern=nullptr;causticFrames.clear();causticSpeed=0;
+    causticsBuilt=true;causticsDeferred=false;
     uint64_t start=SDL_GetTicksNS();
+
+    // Count only transmissive/eligible liquid sectors. This cheap sector scan
+    // avoids map-sized allocations and the wave-pattern bake on maps containing
+    // only opaque SLIME/BLOOD, or when the user has disabled caustics.
+    std::map<int,int> flatUse;
+    for(int i=0;i<numsectors;++i)
+        if(sectorMist[i].causticSource&&sectors[i].floorpic!=skyflatnum)
+            ++flatUse[sectors[i].floorpic];
+    const EdgeStrip *strip=levelEdgeStrip();
+    if(flatUse.empty()||!settings.caustics) {
+        causticsDeferred=!flatUse.empty();
+        buildEdgeOnlyPattern(strip);
+        return;
+    }
+
+    const auto common=std::max_element(flatUse.begin(),flatUse.end(),
+        [](const auto &a,const auto &b){return a.second<b.second;});
+    const int pic=common->first,lump=firstflat+pic;
     size_t count=(size_t)mapWidth*mapHeight;
-    std::vector<float> distance(count,causticRange),height(count,0);
+    if(!count||seamCells.size()<count||sectorMist.empty()) {
+        buildEdgeOnlyPattern(strip);
+        return;
+    }
+    std::vector<float> distance(count,causticRange);
     std::vector<int> source(count,-1);
     using Entry=std::pair<float,size_t>;
     std::priority_queue<Entry,std::vector<Entry>,std::greater<Entry>> queue;
     for(size_t i=0;i<count;++i) {
         int s=seamCells[i].own;
-        if(s==noSector||!sectorMist[s].liquid||sectors[s].floorpic==skyflatnum)continue;
-        distance[i]=0;height[i]=units(sectors[s].floorheight);source[i]=s;queue.push({0.0f,i});
+        if(s==noSector||s<0||s>=numsectors||!sectorMist[s].causticSource||sectors[s].floorpic==skyflatnum)continue;
+        distance[i]=0;source[i]=s;queue.push({0.0f,i});
     }
-    if(queue.empty())return;
+    if(queue.empty()) {
+        buildEdgeOnlyPattern(strip);
+        return;
+    }
     size_t liquidCells=queue.size();
     while(!queue.empty()) {
         auto [d,i]=queue.top();queue.pop();
         if(d>distance[i])continue;
+        const int sourceSector=source[i];
+        if(sourceSector<0||sourceSector>=numsectors)continue;
+        const float sourceHeight=units(sectors[sourceSector].floorheight);
         int x=int(i%mapWidth),y=int(i/mapWidth);
         for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx) {
             int nx=x+dx,ny=y+dy;
@@ -48,10 +103,10 @@ void buildCaustics() {
             size_t n=(size_t)ny*mapWidth+nx;int s=seamCells[n].own;
             if(s==noSector)continue;
             float floor=units(sectors[s].floorheight);
-            if(floor>height[i]+32||floor<height[i]-64||units(sectors[s].ceilingheight)-floor<8)continue;
+            if(floor>sourceHeight+32||floor<sourceHeight-64||units(sectors[s].ceilingheight)-floor<8)continue;
             float next=d+mapCell*(dx&&dy?1.4142f:1.0f);
             if(next>=distance[n])continue;
-            distance[n]=next;height[n]=height[i];source[n]=source[i];queue.push({next,n});
+            distance[n]=next;source[n]=sourceSector;queue.push({next,n});
         }
     }
     std::vector<uint8_t> cells(count*4,0);
@@ -74,9 +129,6 @@ void buildCaustics() {
             if(seamCells[n].own!=noSector&&cells[4*n+3]>dilated[4*i+3])std::copy_n(&cells[4*n],4,&dilated[4*i]);
         }
     }
-    std::map<int,int> flatUse;
-    for(int i=0;i<numsectors;++i)if(sectorMist[i].liquid)++flatUse[sectors[i].floorpic];
-    int pic=std::max_element(flatUse.begin(),flatUse.end(),[](const auto &a,const auto &b){return a.second<b.second;})->first,lump=firstflat+pic;
     causticFrames={pic};int next=pic;causticSpeed=P_PicAnimationNext(false,pic,&next);
     while(causticSpeed>0&&next!=pic&&causticFrames.size()<32) {causticFrames.push_back(next);P_PicAnimationNext(false,next,&next);}
     size_t frames=causticFrames.size();
@@ -146,16 +198,9 @@ void buildCaustics() {
         }
     }
     // Below the frames: the level's glowing edge strip (liquid_edges.cpp), a
-    // row holding its height, then its palette index, paint and glow rows,
-    // fewer than one frame's rows so the shader still counts the frames.
+    // row holding its height, then its palette index, paint and glow rows.
     int rows=64*(int)(frames*causticLayers);
-    if(const EdgeStrip *strip=levelEdgeStrip()) {
-        std::vector<byte> header(64,0);header[0]=(byte)strip->height;
-        for(const std::vector<byte> *part:{(const std::vector<byte>*)&header,&strip->index,&strip->paint,&strip->glow})pattern.insert(pattern.end(),part->begin(),part->end());
-        rows+=1+3*strip->height;
-        char name[9];R_TextureName(strip->texture,name);
-        fprintf(stderr,"3D liquid edges: %d rows from %s.\n",strip->height,name);
-    }
+    appendEdgeStrip(pattern,rows,strip);
     causticTexture=gpuCreateTexture(GpuFormat::RGBA8,mapWidth,mapHeight,dilated.data(),mapWidth*4);
     causticPattern=gpuCreateTexture(GpuFormat::R8,64,rows,pattern.data(),64);
     if(!causticTexture||!causticPattern)I_Error((char*)"Could not allocate caustic maps");
@@ -257,5 +302,12 @@ void buildShore() {
     if(!shoreTexture)I_Error((char*)"Could not allocate the shore map");
     fprintf(stderr,"3D shorelines: %zu liquid edges.\n",edges);
 }
-void causticsShutdown() {causticTexture=nullptr;causticPattern=nullptr;shoreTexture=nullptr;shoreEdges.clear();shoreCells.clear();}
+void ensureCaustics() {
+    if(causticsDeferred&&settings.caustics)buildCaustics();
+}
+void causticsShutdown() {
+    causticTexture=nullptr;causticPattern=nullptr;causticFrames.clear();causticSpeed=0;
+    shoreTexture=nullptr;shoreEdges.clear();shoreCells.clear();
+    causticsBuilt=false;causticsDeferred=false;
+}
 } // namespace doom3d

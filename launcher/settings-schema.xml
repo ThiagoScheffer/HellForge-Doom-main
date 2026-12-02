@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="f287d58ece96d75135c8a289e4e7b72b9a816c1c6e62b99e0171d60d02de4ad0">
+<settings source="platform/settings_panel.cpp" source_sha256="b6d5fe207bc665c8ed7a98c4a1c084789080771ce73efee6658bb4baddd8dcb5">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />

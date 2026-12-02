@@ -24,7 +24,7 @@ It establishes the following working context:
 - Current build: 2026.11.15.6
 - Platform: Windows x64, C/C++/C#, SDL3, Vulkan.
 - Engine foundation: DERP renderer → Tuin-Doom-Enhanced → your independently modified HELLFORGE fork.
-- Existing extensions: sprite-based combat, monster weak points, survival AI, elemental damage, destruction, large-WAD compatibility, lighting caches, weapon systems, and additional HUD functionality.
+- Existing extensions: sprite-based combat, monster weak points, survival AI, elemental damage, destruction, large-WAD compatibility, lightning caches, weapon systems, and additional HUD functionality.
 - Compatibility priorities: classic DOOM/Boom WADs, save/load integrity, performance, and preserving established engine behavior.
 How we'll approach the work
 We'll separate the process into three stages:
@@ -98,7 +98,7 @@ I'll use the following engineering approach:
 These will be our standing priorities:
 
 1. **Preserve classic DOOM/Boom compatibility.** Avoid breaking existing WADs and established game mechanics.
-2. **Protect existing HELLFORGE features.** New functionality must coexist with destruction, lighting, sprite combat, survival AI, weapons and HUD systems.
+2. **Protect existing HELLFORGE features.** New functionality must coexist with destruction, lightning, sprite combat, survival AI, weapons and HUD systems.
 3. **Performance matters.** Avoid unnecessary allocations, repeated expensive calculations, unbounded caches and excessive per-tick processing.
 4. **Save/load integrity.** New persistent gameplay state must have a deliberate serialization strategy.
 5. **Rendering correctness.** Respect SDL3/Vulkan architecture, resource lifetimes, cache invalidation and shader dependencies.
@@ -459,7 +459,7 @@ skies are source of light also, but will cast only when player is near a openspa
 can we add items a small grounded shadow so it make it fit naturally to the enviroment light? avoiding it shadow to look weird orfloating?
 
 
-Worms need a lighting fit - current even on dark place they look lit.
+Worms need a lightning fit - current even on dark place they look lit.
 
 Logical lights only?
 
@@ -487,19 +487,19 @@ rw33_2 - eletric walltexture: add a emissive red soft blinking effect to the red
 optimization:
 whem monster respawn or ressurect - clean blood to free memory
 
-texture lighting emissive:
+texture lightning emissive:
 No testing,build or wasting tokens - direct work on applying the task.
 
 add small light emmisive on these textures:
-STEP04 - a small stairstep with a soft lighing spot
+STEP04 - a small stairstep with a soft lightning spot
 RW32_3 - small old computer console: yellow small dot lights,green led and 2 red led blinking.
 RW28_2,RW43_4 - add emissive green led to the 4 green pixel squares.
 DOOR3_4, DOOR3_5 - end door: add emissive strong red led on red pixels.
 RW21_5 - bookshelve with a soft lightstop on top near the books, add soft emissive light
 RW39_2 - security wall - add led emissive light to the yellow light pixels.
 RW37_3 - between both blue triangles there is small light spot yellow - add light emissive
-STEP09 - a small stairstep with a many soft lighing spot add emissive lighting
-RW46_3 - old computer screen need addd green text emmisive led lighing
+STEP09 - a small stairstep with a many soft lightning spot add emissive lightning
+RW46_3 - old computer screen need addd green text emmisive led lightning
 
 
 immerison liquid:
@@ -511,7 +511,7 @@ we alread have effect as shooting the liquid reaction splashes - now we can add 
 fluidplasma problems:
 COLORED HUD AMMO/type DISPLAY: should be same way as shotgun buckshot/slug place on hud. current wrong at midle screen.
 charging effect at end of plasmagun should use same fire effects as rocket Soft Glow
-Ion Discharge: should Interrupts eligible walking monsters 120 ticks - and it can spread across closest nearby monster that are touching eachother - Effect should use similar to the BGF9000 lighting bolt on lights that spread, monster with the ion discharge will have a shock eletric effect.
+Ion Discharge: should Interrupts eligible walking monsters 120 ticks - and it can spread across closest nearby monster that are touching eachother - Effect should use similar to the BGF9000 lightning bolt on lights that spread, monster with the ion discharge will have a shock eletric effect.
 
 Thermal Overcharge: Will spread super hot burns on all monstes that it pass, triggering fire effect - similar fire effect as the burning treee on Inferno - platform/pixel_surface_fx.h	fireVisual(), burningWoodTexel() - that will boil the monsters alive. 12 damage every 35 tics for up to 175 tics.
 
@@ -535,7 +535,7 @@ for monster decays corpseDecomposition: after a time a body becomes coreless and
 
 can we remove infinte tall code from doom? so we can pass over monsters ?
 
-Can we adapt custom level - lights textures to auto emissive lighting? based on the texture? example: a custom wad have a light on a window that game dont know, but it recognize it by name or some stable way so it can lit on and light the ambient.
+Can we adapt custom level - lights textures to auto emissive lightning? based on the texture? example: a custom wad have a light on a window that game dont know, but it recognize it by name or some stable way so it can lit on and light the ambient.
 
 
 
@@ -565,7 +565,7 @@ lostsoul: SKULA1 - when its is idle or only moving around make it drop fire and 
 
 
 Cloud sky atmosphere:
-missing RSKY2 support.
+missing RSKY2 support - we cannot get new skies visual without it add to be supported.
 
 
 SmartAI adicional setting:
@@ -578,14 +578,66 @@ Medium: monster will attack around 10 meters?
 
 
 
-Global illumination and Day and night conflict:
+------------------
+Global illumination and Day and night conflict and confusion:
+We need to reorganize the Settings panel
+
+Global Celestial Illumination:
+This should the be main control of all Stars,Planet,Sun,Moon light = outside illumination
+
+
+--- This setting panel need to be removed/renamed ----
+Episodes: determining what environment a map represents.
+
+authored episodes: selecting the sky, weather, particles and environmental mood.
+changes: this may not be needed anymore we check to remove it or disable.
+
+episode atmosphere: applying themed lightning and special interactions, particles to the environment.
+This should be a new function/option moved to AIR and Particles Settings, that controls this type of change particles.
+-----------------
+
+
+---
+Episodes should become Thunder/lightning:
+So we can organize all Thunder Effects and lightning  bolts in here.
+What should be inside Thunder/lightning:
+ThunderStorms
+Allow Trong lightning Flashes
+Visible lightning Bolts
+Layered Mountain lightning
+Environmental lightning illumination
+Hell tree lightning strikes : should be independent from Episode atmosphere enable
+Themed episode Lightning : should be independent from Episode atmosphere enable
+---
+
+
+
+
+
+
+Goal: need to validate this
+the current new system is confuse
+
+We do have: immersion sky environment
+
+
+
+
+
+
+
+
+
+
+Settings that need to be clearfied
 moonlight at night:
 Sun/Moon in the sky:
+Goal: moonlight at night - should not be the one that turn off sun and become night and moon.
+moonlight at night: should only enable Moon like source at night - similiar to how Mars planet is working - to simulate a nice bright moon at night time.
+Sun/Moon in the sky: This setting should be the main Global light source for skies - If turned off and the Illumination model is PhysicalEnvironment -> this means that all light from sky will be off, turning outside spaces dark.
+------------------
 
 
-Episodes:
-authored episodes:
-episode atmosphere:
 
 
 https://doom.fandom.com/wiki/Thing_types

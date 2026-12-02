@@ -176,10 +176,16 @@ static void classifySectorMist() {
         }
         mist.pit=hasNeighbor&&lowestNeighbor-units(sector.floorheight)>=24;
         int lump=firstflat+sector.floorpic;
+        char flatName[9];memcpy(flatName,lumpinfo[lump].name,8);flatName[8]=0;
         game_liquid liquid=liquidFlat(sector.floorpic);
         mist.liquid=liquid!=GAME_LIQUID_NONE;
-        // Only water mirrors the room: nukage, slime, blood and lava are too
-        // murky for the toned-down reflection to read as more than a smudge.
+        // Caustics are transmitted light, not surface reflections. Opaque
+        // slime and blood flats cannot produce them; leave every other liquid
+        // (including nukage and lava) eligible. This policy is independent of
+        // water-only room reflections and the shoreline material effects.
+        mist.causticSource=mist.liquid&&liquidLook(sector.floorpic)!=LIQUID_LOOK_BLOOD&&
+                           std::strncmp(flatName,"SLIME",5)!=0;
+        // Only water mirrors the room: thick liquids remain non-reflective.
         mist.reflective=liquid==GAME_LIQUID_WATER;
         // Every liquid but water is thick: heavy splashes, bubbles, and a
         // collar of goo around things standing in it.
@@ -191,7 +197,6 @@ static void classifySectorMist() {
             for(int pixel=0;pixel<4096;++pixel)for(int c=0;c<3;++c)
                 mist.color[c]+=palette[flat[pixel]*3+c]/(4096.0f*255.0f);
         } else if(mist.toxic) mist.color={0.18f,0.30f,0.12f};
-        char flatName[9];memcpy(flatName,lumpinfo[lump].name,8);flatName[8]=0;
         bool lava=Game_HotFlat(flatName);
         if((lava||mist.toxic)&&W_LumpLength(lump)>=4096) {
             const byte *flat=(const byte*)W_CacheLumpNum(lump,PU_CACHE);
