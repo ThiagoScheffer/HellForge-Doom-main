@@ -156,6 +156,9 @@ SkyScenerySamples sampleSkyScenery(bool visible,float angle,float rise,vec2 axis
                                    float v,ivec2 size,bool filtered) {
     SkyShellSample empty=SkyShellSample(vec3(0.0),0.0,0.0,uv,0.0);
     SkyScenerySamples scenery=SkyScenerySamples(empty,empty,SkyLayerSample(vec3(0.0),0.0));
+    // A resolved Dystopian profile owns scenery in every sky pass. Do not
+    // sample legacy mountain, city or terrain silhouettes behind its districts.
+    if(dystopian.x>0.0&&c.effects.z==0.0)return scenery;
     bool farVisible=sceneryProjection.x>0.0&&v>=sceneryProjection.y-.032;
     if(!visible&&!farVisible)return scenery;
     vec3 delta=skyDepthEye(c.eye.xyz,depthOrigin.xyz,min(depthShells.x,depthShells.y));
@@ -271,18 +274,18 @@ void main() {
     bool deep=deepSkyEnabled>0.0;
     bool deepCity=deep&&cloudProfile==SKY_ART_BURNING_CITY;
     bool useAtmosphere=atmosphereZenith.w>0.0;
-    // Reuse the authored atmosphere above the city and give the atlas
-    // ownership of the city silhouettes where that atmosphere is available.
-    bool atlasCity=dystopianPass.y>.5&&deepCity&&useAtmosphere&&c.effects.z==0.0;
+    // Independent scenery mode: keep existing sky/atmosphere and weather,
+    // but do not blend the original WAD's inseparable painted scenery.
+    bool separateScenery=dystopian.x>0.0&&c.effects.z==0.0;
     bool deepStorm=useAtmosphere||(deep&&cloudProfile==SKY_ART_BROWN_CLOUDS);
     bool depthScene=depthShells.x>0.0;
-    bool composedScenery=sceneryProjection.x>0.0&&!atlasCity;
+    bool composedScenery=sceneryProjection.x>0.0&&!separateScenery;
     bool mountains=sceneryProjection.z==1.0;
     // Keep the cutoff outside the maximum vertical shift and filter reach.
-    bool depthBand=depthScene&&!atlasCity&&v>=depthOrigin.w-.09;
+    bool depthBand=depthScene&&!separateScenery&&v>=depthOrigin.w-.09;
     SkyScenerySamples scenery=sampleSkyScenery(depthBand,angle,rise,ray.xy/horizontal,uv,v,ivec2(size),filtered);
     SkyShellSample middle=scenery.middle,near=scenery.near;
-    bool paintedScenery=useAtmosphere&&!composedScenery&&!atlasCity&&sceneryProjection.w>0.0;
+    bool paintedScenery=useAtmosphere&&!composedScenery&&!separateScenery&&sceneryProjection.w>0.0;
     vec4 painting=vec4(0.0);
     if(paintedScenery&&v>=sceneryProjection.y&&v<1.22) {
         painting=skySceneryBackdrop(uv,ivec2(size));
@@ -301,15 +304,27 @@ void main() {
     if(useAtmosphere) {
         color=vec4(skyAtmosphereBase(ray),1.0);
         low=atmosphereHorizon.rgb;
-        if(atmosphereProjection.w>0.0&&!obscured) {
+        if(atmosphereProjection.w>0.0&&!obscured&&!separateScenery) {
             // The original painting contributes its stationary palette and
             // shapes where the cylinder has art. The cloud layers extend
             // from the horizon through the zenith on their own projections.
             float paint=atmosphereProjection.w*smoothstep(.015,.32,v)*
                         (1.0-smoothstep(.90,1.12,v))*(1.0-painting.a);
-            if(atlasCity)paint*=1.0-smoothstep(.25,.48,v);
             if(paint>.001)color.rgb=mix(color.rgb,paintedSky(uv,size,filtered).rgb,paint);
         }
+        cloudArt=color.rgb;
+    } else if(separateScenery) {
+        // A manual profile may be applied to a sky without a validated
+        // atmosphere/mask. Use the upper WAD palette, never reinsert the
+        // inseparable mountain/city painting. Existing cloud and weather
+        // branches still run below. A custom painted sky cannot be separated
+        // exactly without a validated mask; this is the conservative fallback.
+        vec3 upper=vec3(0.0);
+        for(int i=0;i<8;++i)
+            upper+=indexed(image,palette,vec2((float(i)+.5)*size.x/8.0,size.y*.04),false,true).rgb;
+        upper/=8.0;
+        low=mix(upper,dystopianPalette(int(dystopian.x)).air,.42);
+        color=vec4(mix(low,upper,smoothstep(-.08,.86,ray.z)),1.0);
         cloudArt=color.rgb;
     } else {
         if(depthScene) {
@@ -469,7 +484,7 @@ void main() {
         color.rgb=atmosphericCloudDecks(ray,angle/6.2831853,color.rgb,cloudArt,cloudProfile,
                                         key,eclipseCenter,stormLight,deep,cloudData,cloudCover);
     } else if(hfMode>=2 && hfMode<=5 && foregroundMask<1.0) {
-        if(depthMode==0.0)color.rgb=hellforgeDistantHorizon(ray,color.rgb,low,hfMode);
+        if(depthMode==0.0&&!separateScenery)color.rgb=hellforgeDistantHorizon(ray,color.rgb,low,hfMode);
         if(hfMode!=5&&depthMode!=3.0)color.rgb=hellforgeCloudDecks(ray,color.rgb,low,hfMode,cloudCover);
         // E1 Starport: existing clouds become slightly heavier at sundown.
         // No new layers or extra texture lookups are required.
@@ -515,7 +530,7 @@ void main() {
             (optical.w*gaps)*skyEmissionGain();
     }
     // Resolve the shells back to front, over the existing smoke and celestial layers.
-    if(composedScenery||(fireHeader.x>0.0&&!depthScene)) {
+    if(composedScenery||(!separateScenery&&fireHeader.x>0.0&&!depthScene)) {
 #if defined(SKY_COMPOSITION_DEBUG) && SKY_COMPOSITION_DEBUG != 5
         if(SKY_COMPOSITION_DEBUG==2)color.rgb=vec3(foregroundMask);
         if(SKY_COMPOSITION_DEBUG==3)color.rgb=vec3(near.coverage,middle.coverage,scenery.far.alpha);
@@ -571,7 +586,8 @@ void main() {
     vec3 independentArchitectureLight=vec3(0.0);
     if(dystopian.x>0.0&&c.effects.z==0.0) {
         DystopianSample architecture=dystopianScene(ray,angle,rise,dystopianFootprint);
-        color.rgb=dystopianBackdrop(color.rgb,rise)*(1.0-architecture.coverage)+architecture.color;
+        // The original sky grade is left intact; only background scenery is replaced.
+        color.rgb=color.rgb*(1.0-architecture.coverage)+architecture.color;
         if(dystopianPass.y>.5)independentArchitectureLight=architecture.emission;
         else color.rgb+=architecture.emission;
     }

@@ -144,3 +144,106 @@ DystopianSample artArchitecture(vec2 direction,int layer,int profile,DystopianPa
     }
     return DystopianSample(color,emission,coverage);
 }
+
+// Phobos pilot. Cylindrical angular sectors retain world-stable identity,
+// but artwork is projected onto rigid vertical tangent planes, not bent over a
+// cylinder. Each district shares a level deck and its own real plane basis.
+// Constant one district candidate per ring; every tile contains many assets.
+DystopianSample phobosDistrict(vec2 direction,vec3 ray,vec3 eye,float radius,
+    int layer,DystopianPalette pal,float footprint,float haze) {
+    DystopianSample empty=DystopianSample(vec3(0),vec3(0),0.0);
+    int count=layer==0?10:layer==1?6:4;
+    float cell=skyTurns/float(count);
+    uint index=uint(floor(fract(-direction.x/skyTurns)*float(count)));
+    uint ring=dystopianHash(uint(dystopianOptions.w)+uint(layer)*131u+809u*2u);
+    float center=-(float(index)+.5)*cell;
+    vec2 normal=vec2(cos(center),sin(center));
+    vec2 tangent=vec2(normal.y,-normal.x);
+    float denom=dot(ray.xy,normal);
+    if(denom<=.001)return empty;
+    float travel=(radius-dot(eye.xy,normal))/denom;
+    if(travel<=0.0)return empty;
+    vec3 hit=(eye+ray*travel)/radius;
+    float halfSpan=tan(.5*cell);
+    float tx=dot(hit.xy,tangent);
+    // The cylindrical hit identifies a nearby facet. With a displaced eye,
+    // its plane can be just outside the segment; resolve the adjacent facet
+    // once, without evaluating any additional artwork candidate.
+    if(abs(tx)>halfSpan) {
+        index=uint((int(index)+(tx>0.0?1:-1)+count)%count);
+        center=-(float(index)+.5)*cell;
+        normal=vec2(cos(center),sin(center));
+        tangent=vec2(normal.y,-normal.x);
+        denom=dot(ray.xy,normal);
+        if(denom<=.001)return empty;
+        travel=(radius-dot(eye.xy,normal))/denom;
+        if(travel<=0.0)return empty;
+        hit=(eye+ray*travel)/radius;
+        tx=dot(hit.xy,tangent);
+    }
+    uint key=dystopianHash(ring+index*4099u);
+    // Alternate complementary pairs, with a stable random choice within a pair.
+    // Counts are even so adjacent sectors, including the seam, cannot clone.
+    int id=int((index+ring+uint(layer))%2u)*2+int(dystopianRand(key,2u)*2.0);
+    // Stable foundation elevations. The farther rings are higher in the
+    // view, but every structure within a district is on the same datum.
+    float ground=layer==0?-.025:layer==1?-.100:-.185;
+    float transmission=artTransmission(layer,pal,haze);
+    bool visible=dystopianPass.x<.5;
+    // Terrain behind the buildings, not an opaque black band in front.
+    // The top is a level terrace. Restrained mineral strata use profile colour.
+    float aa=max(.001,footprint*travel/radius);
+    float depth=ground-hit.z;
+    float land=smoothstep(-aa,aa,depth)*smoothstep(-.94,-.65,hit.z);
+    vec3 terrain=vec3(0);
+    if(visible&&land>0.0) {
+        float rock=sin(direction.x*46.0+floor(depth*48.0)*1.7);
+        float stratum=cos(direction.x*21.0+depth*95.0);
+        float rockVariation=.85+.14*step(.1,rock)+.09*step(.35,stratum);
+        float rim=exp(-max(0.0,depth)*52.0);
+        vec3 soil=vec3(.165,.105,.067)*rockVariation+vec3(.044,.024,.012)*rim;
+        terrain=mix(pal.air,soil,transmission)*land;
+    }
+    DystopianSample base=DystopianSample(terrain,vec3(0),land);
+    // Width changes only with density, never with terrain slope. Leave a
+    // conservative gutter so bounded eye motion cannot clip visible geometry
+    // at the sector boundary. All assets retain their native aspect ratio.
+    float fill=mix(.84,.96,clamp(dystopian.z*.5,0.0,1.0));
+    float width=2.0*halfSpan*fill;
+    vec4 rect=phobosRects[id];
+    float height=width*rect.w/rect.z;
+    vec2 uv=vec2(tx/width+.5,240.0/256.0-(hit.z-ground)/height);
+    if(any(lessThan(uv,vec2(0)))||any(greaterThan(uv,vec2(1))))return base;
+    float px=footprint*rect.z/width*max(1.0,travel/radius)/max(.55,denom);
+    float lod=clamp(log2(max(1.0,px)),0.0,artMaxLod);
+    vec2 at=(rect.xy+uv*rect.zw)/artAtlasSize;
+    vec4 surface=textureLod(dystopianColorAtlas,at,lod);
+    vec3 color=vec3(0),emission=vec3(0);
+    if(visible) {
+        vec3 tint=vec3(1.04,.94,.83);
+        float exposure=layer==0?.78:layer==1?.94:1.10;
+        color=surface.rgb*tint*exposure*transmission+pal.air*(1.0-transmission)*surface.a;
+    }
+    bool lit=dystopianOptions.x>.5&&dystopian.w!=3.0;
+    if(lit&&surface.a>0.0) {
+        vec4 mask=textureLod(dystopianEmissionAtlas,at,lod);
+        uint floorId=uint(clamp(floor(uv.y*28.0),0.0,27.0));
+        uint wing=uint(clamp(floor(uv.x*12.0),0.0,11.0));
+        uint circuitKey=dystopianHash(key+floorId*37u+wing*173u);
+        float powered=dystopian.w==0.0?.94:dystopian.w==1.0?.38:.035;
+        float circuit=step(dystopianRand(circuitKey,7u),powered);
+        float time=dystopianOptions.z>.5?c.fog.w:0.0;
+        if(dystopianOptions.z>.5&&dystopianRand(circuitKey,9u)<.13)
+            circuit*=mix(.28,1.0,smoothstep(.015,.075,fract(time*.051+dystopianRand(circuitKey,10u))));
+        float service=dystopian.w==0.0?1.05:dystopian.w==1.0?.77:.57;
+        float beacon=dystopianOptions.z>.5?mix(.11,1.0,smoothstep(.59,.71,fract(time*.38+dystopianRand(key+wing,11u)))):1.0;
+        emission=(pal.warm*(mask.r*circuit*.78+mask.b*service*.97)+
+            pal.cool*mask.g*circuit*.62+vec3(1,.075,.026)*mask.a*beacon)*transmission;
+        // A small filtered source-local halo on the surface; never fed to bloom.
+        if(visible&&haze>0.0) {
+            vec4 soft=textureLod(dystopianEmissionAtlas,at,artMaxLod);
+            color+=pal.warm*(soft.r*circuit+soft.b*service)*min(haze,.9)*.12*surface.a;
+        }
+    }
+    return dystopianOver(base,DystopianSample(color,emission,surface.a));
+}

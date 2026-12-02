@@ -234,29 +234,6 @@ DystopianSample dystopianGround(vec2 direction,int layer,int profile,DystopianPa
     vec3 ground=mix(pal.air,pal.wall*.60,exp(-tau));
     return DystopianSample(ground*coverage,vec3(0.0),coverage);
 }
-// Cinematic horizon grade. Keep the upper sky, celestial objects and original
-// weather path; this is an optional presentation tint, not new world lighting.
-vec3 dystopianBackdrop(vec3 original,float rise) {
-    DystopianPalette pal=dystopianPalette(int(dystopian.x));
-    float band=(1.0-smoothstep(.22,.95,rise))*smoothstep(-.78,-.35,rise);
-    float fogGrade=dystopianOptions.y>.5&&c.materials.z>0.0?.66:.28;
-    if(dystopian.x==6.0)fogGrade=.42;
-    if(dystopianPass.y>.5) {
-        float luma=dot(original,vec3(.299,.587,.114));
-        if(dystopian.x==6.0) {
-            // Cool the base sky across the view while preserving highlights
-            // from the established celestial pass.
-            float bright=smoothstep(.32,.86,luma);
-            vec3 midnight=vec3(.009,.013,.020)+original*mix(vec3(.08,.13,.20),vec3(1),bright);
-            return mix(original,midnight,mix(.85,.96,band));
-        }
-        float fog=dystopianOptions.y>.5&&c.materials.z>0.0?.84:.54;
-        vec3 grade=pal.air*(.31+.65*luma)+pal.wall*.21;
-        return mix(original,grade,band*fog);
-    }
-    vec3 grade=mix(pal.wall,pal.air,.48)*(.60+.40*clamp(dot(original,vec3(.299,.587,.114)),0.0,1.0));
-    return mix(original,grade,band*fogGrade);
-}
 DystopianSample dystopianScene(vec3 ray,float angle,float rise,float footprint) {
     DystopianSample result=DystopianSample(vec3(0.0),vec3(0.0),0.0);
     if(ray.z>.78||ray.z<-.65)return result;
@@ -274,9 +251,11 @@ DystopianSample dystopianScene(vec3 ray,float angle,float rise,float footprint) 
         if((quality==1&&layer!=1)||(quality==2&&layer==2))continue;
         float radius=layer==0?36000.0:layer==1?12000.0:3600.0;
         vec2 direction=skyShellDirection(angle,rise,eyeBasis,radius);
-        if(atlas) {
-            result=dystopianOver(result,artArchitecture(direction,layer,profile,pal,footprint,haze,phase));
+        if(atlas&&profile==2) {
+            result=dystopianOver(result,phobosDistrict(direction,ray,eye,radius,layer,pal,footprint,haze));
+        } else if(atlas) {
             result=dystopianOver(result,artTerrain(direction,layer,profile,pal,footprint,haze,phase));
+            result=dystopianOver(result,artArchitecture(direction,layer,profile,pal,footprint,haze,phase));
         } else {
             result=dystopianOver(result,dystopianGround(direction,layer,profile,pal,footprint,haze));
             result=dystopianOver(result,dystopianLayer(direction,layer,profile,pal,footprint,eyeBasis,haze));
