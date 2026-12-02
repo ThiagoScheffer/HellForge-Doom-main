@@ -539,7 +539,14 @@ Can we adapt custom level - lights textures to auto emissive lighting? based on 
 
 
 
+performance improvements:
 
+slime pool: should not emmit caustic reflections on walls - Because mud is completely opaque and packed with dirt, silt, and clay, light cannot pass through it to bend and create caustic patterns underneath.
+blood pool: should not emmit caustic reflections on walls - Because blood is heavily pigmented and mostly opaque, very little light passes through it to form true caustics
+
+revenants should not spread blood or bleeding, should spread dust or bones fragments - they are made of bone with a metal chest?
+
+decoration lambs - shot destroy , but not explosives
 
 
 
