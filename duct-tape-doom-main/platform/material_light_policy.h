@@ -111,21 +111,29 @@ inline bool canEmit(float weight, float radius) {
 // Inferred fixtures only. Sector peak is authored evidence, not a binary
 // on/off test. Retained native ambient limits redundant light, while existing
 // fixture output and live sector flicker still control powered output.
-inline float adaptiveRadius(doom_adaptive_kind kind) {
+inline float adaptiveRadius(doom_adaptive_kind kind, bool ceiling = false) {
     switch (kind) {
     case DOOM_ADAPTIVE_DISPLAY: return 64.f;
-    case DOOM_ADAPTIVE_WINDOW: return 128.f;
-    case DOOM_ADAPTIVE_FIXTURE: return 160.f;
+    case DOOM_ADAPTIVE_DOOR: return 48.f;
+    // Ceiling fixtures need to reach the floor of a normal-height room.
+    // Keep the tighter floor-fixture cap and the standard 256-unit flat range.
+    case DOOM_ADAPTIVE_FLAT: return ceiling ? 256.f : 128.f;
+    case DOOM_ADAPTIVE_WINDOW: return 192.f;
+    case DOOM_ADAPTIVE_FIXTURE: return 224.f;
     default: return 0.f;
     }
 }
 inline float adaptiveStrength(doom_adaptive_kind kind, float emissionCoverage,
-                              int sectorPeak, int model, float crowd, float placementCoverage) {
+                              int sectorPeak, int model, float crowd, float placementCoverage, bool ceiling = false) {
     if (!std::isfinite(emissionCoverage)||!std::isfinite(crowd)||!std::isfinite(placementCoverage)) return 0.f;
-    const float cap=kind==DOOM_ADAPTIVE_DISPLAY?.12f:kind==DOOM_ADAPTIVE_WINDOW?.35f:
-        kind==DOOM_ADAPTIVE_FIXTURE?.45f:0.f;
+    const float cap=kind==DOOM_ADAPTIVE_DISPLAY?.12f:kind==DOOM_ADAPTIVE_WINDOW?.65f:
+        kind==DOOM_ADAPTIVE_FIXTURE?.90f:kind==DOOM_ADAPTIVE_FLAT?(ceiling?.65f:.45f):
+        kind==DOOM_ADAPTIVE_DOOR?.12f:0.f;
     const float ambient=std::clamp(sectorPeak/255.f,0.f,1.f)*doom_lighting_model::ambientRetention(model);
-    const float weight=std::clamp(emissionCoverage*4.f,0.f,1.f);
+    // Architectural lights need enough energy to survive the existing bake
+    // falloff and quantization. Keep small electronic displays unchanged.
+    const float coverageGain=(kind==DOOM_ADAPTIVE_DISPLAY||kind==DOOM_ADAPTIVE_DOOR)?4.f:8.f;
+    const float weight=std::clamp(emissionCoverage*coverageGain,0.f,1.f);
     return cap*weight*(1.f-.5f*ambient)*doom_lighting_model::fixtureOutput(sectorPeak,model)*
         std::clamp(crowd,0.f,1.f)*std::clamp(placementCoverage,0.f,1.f);
 }

@@ -72,7 +72,7 @@ static inline int doom_emissive_kind(const char *name, int flat)
    WAD names are uppercase, at most eight characters. Unknown numeric flats
    and ambiguous window/metal artwork are deliberately not inferred. */
 enum doom_adaptive_kind { DOOM_ADAPTIVE_NONE, DOOM_ADAPTIVE_FIXTURE,
-    DOOM_ADAPTIVE_WINDOW, DOOM_ADAPTIVE_DISPLAY };
+    DOOM_ADAPTIVE_WINDOW, DOOM_ADAPTIVE_DISPLAY, DOOM_ADAPTIVE_FLAT, DOOM_ADAPTIVE_DOOR };
 static inline enum doom_adaptive_kind doom_adaptive_emissive_kind(const char *name)
 {
     if (!name || !*name || strstr(name,"OFF") || strstr(name,"DARK") ||
@@ -99,7 +99,7 @@ static inline enum doom_adaptive_kind doom_adaptive_emissive_kind(const char *na
 }
 static inline int doom_adaptive_pixel_rule(enum doom_adaptive_kind kind)
 {
-    return kind==DOOM_ADAPTIVE_DISPLAY?DOOM_EMISSIVE_PANEL:
+    return (kind==DOOM_ADAPTIVE_DISPLAY||kind==DOOM_ADAPTIVE_DOOR)?DOOM_EMISSIVE_PANEL:
         kind==DOOM_ADAPTIVE_NONE?DOOM_EMISSIVE_NONE:DOOM_EMISSIVE_LAMP;
 }
 /* Machinery that throws electric sparks when shot, glowing or not: computer

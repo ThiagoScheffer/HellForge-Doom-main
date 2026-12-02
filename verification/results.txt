@@ -1,0 +1,7 @@
+008F height 128: 0.004927 -> 0.346543 (quantized 0.34375)
+008F height 136: 0.000000 -> 0.316875 (quantized 0.31250)
+008F height 192: 0.000000 -> 0.122193 (quantized 0.12500)
+008F height 224: 0.000000 -> 0.041582 (quantized 0.03125)
+PASS: four actual indexed masks, ceiling-only policy, floor reach, quantization, lateral reach, wall occlusion, bounded merge radius, unchanged other kinds
+surface_lights.cpp syntax check PASS (minimal SDL3/miniz declarations)
+Patch application and new file hashes PASS

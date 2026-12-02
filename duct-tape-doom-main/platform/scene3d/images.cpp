@@ -13,6 +13,7 @@
 #include "../monster_skin_regions.h"
 #include "../corpse_decomposition.h"
 #include "../wall_immersion_regions.h"
+#include "../adaptive_uac_art.h"
 #include <miniz.h>
 #include "dystopian_art.generated.h"
 
@@ -486,9 +487,10 @@ static void buildArtworkEmission(int texture,const char *name,Image &image,
         const std::vector<byte> &mask,const byte *pixels,float legacyWeight) {
     using namespace doom_material_light;
     using doom_wall_immersion::LightCast;
+    const bool adaptiveDoor=image.adaptiveEmission==DOOM_ADAPTIVE_DOOR;
     if(image.explicitEmissionHash||image.switchIndicator||
         !strncmp(name,"DOORBLU",7)||!strncmp(name,"DOORRED",7)||!strncmp(name,"DOORYEL",7)||
-        strstr(name,"OFF")||patches.empty()||owners.size()!=mask.size()||mask.size()>1024*1024)return;
+        strstr(name,"OFF")||(!adaptiveDoor&&(patches.empty()||owners.size()!=mask.size()))||mask.size()>1024*1024)return;
     const int rule=Game_GlowKind(name,false);
     if(rule==DOOM_EMISSIVE_GLASS||rule==DOOM_EMISSIVE_LAVA||rule==DOOM_EMISSIVE_MAGMA||rule==DOOM_EMISSIVE_SLIME)return;
     auto paintedKind=[](const doom_wall_immersion::PaintedLight &light) {
@@ -508,7 +510,7 @@ static void buildArtworkEmission(int texture,const char *name,Image &image,
         default: return Kind::None;
         }
     };
-    bool candidate=false;
+    bool candidate=adaptiveDoor;
     for(const auto &p:patches) {
         const auto &a=*p.art;
         candidate|=a.effect==Effect::SignalLED||a.effect==Effect::RedLED||a.effect==Effect::GreenLED||a.effect==Effect::Fluorescent;
@@ -545,6 +547,15 @@ static void buildArtworkEmission(int texture,const char *name,Image &image,
         r.weight=legacy>0?legacy:regionWeight(kind,r.full.weight,w,h);
         data.regions.push_back(std::move(r));
     };
+    if(adaptiveDoor) {
+        // Keep both white lamps and both coloured strip banks independent.
+        // Use the existing compact, live artwork indicator profiles so
+        // lights follow moving doors and never average white and key colours.
+        add({16,35,30,37},Kind::MiniIndicator,-1);
+        add({98,35,112,37},Kind::MiniIndicator,-1);
+        add({0,77,64,96},Kind::ArtworkIndicator,-1);
+        add({64,77,128,96},Kind::ArtworkIndicator,-1);
+    }
     auto addStrip=[&](Rect bounds,Kind kind,int part) {
         // A long horizontal strip uses two or three independently positioned
         // samples. Short strips keep one. No synthetic light across gaps.
@@ -813,7 +824,8 @@ static std::vector<byte> emissionMask(const char *name,bool flat,int w,int h,con
     // switches and known liquid/ice flats, even when they contain no emission.
     if(adaptiveEmissiveActive && kind==DOOM_EMISSIVE_NONE && !explicitHash && !off &&
        (!patches||patches->empty()) && (!flat||(!Game_IceFlat(name)&&Game_LiquidFlat(name)==GAME_LIQUID_NONE))) {
-        const auto candidate=doom_adaptive_emissive_kind(name);
+        adaptive=doom_adaptive_uac::mask(name,flat,w,h,pixels,mask.data());
+        const auto candidate=adaptive==DOOM_ADAPTIVE_NONE?doom_adaptive_emissive_kind(name):DOOM_ADAPTIVE_NONE;
         if(candidate!=DOOM_ADAPTIVE_NONE) {
             const int rule=doom_adaptive_pixel_rule(candidate);
             for(size_t i=0;i<mask.size();++i)

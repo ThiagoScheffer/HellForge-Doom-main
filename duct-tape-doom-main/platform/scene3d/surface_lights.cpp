@@ -411,9 +411,10 @@ static void surfaceLight(const SurfaceLightKey &key,int sector,float x,float y,f
         // Never inherit the legacy minimum emission weight for tiny inferred
         // indicators. The same bounded nominal power feeds live and baked lights.
         const int peak=sector>=0&&sector<numsectors?lampRanges[sector].peak:255;
+        const bool ceiling=key[0]==0&&key[2]==1;
         light.strength=doom_material_light::adaptiveStrength(image.adaptiveEmission,
-            image.emissionCoverage,peak,effectiveLightingModel(settings),crowd,coverage);
-        light.radius=std::min(radius,doom_material_light::adaptiveRadius(image.adaptiveEmission));
+            image.emissionCoverage,peak,effectiveLightingModel(settings),crowd,coverage,ceiling);
+        light.radius=std::min(radius,doom_material_light::adaptiveRadius(image.adaptiveEmission,ceiling));
         light.radiusLimit=light.radius;
         light.extent=std::min(light.extent,light.radius);
         if(!doom_material_light::canEmit(light.strength,light.radius))return;
@@ -853,7 +854,13 @@ static const std::vector<WallPointSample> &clippedWallPoints(size_t key,int text
     const int w=image.width,h=image.height,stepU=std::max(1,64/w),stepV=std::max(1,64/h);
     const bool single=lastU<firstU||lastV<firstV;
     if(single) {lastU=firstU;lastV=firstV;}
-    const double fullWeight=image.emissionCoverage*w*h*255.0*stepU*stepV;
+    // A complete narrow inferred fixture is one emitter, even when the
+    // repeat grouping could hold several. Keep the existing grouped sample
+    // count and cap; actual clipped luminous texels still determine coverage.
+    const bool adaptiveArchitecture=image.adaptiveEmission==DOOM_ADAPTIVE_FIXTURE||
+        image.adaptiveEmission==DOOM_ADAPTIVE_WINDOW;
+    const double fullWeight=image.emissionCoverage*w*h*255.0*
+        (adaptiveArchitecture?1:stepU*stepV);
     size_t budget=256*1024;
     for(int u=firstU;u<=lastU;u+=stepU)for(int v=firstV;v<=lastV;v+=stepV) {
         const float a=u==firstU?left:float(u*w),b=u+stepU>lastU?right:float((u+stepU)*w);
@@ -964,6 +971,14 @@ static bool artworkWallLights(const line_t &line,int side,int span,const Image &
         float radius=sourceRadius(224.f,region.kind,sourceDriven);
         float strength=1.65f*region.weight*std::max(lampLevel(sector),profile.minimumFixtureOutput)*profile.power*glowCrowding(x,y)*p.coverage;
         if(profile.radius>0)strength=std::min(strength,profile.maximumStrength*p.coverage);
+        if(image.adaptiveEmission==DOOM_ADAPTIVE_DOOR) {
+            // Same retained-ambient headroom as other adaptive sources.
+            // Preserve the compact indicator profile and live-light budget.
+            const int peak=sector>=0&&sector<numsectors?lampRanges[sector].peak:255;
+            const float ambient=std::clamp(peak/255.f,0.f,1.f)*
+                doom_lighting_model::ambientRetention(effectiveLightingModel(settings));
+            strength*=1.f-.5f*ambient;
+        }
         if(sourceDriven&&!canEmit(strength,radius))continue;
         SurfaceLight light={tile,x,y,z,radius,strength,region.color,facing,0};
         light.artworkRegion=p.region+1;
