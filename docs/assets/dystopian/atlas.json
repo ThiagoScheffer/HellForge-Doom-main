@@ -1,0 +1,511 @@
+{
+  "timestamp": "2026-12-02T16:41:32+13:00",
+  "size": [
+    2048,
+    1424
+  ],
+  "levels": 5,
+  "payload_bytes_per_atlas": 15538688,
+  "color_sha256": "7be143d7ffc46c101aa133680ef384f46a2a3730fbcd08caa6adfcdda8a5e7a9",
+  "emission_sha256": "5fa7157de3a19e2c1d09630309eb986b486bf3ed9b2f4dc803736970abe9ad6e",
+  "assets": [
+    {
+      "title": "Corporate megatower",
+      "profiles": [
+        4
+      ],
+      "landmark": true,
+      "glow": [
+        0.72,
+        0.56,
+        0.08,
+        0.36
+      ],
+      "smoke": [
+        0,
+        0
+      ],
+      "id": "corporate",
+      "rect": [
+        16,
+        16,
+        260,
+        436
+      ],
+      "aspect": 0.5963302752293578,
+      "ground": 0.9115915704492176,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Asymmetrical research skyscraper",
+      "profiles": [
+        3,
+        4
+      ],
+      "landmark": false,
+      "glow": [
+        0.5,
+        0.7,
+        0.34,
+        0.1
+      ],
+      "smoke": [
+        0,
+        0
+      ],
+      "id": "research",
+      "rect": [
+        496,
+        864,
+        140,
+        244
+      ],
+      "aspect": 0.5737704918032787,
+      "ground": 0.9103686757519013,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Stepped brutalist laboratory",
+      "profiles": [
+        3
+      ],
+      "landmark": true,
+      "glow": [
+        0.5,
+        0.7,
+        0.34,
+        0.1
+      ],
+      "smoke": [
+        0,
+        0
+      ],
+      "id": "laboratory",
+      "rect": [
+        1280,
+        16,
+        436,
+        341
+      ],
+      "aspect": 1.278592375366569,
+      "ground": 0.8163839459961634,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Elevated quarantine station",
+      "profiles": [
+        3
+      ],
+      "landmark": true,
+      "glow": [
+        0.49,
+        0.43,
+        0.32,
+        0.09
+      ],
+      "smoke": [
+        0,
+        0
+      ],
+      "id": "quarantine",
+      "rect": [
+        1456,
+        496,
+        436,
+        274
+      ],
+      "aspect": 1.5912408759124088,
+      "ground": 0.8457585454869149,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Archival complex",
+      "profiles": [
+        4
+      ],
+      "landmark": true,
+      "glow": [
+        0.47,
+        0.43,
+        0.33,
+        0.1
+      ],
+      "smoke": [
+        0,
+        0
+      ],
+      "id": "archive",
+      "rect": [
+        976,
+        496,
+        436,
+        319
+      ],
+      "aspect": 1.3667711598746082,
+      "ground": 0.8343156732597442,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Military starport terminal",
+      "profiles": [
+        2
+      ],
+      "landmark": true,
+      "glow": [
+        0.53,
+        0.45,
+        0.35,
+        0.11
+      ],
+      "smoke": [
+        0,
+        0
+      ],
+      "id": "starport",
+      "rect": [
+        496,
+        1168,
+        437,
+        238
+      ],
+      "aspect": 1.8361344537815125,
+      "ground": 0.7235283249008833,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Heavy cargo hangar",
+      "profiles": [
+        2
+      ],
+      "landmark": true,
+      "glow": [
+        0.47,
+        0.61,
+        0.25,
+        0.12
+      ],
+      "smoke": [
+        0,
+        0
+      ],
+      "id": "hangar",
+      "rect": [
+        864,
+        864,
+        436,
+        242
+      ],
+      "aspect": 1.8016528925619835,
+      "ground": 0.7420225445391258,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Habitat megablock",
+      "profiles": [
+        4
+      ],
+      "landmark": false,
+      "glow": [
+        0.5,
+        0.7,
+        0.34,
+        0.1
+      ],
+      "smoke": [
+        0,
+        0
+      ],
+      "id": "habitat",
+      "rect": [
+        1344,
+        864,
+        244,
+        242
+      ],
+      "aspect": 1.0082644628099173,
+      "ground": 0.8540544908876785,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Industrial service block",
+      "profiles": [
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "landmark": false,
+      "glow": [
+        0.5,
+        0.7,
+        0.34,
+        0.1
+      ],
+      "smoke": [
+        0,
+        0
+      ],
+      "id": "service",
+      "rect": [
+        976,
+        1168,
+        244,
+        198
+      ],
+      "aspect": 1.2323232323232323,
+      "ground": 0.8130274613139061,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Cooling tower complex",
+      "profiles": [
+        5
+      ],
+      "landmark": true,
+      "glow": [
+        0.4,
+        0.83,
+        0.28,
+        0.09
+      ],
+      "smoke": [
+        0.33,
+        0.22
+      ],
+      "id": "cooling",
+      "rect": [
+        800,
+        16,
+        436,
+        400
+      ],
+      "aspect": 1.09,
+      "ground": 0.8676431382429448,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Reactor building",
+      "profiles": [
+        5
+      ],
+      "landmark": true,
+      "glow": [
+        0.5,
+        0.7,
+        0.34,
+        0.1
+      ],
+      "smoke": [
+        0,
+        0
+      ],
+      "id": "reactor",
+      "rect": [
+        16,
+        496,
+        436,
+        335
+      ],
+      "aspect": 1.3014925373134327,
+      "ground": 0.8089822050604032,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Refinery and smokestacks",
+      "profiles": [
+        5
+      ],
+      "landmark": true,
+      "glow": [
+        0.47,
+        0.7,
+        0.31,
+        0.12
+      ],
+      "smoke": [
+        0.82,
+        0.12
+      ],
+      "id": "refinery",
+      "rect": [
+        320,
+        16,
+        436,
+        413
+      ],
+      "aspect": 1.055690072639225,
+      "ground": 0.8781058542164916,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Transmission pylon",
+      "profiles": [
+        5
+      ],
+      "landmark": false,
+      "glow": [
+        0.5,
+        0.7,
+        0.34,
+        0.1
+      ],
+      "smoke": [
+        0,
+        0
+      ],
+      "id": "pylon",
+      "rect": [
+        672,
+        864,
+        159,
+        244
+      ],
+      "aspect": 0.6516393442622951,
+      "ground": 0.9406434586663227,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Radar and communications facility",
+      "profiles": [
+        2,
+        3,
+        6
+      ],
+      "landmark": true,
+      "glow": [
+        0.5,
+        0.7,
+        0.34,
+        0.1
+      ],
+      "smoke": [
+        0,
+        0
+      ],
+      "id": "radar",
+      "rect": [
+        496,
+        496,
+        436,
+        333
+      ],
+      "aspect": 1.3093093093093093,
+      "ground": 0.8071044011129116,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Excavation and mining outpost",
+      "profiles": [
+        2,
+        6
+      ],
+      "landmark": true,
+      "glow": [
+        0.5,
+        0.7,
+        0.34,
+        0.1
+      ],
+      "smoke": [
+        0,
+        0
+      ],
+      "id": "mining",
+      "rect": [
+        16,
+        864,
+        436,
+        266
+      ],
+      "aspect": 1.6390977443609023,
+      "ground": 0.8495272840968735,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Pressure-sealed habitat",
+      "profiles": [
+        6
+      ],
+      "landmark": true,
+      "glow": [
+        0.38,
+        0.73,
+        0.17,
+        0.13
+      ],
+      "smoke": [
+        0,
+        0
+      ],
+      "id": "pressure",
+      "rect": [
+        16,
+        1168,
+        436,
+        240
+      ],
+      "aspect": 1.8166666666666667,
+      "ground": 0.847955072463768,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Elevated service corridor",
+      "profiles": [
+        2,
+        3,
+        4,
+        6
+      ],
+      "landmark": false,
+      "glow": [
+        0.5,
+        0.7,
+        0.34,
+        0.1
+      ],
+      "smoke": [
+        0,
+        0
+      ],
+      "id": "bridge",
+      "rect": [
+        1552,
+        1168,
+        244,
+        110
+      ],
+      "aspect": 2.2181818181818183,
+      "ground": 0.7185314381601027,
+      "view": "fixed front-right"
+    },
+    {
+      "title": "Industrial pipe rack",
+      "profiles": [
+        2,
+        5
+      ],
+      "landmark": false,
+      "glow": [
+        0.5,
+        0.7,
+        0.34,
+        0.1
+      ],
+      "smoke": [
+        0,
+        0
+      ],
+      "id": "pipes",
+      "rect": [
+        1264,
+        1168,
+        244,
+        120
+      ],
+      "aspect": 2.033333333333333,
+      "ground": 0.7422232616152168,
+      "view": "fixed front-right"
+    }
+  ]
+}

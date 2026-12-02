@@ -37,3 +37,22 @@ Optional PowerShell usage:
 
 `-ValidateOnly` checks the launcher interface, IWAD and graphics profile without
 starting the game, extracting resources or changing settings.
+
+## Dystopian architectural artwork
+
+The offline generator uses Python with NumPy and Pillow. Its source meshes are
+in `dystopian_models.py`. Run the following from the repository root to update
+the embedded atlases, shader metadata, contact sheet and manifest.
+
+```powershell
+$zone = [TimeZoneInfo]::FindSystemTimeZoneById('New Zealand Standard Time')
+$stamp = [TimeZoneInfo]::ConvertTime([DateTimeOffset]::UtcNow, $zone).ToString('yyyy-MM-ddTHH:mm:sszzz')
+python tools/generate_dystopian_art.py --timestamp $stamp
+python tools/tests/test_dystopian_art.py
+Build-Hellforge.bat -RecompileShaders
+```
+
+Edit the mesh and the profile pools together when adding a family. Review the
+contact sheet and capture new gameplay frames if silhouette, scale, lighting or
+ground anchors change. The generator's dependencies are only needed when the
+artwork changes. See the [implementation report](../docs/changes/Dystopian-Ambient-2.0.md).

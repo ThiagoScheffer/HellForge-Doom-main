@@ -34,6 +34,7 @@ static void setDystopian(SkyUniforms &u,const Image &art,bool emission) {
     u.dystopianPass[0]=emission?1.f:0.f;
     const int profile=dystopianProfileFor(art);
     if(!profile)return;
+    u.dystopianPass[1]=dystopianArtwork[0]&&dystopianArtwork[1]&&settings.dystopianDetail>=2?1.f:0.f;
     u.dystopian={float(profile),float(std::clamp(settings.dystopianDetail,1,3)),
         float(std::clamp(settings.dystopianDensity,0,2)),float(std::clamp(settings.dystopianPower,0,3))};
     u.dystopianOptions={settings.dystopianLights?1.f:0.f,settings.dystopianHaze?1.f:0.f,
@@ -41,8 +42,18 @@ static void setDystopian(SkyUniforms &u,const Image &art,bool emission) {
     std::copy(skyDepthOrigin.begin(),skyDepthOrigin.end(),u.legacy+8);
 }
 
-// The same sky fragments are reused with an emission-only uniform. No new
-// shader variant, texture, storage buffer or extra blur pass is needed.
+static void bindSkyImages(SDL_GPURenderPass *pass,const Image &art,SDL_GPUTexture *depth,bool useArtwork) {
+    const auto atlas=[useArtwork](int index) -> SDL_GPUTextureSamplerBinding {
+        if(useArtwork)return {gpu(dystopianArtwork[index]),dystopianSampler};
+        return {dummyContact,nearestClamp};
+    };
+    const SDL_GPUTextureSamplerBinding images[]={{gpu(art.texture),linearRepeat},{paletteTexture,nearestClamp},
+        {gpu(cloudTexture),linearRepeat},{depth,linearRepeat},atlas(0),atlas(1)};
+    SDL_BindGPUFragmentSamplers(pass,0,images,6);
+}
+
+// The same sky fragments are reused with an emission-only uniform and the
+// existing depth-masked optical bloom pass.
 bool drawDystopianBloom(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const Uniforms &camera) {
     if(!settings.accelerated||!settings.immersiveSky||!settings.doom2DeepSky||!settings.dystopianProfile||
        !settings.dystopianLights||settings.dystopianPower==3)return false;
@@ -55,9 +66,7 @@ bool drawDystopianBloom(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,co
         const Image &art=wallImage(texture);
         SkyUniforms u{};setDystopian(u,art,true);
         SDL_PushGPUFragmentUniformData(command,3,&u,sizeof(u));
-        SDL_GPUTextureSamplerBinding samplers[]={{gpu(art.texture),linearRepeat},{paletteTexture,nearestClamp},
-            {gpu(cloudTexture),linearRepeat},{gpu(art.texture),linearRepeat}};
-        SDL_BindGPUFragmentSamplers(pass,0,samplers,4);
+        bindSkyImages(pass,art,gpu(art.texture),u.dystopianPass[1]>0.f);
     };
     SDL_BindGPUGraphicsPipeline(pass,skyBloomSurfacePipeline);
     if(!skyVertices.empty()){bind(skytexture);drawVertices(pass,skyVertices);}
@@ -460,9 +469,7 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
         }
         setDystopian(uniforms,skyArt,false);
         SDL_PushGPUFragmentUniformData(command,3,&uniforms,sizeof(uniforms));
-        SDL_GPUTextureSamplerBinding images[]={{gpu(skyArt.texture),linearRepeat},{paletteTexture,nearestClamp},
-                                               {gpu(cloudTexture),linearRepeat},{depthArt,linearRepeat}};
-        SDL_BindGPUFragmentSamplers(pass,0,images,4);
+        bindSkyImages(pass,skyArt,depthArt,uniforms.dystopianPass[1]>0.f);
     };
     if(!skyVertices.empty()) {
         SDL_BindGPUGraphicsPipeline(pass,skySurface);bindSky(skytexture);

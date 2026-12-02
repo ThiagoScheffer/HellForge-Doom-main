@@ -13,8 +13,37 @@
 #include "../monster_skin_regions.h"
 #include "../corpse_decomposition.h"
 #include "../wall_immersion_regions.h"
+#include <miniz.h>
+#include "dystopian_art.generated.h"
 
 namespace doom3d {
+std::array<GpuTextureRef,2> dystopianArtwork;
+static bool dystopianArtworkAttempted=false;
+
+void prepareDystopianArtwork() {
+    if(dystopianArtworkAttempted)return;
+    dystopianArtworkAttempted=true;
+    using namespace dystopian_art;
+    const auto load=[](const unsigned char *packed,size_t packedBytes) {
+        std::vector<unsigned char> pixels(bytes);
+        mz_ulong decoded=static_cast<mz_ulong>(pixels.size());
+        if(mz_uncompress(pixels.data(),&decoded,packed,static_cast<mz_ulong>(packedBytes))!=MZ_OK||decoded!=pixels.size())
+            return GpuTextureRef{};
+        return gpuCreateTexture(GpuFormat::RGBA8,width,height,pixels.data(),width*4,levels);
+    };
+    try {
+        auto base=load(color,sizeof(color));
+        auto masks=base?load(emission,sizeof(emission)):GpuTextureRef{};
+        if(base&&masks) {
+            dystopianArtwork={std::move(base),std::move(masks)};
+            return;
+        }
+    } catch(const std::bad_alloc &) {
+        // The procedural scenery remains usable under memory pressure.
+    }
+    fprintf(stderr,"Dystopian Ambient: architecture atlas unavailable, using procedural scenery.\n");
+}
+
 std::vector<unsigned> paletteLUTColors(const unsigned *palette) {
     std::vector<unsigned> colors(32*32*32);
     for(int b=0;b<32;++b)for(int g=0;g<32;++g)for(int r=0;r<32;++r) {
@@ -1698,5 +1727,6 @@ void imagesShutdown() {
     artworkEmission.clear();artworkBytes=0;
     treeArtwork={};burningWoodBytes=0;
     skyDepthCache={};skyAtmosphereCache.clear();cloudTexture=nullptr;
+    dystopianArtwork={};dystopianArtworkAttempted=false;
 }
 } // namespace doom3d

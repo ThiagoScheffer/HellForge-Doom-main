@@ -10,6 +10,7 @@ static SDL_GPUCommandBuffer *uploadCommand; // Texture uploads, submitted before
 SDL_GPUTextureFormat depthFormat,swapchainFormat;
 int maxSamples=1;bool forceSingleSample=false;
 SDL_GPUSampler *linearRepeat,*linearClamp,*nearestClamp;
+SDL_GPUSampler *dystopianSampler;
 SDL_GPUTexture *settingsTexture,*hudTexture,*paletteTexture,*paletteLUT,*dummySeam,*dummyContact,*dummyBake,*dummyBakeArray,*dummyRelief,*solidTexel;
 static std::array<unsigned,256> paletteKey;
 SDL_GPUTexture *createTexture(SDL_GPUTextureFormat format,int w,int h,SDL_GPUTextureUsageFlags usage,
@@ -71,9 +72,11 @@ void updatePaletteLUT(const unsigned *palette) {
     if(!upload(paletteLUT,32,32,32,colors.data(),(Uint32)(colors.size()*4),32))
         I_Error((char*)"Could not upload the palette lookup: %s",SDL_GetError());
 }
-static SDL_GPUSampler *sampler(SDL_GPUFilter filter,SDL_GPUSamplerAddressMode address) {
+static SDL_GPUSampler *sampler(SDL_GPUFilter filter,SDL_GPUSamplerAddressMode address,bool mips=false) {
     SDL_GPUSamplerCreateInfo info={};
-    info.min_filter=info.mag_filter=filter;info.mipmap_mode=SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+    info.min_filter=info.mag_filter=filter;
+    info.mipmap_mode=mips?SDL_GPU_SAMPLERMIPMAPMODE_LINEAR:SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+    info.max_lod=mips?16.f:0.f;
     info.address_mode_u=info.address_mode_v=info.address_mode_w=address;
     return SDL_CreateGPUSampler(device,&info);
 }
@@ -104,10 +107,21 @@ GpuTextureRef gpuCreateTexture(GpuFormat format,int w,int h,const void *pixels,i
     SDL_GPUTransferBufferCreateInfo transferInfo={SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,bytes,0};
     SDL_GPUTransferBuffer *transfer=SDL_CreateGPUTransferBuffer(device,&transferInfo);
     if(!transfer) {SDL_ReleaseGPUTexture(device,texture);return nullptr;}
-    memcpy(SDL_MapGPUTransferBuffer(device,transfer,false),pixels,bytes);
+    void *mapped=SDL_MapGPUTransferBuffer(device,transfer,false);
+    if(!mapped) {
+        SDL_ReleaseGPUTransferBuffer(device,transfer);
+        SDL_ReleaseGPUTexture(device,texture);
+        return nullptr;
+    }
+    memcpy(mapped,pixels,bytes);
     SDL_UnmapGPUTransferBuffer(device,transfer);
     if(!uploadCommand)uploadCommand=SDL_AcquireGPUCommandBuffer(device);
-    SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(uploadCommand);
+    SDL_GPUCopyPass *copy=uploadCommand?SDL_BeginGPUCopyPass(uploadCommand):nullptr;
+    if(!copy) {
+        SDL_ReleaseGPUTransferBuffer(device,transfer);
+        SDL_ReleaseGPUTexture(device,texture);
+        return nullptr;
+    }
     Uint32 offset=0;
     for(int level=0;level<levels;++level) {
         Uint32 lw=(Uint32)std::max(1,w>>level),lh=(Uint32)std::max(1,h>>level);
@@ -250,6 +264,8 @@ int I_Render3DInit(SDL_Window *window) {
     linearRepeat=sampler(SDL_GPU_FILTER_LINEAR,SDL_GPU_SAMPLERADDRESSMODE_REPEAT);
     linearClamp=sampler(SDL_GPU_FILTER_LINEAR,SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE);
     nearestClamp=sampler(SDL_GPU_FILTER_NEAREST,SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE);
+    dystopianSampler=sampler(SDL_GPU_FILTER_LINEAR,SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,true);
+    if(!dystopianSampler)fprintf(stderr,"Dystopian Ambient: atlas sampler unavailable, using procedural scenery.\n");
     if(!linearRepeat||!linearClamp||!nearestClamp||!createPipelines()) {I_Render3DShutdown();return 0;}
     hudTexture=createTexture(SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,SCREENWIDTH,SCREENHEIGHT*3,SDL_GPU_TEXTUREUSAGE_SAMPLER);
     settingsTexture=createTexture(SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,DOOM_SETTINGS_WIDTH,DOOM_SETTINGS_HEIGHT,SDL_GPU_TEXTUREUSAGE_SAMPLER);
@@ -286,7 +302,7 @@ void I_Render3DShutdown(void) {
     releaseTargets();releaseReflection();width=height=0;
     for(SDL_GPUTexture **t:{&settingsTexture,&hudTexture,&paletteTexture,&paletteLUT,&dummySeam,&dummyContact,&dummyBake,&dummyBakeArray,&dummyRelief,&solidTexel})release(*t);
     releasePipelines();
-    for(SDL_GPUSampler **s:{&linearRepeat,&linearClamp,&nearestClamp})release(*s,SDL_ReleaseGPUSampler);
+    for(SDL_GPUSampler **s:{&linearRepeat,&linearClamp,&nearestClamp,&dystopianSampler})release(*s,SDL_ReleaseGPUSampler);
     releaseFrameUploads();releaseLoading();
     if(device) {
         if(gameWindow)SDL_ReleaseWindowFromGPUDevice(device,gameWindow);

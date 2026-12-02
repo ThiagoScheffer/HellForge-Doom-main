@@ -6,7 +6,10 @@ DystopianPalette dystopianPalette(int profile) {
     if(profile==2)return DystopianPalette(vec3(.35,.23,.12),vec3(.095,.069,.052),vec3(1.0,.53,.15),vec3(.83,.81,.60),.70);
     if(profile==3)return DystopianPalette(vec3(.19,.32,.40),vec3(.042,.071,.095),vec3(1.0,.34,.095),vec3(.49,.80,.92),1.0);
     if(profile==4)return DystopianPalette(vec3(.12,.32,.36),vec3(.035,.075,.085),vec3(1.0,.30,.10),vec3(.46,.88,.85),.80);
-    if(profile==5)return DystopianPalette(vec3(.32,.26,.15),vec3(.079,.078,.058),vec3(1.0,.50,.12),vec3(.80,.85,.62),.92);
+    if(profile==5) {
+        if(dystopianPass.y>.5)return DystopianPalette(vec3(.24,.31,.26),vec3(.075,.083,.070),vec3(1.0,.50,.12),vec3(.80,.85,.62),.92);
+        return DystopianPalette(vec3(.32,.26,.15),vec3(.079,.078,.058),vec3(1.0,.50,.12),vec3(.80,.85,.62),.92);
+    }
     return DystopianPalette(vec3(.12,.14,.19),vec3(.085,.09,.105),vec3(1.0,.56,.18),vec3(.66,.77,.93),0.0);
 }
 uint dystopianHash(uint x) {
@@ -30,6 +33,8 @@ DystopianSample dystopianOver(DystopianSample back,DystopianSample front) {
         back.emission*(1.0-front.coverage)+front.emission,
         front.coverage+back.coverage*(1.0-front.coverage));
 }
+#include "sky_dystopian_art.glsl"
+
 DystopianSample dystopianLayer(vec2 direction,int layer,int profile,DystopianPalette pal,
     float footprint,vec3 eyeBasis,float haze) {
     DystopianSample empty=DystopianSample(vec3(0.0),vec3(0.0),0.0);
@@ -236,6 +241,19 @@ vec3 dystopianBackdrop(vec3 original,float rise) {
     float band=(1.0-smoothstep(.22,.95,rise))*smoothstep(-.78,-.35,rise);
     float fogGrade=dystopianOptions.y>.5&&c.materials.z>0.0?.66:.28;
     if(dystopian.x==6.0)fogGrade=.42;
+    if(dystopianPass.y>.5) {
+        float luma=dot(original,vec3(.299,.587,.114));
+        if(dystopian.x==6.0) {
+            // Cool the base sky across the view while preserving highlights
+            // from the established celestial pass.
+            float bright=smoothstep(.32,.86,luma);
+            vec3 midnight=vec3(.009,.013,.020)+original*mix(vec3(.08,.13,.20),vec3(1),bright);
+            return mix(original,midnight,mix(.85,.96,band));
+        }
+        float fog=dystopianOptions.y>.5&&c.materials.z>0.0?.84:.54;
+        vec3 grade=pal.air*(.31+.65*luma)+pal.wall*.21;
+        return mix(original,grade,band*fog);
+    }
     vec3 grade=mix(pal.wall,pal.air,.48)*(.60+.40*clamp(dot(original,vec3(.299,.587,.114)),0.0,1.0));
     return mix(original,grade,band*fogGrade);
 }
@@ -249,13 +267,20 @@ DystopianSample dystopianScene(vec3 ray,float angle,float rise,float footprint) 
     vec3 eyeBasis=vec3(dot(eye.xy,axis),dot(eye.xy,vec2(-axis.y,axis.x)),eye.z);
     float haze=dystopianOptions.y>.5&&c.materials.z>0.0?1.0:0.0;
     haze*=1.0+.45*clamp(c.haze.w,0.0,1.0)+.22*clamp(c.weather.x,0.0,1.0);
+    bool atlas=dystopianPass.y>.5;
+    float phase=dystopianRand(uint(dystopianOptions.w),17u);
     // Low: middle only. Medium: far + middle. High: all three.
     for(int layer=0;layer<3;++layer) {
         if((quality==1&&layer!=1)||(quality==2&&layer==2))continue;
         float radius=layer==0?36000.0:layer==1?12000.0:3600.0;
         vec2 direction=skyShellDirection(angle,rise,eyeBasis,radius);
-        result=dystopianOver(result,dystopianGround(direction,layer,profile,pal,footprint,haze));
-        result=dystopianOver(result,dystopianLayer(direction,layer,profile,pal,footprint,eyeBasis,haze));
+        if(atlas) {
+            result=dystopianOver(result,artArchitecture(direction,layer,profile,pal,footprint,haze,phase));
+            result=dystopianOver(result,artTerrain(direction,layer,profile,pal,footprint,haze,phase));
+        } else {
+            result=dystopianOver(result,dystopianGround(direction,layer,profile,pal,footprint,haze));
+            result=dystopianOver(result,dystopianLayer(direction,layer,profile,pal,footprint,eyeBasis,haze));
+        }
     }
     return result;
 }

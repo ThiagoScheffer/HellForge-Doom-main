@@ -10,6 +10,8 @@ layout(set=2,binding=1) uniform sampler2D palette;
 // Milestone A: share the existing deterministic cloud noise texture with mist.
 layout(set=2,binding=2) uniform sampler2D skyCloudPattern;
 layout(set=2,binding=3) uniform sampler2D skyDepthArt;
+layout(set=2,binding=4) uniform sampler2D dystopianColorAtlas;
+layout(set=2,binding=5) uniform sampler2D dystopianEmissionAtlas;
 layout(std140,set=3,binding=0) uniform Camera CAMERA_BLOCK c;
 layout(std140,set=3,binding=1) uniform Lights FLASH_BLOCK;
 layout(std140,set=3,binding=2) uniform Fog FOG_BLOCK;
@@ -40,7 +42,7 @@ layout(std140,set=3,binding=3) uniform HellforgeSky {
     vec4 celestialOptions; // twilight weight, Mars angular radius, visibility, lit phase.
     vec4 dystopian; // profile, layer count, density, power state
     vec4 dystopianOptions; // emission, haze, motion, deterministic seed
-    vec4 dystopianPass; // x: emission-only render
+    vec4 dystopianPass; // emission-only render, architecture atlas available
 };
 layout(location=0) out vec4 outColor;
 // Independent luminous sky effects are composited before the legacy mood
@@ -251,10 +253,12 @@ void main() {
     if(dystopianPass.x>0.5) {
         vec3 emission=vec3(0.0);
         if(dystopian.x>0.0&&dystopianOptions.x>0.5&&c.effects.z==0.0) {
-            DystopianSample scene=dystopianScene(ray,angle,rise,dystopianFootprint);
+            float footprint=dystopianPass.y>.5?dystopianFootprint*.5:dystopianFootprint;
+            DystopianSample scene=dystopianScene(ray,angle,rise,footprint);
             float snow=(c.style.w<=-3.0&&c.style.w>-5.0)?clamp(c.haze.w,0.0,1.0):0.0;
             float whiteout=(c.style.w<=-3.0&&c.style.w>-5.0)?(1.0-smoothstep(-.18,.83,ray.z))*(.11+.80*snow):0.0;
-            emission=scene.emission*(1.0-whiteout)*c.mood.x*c.mood.yzw;
+            vec3 mood=dystopianPass.y>.5?vec3(1.0):c.mood.x*c.mood.yzw;
+            emission=scene.emission*(1.0-whiteout)*mood;
             emission*=fogAlong(c.eye.xyz+ray*2000.0).a*c.fx.x;
         }
         outColor=vec4(emission*.8,1.0);return;
@@ -267,15 +271,18 @@ void main() {
     bool deep=deepSkyEnabled>0.0;
     bool deepCity=deep&&cloudProfile==SKY_ART_BURNING_CITY;
     bool useAtmosphere=atmosphereZenith.w>0.0;
+    // Reuse the authored atmosphere above the city and give the atlas
+    // ownership of the city silhouettes where that atmosphere is available.
+    bool atlasCity=dystopianPass.y>.5&&deepCity&&useAtmosphere&&c.effects.z==0.0;
     bool deepStorm=useAtmosphere||(deep&&cloudProfile==SKY_ART_BROWN_CLOUDS);
     bool depthScene=depthShells.x>0.0;
-    bool composedScenery=sceneryProjection.x>0.0;
+    bool composedScenery=sceneryProjection.x>0.0&&!atlasCity;
     bool mountains=sceneryProjection.z==1.0;
     // Keep the cutoff outside the maximum vertical shift and filter reach.
-    bool depthBand=depthScene&&v>=depthOrigin.w-.09;
+    bool depthBand=depthScene&&!atlasCity&&v>=depthOrigin.w-.09;
     SkyScenerySamples scenery=sampleSkyScenery(depthBand,angle,rise,ray.xy/horizontal,uv,v,ivec2(size),filtered);
     SkyShellSample middle=scenery.middle,near=scenery.near;
-    bool paintedScenery=useAtmosphere&&!composedScenery&&sceneryProjection.w>0.0;
+    bool paintedScenery=useAtmosphere&&!composedScenery&&!atlasCity&&sceneryProjection.w>0.0;
     vec4 painting=vec4(0.0);
     if(paintedScenery&&v>=sceneryProjection.y&&v<1.22) {
         painting=skySceneryBackdrop(uv,ivec2(size));
@@ -300,6 +307,7 @@ void main() {
             // from the horizon through the zenith on their own projections.
             float paint=atmosphereProjection.w*smoothstep(.015,.32,v)*
                         (1.0-smoothstep(.90,1.12,v))*(1.0-painting.a);
+            if(atlasCity)paint*=1.0-smoothstep(.25,.48,v);
             if(paint>.001)color.rgb=mix(color.rgb,paintedSky(uv,size,filtered).rgb,paint);
         }
         cloudArt=color.rgb;
@@ -560,9 +568,12 @@ void main() {
         }
         color.rgb=skyCompositeOver(color.rgb,SkyLayerSample(foreground,foregroundMask));
     }
+    vec3 independentArchitectureLight=vec3(0.0);
     if(dystopian.x>0.0&&c.effects.z==0.0) {
         DystopianSample architecture=dystopianScene(ray,angle,rise,dystopianFootprint);
-        color.rgb=dystopianBackdrop(color.rgb,rise)*(1.0-architecture.coverage)+architecture.color+architecture.emission;
+        color.rgb=dystopianBackdrop(color.rgb,rise)*(1.0-architecture.coverage)+architecture.color;
+        if(dystopianPass.y>.5)independentArchitectureLight=architecture.emission;
+        else color.rgb+=architecture.emission;
     }
     // Far rain: weather.cpp drops rain only in the map's open sectors near
     // the eye, and the sky (ceilings and the band over lower neighbors
@@ -612,6 +623,7 @@ void main() {
     // An episode whose outdoors lie dark (Game_Mood) dims its sky with them,
     // and its hour can tint it.
     color.rgb*=c.mood.x*c.mood.yzw;
+    color.rgb+=independentArchitectureLight;
     // Inferno's smoky horizon tint preserves authored WAD art while making
     // the air read dry and volcanic; independent of rain and Immersive Sky.
     if(inferno) {

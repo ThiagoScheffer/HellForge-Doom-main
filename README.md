@@ -69,6 +69,7 @@ checks, developer-reported playtests and packaged releases are distinguished.
 | **[Global Sun 2.0–3.3](#global-sun-33--celestial-lighting)** | Aligned celestial direction, weather-responsive direct and indirect illumination, stained glass, diffuse sky access, moving-door relighting and scalable persistent cache. |
 | **[Optical Lighting & Exposure 1.0](#optical-lighting-and-exposure-10)** | Frame-smoothed adaptation, selective material bloom and warm dusk glare; legacy modes remain available. |
 | **[Dynamic Atmosphere & Living Weather 1.0–1.3.1](#dynamic-atmosphere-and-living-weather)** | Optional day/night or local-time clock, independently changing clouds and rain fronts, stars, galactic band, Mars, nighttime moon and dynamic wind. |
+| **[Dystopian Ambient 2.0](#dystopian-ambient-20)** | Optional HD pixel-art architecture beyond the playable level, with five environments, depth-separated haze and independently powered windows, signs and beacons. |
 | **[Enhanced Stealth & Species Effects 1.0–1.1](#enhanced-stealth-and-species-effects)** | Invisible players evade new idle acquisition until witnessed attacks or expiry; Lost Souls and Spectres no longer produce ordinary biological blood effects in supported play. |
 | **[Rain & Pickup Contact 1.0](#rain-and-pickup-contact-10)** | Falling rain curtains move downward smoothly; grounded pickups receive small floor-clipped contact shadows. |
 | **[SOLID Performance 1.0](#solid-performance-10--large-map-frame-stability)** | Default-on guarded visibility optimization, 65,536 exact negative sight entries, 256 MiB ray budget, demand-driven glass probes and deterministic baked light grouping. |
@@ -90,6 +91,25 @@ checks, developer-reported playtests and packaged releases are distinguished.
 | **[A living environment](#recent-atmospheric-rendering-and-cosmetic-fx-updates)** | Moving skies, soft sun shafts, animated textures, corpse scavengers and organic decay. |
 | **[Survival and encounter AI](#latest-survival-and-encounter-updates)** | Optional feeding, retreat, pursuit, infighting and encounter controls, independent of cosmetic gore. |
 | **[Modern HUD and launcher](#recent-gameplay-hud-environment-and-ai-updates)** | Configurable run statistics, reusable add-on loadouts, persistent settings and medical recovery options. |
+
+### Dystopian Ambient 2.0
+
+In **F4 → Atmosphere → Dystopian Ambient**, turn on the accelerated renderer,
+Immersive Sky and Deep Sky to use this optional backdrop. **Auto** selects a
+profile for supported skies. Manual profiles include **Phobos**, **Deimos**,
+**Earth Megacity**, **Earth Industrial** and **Lunar**. The feature defaults to Off.
+
+**Low** uses the original procedural middle ring. **Medium** uses HD architecture
+in the far and middle rings. **High** adds the near ring and industrial plumes.
+Density changes the distribution of structures, and infrastructure power
+changes which grouped windows, service circuits and beacons are lit. Blackout
+and Architectural emission Off both leave the structures visible in ambient light.
+Global Fog controls the added haze, and Optical bloom controls the halo from
+powered architecture. Living infrastructure Off freezes the architecture's
+smoke, flicker and beacons.
+
+See the [architectural contact sheet](docs/assets/dystopian/architecture.png)
+and the [implementation report](docs/changes/Dystopian-Ambient-2.0.md).
 
 ### Fluid Ammunition and Plasma
 

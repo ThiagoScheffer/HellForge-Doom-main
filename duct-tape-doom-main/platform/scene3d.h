@@ -489,6 +489,8 @@ void sceneShutdown();
 void applySettings();
 void settingsChanged();
 void buildCloudTexture();
+void prepareDystopianArtwork();
+extern std::array<GpuTextureRef,2> dystopianArtwork;
 Image &wallImage(int index);
 const GpuTextureRef &skyDepthTexture(const Image &sky);
 struct SkyPaintedScenery {

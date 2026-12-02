@@ -21,6 +21,42 @@ static void check(bool ok,const char *message){++checks;if(!ok){fprintf(stderr,"
 static void choose(const char *key){check(selectSetting(key),"setting reachable");}
 static void type(const char *s){for(;*s;++s)I_Render3DSettingsKey(*s==' '?SDL_SCANCODE_SPACE:SDL_SCANCODE_A+*s-'a',0);}
 static void paint(){std::vector<unsigned> pixels((size_t)width*height);I_Render3DSettingsDraw(pixels.data());check(pixels.front()==backdrop&&pixels.back()==backdrop,"plain painter borders");}
+static void runDystopian(){
+ R_BeforeTic=nullptr;
+ settings.accelerated=1;
+ settings.immersiveSky=1;
+ settings.doom2DeepSky=1;
+ I_Render3DSettingsMenu();
+ choose("dystopian_detail");
+ check(panel.draft.dystopianProfile==0&&panel.draft.dystopianDetail==3&&!selectedOption().isEnabled(panel.draft),
+       "Dystopian Ambient defaults off and retains High detail");
+ choose("dystopian_profile");
+ I_Render3DSettingsKey(SDL_SCANCODE_RIGHT,0);
+ choose("dystopian_detail");
+ check(selectedOption().isEnabled(panel.draft)&&!strcmp(currentPage().title,"Dystopian Ambient"),
+       "Auto enables the Dystopian Ambient detail control");
+ I_Render3DSettingsKey(SDL_SCANCODE_LEFT,0);
+ check(panel.draft.dystopianDetail==2,"F4 selects Medium architectural detail");
+ I_Render3DSettingsKey(SDL_SCANCODE_LEFT,0);
+ check(panel.draft.dystopianDetail==1,"F4 selects the Low procedural tier");
+ I_Render3DSettingsKey(SDL_SCANCODE_F4,0);
+ check(!panel.open&&applied==1&&settings.dystopianProfile==1&&settings.dystopianDetail==1,
+       "F4 applies the architectural profile and detail");
+ FILE *file=tmpfile();
+ check(file!=nullptr,"isolated architectural profile");
+ writeOptions(file,settings);
+ rewind(file);
+ Settings restored;
+ char line[512],key[128];
+ double value;
+ while(fgets(line,sizeof(line),file))
+  if(sscanf(line,"%127s %lf",key,&value)==2)readOption(restored,key,value);
+ fclose(file);
+ finishReading(restored);
+ check(restored.dystopianProfile==1&&restored.dystopianDetail==1,"architectural settings round-trip");
+ printf("PASS Dystopian Ambient F4: %d checks\n",checks);
+ std::exit(0);
+}
 static void run(){
  R_BeforeTic=nullptr;I_Render3DSettingsMenu();check(panel.tabs.size()==16&&panel.tabs.size()<=(size_t)visibleLines,"all categories fit sidebar");
  std::map<std::string,Option> registry;std::set<std::string> seen;
@@ -217,4 +253,4 @@ static void run(){
  check(!registry.count("gore_limbs")&&!written.count("gore_limbs"),"Unsupported limb control is hidden");
  printf("PASS F4 rework: %d checks, %zu settings, %zu categories\n",checks,registry.size(),panel.tabs.size());fflush(stdout);std::exit(0);
 }
-int main(int argc,char**argv){if(argc!=2)return 2;char app[]="settings-navigation",iwad[]="-iwad",warp[]="-warp",one[]="1",checkmap[]="-checkbigmap",nomusic[]="-nomusic",nosound[]="-nosound",cfg[]="-config",path[]="navigation-doom.cfg";char*args[]={app,iwad,argv[1],warp,one,checkmap,nomusic,nosound,cfg,path};myargc=10;myargv=args;R_BeforeTic=run;D_DoomMain();return 0;}
+int main(int argc,char**argv){bool dystopian=argc==3&&!strcmp(argv[2],"--dystopian");if(argc!=2&&!dystopian)return 2;char app[]="settings-navigation",iwad[]="-iwad",warp[]="-warp",one[]="1",checkmap[]="-checkbigmap",nomusic[]="-nomusic",nosound[]="-nosound",cfg[]="-config",path[]="navigation-doom.cfg";char*args[]={app,iwad,argv[1],warp,one,checkmap,nomusic,nosound,cfg,path};myargc=10;myargv=args;R_BeforeTic=dystopian?runDystopian:run;D_DoomMain();return 0;}
