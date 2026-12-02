@@ -8,6 +8,24 @@ inline bool settingIs(const char *key,std::initializer_list<const char*> keys) {
     for(const char *candidate:keys)if(!strcmp(key,candidate))return true;
     return false;
 }
+inline const char *thunderSection(const char *key) {
+    if(settingIs(key,{"storm_mode","storm_volume"}))return "Thunderstorms";
+    if(settingIs(key,{"inferno_tree_strikes","storm_pixel_fire"}))return "Tree interactions";
+    return "Lightning";
+}
+inline int thunderSectionOrder(const char *title) {
+    if(!strcmp(title,"Thunderstorms"))return 0;
+    if(!strcmp(title,"Lightning"))return 1;
+    return 2;
+}
+inline int thunderOptionOrder(const char *key) {
+    const char *order[]={"storm_mode","storm_strong_flashes","storm_bolts",
+        "storm_layered_lightning","storm_environmental_light","episode_lightning",
+        "inferno_tree_strikes","storm_pixel_fire","storm_volume"};
+    for(int i=0;i<int(sizeof(order)/sizeof(order[0]));++i)
+        if(!strcmp(key,order[i]))return i;
+    return 100;
+}
 // Only placement changes here. The original Option keeps its Settings pointer,
 // dependency predicate, valid values, help and persistence key.
 inline std::pair<const char*,const char*> settingLocation(const Option &o,const char *tab,const char *section) {
@@ -82,10 +100,11 @@ inline std::pair<const char*,const char*> settingLocation(const Option &o,const 
     if(settingIs(k,{"rain_detail","rain_puddles","rain_runoff","rain_dripping","weather_penetration"}))return {"Atmosphere","Weather"};
     if(!strcmp(tab,"Atmosphere")) {
         if(!strcmp(section,"Liquids"))return {"World detail",!strncmp(k,"caustics_",9)||!strcmp(k,"ceiling_caustics")?"Caustics":"Liquids"};
-        if(!strcmp(k,"storm_volume"))return {"Audio","World"};
-        if(settingIs(k,{"fog","deimos_fog"}))return {"Atmosphere","Air & particles"};
-        if(settingIs(k,{"dust_motes","embers","heat_haze","episode_particles"}))return {"Atmosphere","Air & particles"};
-        if(settingIs(k,{"authored_episodes","episode_atmosphere","episode_lightning","inferno_tree_strikes"}))return {"Atmosphere","Episodes"};
+        if(settingIs(k,{"authored_episodes","episode_atmosphere","episode_particles","deimos_fog",
+                       "fog","dust_motes","embers","heat_haze"}))return {"Atmosphere","Air & particles"};
+        if(settingIs(k,{"episode_lightning","inferno_tree_strikes","storm_pixel_fire","storm_mode",
+                       "storm_strong_flashes","storm_bolts","storm_layered_lightning",
+                       "storm_environmental_light","storm_volume"}))return {"Atmosphere","Thunder & Lightning"};
         if(!strcmp(section,"Decoration Immersion"))return {"Atmosphere","Decorations"};
         if(settingIs(k,{"worn_plates","window_streaks"}))return {"World detail","Surfaces"};
         return {"Atmosphere",!strcmp(section,"Air")?"Air & particles":"Weather"};
@@ -108,24 +127,43 @@ inline std::vector<OptionTab> settingsLayout(std::vector<OptionTab> source) {
         {"Destruction",{},{{"Surfaces",{}},{"Doors",{}},{"Collapses",{}},{"Debris",{}},{"Lights",{}},{"Effects",{}}}},
         {"World detail",{},{{"Filtering",{}},{"Surfaces",{}},{"Glass",{}},{"Living",{}},{"Screens",{}},{"Liquids",{}},{"Caustics",{}},{"Decorations",{}}}},
         {"Lighting",{},{{"Global illumination",{}},{"Natural light",{}},{"Live",{}},{"Flashlight",{}},{"Optical effects",{}}}},
-        {"Atmosphere",{},{{"Day & night / sky",{}},{"Dystopian Ambient",{}},{"Weather",{}},{"Air & particles",{}},{"Episodes",{}},{"Decorations",{}},{"Footprints",{}}}},
+        {"Atmosphere",{},{{"Day & night / sky",{}},{"Dystopian Ambient",{}},{"Weather",{}},{"Air & particles",{}},{"Thunder & Lightning",{}},{"Decorations",{}},{"Footprints",{}}}},
         {"Audio",{},{{"Output",{}},{"Ambience",{}},{"Weapons",{}},{"World",{}},{"Rooms",{}}}},
         {"Mods",{},{{"Enable",{}},{"Voxels",{}},{"Smoke",{}},{"Weapons",{}},{"Gloves",{}}}},
         {"Performance",{},{{"Lights",{}},{"Monsters",{}},{"Visibility",{}},{"Diagnostics",{}}}}
     };
     for(auto &tab:source)for(auto &section:tab.sections)for(auto &option:section.options) {
+        const char *key=option.key?option.key:"";
         auto location=settingLocation(option,tab.title,section.title);
         auto category=std::find_if(result.begin(),result.end(),[&](const OptionTab &t){return !strcmp(t.title,location.first);});
         if(category==result.end()){result.push_back({location.first,{},{}});category=result.end()-1;}
         auto &pages=category->pages;
         auto page=std::find_if(pages.begin(),pages.end(),[&](const OptionTab &t){return !strcmp(t.title,location.second);});
         if(page==pages.end()){pages.push_back({location.second,{}});page=pages.end()-1;}
+        if(!strcmp(category->title,"Atmosphere")&&!strcmp(page->title,"Thunder & Lightning")) {
+            const char *heading=thunderSection(key);
+            auto group=std::find_if(page->sections.begin(),page->sections.end(),
+                [&](const OptionSection &candidate){return !strcmp(candidate.title,heading);});
+            if(group==page->sections.end()){page->sections.push_back({heading,{}});group=page->sections.end()-1;}
+            group->options.push_back(std::move(option));
+            continue;
+        }
         const bool consolidated=settingIs(category->title,{"Lighting","Atmosphere"})||
             (!strcmp(category->title,"Audio")&&!strcmp(page->title,"Ambience"));
         const char *heading=consolidated||!strcmp(section.title,"Combat")?page->title:section.title;
         if(page->sections.empty()||strcmp(page->sections.back().title,heading))page->sections.push_back({heading,{}});
         page->sections.back().options.push_back(std::move(option));
     }
+    for(auto &tab:result)if(!strcmp(tab.title,"Atmosphere"))for(auto &page:tab.pages)
+        if(!strcmp(page.title,"Thunder & Lightning")) {
+            std::stable_sort(page.sections.begin(),page.sections.end(),[](const OptionSection &a,const OptionSection &b){
+                return thunderSectionOrder(a.title)<thunderSectionOrder(b.title);
+            });
+            for(auto &section:page.sections)
+                std::stable_sort(section.options.begin(),section.options.end(),[](const Option &a,const Option &b){
+                    return thunderOptionOrder(a.key?a.key:"")<thunderOptionOrder(b.key?b.key:"");
+                });
+        }
     for(auto &tab:result)if(!strcmp(tab.title,"Atmosphere"))for(auto &page:tab.pages)
         if(!strcmp(page.title,"Day & night / sky"))for(auto &section:page.sections) {
             auto rank=[](const Option &o) {

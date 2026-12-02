@@ -1060,7 +1060,8 @@ extern float stormFlashNow; // Outdoor lightning pulse, reset per level.
 extern int stormBoltLayerNow;
 extern float stormBoltNow,stormBoltAzimuthNow,stormBoltSeedNow;
 extern float stormCurtainNow,stormHazeNow; // Optional Milestone C atmosphere; zero when disabled.
-extern int episodeAtmosphereNow; // 0 none, 1 Inferno, 2 Deimos, 3 Starport, 4 City, 5 Blood Hell.
+extern int episodeAtmosphereNow; // Active atmosphere effects profile: 0 none, 1 Inferno, 2 Deimos, 3 Starport, 4 City, 5 Blood Hell.
+extern int episodeLightningProfileNow; // Recognized/selected map identity for lightning, even when atmosphere effects are Off.
 extern float deimosBlizzardNow,deimosGustNow;
 extern float starportDustNow,starportGustNow; // E1 dry dusk duststorm intensity and gusts.
 extern float citySmokeNow,bloodHellMistNow; // E2/E3 independent dry particle profiles.

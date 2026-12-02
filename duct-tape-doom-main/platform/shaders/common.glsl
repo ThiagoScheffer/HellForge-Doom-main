@@ -15,6 +15,7 @@ struct LightBlocker { vec4 line,opening; };
 // sky light level (0: off), sun yaw, sun disc strength (0: off); texFilter:
 // sharp bilinear edge softness in texels, palette mipmaps (0: off);
 // outdoor: sun shade/gain, packed sky/window controls (negative when celestial OFF), sun elevation.
+// style: PS2-style flag, bolt azimuth, bolt strength/cloud marker, profile/bolt-seed encoding.
 // flicker: the current light of the baked flicker groups, group 0 steady.
 #define CAMERA_BLOCK { vec4 eye,right,forward,up,projection,effects,materials,flashlightTint,fog,map,water,sun,bake,fx,fx2,texFilter,outdoor,haze,mood,weather,style; vec4 flicker[4]; }
 #define FLASH_BLOCK { uint flashCount,flashReserved0,flashReserved1,flashReserved2; Flash lights[63]; }

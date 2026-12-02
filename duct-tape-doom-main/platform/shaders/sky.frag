@@ -400,21 +400,28 @@ void main() {
             color.rgb=mix(color.rgb,low,0.55*(1.0-smoothstep(-0.05,0.3,ray.z)));
         if(foregroundMask>0.0&&!depthScene)foreground=skyForegroundAir(foreground,low,air,v,ray.z);
     }
-    // D1/2: negative style.w encodes episode/profile and themed-lightning
-    // switch without adding a Camera field. Inferno [-3,-1], Deimos [-5,-3].
-    // E1+: non-overlapping 2-wide ranges, reserved through Doom II SKY3.
-    // Old Inferno [-3,-1] and Deimos [-5,-3] retain identical decoding.
-    bool bloodHell=c.style.w<=-9.0;
-    bool city=c.style.w<=-7.0&&!bloodHell;
-    bool starport=c.style.w<=-5.0&&!city&&!bloodHell;
-    bool deimos=c.style.w<=-3.0&&!starport&&!city&&!bloodHell;
-    bool inferno=c.style.w<=-1.0&&!deimos&&!starport&&!city&&!bloodHell;
-    bool crimson=(inferno&&c.style.w>-2.0)||(bloodHell&&c.style.w>-10.0);
-    bool coldElectrical=deimos&&c.style.w>-4.0;
+    // style.w keeps the original active-profile ranges. When atmosphere
+    // effects are Off, separate ranges carry lightning identity only; they
+    // must not activate profile haze, snow, smoke, precipitation or materials.
+    bool bloodHell=c.style.w<=-9.0&&c.style.w>-11.0;
+    bool city=c.style.w<=-7.0&&c.style.w>-9.0;
+    bool starport=c.style.w<=-5.0&&c.style.w>-7.0;
+    bool deimos=c.style.w<=-3.0&&c.style.w>-5.0;
+    bool inferno=c.style.w<=-1.0&&c.style.w>-3.0;
+    bool lightningOnlyInferno=c.style.w<=-13.0&&c.style.w>-14.0;
+    bool lightningOnlyDeimos=c.style.w<=-15.0&&c.style.w>-16.0;
+    bool lightningOnlyBloodHell=c.style.w<=-17.0&&c.style.w>-18.0;
+    bool lightningBloodHell=bloodHell||lightningOnlyBloodHell;
+    bool crimson=(inferno&&c.style.w>-2.0)||(bloodHell&&c.style.w>-10.0)||
+        lightningOnlyInferno||lightningOnlyBloodHell;
+    bool coldElectrical=(deimos&&c.style.w>-4.0)||lightningOnlyDeimos;
     float boltSeed=inferno?((crimson?-1.0:-2.0)-c.style.w):
         deimos?((coldElectrical?-3.0:-4.0)-c.style.w):
         starport?-5.0-c.style.w:city?-7.0-c.style.w:
-        bloodHell?((crimson?-9.0:-10.0)-c.style.w):c.style.w;
+        bloodHell?((crimson?-9.0:-10.0)-c.style.w):
+        lightningOnlyInferno?-13.0-c.style.w:
+        lightningOnlyDeimos?-15.0-c.style.w:
+        lightningOnlyBloodHell?-17.0-c.style.w:c.style.w;
     // E1 only: dusk sand scattering close to the low horizon, leaving
     // the recognisable painted Starport cloud shapes visible.
     if(starport&&sceneryProjection.z!=shapedTerrainStyle&&c.weather.x<=.01) {
@@ -425,7 +432,7 @@ void main() {
     int strikeLayer=composedScenery&&mountains&&depthScene?int(floor(packedBolt)):0;
     boltSeed=fract(packedBolt);
     float stormFlash=abs(c.weather.w);
-    vec3 boltCore=bloodHell&&crimson?vec3(1.65,.31,.43):
+    vec3 boltCore=lightningBloodHell&&crimson?vec3(1.65,.31,.43):
                  crimson?vec3(1.60,.59,.34):
                  coldElectrical?vec3(1.14,1.55,1.74):vec3(1.19,1.40,1.68);
     boltCore*=skyEmissionGain();
@@ -497,7 +504,7 @@ void main() {
         // bolt itself stays beneath the silhouettes and cloud shading.
         if(stormFlash>0.0) {
             float halo=hellforgeBoltHalo(angle,rise,c.style.y);
-            vec3 scatter=bloodHell&&crimson?vec3(.39,.045,.11):
+            vec3 scatter=lightningBloodHell&&crimson?vec3(.39,.045,.11):
                          crimson?vec3(0.37,0.065,0.04):
                          coldElectrical?vec3(0.20,0.33,0.41):vec3(0.18,0.23,0.34);
             color.rgb+=scatter*(stormFlash*cloudCover*(0.12+0.34*halo))*skyEmissionGain();

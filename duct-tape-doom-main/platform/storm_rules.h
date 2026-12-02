@@ -65,10 +65,10 @@ inline float boltPulse(int age) {
     return age>=0&&age<boltLifetimeTics?envelope[age]:0.f;
 }
 
-inline Frame advance(State &s,int tic,int rate,int mode,bool rainActive,bool strongFlashes,
+inline Frame advance(State &s,int tic,int rate,int mode,bool stormEligible,bool strongFlashes,
                      std::uint32_t seed,bool visibleBolts=true) {
     Frame f{};
-    if(mode<=0||!rainActive||tic<0) {reset(s);return f;}
+    if(mode<=0||!stormEligible||tic<0) {reset(s);return f;}
     mode=std::clamp(mode,1,3);
     if(s.seed!=seed||s.mode!=mode||tic<s.lastTic||s.nextFlash<0) {
         reset(s);s.seed=seed;s.mode=mode;

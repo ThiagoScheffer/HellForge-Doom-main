@@ -31,7 +31,7 @@ inline Profile select(int setting,bool authoredEnabled,bool authoredSupported,
 }
 // Never auto-assign themed weather by sampled sky color. A modified WAD may
 // deliberately replace SKY1 with unrelated artwork. Follow active sky is
-// an explicit option; Authored episodes retains the stock authoring gate.
+// an explicit option; Use Authored Episode Mood retains the stock authoring gate.
 inline Profile selectSky(int setting,bool authoredEnabled,bool authoredSupported,
                          bool classicDoom,int episode,bool commercial,int skyKind) {
     // Preserve D1/D2 manual values even in a DOOM II/commercial game.
@@ -46,6 +46,17 @@ inline Profile selectSky(int setting,bool authoredEnabled,bool authoredSupported
                commercialSky(skyKind):Profile::None;
     }
     return select(setting,authoredEnabled,authoredSupported,classicDoom,episode);
+}
+// Lightning has its own presentation controls. Turning the atmospheric profile
+// selector Off must not erase a supported stock map's identity for storms or
+// tree strikes. In that one case, resolve the ordinary authored profile instead.
+// Custom WADs remain opt-in: they need Follow active SKY1/2/3 or a manual profile.
+inline Profile selectLightningProfile(int atmosphereSetting,bool authoredEnabled,
+                                      bool authoredSupported,bool classicDoom,
+                                      int episode,bool commercial,int skyKind) {
+    const int identitySetting=atmosphereSetting==0?1:atmosphereSetting;
+    return selectSky(identitySetting,authoredEnabled,authoredSupported,
+                     classicDoom,episode,commercial,skyKind);
 }
 // The authored gate uses the existing game-profile capability. Custom WADs
 // can opt in explicitly through Follow active sky or the manual profile.

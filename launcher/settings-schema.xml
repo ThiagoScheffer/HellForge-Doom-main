@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="b6d5fe207bc665c8ed7a98c4a1c084789080771ce73efee6658bb4baddd8dcb5">
+<settings source="platform/settings_panel.cpp" source_sha256="f55679d179d8c42d3da831ed32999f11c8834a07313d5ddd3acbb297ba340803">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -273,16 +273,16 @@
   <option key="decoration_delay" title="Decay delay" category="Advanced" kind="choice" choices="0=Short|1=Normal|2=Long" />
   <option key="corpse_decomposition" title="Corpse decomposition" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="corpse_decay_delay" title="Decomposition begins after" category="Advanced" kind="choice" choices="2=2 minutes|5=5 minutes|8=8 minutes|10=10 minutes" />
-  <option key="authored_episodes" title="Authored episodes" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="episode_atmosphere" title="Episode atmosphere" category="Advanced" kind="choice" choices="0=Off|1=Authored episodes|2=Inferno (manual)|3=Deimos (manual)|4=Follow active SKY1/2/3|5=Starport duststorm (manual)|6=Burning City (manual)|7=Blood Hell (manual)" />
-  <option key="episode_particles" title="Episode atmosphere particles" category="Advanced" kind="choice" choices="0=Low|1=Normal|2=High" />
+  <option key="authored_episodes" title="Use Authored Episode Mood" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="episode_atmosphere" title="Themed Atmosphere Profile" category="Advanced" kind="choice" choices="0=Off|1=Authored profile (automatic)|2=Inferno (manual)|3=Deimos (manual)|4=Follow active SKY1/2/3|5=Starport duststorm (manual)|6=Burning City (manual)|7=Blood Hell (manual)" />
+  <option key="episode_particles" title="Themed Particle Density" category="Advanced" kind="choice" choices="0=Low|1=Normal|2=High" />
   <option key="deimos_fog" title="Deimos blizzard visibility" category="Advanced" kind="choice" choices="0=Off|1=Light|2=Heavy|3=Whiteout" />
-  <option key="episode_lightning" title="Themed episode lightning" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="episode_lightning" title="Themed Episode Lightning" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="inferno_tree_strikes" title="Hell tree lightning strikes" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="storm_pixel_fire" title="Enhanced burning wood" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="storm_pixel_fire" title="Enhanced Burning Wood" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="atmospheric_clock" title="Atmospheric cycle" category="Advanced" kind="choice" choices="0=Off - authored|1=Dynamic day and night|2=Real-world local time" />
   <option key="atmospheric_cycle_minutes" title="Full day duration (minutes)" category="Advanced" kind="slider" min="6" max="60" step="3" />
-  <option key="weather" title="Rain" category="Advanced" kind="choice" choices="0=Never|1=Authored episodes|2=Always|3=Dynamic weather" />
+  <option key="weather" title="Rain" category="Advanced" kind="choice" choices="0=Never|1=Authored episode rain|2=Always|3=Dynamic weather" />
   <option key="rain_detail" title="Rain detail" category="Advanced" kind="choice" choices="0=Performance|1=Balanced|2=Immersive" />
   <option key="rain_puddles" title="Dynamic rain puddles" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="rain_runoff" title="Water runoff" category="Advanced" kind="check" choices="0=Off|1=On" />

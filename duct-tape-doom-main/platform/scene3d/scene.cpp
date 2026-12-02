@@ -1182,17 +1182,21 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         // The far rain sky.frag draws over the sky (weather.cpp's rain stops at the map's sky).
         camera.weather[0]=settings.weather&&camera.effects[2]==0?rainNow:0;
         camera.weather[1]=rainWind[0];camera.weather[2]=rainWind[1];
-        // D2: both authored electrical worlds can flash independently of rain.
-        const bool inferno=episodeAtmosphereNow==1;
-        const bool deimos=episodeAtmosphereNow==2;
-        const bool starport=episodeAtmosphereNow==3;
-        const bool city=episodeAtmosphereNow==4;
-        const bool bloodHell=episodeAtmosphereNow==5;
-        // Preserve existing weather/profile and fixed-colormap
-        // restrictions for both diffuse flashes and visible bolts.
+        // Themed electrical profiles can flash independently of rain and of
+        // the atmosphere-effects selector; their identity is resolved separately.
+        const bool atmosphereInferno=episodeAtmosphereNow==1;
+        const bool atmosphereDeimos=episodeAtmosphereNow==2;
+        const bool atmosphereStarport=episodeAtmosphereNow==3;
+        const bool atmosphereCity=episodeAtmosphereNow==4;
+        const bool atmosphereBloodHell=episodeAtmosphereNow==5;
+        const bool lightningInferno=episodeLightningProfileNow==1;
+        const bool lightningDeimos=episodeLightningProfileNow==2;
+        const bool lightningBloodHell=episodeLightningProfileNow==5;
+        // Preserve existing weather/profile and fixed-colormap restrictions
+        // while allowing recognized episode lightning with atmosphere effects Off.
         const bool stormVisualsAllowed =
             settings.stormMode && (settings.weather || (settings.episodeLightning &&
-                (inferno || deimos || bloodHell))) &&
+                (lightningInferno || lightningDeimos || lightningBloodHell))) &&
             camera.effects[2] == 0;
         // The sign opts world materials into environmental illumination;
         // sky materials use the magnitude for either setting.
@@ -1211,18 +1215,26 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         // projection, while -1-boltStrength preserves the optional sky bolt.
         if(settings.sun&&settings.sunCloudShadows&&sunLevel>0)
             camera.style[2]=-1.0f-camera.style[2];
-        // style.w otherwise holds the [0,1] branch seed. D1 uses [-3,-1]
-        // for Inferno; D2 uses [-5,-3] for Deimos, E1 reserves [-7,-5]
-        // for Starport, [-9,-7] for City and [-11,-9] for Blood Hell. Preserve the existing
-        // Camera uniform layout, GLSL bindings and branch determinism.
-        if(inferno)camera.style[3]=
+        // style.w normally holds the [0,1] branch seed. Active atmosphere
+        // profiles retain their original ranges: Inferno [-3,-1], Deimos
+        // [-5,-3], Starport [-7,-5], City [-9,-7], Blood Hell [-11,-9].
+        // When atmosphere effects are Off, reserve separate lightning-only
+        // ranges so shaders can theme bolts without enabling profile haze,
+        // precipitation, snow or material effects. Keep the 400-byte block.
+        if(atmosphereInferno)camera.style[3]=
             (settings.episodeLightning?-1.f:-2.f)-camera.style[3];
-        else if(deimos)camera.style[3]=
+        else if(atmosphereDeimos)camera.style[3]=
             (settings.episodeLightning?-3.f:-4.f)-camera.style[3];
-        else if(starport)camera.style[3]=-5.f-camera.style[3];
-        else if(city)camera.style[3]=-7.f-camera.style[3];
-        else if(bloodHell)camera.style[3]=
+        else if(atmosphereStarport)camera.style[3]=-5.f-camera.style[3];
+        else if(atmosphereCity)camera.style[3]=-7.f-camera.style[3];
+        else if(atmosphereBloodHell)camera.style[3]=
             (settings.episodeLightning?-9.f:-10.f)-camera.style[3];
+        else if(settings.episodeLightning&&lightningInferno)
+            camera.style[3]=-13.f-camera.style[3];
+        else if(settings.episodeLightning&&lightningDeimos)
+            camera.style[3]=-15.f-camera.style[3];
+        else if(settings.episodeLightning&&lightningBloodHell)
+            camera.style[3]=-17.f-camera.style[3];
         renderFraction=fraction;
         // Caustics follow the liquid's frame and crossfade like its floor (surfaceBinding).
         if(!causticFrames.empty()&&causticSpeed>0&&leveltime>0) {
@@ -1329,7 +1341,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
              episodeAtmosphereNow==5?
                 doom_episode::bloodHellHaze(bloodHellMistNow):
                 std::clamp(game.haze+stormHazeNow+extraHaze,0.f,1.f)):0.f;
-        if(settings.fog&&dynamicWeatherAllowed()&&(starport||city))
+        if(settings.fog&&dynamicWeatherAllowed()&&(atmosphereStarport||atmosphereCity))
             camera.haze[3]=std::clamp(camera.haze[3]+stormHazeNow*(1.f-camera.haze[3]),0.f,1.f);
         const unsigned skip=profile.enabled?profile.skip:0;
         if(skip&I_RENDER3D_SKIP_MIST)mistVertices.clear();

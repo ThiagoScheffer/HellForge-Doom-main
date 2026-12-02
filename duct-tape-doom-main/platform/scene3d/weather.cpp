@@ -42,7 +42,8 @@ float liveStormCoverage() {return doom_cycle::coverage(atmosphericCloudCoverage(
 int stormBoltLayerNow=0;
 float stormFlashNow=0,stormBoltNow=0,stormBoltAzimuthNow=0,stormBoltSeedNow=0;
 float stormCurtainNow=0,stormHazeNow=0;
-int episodeAtmosphereNow=0; // doom_episode::Profile; shared by geometry and sky.
+int episodeAtmosphereNow=0; // Selected profile that drives themed atmospheric effects.
+int episodeLightningProfileNow=0; // Map/profile identity used by electrical effects independently of atmosphere rendering.
 float deimosBlizzardNow=0,deimosGustNow=0; // D2.1: cosmetic-only whiteout progression.
 float starportDustNow=0,starportGustNow=0; // E1: dry sandstorm intensity and gusts.
 float citySmokeNow=0,bloodHellMistNow=0; // E2/E3: themed haze, without water rain.
@@ -121,17 +122,26 @@ bool rainy() {
 }
 // Conservative authored gate: use the existing game-profile authority rather
 // than guessing from sky color or assigning a custom PWAD the classic E3 look.
-doom_episode::Profile episodeProfile() {
+int activeSkyKind() {
     // SKY1/2/3 are logical wall-texture names, normally backed by RSKY1/2/3.
     // Map numbers alone are not sufficient: PWADs and sky-transfer effects
     // can select different textures. Never guess a profile from RGB colors.
     const int sky=skytexture;
-    const int skyKind=sky>=0&&sky==R_CheckTextureNumForName("SKY1")?1:
+    return sky>=0&&sky==R_CheckTextureNumForName("SKY1")?1:
         sky>=0&&sky==R_CheckTextureNumForName("SKY2")?2:
         sky>=0&&sky==R_CheckTextureNumForName("SKY3")?3:0;
+}
+doom_episode::Profile episodeProfile() {
+    if(settings.episodeAtmosphere==0)return doom_episode::Profile::None;
     return doom_episode::selectSky(settings.episodeAtmosphere,
         settings.authored!=0,Game_HasEffect(GAME_EFFECT_AUTHORED_EPISODES)!=0,
-        gamemode!=commercial,gameepisode,gamemode==commercial,skyKind);
+        gamemode!=commercial,gameepisode,gamemode==commercial,activeSkyKind());
+}
+doom_episode::Profile episodeLightningProfile(doom_episode::Profile atmosphereProfile) {
+    if(settings.episodeAtmosphere!=0)return atmosphereProfile;
+    return doom_episode::selectLightningProfile(0,settings.authored!=0,
+        Game_HasEffect(GAME_EFFECT_AUTHORED_EPISODES)!=0,gamemode!=commercial,
+        gameepisode,gamemode==commercial,activeSkyKind());
 }
 uint32_t levelWeatherSeed() {
     return hash32((uint32_t)gameepisode*7919u+(uint32_t)gamemap*104729u+(uint32_t)skytexture*31u+17u);
@@ -205,7 +215,9 @@ void newLevel() {
     starportDustNow=starportGustNow=0;
     citySmokeNow=bloodHellMistNow=0;
     sunWeatherFactor=1.0f;
-    episodeAtmosphereNow=static_cast<int>(episodeProfile());
+    const doom_episode::Profile atmosphereProfile=episodeProfile();
+    episodeAtmosphereNow=static_cast<int>(atmosphereProfile);
+    episodeLightningProfileNow=static_cast<int>(episodeLightningProfile(atmosphereProfile));
     storm_audio::muteQueued();
     windSpeed=90+50*hashUnit(3,4,weatherSeed);
     livingFrontActive=dynamicWeatherAllowed();dynamicCloudNow=0.f;livingFront={};
@@ -423,8 +435,8 @@ bool infernoTreeFireVisual(const mobj_t *thing,doom_pixel_fx::FireVisual &visual
 // against its sector and sprite, so merely sharing an old coordinate is not enough.
 bool infernoTreeCharred(const mobj_t *thing) {
     if(!thing||charredCount<=0||!settings.infernoTreeStrikes||
-       (episodeAtmosphereNow!=int(doom_episode::Profile::Inferno)&&
-        episodeAtmosphereNow!=int(doom_episode::Profile::BloodHell))||
+       (episodeLightningProfileNow!=int(doom_episode::Profile::Inferno)&&
+        episodeLightningProfileNow!=int(doom_episode::Profile::BloodHell))||
        !doom_strike::stockTree(thing->type,thing->sprite,
            MT_MISC40,SPR_TRE1,MT_MISC76,SPR_TRE2)||
        !thing->subsector||!thing->subsector->sector)return false;
@@ -564,7 +576,9 @@ void watchWeather() {
     const auto front=dynamic?livingFront.sample():doom_cycle::Weather{};
     dynamicCloudNow=front.cloud;
     const bool rainEnabled=rainy();
-    episodeAtmosphereNow=static_cast<int>(episodeProfile());
+    const doom_episode::Profile atmosphereProfile=episodeProfile();
+    episodeAtmosphereNow=static_cast<int>(atmosphereProfile);
+    episodeLightningProfileNow=static_cast<int>(episodeLightningProfile(atmosphereProfile));
     // Independent slow storm front; regular rain is unchanged when the
     // advanced atmosphere setting is disabled (or storms are Off).
     const doom_storm::Atmosphere atmosphere=doom_storm::atmosphere(
@@ -681,12 +695,13 @@ void watchWeather() {
     I_AmbienceRain(settings.accelerated?rainNow:0);
     // Thunder lives on the game-tic clock, not camera distance or wall time.
     // This does not consume Doom gameplay RNG or alter rain simulation.
-    // Themed electrical storms may run in dry Inferno and Deimos without
-    // enabling water rain, wet floors, splashes or window droplets. Their
-    // sound schedule is the original Storm A/B scheduler and sound samples.
-    const bool themedDryStorm=(episodeAtmosphereNow==int(doom_episode::Profile::Inferno)||
-        episodeAtmosphereNow==int(doom_episode::Profile::Deimos)||
-        episodeAtmosphereNow==int(doom_episode::Profile::BloodHell))&&settings.episodeLightning!=0;
+    // Themed electrical storms may run on recognized dry Inferno, Deimos and
+    // Blood Hell maps without enabling water rain, wet floors or window droplets.
+    // Their map identity is independent of the atmospheric effects selector;
+    // sound scheduling still uses the original Storm A/B scheduler and samples.
+    const bool themedDryStorm=(episodeLightningProfileNow==int(doom_episode::Profile::Inferno)||
+        episodeLightningProfileNow==int(doom_episode::Profile::Deimos)||
+        episodeLightningProfileNow==int(doom_episode::Profile::BloodHell))&&settings.episodeLightning!=0;
     const bool active=settings.accelerated&&(
         (rainNow>.01f&&settings.weather!=0&&(!dynamic||(front.severity>.60f&&front.rain>.28f)))||themedDryStorm);
     doom_storm::Frame storm=doom_storm::advance(stormState,leveltime,TICRATE,
@@ -703,8 +718,8 @@ void watchWeather() {
     stormStrikeKind=storm.strikeKind;stormStrikeEvent=storm.strikeEvent;
     stormBoltLayerNow=int(doom_storm::boltLayer(storm.strikeKind));
     if(storm.strikeEvent==0){treeStrike={};treeCloseThunder={};}
-    const bool treeMode=(episodeAtmosphereNow==int(doom_episode::Profile::Inferno)||
-        episodeAtmosphereNow==int(doom_episode::Profile::BloodHell))&&
+    const bool treeMode=(episodeLightningProfileNow==int(doom_episode::Profile::Inferno)||
+        episodeLightningProfileNow==int(doom_episode::Profile::BloodHell))&&
         settings.infernoTreeStrikes&&settings.episodeLightning&&settings.stormBolts&&
         settings.stormMode>0&&settings.accelerated;
     if(!active||!settings.stormMode) {
@@ -753,7 +768,8 @@ void watchWeather() {
 
 namespace {
 std::array<float,3> stormColor() {
-    switch(static_cast<doom_episode::Profile>(episodeAtmosphereNow)) {
+    if(!settings.episodeLightning)return {.72f,.85f,1.f};
+    switch(static_cast<doom_episode::Profile>(episodeLightningProfileNow)) {
     case doom_episode::Profile::Inferno:return {1.f,.40f,.15f};
     case doom_episode::Profile::BloodHell:return {1.f,.16f,.28f};
     case doom_episode::Profile::Deimos:return {.52f,.85f,1.f};
@@ -2277,8 +2293,8 @@ void extendTreeStrikeSky(std::vector<float> &skyTop) {
 }
 
 void buildInfernoTreeStrikes(const Uniforms &camera,const std::vector<float> &skyTop) {
-    if((episodeAtmosphereNow!=int(doom_episode::Profile::Inferno)&&
-        episodeAtmosphereNow!=int(doom_episode::Profile::BloodHell))||
+    if((episodeLightningProfileNow!=int(doom_episode::Profile::Inferno)&&
+        episodeLightningProfileNow!=int(doom_episode::Profile::BloodHell))||
        !settings.infernoTreeStrikes||!settings.episodeLightning||!settings.stormBolts||
        !settings.stormMode||camera.effects[2]!=0||levelSerial!=r_levelserial||
        weatherLevelSerial!=r_levelserial)return;
@@ -2292,7 +2308,7 @@ void buildInfernoTreeStrikes(const Uniforms &camera,const std::vector<float> &sk
         const int owner=treeStrike.sector;
         const float origin=std::min(treeStrike.skyZ,skyTop[owner]-.55f);
         const auto seed=treeStrike.seed;
-        const bool blood=episodeAtmosphereNow==int(doom_episode::Profile::BloodHell);
+        const bool blood=episodeLightningProfileNow==int(doom_episode::Profile::BloodHell);
         const std::array<float,3> outer=blood?std::array<float,3>{.96f,.065f,.22f}:
                                               std::array<float,3>{.96f,.20f,.07f};
         const std::array<float,3> core=blood?std::array<float,3>{1.f,.63f,.72f}:
@@ -2413,7 +2429,7 @@ void buildInfernoTreeStrikes(const Uniforms &camera,const std::vector<float> &sk
             }
             continue;
         }
-        if(episodeAtmosphereNow==int(doom_episode::Profile::Inferno)) {
+        if(episodeLightningProfileNow==int(doom_episode::Profile::Inferno)) {
             if(fire.sector>=0&&fire.sector<numsectors) {
                 const float headroom=ceilZ(&sectors[fire.sector])-fire.ground;
                 if(headroom>4.f) {
@@ -2574,6 +2590,7 @@ void weatherShutdown() {
     starportDustNow=starportGustNow=0;
     citySmokeNow=bloodHellMistNow=0;
     episodeAtmosphereNow=0;
+    episodeLightningProfileNow=0;
     doom_storm::reset(stormState);treeStrike=TreeStrike{};treeFires={};
     charredTrees={};charredCount=0;treeHistory={};historyCount=0;strikeOrder=0;
     treeCloseThunder={};

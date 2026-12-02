@@ -584,7 +584,7 @@ We need to reorganize the Settings panel
 
 Global Celestial Illumination:
 This should the be main control of all Stars,Planet,Sun,Moon light = outside illumination
-
+------------------
 
 --- This setting panel need to be removed/renamed ----
 Episodes: determining what environment a map represents.
@@ -594,8 +594,6 @@ changes: this may not be needed anymore we check to remove it or disable.
 
 episode atmosphere: applying themed lightning and special interactions, particles to the environment.
 This should be a new function/option moved to AIR and Particles Settings, that controls this type of change particles.
------------------
-
 
 ---
 Episodes should become Thunder/lightning:
@@ -610,25 +608,6 @@ Hell tree lightning strikes : should be independent from Episode atmosphere enab
 Themed episode Lightning : should be independent from Episode atmosphere enable
 ---
 
-
-
-
-
-
-Goal: need to validate this
-the current new system is confuse
-
-We do have: immersion sky environment
-
-
-
-
-
-
-
-
-
-
 Settings that need to be clearfied
 moonlight at night:
 Sun/Moon in the sky:
@@ -637,6 +616,9 @@ moonlight at night: should only enable Moon like source at night - similiar to h
 Sun/Moon in the sky: This setting should be the main Global light source for skies - If turned off and the Illumination model is PhysicalEnvironment -> this means that all light from sky will be off, turning outside spaces dark.
 ------------------
 
+
+We need to make the new Sky enviroment the master for any changes on skies for the project.
+if it Off - all changes will be the Game original art and style for Sky.
 
 
 

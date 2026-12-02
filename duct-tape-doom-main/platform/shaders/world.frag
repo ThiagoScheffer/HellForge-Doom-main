@@ -353,9 +353,18 @@ void main() {
             float exposure=clamp(1.0-outdoorShape(hazeSector).x,0.0,1.0);
             vec3 direction=normalize(vec3(cos(c.style.y),sin(c.style.y),.80));
             float facing=sprite?.65:max(dot(normal,direction),0.0);
-            vec3 stormTint=c.style.w<=-9.0?vec3(1.0,.16,.28):
-                c.style.w<=-3.0&&c.style.w>-5.0?vec3(.52,.85,1.0):
-                c.style.w<=-1.0&&c.style.w>-3.0?vec3(1.0,.40,.15):vec3(.72,.85,1.0);
+            bool profileInferno=c.style.w<=-1.0&&c.style.w>-3.0;
+            bool profileDeimos=c.style.w<=-3.0&&c.style.w>-5.0;
+            bool profileBloodHell=c.style.w<=-9.0&&c.style.w>-11.0;
+            bool lightningOnlyInferno=c.style.w<=-13.0&&c.style.w>-14.0;
+            bool lightningOnlyDeimos=c.style.w<=-15.0&&c.style.w>-16.0;
+            bool lightningOnlyBloodHell=c.style.w<=-17.0&&c.style.w>-18.0;
+            bool crimsonLightning=(profileInferno&&c.style.w>-2.0)||
+                (profileBloodHell&&c.style.w>-10.0)||lightningOnlyInferno||lightningOnlyBloodHell;
+            bool coldLightning=(profileDeimos&&c.style.w>-4.0)||lightningOnlyDeimos;
+            vec3 stormTint=crimsonLightning?
+                ((profileBloodHell||lightningOnlyBloodHell)?vec3(1.0,.16,.28):vec3(1.0,.40,.15)):
+                coldLightning?vec3(.52,.85,1.0):vec3(.72,.85,1.0);
             pulse+=stormTint*(c.weather.w*exposure*(.22+.48*facing));
         }
         illumination*=pickupTint;
@@ -476,31 +485,37 @@ void main() {
     // Sprite mode bits can carry a wound palette index. Look up the world
     // sector independently so decorations, wound overlays and voxels share
     // the same outdoor haze as nearby geometry.
+    // These ranges describe active atmosphere profiles only. Lightning-only
+    // codes live below -13 and must not enable Deimos frost or episode haze.
+    bool bloodHell=c.style.w<=-9.0&&c.style.w>-11.0;
+    bool city=c.style.w<=-7.0&&c.style.w>-9.0;
+    bool starport=c.style.w<=-5.0&&c.style.w>-7.0;
     bool deimos=c.style.w<=-3.0&&c.style.w>-5.0;
+    bool inferno=c.style.w<=-1.0&&c.style.w>-3.0;
     bool frostedFuzz=false;
     if(worldHaze&&hazeSector!=noSector&&sectorInfo[hazeSector].w>0.0) {
         float open=clamp(1.0-outdoorShape(hazeSector).x,0.0,1.0);
         // One exposure multiplication, at the end of the shader. The old
         // c.haze.rgb*c.fx.x here applied eye adaptation twice to the veil.
         vec3 hazeColor=c.haze.rgb;
-        bool volcanic=(c.style.w<=-1.0&&c.style.w>-3.0)||c.style.w<=-9.0;
+        bool volcanic=inferno||bloodHell;
         if(volcanic&&c.sun.w>0.0&&open>0.0) {
             vec3 delta=vWorld-c.eye.xyz;
             vec3 ray=delta*inversesqrt(max(dot(delta,delta),1e-8));
             vec3 source=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
             hazeColor+=c.sun.rgb*volcanicForwardScatter(dot(ray,source),c.sun.w);
         }
-        if(c.style.w<=-9.0) {
+        if(bloodHell) {
             // E3: cold crimson fog starts in the same space as blood drips.
             float strength=clamp(c.haze.w,0.0,1.0);
             float veil=strength*(1.0-exp(-max(vDistance-38.0,0.0)/255.0));
             color.rgb=mix(color.rgb,hazeColor,clamp(open*veil,0.0,1.0));
-        } else if(c.style.w<=-7.0&&c.style.w>-9.0) {
+        } else if(city) {
             // E2: layered pollution; middle distance fades to smoky charcoal.
             float strength=clamp(c.haze.w,0.0,1.0);
             float veil=strength*(1.0-exp(-max(vDistance-70.0,0.0)/360.0));
             color.rgb=mix(color.rgb,hazeColor,clamp(open*veil,0.0,1.0));
-        } else if(c.style.w<=-5.0&&c.style.w>-7.0) {
+        } else if(starport) {
             // E1: Starport dusk dust begins closer than the general horizon
             // haze, but remains masked to actually exposed outdoor surfaces.
             float strength=clamp(c.haze.w,0.0,1.0);

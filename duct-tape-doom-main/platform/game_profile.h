@@ -99,9 +99,9 @@ int Game_HasEffect(game_effect effect);
 typedef struct { int fromSky; float shade, gain, skyCast, haze; } game_sun;
 void Game_Sun(game_sun *sun);
 
-/* Authored episodes (games/<game>/authored.c): looks hand-picked for the
+/* Authored episode mood (games/<game>/authored.c): looks hand-picked for the
    game's own maps, beyond what the WAD data gives, so episodes can differ in
-   mood. Not DERP's derived look: F4 "Authored episodes" switches the whole
+   mood. Not DERP's derived look: F4 "Use Authored Episode Mood" switches the whole
    layer off, and maps a custom WAD brings never get it. Game_Mood fills in
    mood for one of the game's own maps and leaves it alone for one it has
    nothing for (it starts as { 1, 1, 0, 0, -1, 1, { 1, 1, 1 } }).
