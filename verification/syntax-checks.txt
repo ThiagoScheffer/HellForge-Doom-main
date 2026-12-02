@@ -1,0 +1,33 @@
+=== settings_panel.cpp ===
+
+=== surface_lights.cpp ===
+In file included from platform/scene3d/internal.h:47,
+                 from platform/scene3d/surface_lights.cpp:3:
+linuxdoom-1.10/z_zone.h:79:19: warning: invalid suffix on literal; C++11 requires a space between literal and string macro [-Wliteral-suffix]
+   79 |           I_Error("Z_CT at "__FILE__":%i",__LINE__); \
+      |                   ^
+
+=== bake_lights.cpp ===
+In file included from platform/scene3d/internal.h:47,
+                 from platform/scene3d/bake_lights.cpp:3:
+linuxdoom-1.10/z_zone.h:79:19: warning: invalid suffix on literal; C++11 requires a space between literal and string macro [-Wliteral-suffix]
+   79 |           I_Error("Z_CT at "__FILE__":%i",__LINE__); \
+      |                   ^
+
+=== images.cpp ===
+In file included from platform/scene3d/internal.h:47,
+                 from platform/scene3d/images.cpp:3:
+linuxdoom-1.10/z_zone.h:79:19: warning: invalid suffix on literal; C++11 requires a space between literal and string macro [-Wliteral-suffix]
+   79 |           I_Error("Z_CT at "__FILE__":%i",__LINE__); \
+      |                   ^
+
+=== scene.cpp ===
+In file included from platform/scene3d/internal.h:47,
+                 from platform/scene3d/scene.cpp:15:
+linuxdoom-1.10/z_zone.h:79:19: warning: invalid suffix on literal; C++11 requires a space between literal and string macro [-Wliteral-suffix]
+   79 |           I_Error("Z_CT at "__FILE__":%i",__LINE__); \
+      |                   ^
+platform/scene3d/scene.cpp:19:10: fatal error: ../audio/ambience_spots.h: No such file or directory
+   19 | #include "../audio/ambience_spots.h"
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+compilation terminated.

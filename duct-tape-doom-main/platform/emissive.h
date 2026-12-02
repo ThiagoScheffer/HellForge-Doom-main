@@ -68,6 +68,40 @@ static inline int doom_emissive_kind(const char *name, int flat)
     if (flat && doom_emissive_match(name,diffuseFlats)) return DOOM_EMISSIVE_DIFFUSE;
     return DOOM_EMISSIVE_NONE;
 }
+/* Optional fallback only: complete semantic suffixes, not arbitrary substrings.
+   WAD names are uppercase, at most eight characters. Unknown numeric flats
+   and ambiguous window/metal artwork are deliberately not inferred. */
+enum doom_adaptive_kind { DOOM_ADAPTIVE_NONE, DOOM_ADAPTIVE_FIXTURE,
+    DOOM_ADAPTIVE_WINDOW, DOOM_ADAPTIVE_DISPLAY };
+static inline enum doom_adaptive_kind doom_adaptive_emissive_kind(const char *name)
+{
+    if (!name || !*name || strstr(name,"OFF") || strstr(name,"DARK") ||
+        strstr(name,"UNLIT") || strstr(name,"BROKE") || strstr(name,"DEAD") ||
+        doom_switch_texture(name)) return DOOM_ADAPTIVE_NONE;
+    size_t end=strlen(name);
+    if (end>8) return DOOM_ADAPTIVE_NONE;
+    while (end && name[end-1]>='0' && name[end-1]<='9') --end;
+    if (end && name[end-1]=='_') --end;
+    static const struct { const char *token; enum doom_adaptive_kind kind; } rules[]={
+        {"WINLIT",DOOM_ADAPTIVE_WINDOW},{"LITWIN",DOOM_ADAPTIVE_WINDOW},
+        {"WNDLIT",DOOM_ADAPTIVE_WINDOW},{"LITWND",DOOM_ADAPTIVE_WINDOW},
+        {"LIGHT",DOOM_ADAPTIVE_FIXTURE},{"LITE",DOOM_ADAPTIVE_FIXTURE},
+        {"LAMP",DOOM_ADAPTIVE_FIXTURE},{"COMP",DOOM_ADAPTIVE_DISPLAY},
+        {"SCRN",DOOM_ADAPTIVE_DISPLAY},{"SCREEN",DOOM_ADAPTIVE_DISPLAY}
+    };
+    for (size_t i=0;i<sizeof(rules)/sizeof(rules[0]);++i) {
+        const size_t n=strlen(rules[i].token);
+        // Avoid single-letter prefixes such as FLIGHT or SLIGHT.
+        if (end>=n && end-n!=1 && !strncmp(name+end-n,rules[i].token,n))
+            return rules[i].kind;
+    }
+    return DOOM_ADAPTIVE_NONE;
+}
+static inline int doom_adaptive_pixel_rule(enum doom_adaptive_kind kind)
+{
+    return kind==DOOM_ADAPTIVE_DISPLAY?DOOM_EMISSIVE_PANEL:
+        kind==DOOM_ADAPTIVE_NONE?DOOM_EMISSIVE_NONE:DOOM_EMISSIVE_LAMP;
+}
 /* Machinery that throws electric sparks when shot, glowing or not: computer
    panels, tech walls and their light fixtures (shot_lights.cpp). */
 static inline int doom_spark_texture(const char *name, int flat)

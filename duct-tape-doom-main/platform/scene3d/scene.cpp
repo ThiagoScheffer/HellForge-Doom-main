@@ -759,6 +759,7 @@ static void startLevel() {
     monsterEyeInjuryReset();
     bakeMap={};
     images.clear();
+    latchAdaptiveEmissive();
     oldThings.clear();oldHeights.clear();tickTime=0;
     resetWeaponPositions();
     buildMap();

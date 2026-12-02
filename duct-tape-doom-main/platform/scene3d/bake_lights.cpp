@@ -56,7 +56,7 @@ static bool poolSurface(int sector,bool ceiling) {
     if(pic==skyflatnum)return false;
     int lump=firstflat+flattranslation[pic];
     const Image &image=lumpImage(lump,true);
-    if(image.emissionWeight<=0)return false;
+    if(image.emissionWeight<=0||image.adaptiveEmission!=DOOM_ADAPTIVE_NONE)return false;
     char name[9];memcpy(name,lumpinfo[lump].name,8);name[8]=0;
     int kind=Game_GlowKind(name,1);
     return kind==DOOM_EMISSIVE_LAVA||kind==DOOM_EMISSIVE_SLIME||kind==DOOM_EMISSIVE_MAGMA||image.emissionCoverage>=0.4f;

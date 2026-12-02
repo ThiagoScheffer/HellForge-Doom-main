@@ -70,7 +70,7 @@ inline std::pair<const char*,const char*> settingLocation(const Option &o,const 
                     "mars_sky","sun_disc","immersive_sky","doom2_deep_sky","hell_blood_eclipse","sky_fire_smoke","celestial_glare"}))return {"Atmosphere","Day & night / sky"};
     if(settingIs(k,{"sun_shafts","sun_scatter","sky_light","sun_shadows","sun_cloud_shadows"}))return {"Lighting","Natural light"};
     if(settingIs(k,{"optical_bloom","optical_bloom_intensity","eye_adaptation"}))return {"Lighting","Optical effects"};
-    if(settingIs(k,{"lighting_model","baked_lights","bounce_light","bounce_tint","baked_occlusion","decoration_shadows","texel_lighting","dim_lit_rooms","unlit_darkening"}))return {"Lighting","Global illumination"};
+    if(settingIs(k,{"adaptive_emissive","lighting_model","baked_lights","bounce_light","bounce_tint","baked_occlusion","decoration_shadows","texel_lighting","dim_lit_rooms","unlit_darkening"}))return {"Lighting","Global illumination"};
     if(!strcmp(k,"emissive"))return {"Lighting","Live"};
     if(!strcmp(tab,"Textures"))return {"World detail",!strcmp(section,"Filtering")?"Filtering":!strcmp(section,"Selected Texture Immersion")?"Living":!strcmp(section,"Glow")?"Screens":settingIs(k,{"window_glass","progressive_glass","glass_reflections"})?"Glass":"Surfaces"};
     if(!strcmp(tab,"Lighting")) {

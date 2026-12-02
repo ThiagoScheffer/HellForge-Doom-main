@@ -1,0 +1,19 @@
+UACCOMP1   63  kind=3
+UACCOMP2  112  kind=3
+UACCOMP3   19  kind=3
+UACCOMP4  103  kind=3
+UACLITE1   27  kind=1
+UACLITE2   61  kind=1
+UACLITE3  170  kind=1
+UACLITE4  168  kind=1
+UACLITE5  288  kind=1
+UACLITE6   35  kind=1
+UACLITE7   19  kind=1
+UACLITE8   95  kind=1
+UACSCRN1    1  kind=3
+UACSCRN2    1  kind=3
+UACLITE total: 863
+UACCOMP total: 297
+UACSCRN total: 2
+PLAYPAL present: False
+PASS: UAC Ultra name recognition; pixel masks and environmental illumination require active IWAD and runtime.

@@ -164,6 +164,7 @@ void loadSettings();
 // images.cpp
 int translucentWallImage(int index);
 void imagesShutdown();
+void latchAdaptiveEmissive();
 const doom_material_light::ArtworkEmission *wallArtworkEmission(int texture);
 int allocateGeneratedImageKey();
 std::vector<byte> indexedPatchPixels(const byte *data,int size,int w,int h);

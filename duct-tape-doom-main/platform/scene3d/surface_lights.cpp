@@ -407,7 +407,17 @@ static void surfaceLight(const SurfaceLightKey &key,int sector,float x,float y,f
         return;
     }
     const auto profile=doom_material_light::artworkProfile(image.lightMaterial);
-    if(profile.radius>0.f) {
+    if(image.adaptiveEmission!=DOOM_ADAPTIVE_NONE) {
+        // Never inherit the legacy minimum emission weight for tiny inferred
+        // indicators. The same bounded nominal power feeds live and baked lights.
+        const int peak=sector>=0&&sector<numsectors?lampRanges[sector].peak:255;
+        light.strength=doom_material_light::adaptiveStrength(image.adaptiveEmission,
+            image.emissionCoverage,peak,effectiveLightingModel(settings),crowd,coverage);
+        light.radius=std::min(radius,doom_material_light::adaptiveRadius(image.adaptiveEmission));
+        light.radiusLimit=light.radius;
+        light.extent=std::min(light.extent,light.radius);
+        if(!doom_material_light::canEmit(light.strength,light.radius))return;
+    } else if(profile.radius>0.f) {
         light.strength=1.65f*image.emissionWeight*
             std::max(lampLevel(sector),profile.minimumFixtureOutput)*
             profile.power*crowd*coverage;
@@ -528,8 +538,8 @@ static void addClippedFlatSamples(int sector,const Image &image,const std::map<s
 }
 
 static const std::vector<FlatLightSample> &flatSamples(int sectorIndex,int lump,const Image &image) {
-    const bool clipped=sourceDrivenLighting(settings)&&image.lightMaterial!=doom_material_light::Kind::Liquid&&
-        image.emissionCoverage<.4f;
+    const bool clipped=image.adaptiveEmission!=DOOM_ADAPTIVE_NONE||
+        (sourceDrivenLighting(settings)&&image.lightMaterial!=doom_material_light::Kind::Liquid&&image.emissionCoverage<.4f);
     auto key=std::make_tuple(sectorIndex,lump,clipped);
     auto cached=flatLightSamples.find(key);
     if(cached!=flatLightSamples.end()) return cached->second;
@@ -998,7 +1008,7 @@ void wallLights(const line_t &line,int side,Point a,Point b,float bottom,float t
     int firstV=(int)std::ceil((anchor-top-image.emissionV)/image.height);
     int lastV=(int)std::floor((anchor-bottom-image.emissionV)/image.height);
     int stepV=std::max(1,64/image.height);
-    if(sourceDrivenLighting(settings)&&!image.emission.empty()) {
+    if((sourceDrivenLighting(settings)||image.adaptiveEmission!=DOOM_ADAPTIVE_NONE)&&!image.emission.empty()) {
         const auto &points=clippedWallPoints(size_t(&line-lines)*8+side*4+span,texturetranslation[tex],image,
             {u,len,anchor-top,anchor-bottom},firstU,lastU,firstV,lastV);
         for(const auto &point:points) {

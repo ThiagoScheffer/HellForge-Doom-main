@@ -2,6 +2,7 @@
 #define DOOM_MATERIAL_LIGHT_POLICY_H
 
 #include "emissive.h"
+#include "lighting_model.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -107,6 +108,27 @@ inline bool canEmit(float weight, float radius) {
     return std::isfinite(weight) && std::isfinite(radius) && weight > 0.f && radius > 0.f;
 }
 
+// Inferred fixtures only. Sector peak is authored evidence, not a binary
+// on/off test. Retained native ambient limits redundant light, while existing
+// fixture output and live sector flicker still control powered output.
+inline float adaptiveRadius(doom_adaptive_kind kind) {
+    switch (kind) {
+    case DOOM_ADAPTIVE_DISPLAY: return 64.f;
+    case DOOM_ADAPTIVE_WINDOW: return 128.f;
+    case DOOM_ADAPTIVE_FIXTURE: return 160.f;
+    default: return 0.f;
+    }
+}
+inline float adaptiveStrength(doom_adaptive_kind kind, float emissionCoverage,
+                              int sectorPeak, int model, float crowd, float placementCoverage) {
+    if (!std::isfinite(emissionCoverage)||!std::isfinite(crowd)||!std::isfinite(placementCoverage)) return 0.f;
+    const float cap=kind==DOOM_ADAPTIVE_DISPLAY?.12f:kind==DOOM_ADAPTIVE_WINDOW?.35f:
+        kind==DOOM_ADAPTIVE_FIXTURE?.45f:0.f;
+    const float ambient=std::clamp(sectorPeak/255.f,0.f,1.f)*doom_lighting_model::ambientRetention(model);
+    const float weight=std::clamp(emissionCoverage*4.f,0.f,1.f);
+    return cap*weight*(1.f-.5f*ambient)*doom_lighting_model::fixtureOutput(sectorPeak,model)*
+        std::clamp(crowd,0.f,1.f)*std::clamp(placementCoverage,0.f,1.f);
+}
 // Caps apply to short point emitters. Pool transport uses its own geometry.
 inline float sourceRadius(float legacy, Kind kind, bool sourceDriven) {
     if (!std::isfinite(legacy) || legacy <= 0.f) return 0.f;

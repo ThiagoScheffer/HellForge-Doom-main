@@ -91,6 +91,7 @@ struct Settings {
     float fov=90;
     float flashlightTintGain=1;
     int emissive=1, fog=1, palette=0;
+    int adaptiveEmissive=0; // Optional custom fixtures; latched at map preparation.
     int opticalBloom=1; // 0 off, 1 selective, 2 legacy; independent of emissive lighting.
     float opticalBloomIntensity=.65f;
     int celestialGlare=1; // Restrained optical halo in the visible sky.
@@ -377,6 +378,7 @@ struct WallAmbienceRegion {
 struct Image { bool opaque=true; SkyArtwork skyArtwork=SkyArtwork::Unknown; uint64_t skyPalette=0,skyFingerprint=0; unsigned livingProfile=0,livingVariant=0; std::array<int,4> livingBounds{}; std::vector<byte> pixels; GpuTextureRef texture,glassFrame,relief; int width=0,height=0,left=0,top=0; std::array<float,3> glow={1,1,1}; float glowWeight=0,glowHeight=0.85f; std::array<float,3> emissionColor={}; float emissionWeight=0,emissionCoverage=0,emissionU=0,emissionV=0; std::vector<byte> emission,screens,eyeDamageMask; std::vector<WallAmbienceRegion> wallAmbience; bool wallEyes=false; std::array<float,3> average={},brightest={}; bool averaged=false,brightened=false; bool leaded=false,liquidEmitter=false,switchIndicator=false;
     doom_material_light::Kind lightMaterial=doom_material_light::Kind::None;
     uint64_t explicitEmissionHash=0;
+    doom_adaptive_kind adaptiveEmission=DOOM_ADAPTIVE_NONE;
     bool signalLED=false;
     int demonMouthEntry=-2; // Original sprite artwork: -2 unchecked, -1 unsupported, otherwise a stock table index.
 };

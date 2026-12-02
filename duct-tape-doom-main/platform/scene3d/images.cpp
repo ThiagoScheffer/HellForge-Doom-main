@@ -17,6 +17,10 @@
 #include "dystopian_art.generated.h"
 
 namespace doom3d {
+// Keep all lazily loaded textures on the same recognition policy until the
+// next level reset, including textures first seen after changing F4.
+static bool adaptiveEmissiveActive=false;
+void latchAdaptiveEmissive() {adaptiveEmissiveActive=settings.adaptiveEmissive!=0;}
 std::array<GpuTextureRef,2> dystopianArtwork;
 static bool dystopianArtworkAttempted=false;
 
@@ -760,7 +764,7 @@ static void setWallImmersion(Image &image,const std::vector<ImmersivePatch> &pat
 
 // Masks live beside graphics.cfg, or in the directory selected by -emissive.
 static std::vector<byte> emissionMask(const char *name,bool flat,int w,int h,const byte *pixels,uint64_t &explicitHash,
-        const std::vector<ImmersivePatch> *patches=nullptr,const std::vector<short> *owners=nullptr,
+        doom_adaptive_kind &adaptive, const std::vector<ImmersivePatch> *patches=nullptr,const std::vector<short> *owners=nullptr,
         PatchEmission *emission=nullptr) {
     std::vector<byte> mask(doom_material_light::maskSize(w,h),0);
     int paletteLump=W_GetNumForName((char*)"PLAYPAL");
@@ -802,6 +806,19 @@ static std::vector<byte> emissionMask(const char *name,bool flat,int w,int h,con
             explicitHash=doom_material_light::explicitMaskIdentity(mask.data(),mask.size(),w,h);
             if(emission)*emission={};
             fprintf(stderr,"Loaded emissive mask: %s\n",file.c_str());
+        }
+    }
+    // Run only after all established rules and explicit masks (including a
+    // valid black mask) have had their chance. Preserve validated patch art,
+    // switches and known liquid/ice flats, even when they contain no emission.
+    if(adaptiveEmissiveActive && kind==DOOM_EMISSIVE_NONE && !explicitHash && !off &&
+       (!patches||patches->empty()) && (!flat||(!Game_IceFlat(name)&&Game_LiquidFlat(name)==GAME_LIQUID_NONE))) {
+        const auto candidate=doom_adaptive_emissive_kind(name);
+        if(candidate!=DOOM_ADAPTIVE_NONE) {
+            const int rule=doom_adaptive_pixel_rule(candidate);
+            for(size_t i=0;i<mask.size();++i)
+                mask[i]=doom_emissive_pixel(rule,palette+pixels[2*i]*3,pixels[2*i+1]);
+            if(std::any_of(mask.begin(),mask.end(),[](byte p){return p!=0;}))adaptive=candidate;
         }
     }
     return mask;
@@ -852,7 +869,9 @@ static void classifyEmission(Image &image,const char *name,bool flat,uint64_t ex
                              PatchEmission corrected={}) {
     const bool keyLight=!flat&&(!strncmp(name,"DOORBLU",7)||!strncmp(name,"DOORRED",7)||!strncmp(name,"DOORYEL",7));
     image.explicitEmissionHash=explicitHash;
-    image.lightMaterial=doom_material_light::classify(Game_GlowKind(name,flat),flat,image.switchIndicator||keyLight,
+    const int rule=image.adaptiveEmission==DOOM_ADAPTIVE_NONE?Game_GlowKind(name,flat):
+        doom_adaptive_pixel_rule(image.adaptiveEmission);
+    image.lightMaterial=doom_material_light::classify(rule,flat,image.switchIndicator||keyLight,
         explicitHash!=0,corrected.led>0,corrected.diffuse>0,image.emissionWeight);
 }
 // Classify once when a wall or flat is loaded. WAD names are eight bytes,
@@ -983,7 +1002,8 @@ Image &wallImage(int index) {
     char name[9]; R_TextureName(index,name);
     PatchEmission patchEmission;
     uint64_t explicitHash=0;
-    auto mask=emissionMask(name,false,w,h,pixels.data(),explicitHash,&patches,&owners,&patchEmission);
+    doom_adaptive_kind adaptive=DOOM_ADAPTIVE_NONE;
+    auto mask=emissionMask(name,false,w,h,pixels.data(),explicitHash,adaptive,&patches,&owners,&patchEmission);
     bool glowing=std::any_of(mask.begin(),mask.end(),[](byte p){return p!=0;});
     std::vector<byte> frame;auto glass=screenGlass(name,false,w,h,pixels.data(),frame);
     // Masked walls (bars, fences) show what lies behind instead of tiles;
@@ -991,6 +1011,7 @@ Image &wallImage(int index) {
     int next;bool animated=P_PicAnimationNext(true,index,&next)>0;
     Image &image=speckledPanel(images.emplace(index,upload(w,h,pixels.data(),0,0,glowing?mask.data():nullptr,nullptr,
         glass.empty()?nullptr:glass.data(),true)).first->second,name,false);
+    image.adaptiveEmission=adaptive;
     const float originalEmissionWeight=image.emissionWeight;
     image.signalLED=patchEmission.signal>0;
     const uint64_t surfaceOnly=patchEmission.skullEyes+patchEmission.signal+patchEmission.painted;
@@ -1077,7 +1098,8 @@ Image &lumpImage(int lump,bool flat) {
         for(int i=0;i<4096;++i) {pixels[2*i]=data[i];pixels[2*i+1]=255;}
         char name[9];memcpy(name,lumpinfo[lump].name,8);name[8]=0;
         uint64_t explicitHash=0;
-        auto mask=emissionMask(name,true,64,64,pixels.data(),explicitHash);
+        doom_adaptive_kind adaptive=DOOM_ADAPTIVE_NONE;
+        auto mask=emissionMask(name,true,64,64,pixels.data(),explicitHash,adaptive);
         bool glowing=std::any_of(mask.begin(),mask.end(),[](byte p){return p!=0;});
         std::vector<byte> frame;auto glass=screenGlass(name,true,64,64,pixels.data(),frame);
         // Animated flats (liquids, lights) change their tiles every frame.
@@ -1092,6 +1114,7 @@ Image &lumpImage(int lump,bool flat) {
         }
         Image &result=withRelief(withGlassFrame(speckledPanel(images.emplace(key,upload(64,64,pixels.data(),0,0,glowing?mask.data():nullptr,nullptr,
             glass.empty()?nullptr:glass.data(),true)).first->second,name,true),frame),animated?nullptr:flatTiles);
+        result.adaptiveEmission=adaptive;
         int kind=doom_emissive_kind(name,true);
         LivingMaterial material=livingSurfaceProfile(name);
         result.livingProfile=material.profile;result.livingVariant=material.variant;
