@@ -308,6 +308,7 @@ void P_ArchiveThinkers (void)
 	    PADSAVEP();
 	    mobj = (mobj_t *)save_p;
 	    memcpy (mobj, th, sizeof(*mobj));
+        P_PatrolNormalizeSave((mobj_t*)th,mobj);
 	    save_p += sizeof(*mobj);
 	    mobj->state = (state_t *)(uintptr_t)(mobj->state - states);
         mobj->target=(mobj_t*)saved_object_index(objects,count,mobj->target);

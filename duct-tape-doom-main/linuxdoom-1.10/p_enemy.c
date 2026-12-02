@@ -901,6 +901,7 @@ void A_Look(mobj_t *actor) {
     if(scope.active)MP_End(scope);
 #endif
     WA_LookEnd();
+    P_PatrolIdle(actor);
 }
 static mobj_t *P_FlashlightAwarenessTarget(mobj_t *actor,const look_sight_t *previous,look_sight_t *failed)
 {
@@ -978,6 +979,7 @@ static void P_LookAction (mobj_t* actor)
 // and profiling for both normal acquisition and witnessed attacks.
 static void P_WakeSeenTarget(mobj_t *actor,int soundWake)
 {
+    P_PatrolRetire(actor);
     if (actor->info->seesound)
     {
 	int		sound;
@@ -1015,6 +1017,23 @@ static void P_WakeSeenTarget(mobj_t *actor,int soundWake)
     P_SetMobjState (actor, actor->info->seestate);
 }
 
+/* Walking guards reuse exactly the native acquisition rules, without the
+ * idle hazard escape movement or recursively starting another patrol. */
+static void P_PatrolAwareness(mobj_t *actor)
+{
+    WA_LookBegin(actor);
+#ifdef DOOM_MONSTER_PROFILING
+    MP_Scope scope={0};if(mp_enabled)scope=MP_Begin(MP_LOOK);
+#endif
+    P_LookAction(actor);
+#ifdef DOOM_MONSTER_PROFILING
+    if(scope.active)MP_End(scope);
+#endif
+    WA_LookEnd();
+}
+void A_Chase(mobj_t *actor);
+#include "p_patrol.inc"
+
 // A witnessed attack is an event, not a persistent loss of invisibility.
 // Use the engine's existing sight test, including its REJECT fast path and
 // solid-map handling. Noise lets witnesses turn toward the player, so this
@@ -1038,7 +1057,7 @@ static void P_RevealStealthAttack(mobj_t *target)
                 ((actor->flags & MF_COUNTKILL) || actor->type == MT_SKULL) &&
                 !(actor->flags & (MF_CORPSE | MF_MISSILE | MF_SKULLFLY)) &&
                 actor->info && actor->info->seestate && actor->state &&
-                actor->state->action.acp1 == (actionf_p1)A_Look &&
+                (actor->state->action.acp1 == (actionf_p1)A_Look || P_PatrolWalking(actor)) &&
                 actor->subsector && actor->subsector->sector &&
                 // Idle states can retain a stale target pointer. Do not
                 // dereference it here; respect an active target lock.

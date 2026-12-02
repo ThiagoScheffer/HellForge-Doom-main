@@ -500,6 +500,7 @@ void applySettings() {
     }
     p_fluidweapons=settings.fluidWeapons;p_fluidmonsters=settings.fluidMonsters;
     p_persistentpursuit=settings.persistentPursuit;
+    p_monsterpatrols=settings.monsterPatrols;
     P_SetImpFireballAvoidance(settings.impFireballAvoidance);
     P_SetAggressiveAI(settings.aggressiveAI);
     P_SetAdvancedTactics(settings.advancedTactics);
@@ -1848,6 +1849,9 @@ extern "C" void I_TestBundledModSettings() {
     int pursuitSetting=settings.persistentPursuit;
     for(int value=0;value<2;++value){settings.persistentPursuit=value;applySettings();if(p_persistentpursuit!=value)I_Error((char*)"Pursuit live toggle failed");}
     settings.persistentPursuit=pursuitSetting;applySettings();
+    int patrolSetting=settings.monsterPatrols;
+    for(int value=0;value<2;++value){settings.monsterPatrols=value;applySettings();if(p_monsterpatrols!=value)I_Error((char*)"Patrol live toggle failed");}
+    settings.monsterPatrols=patrolSetting;applySettings();
     bool hq=ModSounds_Has("MRIntW/HQ/ShotgunPumpDown");
     for(int mask=0;mask<8;++mask) {
         settings.fluidWeapons=mask&1;settings.fluidSounds=(mask>>1)&1;settings.fluidMonsters=(mask>>2)&1;applySettings();

@@ -270,6 +270,10 @@ static boolean P_EscapeLedge(line_t *line)
     return P_LedgeDistanceSquared(line, tmx, tmy) >
            P_LedgeDistanceSquared(line, tmthing->x, tmthing->y);
 }
+/* Scoped only to patrol collision probes/steps, never combat or momentum. */
+static mobj_t *patrolCheck;
+static int patrolActorBlocked;
+int P_PatrolProbeActorBlocked(void) { return patrolActorBlocked; }
 boolean PIT_CheckLine(line_t *ld)
 {
     if (tmbbox[BOXRIGHT] <= ld->bbox[BOXLEFT] || tmbbox[BOXLEFT] >= ld->bbox[BOXRIGHT] || tmbbox[BOXTOP] <= ld->bbox[BOXBOTTOM] || tmbbox[BOXBOTTOM] >= ld->bbox[BOXTOP])
@@ -277,6 +281,7 @@ boolean PIT_CheckLine(line_t *ld)
 
     if (P_BoxOnLineSide(tmbbox, ld) != -1)
         return true;
+    if (patrolCheck == tmthing && !P_PatrolLineSafe(ld)) return false;
     if (SV_MapPosition(tmthing, tmx, tmy))
     {
         // Preserve deliberate invisible barriers and monster-only fences.
@@ -477,6 +482,8 @@ boolean PIT_CheckThing(mobj_t *thing)
         if (ox < blockdist && oy < blockdist && (nx > ny ? nx : ny) > (ox > oy ? ox : oy))
             return true;
     }
+    if (patrolCheck == tmthing && (thing->flags & MF_SOLID) &&
+        (thing->flags & MF_COUNTKILL) && thing->health > 0) patrolActorBlocked=1;
     return !(thing->flags & MF_SOLID);
 }
 
@@ -550,6 +557,7 @@ MP_BODY(P_CheckPosition)(mobj_t *thing,
     validcount++;
     numspechit = 0;
 
+    if (patrolCheck == thing && !P_PatrolSectorSafe(newsubsec->sector)) return false;
     if (tmflags & MF_NOCLIP)
         return true;
 
@@ -702,6 +710,10 @@ MP_BODY(P_TryMove)(mobj_t *thing,
             return false; // don't stand over a dropoff
     }
 
+    if (patrolCheck == thing && (numspechit != 0 ||
+        llabs((int64_t)tmfloorz-thing->z)>24*FRACUNIT ||
+        (int64_t)tmfloorz-tmdropoffz>24*FRACUNIT)) return false;
+
     // the move is ok,
     // so link the thing into its new position
     P_UnsetThingPosition(thing);
@@ -716,7 +728,7 @@ MP_BODY(P_TryMove)(mobj_t *thing,
     P_SetThingPosition(thing);
 
     // if any special lines were hit, do the effect
-    if (!(thing->flags & (MF_TELEPORT | MF_NOCLIP)))
+    if (patrolCheck != thing && !(thing->flags & (MF_TELEPORT | MF_NOCLIP)))
     {
         while (numspechit--)
         {
@@ -733,6 +745,30 @@ MP_BODY(P_TryMove)(mobj_t *thing,
     }
 
     return true;
+}
+
+/* Same native collision pipeline with a patrol-only, fail-closed policy.
+ * Never call P_Move's blocked-door fallback; never dispatch crossed specials.
+ * Scope restoration is unconditional, including failed probes. */
+boolean P_PatrolProbePosition(mobj_t *actor, fixed_t x, fixed_t y)
+{
+    mobj_t *previous=patrolCheck;
+    boolean ok;
+    patrolCheck=actor;
+    patrolActorBlocked=0;
+    ok=P_CheckPosition(actor,x,y);
+    patrolCheck=previous;
+    return ok;
+}
+boolean P_TryPatrolMove(mobj_t *actor, fixed_t x, fixed_t y)
+{
+    mobj_t *previous=patrolCheck;
+    boolean ok;
+    if (llabs((int64_t)x-actor->x)+llabs((int64_t)y-actor->y)>actor->radius) return false;
+    patrolCheck=actor;
+    ok=P_TryMove(actor,x,y);
+    patrolCheck=previous;
+    return ok;
 }
 
 //

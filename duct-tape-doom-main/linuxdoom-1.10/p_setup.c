@@ -861,7 +861,7 @@ P_SetupLevel
     int		lumpnum;
 	
     ED_Clear();
-    P_FluidReset(); P_GlobalDigReset(); ++r_levelserial;
+    P_PatrolReset(); P_FluidReset(); P_GlobalDigReset(); ++r_levelserial;
     P_SwarmBeginLevel();
     totalkills = totalitems = totalsecret = wminfo.maxfrags = 0;
     wminfo.partime = 180;
@@ -960,6 +960,7 @@ P_SetupLevel
     deathmatch_p = deathmatchstarts;
     ED_BeginMap(W_LumpLength(lumpnum+ML_THINGS)/(int)sizeof(mapthing_t));
     P_LoadThings (lumpnum+ML_THINGS);
+    P_PatrolMapReady();
     MP_SETUP_STAGE("map_actors_spawned");
     
     // if deathmatch, randomly spawn the active players

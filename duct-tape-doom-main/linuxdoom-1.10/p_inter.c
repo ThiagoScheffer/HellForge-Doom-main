@@ -1134,6 +1134,7 @@ damageMobj
     }
     
     // do the damage	
+    if(damage>0)P_PatrolRetire(target);
     if(!acid&&!p_wp_bleed_damage&&!p_wp_dot_damage)P_AggressiveDamage(target,inflictor,source,damage);
     if(!acid&&damage>0)Arcade_Impact(inflictor,source,target);
     Arcade_Damage(source,target,damage);

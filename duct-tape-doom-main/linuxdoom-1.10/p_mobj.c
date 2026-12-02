@@ -93,8 +93,9 @@ P_SetMobjState
 
 	// Modified handling.
 	// Call action functions when the state is set
-	if (st->action.acp1 && !P_FluidChase(mobj,st->action.acp1))		
-	    st->action.acp1(mobj);	
+	actionf_p1 action=P_PatrolAction(mobj,st->action.acp1);
+	if (action && !P_FluidChase(mobj,action))
+	    action(mobj);	
 	
 	state = st->nextstate;
     } while (!mobj->tics);
@@ -549,6 +550,7 @@ void MP_BODY(P_MobjThinker) (mobj_t* mobj)
     if(P_RomeroTick(mobj))return;
     if(SV_Active()){SV_Refresh(mobj);SV_Missile(mobj);}else P_GlobalDigRefreshHeights(mobj);
     if(mobj->type==MT_ROCKET&&mobj->threshold==ROMERO_STUCK)return;
+    P_PatrolTick(mobj);
     const int ionStunned=P_FluidIonStunned(mobj);
     if (!ionStunned) {
         P_TacticsTick(mobj);
@@ -715,6 +717,7 @@ static void P_RemoveMobjWithGoreEvent(mobj_t *mobj, int event)
     Arcade_RemoveProjectile(mobj);
     P_TacticsRemove(mobj);
     P_AggressiveRemove(mobj);
+    P_PatrolForget(mobj);
     P_FluidRemove(mobj);
     if ((mobj->flags & MF_SPECIAL)
 	&& !(mobj->flags & MF_DROPPED)
@@ -950,6 +953,7 @@ void P_SpawnMapThing (mapthing_t* mthing)
 	return;
     }
     
+    P_PatrolCountOriginal(i);
     if (ED_DeferOriginal(mthing,i)) return;
 
     // spawn it

@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="f55679d179d8c42d3da831ed32999f11c8834a07313d5ddd3acbb297ba340803">
+<settings source="platform/settings_panel.cpp" source_sha256="406514cd9899b195ace140653a700e550e6be9261c6d95c86505e7cfd40be30c">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -171,6 +171,7 @@
   <option key="advanced_tactics" title="Advanced tactics" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="aggressive_ai" title="Aggressive AI" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="persistent_pursuit" title="Persistent pursuit" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="monster_patrols" title="Monster Patrols" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="monster_environment_damage" title="Monster Environmental Damage" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="monster_hazard_avoidance" title="Monster Hazard Avoidance" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="imp_fireball_avoidance" title="Imp Fireball Avoidance" category="Advanced" kind="check" choices="0=Off|1=On" />

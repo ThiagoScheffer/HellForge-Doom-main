@@ -22,7 +22,7 @@ typedef struct walk_s {
     struct walk_s *next;
     mobj_t *actor;
     state_t *state;
-    int remaining,duration,direction;
+    int remaining,duration,direction,patrol;
     fixed_t x,y,z;
 } walk_t;
 static walk_t *walks[1024];
@@ -74,7 +74,8 @@ int P_FluidChase(mobj_t* actor,actionf_p1 action) { if(!mp_enabled){return P_Flu
 #endif
 int MP_BODY(P_FluidChase)(mobj_t *actor,actionf_p1 action){
     if(!P_FluidEnabled()||!supported(actor)||(actor->flags&MF_SKULLFLY))return 0;
-    if(action!=(actionf_p1)A_Chase&&action!=(actionf_p1)A_VileChase&&action!=(actionf_p1)A_Hoof&&action!=(actionf_p1)A_Metal&&action!=(actionf_p1)A_BabyMetal)return 0;
+    int patrol=action==(actionf_p1)A_Patrol;
+    if(!patrol&&action!=(actionf_p1)A_Chase&&action!=(actionf_p1)A_VileChase&&action!=(actionf_p1)A_Hoof&&action!=(actionf_p1)A_Metal&&action!=(actionf_p1)A_BabyMetal)return 0;
     P_FluidRemove(actor);
     state_t *state=actor->state;int duration=actor->tics>0?actor->tics:1;
     fixed_t x=actor->x,y=actor->y,z=actor->z;
@@ -96,10 +97,10 @@ int MP_BODY(P_FluidChase)(mobj_t *actor,actionf_p1 action){
     action(actor);stepping=previous;divisor=oldDivisor;
     int64_t dx=(int64_t)actor->x-x,dy=(int64_t)actor->y-y;
     double distance=hypot(hypot((double)dx/FRACUNIT,(double)dy/FRACUNIT),((double)actor->z-z)/FRACUNIT);
-    if(!overlap&&actor->state==state&&actor->health>0&&duration>1&&actor->movedir<8&&actor->movedir>=0&&distance>.001&&distance<=abs(actor->info->speed)*2+1){
+    if(!overlap&&(!patrol||P_PatrolWalking(actor))&&actor->state==state&&actor->health>0&&duration>1&&actor->movedir<8&&actor->movedir>=0&&distance>.001&&distance<=abs(actor->info->speed)*2+1){
         walk_t *entry=Z_Malloc(sizeof(*entry),PU_LEVEL,NULL);memset(entry,0,sizeof(*entry));
         unsigned slot=bucket(actor);entry->next=walks[slot];walks[slot]=entry;
-        entry->actor=actor;entry->state=state;entry->duration=duration;entry->remaining=duration-1;entry->direction=actor->movedir;
+        entry->actor=actor;entry->state=state;entry->duration=duration;entry->remaining=duration-1;entry->direction=actor->movedir;entry->patrol=patrol;
         entry->x=actor->x;entry->y=actor->y;entry->z=actor->z;
     }
     return 1;
@@ -117,8 +118,13 @@ void MP_BODY(P_FluidTick)(mobj_t *actor){
     if(!P_FluidEnabled()||(actor->flags&MF_SKULLFLY)||actor->state!=entry->state||actor->health<=0||actor->movedir!=entry->direction||
        dx*dx+dy*dy+dz*dz>64.0*64.0){P_FluidRemove(actor);return;}
     mobj_t *previous=stepping;int oldDivisor=divisor;stepping=actor;divisor=entry->duration;
-    MP_COUNT(MP_FLUID_STEP,1);int moved=P_Move(actor);MP_COUNT(MP_FLUID_FAILED,!moved);stepping=previous;divisor=oldDivisor;
-    if(!moved||--entry->remaining<=0){P_FluidRemove(actor);return;}
+    /* Patrol steps may reach a guard point and remove their own walk record.
+       Never access that record after a false return. Normal Fluid stays unchanged. */
+    int patrol=entry->patrol;
+    MP_COUNT(MP_FLUID_STEP,1);int moved=patrol?P_PatrolWalkStep(actor):P_Move(actor);MP_COUNT(MP_FLUID_FAILED,!moved);stepping=previous;divisor=oldDivisor;
+    if(!moved){P_FluidRemove(actor);return;}
+    if(--entry->remaining<=0){P_FluidRemove(actor);return;}
+    if(patrol)entry->direction=actor->movedir;
     entry->x=actor->x;entry->y=actor->y;entry->z=actor->z;
 }
 

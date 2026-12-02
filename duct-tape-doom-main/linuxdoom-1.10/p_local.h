@@ -329,6 +329,7 @@ P_DamageMobj
 
 /* Optional single-player obstacle navigation. */
 extern int p_persistentpursuit,p_aggressiveai,p_advancedtactics;
+#include "p_patrol.h"
 void P_SetAdvancedTactics(int enabled);
 boolean P_TacticsEnabled(void);
 boolean P_TacticsMove(mobj_t *actor);
