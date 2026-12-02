@@ -38,6 +38,9 @@ layout(std140,set=3,binding=3) uniform HellforgeSky {
     SkyFireSource fireSources[4];
     vec4 optical; // x: dusk halo; y: atmosphere active; z: incoming cloud front; w: night stars.
     vec4 celestialOptions; // twilight weight, Mars angular radius, visibility, lit phase.
+    vec4 dystopian; // profile, layer count, density, power state
+    vec4 dystopianOptions; // emission, haze, motion, deterministic seed
+    vec4 dystopianPass; // x: emission-only render
 };
 layout(location=0) out vec4 outColor;
 // Independent luminous sky effects are composited before the legacy mood
@@ -61,6 +64,7 @@ vec3 skyEmissionGain() {
 #include "sky_atmosphere.glsl"
 #include "sky_stars.glsl"
 #include "sky_mars.glsl"
+#include "sky_dystopian.glsl"
 vec3 skyAir(vec3 color,vec3 low,float amount) {
     float luma=dot(color,vec3(0.299,0.587,0.114));
     return mix(color,mix(vec3(luma),low,0.6),amount);
@@ -240,6 +244,21 @@ void main() {
     float horizontal=max(length(ray.xy),1e-4);
     float angle=atan(ray.y,ray.x);
     float rise=ray.z/horizontal;
+    float dystopianFootprint=0.0;
+    if(dystopian.x>0.0)dystopianFootprint=max(length(dFdx(ray)),length(dFdy(ray)));
+    // The half-resolution bloom path runs only the same architectural model,
+    // not the expensive original cloud, storm and terrain compositors.
+    if(dystopianPass.x>0.5) {
+        vec3 emission=vec3(0.0);
+        if(dystopian.x>0.0&&dystopianOptions.x>0.5&&c.effects.z==0.0) {
+            DystopianSample scene=dystopianScene(ray,angle,rise,dystopianFootprint);
+            float snow=(c.style.w<=-3.0&&c.style.w>-5.0)?clamp(c.haze.w,0.0,1.0):0.0;
+            float whiteout=(c.style.w<=-3.0&&c.style.w>-5.0)?(1.0-smoothstep(-.18,.83,ray.z))*(.11+.80*snow):0.0;
+            emission=scene.emission*(1.0-whiteout)*c.mood.x*c.mood.yzw;
+            emission*=fogAlong(c.eye.xyz+ray*2000.0).a*c.fx.x;
+        }
+        outColor=vec4(emission*.8,1.0);return;
+    }
     float v=skyHorizon-rise*skyRiseScale;
     vec2 uv=skyPlateUV(angle,rise,size);
     bool filtered=c.effects.x>0.0;
@@ -540,6 +559,10 @@ void main() {
             foreground=mix(facade,foreground,smoothstep(.88,1.02,v));
         }
         color.rgb=skyCompositeOver(color.rgb,SkyLayerSample(foreground,foregroundMask));
+    }
+    if(dystopian.x>0.0&&c.effects.z==0.0) {
+        DystopianSample architecture=dystopianScene(ray,angle,rise,dystopianFootprint);
+        color.rgb=dystopianBackdrop(color.rgb,rise)*(1.0-architecture.coverage)+architecture.color+architecture.emission;
     }
     // Far rain: weather.cpp drops rain only in the map's open sectors near
     // the eye, and the sky (ceilings and the band over lower neighbors

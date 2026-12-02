@@ -4,7 +4,7 @@
 
 **Windows x64 · C / C++ / C# · SDL3 · Vulkan · GPLv3**
 
-[Play and configure](#download-and-play) · [Latest features](#whats-new-in-hellforge) · [Combat immersion](#kinetic-horror-and-physical-bodies) · [Feature catalog](#feature-catalog) · [Build from source](#building) · [Developer resources](#developer-resources) · [Credits](#source-and-credits) · [Visual showcase](#visual-showcase)
+[Play and configure](#download-and-play) · [Latest features](#whats-new-in-hellforge) · [Combat immersion](#kinetic-horror-and-physical-bodies) · [Lighting and atmosphere](#global-sun-33--celestial-lighting) · [Performance](#solid-performance-10--large-map-frame-stability) · [Feature catalog](#feature-catalog) · [Build from source](#building) · [Developer resources](#developer-resources) · [Credits](#source-and-credits) · [Visual showcase](#visual-showcase)
 
 ![HELLFORGE launcher artwork](launcher/hero.png)
 
@@ -22,15 +22,19 @@ feature reports are available for developers interested in how the engine works.
 > Why? Because we love DOOM. I wanted to build something personal, shaped by
 > my own taste. — Thiago Scheffer
 
-**Source update — 1 December 2026.** Recent work expands Fluid Ammunition and
-Fluid Plasma with charged weapon animation, embedded dynamic audio, animated
-Thermal pixel fire, monster pain reactions, and corrected Modern HUD layout.
-The F4 weapon settings have been reorganized, and a launcher settings parity
-patch is available. Rain 2.2 adds fine surface-bound water and Blood Hell runoff
-and drainage from authored roof openings. Earlier lighting, atmospheric and
-corpse-reaction improvements remain included. See [what's new](#whats-new-in-hellforge)
-for controls and validation status, or jump to the [visual showcase](#visual-showcase).
-The documented build identifier is unchanged.
+**Source update — 2 December 2026 (Auckland).** HELLFORGE now includes the
+Global Sun 3.3 lighting foundation, smooth eye adaptation and selective bloom,
+dynamic day/night and local-time skies, living weather, a procedural night sky
+with stars and a Milky Way-like band, optional Mars and nighttime Moonlight,
+and more varied wind ambience. Enhanced invisibility and species-specific
+blood effects extend combat immersion. Rain descent, pickup grounding, glass
+reflections, settings organization and audio linkage have received targeted fixes.
+SOLID Performance 1.0 enables guarded optimizations automatically, expands the
+exact sight cache and reduces redundant visibility and reflection work. Earlier
+Fluid Ammunition, Fluid Plasma, HUD, Rain 2.2 and corpse-reaction improvements
+remain documented. See [what's new](#whats-new-in-hellforge) and
+[performance](#solid-performance-10--large-map-frame-stability).
+These are source updates; the documented build identifier is unchanged.
 
 **Documented source baseline: `2026.11.15.6`** · [Build instructions](BUILDING.md) ·
 [Documentation](docs/README.md) · [Change history](docs/changes) · [Bug and debugging log](Log-Status.md)
@@ -55,13 +59,19 @@ launcher in `Screenshots`.
 
 ## What's new in HELLFORGE
 
-Recent updates focus on weapon presentation, readable HUDs, settings consistency,
-and more natural environmental liquid flow. The table also retains the recent
-lighting, atmosphere and combat-immersion milestones. Source patches and reported
-test acceptance are distinguished from packaged releases.
+Recent updates focus on coherent celestial lighting, living skies, combat
+immersion and large-map frame stability, alongside weapon presentation, HUD
+readability and environmental liquid flow. Source patches, focused regression
+checks, developer-reported playtests and packaged releases are distinguished.
 
 | Highlight | What changes in the game |
 | :--- | :--- |
+| **[Global Sun 2.0–3.3](#global-sun-33--celestial-lighting)** | Aligned celestial direction, weather-responsive direct and indirect illumination, stained glass, diffuse sky access, moving-door relighting and scalable persistent cache. |
+| **[Optical Lighting & Exposure 1.0](#optical-lighting-and-exposure-10)** | Frame-smoothed adaptation, selective material bloom and warm dusk glare; legacy modes remain available. |
+| **[Dynamic Atmosphere & Living Weather 1.0–1.3.1](#dynamic-atmosphere-and-living-weather)** | Optional day/night or local-time clock, independently changing clouds and rain fronts, stars, galactic band, Mars, nighttime moon and dynamic wind. |
+| **[Enhanced Stealth & Species Effects 1.0–1.1](#enhanced-stealth-and-species-effects)** | Invisible players evade new idle acquisition until witnessed attacks or expiry; Lost Souls and Spectres no longer produce ordinary biological blood effects in supported play. |
+| **[Rain & Pickup Contact 1.0](#rain-and-pickup-contact-10)** | Falling rain curtains move downward smoothly; grounded pickups receive small floor-clipped contact shadows. |
+| **[SOLID Performance 1.0](#solid-performance-10--large-map-frame-stability)** | Default-on guarded visibility optimization, 65,536 exact negative sight entries, 256 MiB ray budget, demand-driven glass probes and deterministic baked light grouping. |
 | **[Fluid Ammunition 1.0](#fluid-ammunition-and-plasma)** | Separate buckshot and slug reserves, alternative ammunition pickups and right-button switching; corrected Modern HUD alignment. Find it under F4 → Mods → Weapons. |
 | **[Fluid Plasma 1.0–1.4.1](#fluid-ammunition-and-plasma)** | Charged Ion and Thermal profiles, integrated muzzle energy, dynamic charging audio, animated pixel fire, burning monster pain sounds and non-overlapping charge HUD. |
 | **[Settings and HUD consistency](#settings-and-hud-consistency)** | Both weapon features move to Mods → Weapons; a launcher schema patch restores the profile binding and organizes persistent F4 controls. Modern HUD ammo rows use measured text bounds. |
@@ -132,6 +142,13 @@ controls to their corresponding categories and pages, with config-only numeric
 tuning separated from ordinary settings. The audit counted 413 native persistent
 controls and 73 additional config-only tuning keys in the supplied snapshot.
 These counts describe that snapshot, not a permanent limit.
+
+Atmospheric Polish 1.3 further reorganizes the native F4 pages without renaming
+existing persistent keys. Find remains available for controls moved from older
+pages. The revised atmospheric/lighting/audio layout is described in
+[Atmosphere and lighting settings](#atmosphere-and-lighting-settings).
+The earlier launcher parity patch does not establish parity with these subsequent
+native menu changes; regenerate and verify the launcher catalogue before packaging.
 
 The permanent schema generator correction, Monster Weapon Drops choice
 verification and a Windows launcher build/navigation check remain open. The
@@ -278,9 +295,10 @@ sprites** enabled. Use the latest wound presentation options when available in y
 build. These are suggested preferences, not changed defaults.
 
 For atmosphere, try the existing Immersive Sky Environment, Living Surfaces,
-Decoration Immersion and Corpse Decomposition individually. On very large maps,
-start with lighter visual settings and add effects gradually; expensive lighting,
-reflections and destruction can still dominate frame time.
+Decoration Immersion and Corpse Decomposition individually. On very large maps, retain the default guarded optimizations and use the
+performance report to identify the bottleneck before reducing visual quality.
+SOLID visibility dominated the measured DiE.wad startup stalls; renderer
+workloads vary by map.
 
 ### Living liquid surfaces — acid and lava bubbles
 
@@ -300,7 +318,7 @@ this combination.
 
 ## Physical Environment Lighting 1.0
 
-Choose **F4 → Lighting → Illumination model**. The selection is saved as
+Choose **F4 → Lighting → Global illumination → Illumination model**. The selection is saved as
 `lighting_model` in `graphics.cfg`.
 
 | Model | Interior lighting |
@@ -318,8 +336,8 @@ their runtime dependencies. The classic software renderer keeps its existing
 lighting. Switching modes refreshes direct light, bounce and the baked sprite
 grid when enabled. Map-lighting stages use the effective mode where it changes their inputs.
 
-Outdoor ambient policy and existing sun, sky and window-light algorithms
-continue to apply. Outdoor lamp classification still reads the saved
+Outdoor ambient policy and the [Global Sun](#global-sun-33--celestial-lighting)
+sun, sky and window-light algorithms continue to apply. Outdoor lamp classification still reads the saved
 room-darkening settings. Door spill, sector light flow and nighttime window spill
 still use authored-light approximations. Flicker and lamp destruction update
 direct light. Some indirect light can remain until a full bake refreshes it.
@@ -357,7 +375,8 @@ stained-glass tracing.
 
 ### Smart Persistent Lighting Cache 2.0 — M1
 
-**F4 → Lighting → Baked at level load → Cache map lighting** is on by default.
+**Cache map lighting** under F4 → Lighting is on by default (use Find if
+coming from the older Baked at level load page).
 The disk cache can restore sunlight coverage, direct light, the static sprite
 grid, bounce light, ambient occlusion and sky visibility, and sector light
 flow. Each stage checks the map, material, and lighting data it actually uses.
@@ -367,15 +386,320 @@ live changes such as doors and broken lamps.
 The first load after upgrading fills the new cache entries. The Windows
 launcher and direct engine use
 `%LOCALAPPDATA%\DOOM-HellforgeLauncher\Cache\Maps` by default. The cache keeps
-its 1 GiB disk budget and its 64 MiB uncompressed limit per entry. Oversized
-stages calculate normally while other compatible stages can restore.
+its 1 GiB disk budget; Global Sun 3.3 raises the decoded entry limit from
+64 MiB to 128 MiB. Oversized stages calculate normally while other compatible
+stages can restore. Format-1 payloads remain compatible when their complete
+cache identity matches.
 
 In Release/Vulkan tests, E1M1 restored all six stages on death restart with zero
 bake dispatches. In Doom II MAP01, ten warm restarts and ten warm save reloads
 each restored all six stages every time. The MAP01 warm preparation medians
 rose from 705 to 771 ms for restart and from 698 to 757 ms for save reload.
 Sunder MAP02 restored five stages and recalculated direct light, whose output
-exceeded the entry limit. [Dependency audit, benchmarks, and test results](docs/changes/RELOAD-LIGHTING-CACHE.md#smart-persistent-lighting-cache-20--m1)
+exceeded the historical 64 MiB entry limit. This result predates the 3.3 limit increase. [Dependency audit, benchmarks, and test results](docs/changes/RELOAD-LIGHTING-CACHE.md#smart-persistent-lighting-cache-20--m1)
+
+## Global Sun 3.3 — Celestial lighting
+
+Global Sun 2.0–3.3 unifies the visible celestial source with the world lighting
+reference. Floors, walls, masked openings, actors, glass, sun shafts and material
+highlights use consistent source direction and visibility. Local lamps and
+emissive materials remain independent of the celestial master control.
+
+| Milestone | Improvement |
+| :--- | :--- |
+| **2.0–2.1** | Aligned sky disc, CPU visibility and shader direction; directional surface lighting and bounce, corrected oblique stained-glass projections, actor illumination and material highlights. |
+| **2.2–2.3** | Live attenuation for rain, curtains, dust, snow, smoke and mist; optional spatial cloud shadows and height-aware actor exposure with bounded visibility reuse. |
+| **2.4–2.5** | Celestial master switch, aperture-shaped direct sunlight and source-side validation of exposed stained glass; blocked or sheltered panes cannot act as unconditionally sunlit sources. |
+| **2.6** | One canonical sun, cool Moonlight or crimson Blood Eclipse source, sharing existing bake infrastructure. |
+| **2.7–2.8** | Separate celestial glass transmission and indirect illumination from artificial light where auxiliary atlas storage permits. Runtime weather and tint modulate those contributions independently. |
+| **2.9** | Diffuse atmospheric skylight uses baked sky access and episode-specific tint. Inward window fill uses sky access rather than synthetic inward lamps; outward authored night lighting retains its own path. |
+| **3.0 / 3.0.1** | Original cloudy, Clear breaks and Dusk profiles for recognized Phobos, E4 and brown Doom II skies; Phobos terrain-profile and hidden-sun selection repair. Cloudy has diffuse fill without ordinary directional sunlight. |
+| **3.1** | Local moving-sector sky-access/AO updates, targeted narrow-aperture sampling and adaptive pitched-view exposure. |
+| **3.2** | Broad diffuse sky reflections on glossy materials, celestial relief highlights, softer cold Deimos ice sheen and episode haze/scattering refinements. |
+| **3.3** | Streaming cache codec, 128 MiB decoded entries, contiguous packed-channel access, bounded relight scan regions and inactive celestial shader-work rejection. |
+
+**Controls:** F4 → Lighting → Natural light contains Global celestial illumination,
+Sky light, Window light, cloud shadows and sunbeams; sky appearance and the clock
+are under Atmosphere → Day & night / sky. The celestial master disables solar,
+lunar and eclipse illumination without disabling independent lamps or lightning.
+Dynamic cloud shadows remain optional. Manual Moonlight and Blood Eclipse use
+artistic source energies and tints rather than physical lux calibration.
+
+**Engineering:** the existing CPU visibility bake, packed floor/wall/ambient
+channels, bounded actor-height cache and existing worker pool remain the foundation.
+Diffuse sky access is separate from direct sunlight and bounce. Local moving-door
+updates reuse coarse sample anchors and update packed visibility/AO, including
+when direct sun is zero. The sky-access update has a bounded local radius and
+sparse aperture samples; it is not exact global light transport. Celestial bounce
+cloud modulation is an approximation at the receiving surface. Auxiliary atlas
+allocation failures retain the documented fallback paths; they do not guarantee
+fully independent celestial contributions under memory pressure.
+
+Global Sun 3.3 streams RLE cache I/O through a 64 KiB scratch buffer while retaining
+full decoded-payload checksum validation and atomic publication. The 1 GiB disk
+budget and existing auxiliary-layer allocation limits remain. Relighting scans
+marked row/column ranges rather than unnecessary atlas cells. No new GPU bake
+system is introduced.
+
+**Validation:** the developer reported all Global Sun 3.3 tests passed and closed
+the lighting milestone. Focused numerical tests cover profile rules, packed
+channels, codec/layout parity and relight bounds. The DiE.wad warm-cache runs
+below are observed loading results, not an isolated Global Sun FPS comparison.
+
+### Optical Lighting and Exposure 1.0
+
+**F4 → Lighting → Optical effects** provides smooth eye adaptation, selective
+bloom and dusk gaze glare. The existing 35 Hz light meter is retained, while
+presentation adapts per frame in logarithmic exposure space. Brightening and
+darkening use different time constants (0.45 s / 1.8 s); pauses, menus, resets
+and long frame gaps are handled without accumulating an artificial exposure jump.
+Dark celestial scenes keep a restricted compensation ceiling; the clock adjusts
+that ceiling as daylight returns.
+
+| Setting | Configuration | Default |
+| :--- | :--- | :--- |
+| Eye adaptation | `eye_adaptation`: Off / Smooth / Classic stepped (0/1/2) | Smooth |
+| Optical bloom | `optical_bloom`: Off / Selective / Legacy (0/1/2) | Selective |
+| Bloom intensity | `optical_bloom_intensity`: 0–1.5 | 0.65 |
+| Celestial glare | `celestial_glare`: 0/1 | On |
+
+Selective bloom favors small LEDs, warnings and accents over broad displays,
+diffusers and text. Turning bloom off skips its existing passes without disabling
+emissive world lighting. Legacy bloom at intensity 1.0 restores the original
+source weights and composite scale. Dusk glare adds a restrained, gaze-dependent
+halo inside sky compositing, not a fullscreen lens flare or final-image exposure
+histogram. Nearby sky can retain some halo when the disc is behind a silhouette.
+
+Focused optimized C++17 and UBSan tests passed 24 exposure curves and 4,646
+material-weight combinations. Full GPU appearance and runtime performance were
+not established by those fixtures.
+
+## Dynamic Atmosphere and Living Weather
+
+The atmospheric clock extends the existing celestial and weather systems instead
+of running another lighting engine. The developer reported the 1.0 gameplay tests
+passed. Subsequent 1.1–1.3.1 source updates add visual and audio refinements;
+focused tests passed, with complete runtime acceptance not separately reported.
+
+| Control | Behavior |
+| :--- | :--- |
+| `atmospheric_clock` | 0 Off (authored/default), 1 Dynamic day and night, 2 Real-world local time. |
+| `atmospheric_cycle_minutes` | Full simulated day in 6–60 active gameplay minutes; default 12. |
+| `weather` | 0 Never, 1 Authored episodes (default), 2 Always, 3 Dynamic weather. |
+| `moonlight` | Optional lunar phase at night with clock active; existing manual permanent moon when clock is off. |
+| `mars_sky` | Optional Mars replaces the visible solar disc on supported Phobos/Deimos skies; default off. |
+| `dynamic_wind_ambience` | Smooth variable wind gain, default on; off restores original wind behavior. |
+
+### 1.0 — Clock and living weather
+
+- Dynamic time starts at noon in a running process and advances with active game
+  tics; phase persists across maps in that process, but is not a new saved-game
+  field. Local time reads the computer's offline local clock and smooths time
+  jumps. Dawn is 05:00–08:00, daylight 08:00–17:00, dusk 17:00–20:00 and night
+  otherwise. Clock changes modulate direct, diffuse, bounce, sky and exposure
+  contributions without rebaking every time step. The source direction is fixed.
+- Dynamic rain is independent of clock selection. Recognized Phobos, Starport
+  and Burning City environments may begin a map inside a rain front (30% chance)
+  or develop one during play. Calm periods of 60–240 active seconds precede
+  gathering clouds, developing rain, sustained rainfall/gusts, weakening and
+  clearing. The current timed sky returns as the front passes; wet surfaces dry
+  through the existing wetness system. No gameplay RNG or monster behavior changes.
+- Deimos retains its icy/blizzard identity. Inferno and Blood Hell retain their
+  themed weather and use a crimson eclipse cycle where eligible instead of an
+  Earth-like day/night sky. Clock and dynamic weather use supported accelerated
+  single-player Doom sessions, recognized stock artwork and existing prerequisites;
+  unsupported replacement skies retain authored behavior. LAN, demos and Arcade
+  retain compatibility guards.
+
+### 1.1–1.2 — Night stars, changing clouds, reflections and Mars
+
+- Procedural, direction-anchored emissive stars appear on supported clear nights
+  in Phobos, Starport and Burning City, with smooth rain/cloud and horizon masking
+  and footprint-aware filtering. Clouds and foreground geometry can obscure them.
+- Recognized Phobos/E4/Starport sky presets follow an automatic clear/overcast
+  blend when the clock is active. Seeded smooth 100-second cloud control points
+  create clear, broken-cloud and overcast periods even with rain disabled. Dusk
+  follows the clock, not random time jumps. City retains its own smoke identity;
+  its original heavy cloud cover can still obscure stars.
+- Glass reflection probes now invalidate captured daylight when the optical
+  daylight/cloud epoch changes. Uncaptured panes use current-mood approximations;
+  SOLID Performance 1.0 further makes captures demand-driven. The epoch is
+  quantized with hysteresis, not a per-frame exact reflection simulation.
+- Phobos manual Dusk selects a terrain valley and raises the canonical sun for
+  improved visibility between mountain layers. Automatic dusk retains the stable
+  reference and changes its disc/halo appearance. Parallax, foreground structures
+  and weather can still occlude the disc.
+- Mars view uses a fixed, Mars-facing direction with an approximate 42.4° apparent
+  diameter from Phobos and 16.6° from Deimos, based on mean orbital distances.
+  Procedural mineral/dust coloration, polar cap and artistic phases use existing
+  sky textures. This is not planetary surface cartography or an ephemeris; the
+  visual planet does not introduce a second baked light source.
+
+### 1.3–1.3.1 — Atmospheric polish and audio repair
+
+A subtle Milky Way-like galactic band, irregular dust lanes and increased stellar
+concentration enrich clear nights. Rare amber, red and blue-cyan points suggest
+planetary objects without claiming real astronomical positions. Existing cloud
+and weather masking remains authoritative; the galactic band reuses existing noise
+samples, with no new render pass or texture.
+
+Daylight transitions into the warm, enlarged dusk sun, then into cool Moonlight
+when enabled (28% of the solar reference at full night), or a dark starfield when
+not. Solar and lunar illumination share fixed baked direction/visibility; there
+is no simulated orbit or per-tic rebake. Hell retains eclipse precedence. Mars
+can coexist with the optional nighttime lunar disc.
+
+During water rain, redundant wind-blown grit, Starport dust, procedural Burning
+City fires/smoke/ash, incoming dry portal particles and outdoor decorative embers
+are suppressed. Indoor particles, actual artificial lights, rain, runoff and
+lightning remain; Deimos and Hell's authored weather is preserved. Original
+painted sky flames cannot be erased by these procedural switches. Some effects
+switch at the rain threshold rather than fading.
+
+Dynamic wind ambience alternates quiet conditions and smooth gusts using
+level-seeded control points. Dry gain varies from 8–60% of the original nominal
+field and returns toward full gain during heavy rain. Room/distance attenuation,
+rain audio and unrelated ambient sounds retain their own paths. The 1.3.1 repair
+uses existing `r_levelserial` and `gametic` inputs and moves the wind setter to
+its owning audio module, removing the extra dependencies that caused isolated
+computer-presence and movement-audio linker errors. Standalone C11/linkage and
+144,000 wind/rain fixture cases passed; the actual MSVC targets remain to be checked.
+
+### Atmosphere and lighting settings
+
+The native F4 registry keeps the existing persistence keys while organizing
+related controls together. These are the revised groups; Find is useful when
+moving from an older saved configuration or launcher catalogue.
+
+| Category / page | Related controls |
+| :--- | :--- |
+| Atmosphere → Day & night / sky | Clock, duration, sky profiles, immersive sky, moon, Mars, eclipse, celestial disc and glare. |
+| Atmosphere → Weather / Air & particles | Rain, storms, wetness, environmental wind, dust, fog and particle effects. |
+| Atmosphere → Episodes / Decorations / Footprints | Episode identity and existing environment detail groups. |
+| Lighting → Global illumination | Model, baked lights, bounce, ambient occlusion and ambient brightness. |
+| Lighting → Natural light | Celestial illumination, skylight, windows, sunbeams and cloud shadows. |
+| Lighting → Live / Flashlight / Optical effects | Dynamic and emissive lights, flashlight, bloom and eye adaptation. |
+| Audio → Ambience | Ambient sound volume, dynamic wind and machinery preferences. |
+| Mods → Weapons | Fluid Ammunition and Fluid Plasma. |
+
+Manual cloud selection is retained for clock-off play; the F4 manual selector
+is disabled while the atmospheric clock is configured on, and eligible skies
+choose their profile automatically. The 1.3 registry comparison retained
+all 405 recognized original keyed options in that snapshot, adding only
+`dynamic_wind_ambience`. This is not a current universal setting count.
+
+### Rain and Pickup Contact 1.0
+
+Distant storm curtains previously moved upward because their phase advanced from
+the bottom. Rain now descends from a stable world-space top with fading ends,
+sector-anchored phase and interpolated game time. Normal impact splashes can
+still rise after striking the floor. Existing wetness, penetration and runoff
+rules are preserved.
+
+Ground-bound pickups now receive a soft contact patch scaled to sprite/actor
+size and local illumination. One shared 32×32 RG8 mask uses the existing shadow
+batch; floor-polygon clipping and interpolated sector heights prevent obvious
+spill over ledges and support moving floors. Floating, ceiling, liquid, sky-floor
+and fixed-colormap cases are excluded. This is not a new directional cast shadow
+or gameplay effect. Existing mirror passes do not include this batch. Focused
+rain interval, mask, size and clipped-geometry tests passed; actual rendering and
+large-map performance remain to be validated.
+
+## Enhanced Stealth and Species Effects
+
+**Enhanced invisibility** (`enhanced_invisibility`, default on) is an optional
+single-player AI rule in F4 → Monsters → AI. An active partial-invisibility
+power prevents new idle sight, sound-target and flashlight acquisition; Spectre
+shadow flags do not count as the player's power. Already acquired targets retain
+their normal chase, melee, missile and inaccurate aiming behavior. Expiration
+restores ordinary acquisition.
+
+The 1.1 witnessed-attack hotfix lets eligible idle monsters with geometric line
+of sight react to the invisible player's weapon-noise event, even if the attack
+misses. Blocked, physically blind and otherwise ineligible actors retain their
+restrictions. Normal wake sounds/state actions are used, no new reveal timer or
+lingering global target is created, and ordinary damage retaliation stays intact.
+A weapon event may scan eligible idle thinkers once; large-map cost is unmeasured.
+Multiplayer/LAN, demos, Arcade and No Target keep their compatibility rules.
+
+Lost Souls and Spectres use ordinary impact puffs rather than biological blood
+in supported native play; the accelerated renderer omits their blood spray,
+pools, smears, bloody wound/skin variants and related biological gore effects.
+Crusher damage, death artwork, critical/weak-point damage and non-biological
+body reactions remain intact. Spectres are distinguished from ordinary Pinkies.
+Native blood/puff and crusher behavior falls back in demo/network compatibility
+modes; cosmetic exclusions may still apply. No replacement skull/fire effect or
+new monster damage rule is introduced. Focused acquisition, species and witnessed
+attack regressions passed; complete real-map integration remains unverified.
+
+## SOLID Performance 1.0 — Large-map frame stability
+
+DiE.wad MAP01 exposed major native simulation stalls on a 21,542-line,
+15,404-subsector map with 1,413 dormant monsters at entry and 5,509 Boom
+scrollers. Native profiling attributed approximately 13.58 s of 20.75 s of
+measured simulation-tic work to SOLID visibility. Removing glass captures
+reduced startup geometry but did not remove the roughly five-second freeze.
+The existing exact negative-result cache was initially disabled; extended
+verification later checked 637,112 cached negative results with no observed
+mismatch, including 6,251 sector invalidation events. Blasts and collapses
+were not exercised in that verification session.
+
+| Observed pre-patch DiE.wad result | Measurement |
+| :--- | :--- |
+| Cold / warm map preparation | About 20.69 s / 2.08 s; four of six lighting stages restored on the warm run. |
+| Short / extended exact-result reuse | 80.36% / 32.09% cumulative hits (different gameplay routes and verification conditions). |
+| Extended 128 MiB ray-cache run | 5,184 mesh evictions; motivated a larger budget. |
+| Latest pre-patch gameplay, cache on / 256 MiB | 5,203.57 ms worst frame, P95 150.63 ms, P99 261.76 ms, 209 retained frames over 100 ms. |
+| Final recovered gameplay period | 59.68 sampled FPS, P95 19.15 ms, P99 21.30 ms. |
+
+The latest trace retains 2,000 unique eligible frames, not an unbiased full-session
+average. These measurements precede the consolidated performance patch and do not
+prove a speedup from it. Different routes and diagnostic modes are not deterministic
+A/B tests. GPU execution timestamps are unavailable.
+
+### Default-on performance policy
+
+Performance Defaults 1.0 is included in the consolidated SOLID Performance 1.0
+source update. Normal eligible gameplay needs no optimization-enable launch flags.
+The existing SOLID game mode itself is not forced onto classic play. Fresh settings
+request hierarchy/region and actor optimizations, conservative sprite filtering,
+ambush sight reuse and idle-monster hibernation automatically. Existing saved
+explicit F4 preferences and all compatibility/fallback guards are respected.
+Diagnostic and verification modes remain opt-in.
+
+| Consolidated change | Implementation |
+| :--- | :--- |
+| Exact negative visibility cache | 65,536 entries (four-way, exact coordinates/heights), up from 16,384; about 2.52 MiB in the test fixture. Positive results are not cached. |
+| Ray-mesh cache | Default 256 MiB maximum budget (not a preallocated 256 MiB); applied during initial map setup and save restoration. |
+| Native acquisition prefilter | Existing facing and melee-range rejection before expensive SOLID sight in eligible sessions; all-around searches and sound ambushes retain their path. Same-action failed flashlight sight reuse is exact. |
+| Ray adapter | Avoid redundant world initialization and profiling work; authoritative three-ray calculation retained. Optional cold/warm timing at MapWorld API boundary. |
+| Invalidation | Coalesce generation changes when no live result remains, retaining mutation counters and invalidating all live results when necessary. |
+| Idle monster reuse | Limited to eligible pristine SOLID maps with exact cache on and verification off. Sector motion invalidates; destruction, collapse, save restoration and verification failure revoke readiness. Modified definitions and original excluded modes remain guarded. |
+| Glass probes | Glass Reflections off disables cached probes and live mirrors while preserving transparency, damage, tint and simple reflections. Lazy atlas, one nearby eligible probe per frame within 1,024 units, rather than four; actual secondary views determine culling bypass. |
+| Mirror selection | Skip wall scans for candidates that cannot improve the selected mirror or hysteresis candidate. |
+| Lighting cache fingerprints | Baked decoration flicker groups now hash stable spawn metadata, not memory addresses. Matching duplicates may share a group. Existing cache input validation remains intact. |
+
+Demand-driven glass captures can leave distant windows or shards on simpler
+reflections longer; actual secondary views still receive required geometry.
+The stable light grouping changes affected cache keys once and should allow
+repeatable identities with identical source metadata. Actual six-stage warm
+restoration remains to be confirmed after the patch.
+
+**Focused validation:** optimized and UBSan tests passed 600,000 randomized cache
+iterations, 51,840 native acquisition comparisons, 262,144 hierarchy comparisons,
+65,536 stable-group comparisons, launch policies and mutation/fallback scenarios.
+In 1,000 synthetic mirror-selection fixtures, wall tests fell from 33,901 to 3,827
+with the same selected mirror. These fixtures are not a full engine/GPU run.
+
+**Remaining work:** full MSVC/CTest build, actual WAD frame-time measurements,
+destructive geometry and save/load correctness, and GPU reflection checks. True
+conservative backend geometry rejection, spatially localized invalidation,
+mesh construction/traversal acceleration and full destruction-aware hibernation
+are not yet implemented. They require the missing parent SOLID map/volume sources
+and proof of equivalence. DEHACKED-modified monsters can remain ineligible for
+idle reuse. The five-second startup freeze is not confirmed fixed. No reduction
+in perception distance, coordinate quantization or artificial AI reaction delay
+is introduced as a performance shortcut.
 
 ## Feature catalog
 
@@ -384,6 +708,11 @@ reports. Historical validation results below retain their original test scope.
 
 | Feature | What players get | Engineering highlights |
 | :--- | :--- | :--- |
+| **[Global Sun and optical lighting](#global-sun-33--celestial-lighting)** | Coherent sun/moon/eclipse lighting, diffuse sky access, aperture shadows, bloom and adaptation. | Shared CPU bake, separated celestial channels, streaming cache and guarded relighting. |
+| **[Dynamic atmosphere and weather](#dynamic-atmosphere-and-living-weather)** | Day/night clock, local time, evolving clouds/rain, moon, stars, galactic band and optional Mars. | Existing sky/weather/light paths with live modulation, optical epochs and bounded cosmetic effects. |
+| **[SOLID Performance 1.0](#solid-performance-10--large-map-frame-stability)** | Automatic guarded performance optimizations for ordinary launches. | Exact negative cache, facing prefilter, limited idle reuse, prioritized probes and stable cache source identities. |
+| **[Enhanced stealth and species effects](#enhanced-stealth-and-species-effects)** | Idle invisibility protection, witnessed attacks, bloodless Lost Souls and Spectres. | Native acquisition guards and shared species-specific visual policy. |
+| **[Rain and pickup contact](#rain-and-pickup-contact-10)** | Correct downward rain and grounded pickup sprites. | Interpolated sector-anchored rain and shared clipped soft shadow mask. |
 | **[Speedrun HUD 2.0](#speedrun-hud-20)** | Classic, Colored and Dynamic stats, color-coded health/armor/ammo, key indicators and optional text shadow. | Semantic and state-dependent colors, configurable intensity, existing layout and HUD-only behavior retained. |
 | **[Medical Supply Recovery](#medical-supply-recovery-10)** | Unused healing remains on the ground as a small recovery pack, available for later pickups. | Exact integer healing conservation, variable-value packs and partial consumption; classic behavior remains available. |
 | **[Corrosive Barrels 2.0](#corrosive-barrels-20--shared-liquid-effects)** | Acid splashes adhere to walls, run downward and coat exposed sprite monsters with dripping green liquid. | Shared blood-liquid physics, decals and procedural textures with independent acid material ownership; cosmetic additions. |
@@ -410,12 +739,12 @@ reports. Historical validation results below retain their original test scope.
 | ↩️ **[Use-to-load after death](docs/changes/DEATH-SAVE-RECOVERY.md)** | Press Use after dying to return to the last save written or loaded in the current session. | An optional death-flow hook into the normal loader, with ordinary map restart when no usable save is available. |
 | **[Launcher tools & settings tabs](docs/changes/LAUNCHER-TOOLS-AND-SETTINGS.md)** | New forge icon, animated Arch-vile/fire, log/config shortcuts, backed-up fresh start and tabbed preferences. | Historical launcher report: 355 F4/balance controls, config-preserving edits and IWAD-sourced animation; saves remain intact. |
 | **Launcher map and add-on loadout** | Keep a reusable add-on selection while switching between separately listed map WADs. | Map WADs are detected from map markers; only the selected map is launched before the ordered add-ons. Existing mixed lists migrate automatically. |
-| **Organized F4 settings** | Browse settings through 16 categories with focused sub-tabs, or find a setting by name/help text. | Preserves the existing settings registry and persistence; Q/E cycles sub-tabs, F opens Find, and search results edit the same settings draft. |
+| **Organized F4 settings** | Browse grouped settings with focused sub-tabs, including Atmosphere, Lighting and Audio, or find a setting by name/help text. | Preserves the existing settings registry and persistence; Q/E cycles sub-tabs, F opens Find, and search results edit the same settings draft. |
 | **Original Doom monster preview** | The launcher shows a Baron of Hell in the selected place for original Doom and Final Doom IWADs, and an Arch-vile for Doom II. | Uses the selected IWAD's sprite and palette for the preview; this is launcher artwork selection and does not change gameplay actors. |
 | **Oku large-map geometry visibility** | Conservatively skips world geometry outside the camera view on large maps. | On the 64-view Oku harness, world preparation went from 8.58 ms to 4.73 ms and generated triangles from 122,036 to 35,068 per view. Full visual parity and moving-door coverage remain open; mirrors, reflections, probes, baking, and uncertain geometry use the existing path. |
 | **Moving-sector baked-light relighting** | Reduce long CPU pauses when doors and other moving sectors trigger baked-light updates. | Oku live no-monster traversal improved from 28.07 to 33.22 FPS; median frame time changed 28.147 to 26.477 ms, p99 252.692 to 70.801 ms, and max 337.400 to 77.471 ms in the same harness. Background bake time was unchanged. |
 | **[Encounter Director](docs/changes/ENCOUNTER-DIRECTOR.md)** | Independent monster randomization, hidden reinforcements, category-safe item randomization and original-population staging. | Protected progression actors, native placement checks, separate budgets, single-player eligibility and nested F4 tabs. |
-| **[Exact solid-world sight acceleration](docs/changes/SOLID-SIGHT-MESH-CACHE.md)** | Reduce repeated visibility geometry work on large monster maps while retaining destruction and activation. | Bounded, invalidated geometry cache and conservative triangle filtering; fresh visibility queries rather than cached sight answers. |
+| **[Exact solid-world sight acceleration](docs/changes/SOLID-SIGHT-MESH-CACHE.md)** | Reduce repeated visibility geometry work on large monster maps while retaining destruction and activation. | Bounded, invalidated geometry cache and conservative triangle filtering; the later SOLID Performance update also reuses exact negative visibility answers. |
 | **[HUD opacity](docs/changes/HUD-BACKGROUND-OPACITY.md) & [Speedrun layout](docs/changes/SPEEDRUN-LAYOUT.md)** | Transparent panel backgrounds, screen-edge X/Y positioning and row/column statistics. | Independent persisted opacity controls, widescreen bounds and text-preserving layout. |
 | **Custom Speedrun HUD** | Choose map/run and player stats, arrange them in one row or separate left/right columns, or use only the Speedrun HUD for a cleaner screen. | Independent persistent stat toggles and column anchors; HUD-only mode suppresses standard overlays while preserving menus, automap and weapon wheel. |
 | **[Selected Texture Immersion](docs/changes/SELECTED_TEXTURE_IMMERSION_REPORT.md)** | Opt-in motion and material effects bring selected flesh, faces, gates, eye switches, blood pipes, fire walls and Doom II skies to life using original WAD artwork. | Curated patch regions, shader masks and bounded animation; no replacement textures or gameplay changes. Windows/Vulkan gallery checks passed; Metal runtime coverage remains pending. |
@@ -437,8 +766,10 @@ reports. Historical validation results below retain their original test scope.
 
 **Start with F4.** Human critical parts, enhanced weak points, weapon
 vulnerabilities, injuries, eye injuries, bleeding, feeding, frenzy, and death-save recovery
-are optional and default off. Damaging elemental burns, colored notifications and the Speedrun HUD also default off. Immersive Sky, Monster Skin Damage, Decoration Immersion and Corpse Decomposition also default Off. New ambush sight reuse, sprite filtering and idle-search
-reuse also default off in the normal build. Sprite combat additions are restricted to
+are optional and default off. Damaging elemental burns, colored notifications and the Speedrun HUD also default off. Immersive Sky, Monster Skin Damage, Decoration Immersion and Corpse Decomposition also default Off. Ambush sight reuse, conservative sprite filtering and idle-search
+reuse now default on in fresh configurations, subject to runtime guards.
+Previously saved explicit preferences are respected. Enhanced invisibility also
+defaults on in supported sessions; disable it for classic acquisition behavior. Sprite combat additions are restricted to
 single-player sprite rendering; multiplayer, demos, and voxel targets retain
 their documented exclusions. Speedrun HUD 2.0 defaults to Classic colors;
 Medical Supply Recovery, Flashlight Monster Awareness and Imp Fireball Avoidance
@@ -571,8 +902,8 @@ shrink as they dry. Broken window sills and ceiling cracks can keep dripping
 after rain stops. Runoff can collect at the bottom of exposed steps and ledges.
 These effects are cosmetic.
 
-In **F4 → Atmosphere → Weather**, **Rain** still selects **Never**, **Authored
-episodes**, or **Always**. **Rain detail** offers **Performance**, **Balanced**
+In **F4 → Atmosphere → Weather**, **Rain** selects **Never**, **Authored
+episodes** (default), **Always**, or **Dynamic weather** on supported skies. **Rain detail** offers **Performance**, **Balanced**
 (default), and **Immersive**. All three use the same washout and drying rates.
 **Dynamic rain puddles**, **Water runoff**, and **Window and ceiling dripping**
 can each be switched off.
@@ -708,7 +1039,7 @@ Inferno and Blood Hell strikes meet the crown of original TRE1 and TRE2
 sprites, then discharge down the trunk. Ignited trees develop glowing wood,
 flames and smoke before turning to charcoal.
 
-In **F4 ? Atmosphere**, thunderstorms still default to **Off**. The new
+In **F4 → Atmosphere**, thunderstorms still default to **Off**. The new
 controls are **Layered mountain lightning**, **Environmental lightning
 illumination**, **Enhanced burning wood**, and **Storm wind** with Classic,
 Dynamic (default), and Aggressive modes. Wind gusts affect rain and airborne
@@ -727,7 +1058,7 @@ effects while wetness uses the stable map heading.
   softly shaded cloud puffs, and episode/map-range automatic presets. Classic
   sky pixels remain the underlying artwork; cloud colors follow the loaded sky.
   This is a *pseudo-volumetric* effect, not raymarched volumetric clouds.
-- **F4 → Atmosphere → Air → Immersive sky environment:** Off (default), Auto,
+- **F4 → Atmosphere → Day & night / sky → Immersive sky environment:** Off (default), Auto,
   Rocky mountains, Ice mountains, Inferno or Burning city. The F4 selector
   requires `Settings::immersiveSky`; a separate header repair was supplied for
   older headers missing this field. F4 choices use the normal `graphics.cfg`
@@ -737,8 +1068,8 @@ effects while wetness uses the stable map heading.
   MAP21–32 infernal** scenes. These are map-range conventions, **not** a
   fingerprint of replacement sky art. Custom WADs can select a
   manual profile or Off. These effects do not alter level geometry, actor
-  collision or baked lighting; glass reflection probes can retain cached sky
-  images until their normal refresh.
+  collision or baked lighting; glass reflection probes now refresh on optical-epoch changes and are
+  scheduled on demand by the later performance update.
 
 #### Soft Sun Shafts 2.0 and emissive HUD fix
 
@@ -808,7 +1139,7 @@ build at 24 demons and 512 additional pixel blocks.
 
 #### Corpse & Decoration Immersion
 
-- **F4 → Atmosphere → Decoration Immersion:** independent On/Off switch
+- **F4 → Atmosphere → Decorations → Decoration Immersion:** independent On/Off switch
   (**Off by default**), **Corpse insects** (Off / Flies / Flies and worms), and
   **Decay delay** (Short / Normal / Long). The more unusual ground creatures
   require **Flies and worms** mode.
@@ -944,6 +1275,10 @@ restoring saved player state**. These results belong to the builds and test
 conditions recorded in their linked reports; loading coverage does not imply
 full campaign or performance certification.
 
+The 2 December lighting, atmosphere, stealth and SOLID performance updates have
+their own validation scopes in the sections above. The latest consolidated
+performance patch has focused fixture coverage, not full local engine acceptance.
+
 The 1 December weapon, settings and rain updates retain their individual
 verification scopes above. The developer reported passing tests and a commit
 through Fluid Plasma 1.3.1; later patches have focused harness checks, not
@@ -968,6 +1303,11 @@ the extensions highlighted above.
 
 ### Renderer, lighting, and world presentation
 
+- Global Sun 3.3 celestial and diffuse illumination, dynamic sky access,
+  weather-responsive glass and indirect light, and 128 MiB lighting-cache entries.
+- Smooth exposure, selective bloom, optional clock-controlled skies, changing
+  weather, Mars, lunar light and procedural night stars.
+- Demand-driven glass probes and deterministic baked-light group identities.
 - Optional three-layer Immersive Sky Environment with sky-tinted cloud motion,
   episode/map-based automatic presets and manual F4 scene profiles.
 - Soft Sun Shafts 2.0 (continuous alpha and density transitions) and the
@@ -1004,6 +1344,8 @@ the extensions highlighted above.
 
 ### Monsters and combat
 
+- **Enhanced stealth and species effects**: new idle invisibility protection,
+  witnessed weapon attacks and species-aware biological effect exclusion.
 - **Kinetic Horror**: stronger cosmetic impact reactions, textured physical
   giblets, wall adhesion, soft deformation, wet deposits and impact sounds.
 - **Physical Bodies**: opt-in sprite ragdolls, environmental contact assistance,
@@ -1088,7 +1430,9 @@ or actor movement. Advanced Gore uses its existing below-200-monster gate. Sprit
 profiles and ragdoll artwork may fall back on unsupported frames or voxel models.
 Permanent pools and scavengers follow the resting visual ragdoll. Supported
 terminal ragdoll corpses can decompose while retaining their original pose.
-No new performance figures or full cross-WAD certification are asserted.
+The DiE.wad measurements in [SOLID Performance](#solid-performance-10--large-map-frame-stability)
+characterize the pre-patch bottleneck; no post-patch FPS uplift or full cross-WAD
+certification is asserted.
 
 See the [large-WAD compatibility report](docs/changes/BIG-WAD-COMPATIBILITY.md)
 and [reload/cache report](docs/changes/RELOAD-LIGHTING-CACHE.md) for measured
@@ -1135,33 +1479,42 @@ file alone does not prove its changes are present in a running binary.
 
 ### Solid-world performance defaults
 
-Solid-map gameplay enables spatial support rejection, indexed cut reconstruction, reconstruction reuse paths,
-fast skin partitioning, per-tile vertex reuse, and parallel tile processing by
-default. The ray-mesh cache defaults to 128 MiB; its existing 16,384-tile
-maximum and allocation fallbacks remain in force. Replay-shape reuse is effective
-only with indexed cut reconstruction. Parallel tile work still requires at least
-four dirty tiles and 4,096 triangles.
+SOLID mode enables exact negative sight-result caching, spatial support rejection,
+indexed cut reconstruction, reconstruction reuse, fast partitioning, per-tile
+vertex reuse, parallel tile processing and indexed volume eviction by default.
+The default result capacity is 65,536 entries and ray-mesh budget 256 MiB. The
+existing 16,384-tile maximum and allocation fallbacks remain. Replay-shape reuse
+requires indexed cut reconstruction; parallel work retains the existing minimum
+of four dirty tiles and 4,096 triangles. Smart Visibility hierarchy, regional
+visibility, actor preparation and conservative sprite filtering are default-on
+requests in new configurations. Existing saved settings and eligibility guards
+remain authoritative. See [SOLID Performance 1.0](#solid-performance-10--large-map-frame-stability).
 
-The negative sight-result cache remains opt-in pending real-map result-equivalence
-and mutation-coverage validation; enable it explicitly with
-`-solidsightresultcache`.
+No optimization-enable flags are required for ordinary launches. The following
+are developer controls only:
 
-Use `-nosolidsightresultcache`, `-nosolidsupportspatial`,
+| Purpose | Arguments |
+| :--- | :--- |
+| Compare active result capacity | `-solidsightresults16k`, `-solidsightresults32k` (default 64k; fixed maximum table remains allocated). |
+| Compare ray-cache budget | `-solidraycache64`, `-solidraycache128`, `-solidraycache256` (smallest explicit budget wins). |
+| Attribute ray work | `-profilesolidraywork -profilesolidsightresults -profilesolidraycache` |
+| Verify exact negative reuse | `-verifysolidsightresultcache` (separate correctness run; repeats cached queries and disables SOLID idle reuse). |
+| Roll back sight paths | `-nosolidsightresultcache`, `-nosolidsightfov` |
+| Global rollback | `-nosmartoptimizations` (existing master policy, 64 MiB ray budget; master rollback takes precedence). |
+
+Individual rollback switches remain: `-nosolidsupportspatial`,
 `-nosolidcutreconstruction`, `-nosolidpartitionfast`, `-nosolidvertexreuse`,
 `-nosolidreplayxy`, `-nosolidslicereuse`, `-nosolidcellmask`,
-`-nosolidtilethreads`, and `-nosolidreplayshape` for individual rollback.
-`-solidraycache64`, `-solidraycache128`, and `-solidraycache256` select the
-bounded ray-cache budget; the smallest explicitly supplied capacity wins.
-`-nosmartoptimizations` disables these newly consolidated paths and restores
-the 64 MiB ray-cache budget. Existing positive switches remain accepted.
+`-nosolidtilethreads`, and `-nosolidreplayshape`. Existing positive flags remain
+accepted for compatibility. `-profilesolidreconstruction`, `-profilesoliddraw`,
+`-profileskins`, `-profilemonsters`, and `-verifysolidreplayshape` remain optional
+where supported by the diagnostic build.
 
-`-profilesolidsightresults`, `-profilesolidreconstruction`, `-profilesoliddraw`,
-`-profileskins`, `-profilemonsters`, `-profilesolidraycache`, and
-`-verifysolidreplayshape` remain opt-in. Existing compatibility restrictions,
-verification fallbacks, mutation invalidation, and memory limits remain active.
-Smart Visibility M2/M3 remain enabled under their existing policy; hierarchical
-M1 selection remains optional. See [solid-world optimization defaults](docs/changes/SOLID-WORLD-DEFAULTS.md)
-for source-level behavior and validation status.
+For standalone source regression checks, use `python tests/performance_defaults.py`
+and `python tests/solid_performance.py` from the engine source root with compatible
+C/C++ compilers (CC/CXX overrides). These are fixture tests, not complete CTest or
+GPU integration tests. Earlier [solid-world optimization defaults](docs/changes/SOLID-WORLD-DEFAULTS.md)
+report remains historical; the current defaults above supersede its opt-in policy.
 
 | Area | Entry point |
 | :--- | :--- |
@@ -1175,6 +1528,12 @@ for source-level behavior and validation status.
 | Native plasma audio | [`native_sounds.cpp`](duct-tape-doom-main/platform/native_sounds.cpp) · [`i_sdl_sound.c`](duct-tape-doom-main/platform/i_sdl_sound.c) · [`resample.c`](duct-tape-doom-main/platform/audio/resample.c) |
 | Weapon and HUD presentation | [`weapon.cpp`](duct-tape-doom-main/platform/scene3d/weapon.cpp) · [`modern_hud.h`](duct-tape-doom-main/platform/scene3d/modern_hud.h) |
 | Rain and runoff | [`weather.cpp`](duct-tape-doom-main/platform/scene3d/weather.cpp) · [`wear.cpp`](duct-tape-doom-main/platform/scene3d/wear.cpp) · [`rain_rules.h`](duct-tape-doom-main/platform/scene3d/rain_rules.h) |
+| Celestial lighting | [`bake_sun.cpp`](duct-tape-doom-main/platform/scene3d/bake_sun.cpp) · [`bake_cache.cpp`](duct-tape-doom-main/platform/scene3d/bake_cache.cpp) · [`relight.cpp`](duct-tape-doom-main/platform/scene3d/relight.cpp) |
+| Dynamic skies and exposure | [`atmospheric_cycle.h`](duct-tape-doom-main/platform/atmospheric_cycle.h) · [`optical_exposure.h`](duct-tape-doom-main/platform/optical_exposure.h) · [`sky.frag`](duct-tape-doom-main/platform/shaders/sky.frag) |
+| Wind ambience | [`ambience.c`](duct-tape-doom-main/platform/audio/ambience.c) |
+| SOLID visibility and caching | [`solid_runtime.cpp`](duct-tape-doom-main/platform/solid_runtime.cpp) · [`solid_sight_result_cache.h`](duct-tape-doom-main/platform/solid_sight_result_cache.h) · [`p_swarm.c`](duct-tape-doom-main/linuxdoom-1.10/p_swarm.c) |
+| Window reflection scheduling | [`windows.cpp`](duct-tape-doom-main/platform/scene3d/windows.cpp) |
+| Stealth and species policy | [`p_enemy.c`](duct-tape-doom-main/linuxdoom-1.10/p_enemy.c) · [`p_gameplay_effects.h`](duct-tape-doom-main/linuxdoom-1.10/p_gameplay_effects.h) |
 | Settings layout | [`settings_layout.h`](duct-tape-doom-main/platform/settings_layout.h) |
 | Launcher | [`launcher/`](launcher) |
 | Tests and technical reports | [Build and tests](BUILDING.md) · [Physical Bodies validation](docs/physical-bodies-validation.md) · [Documentation](docs/README.md) · [Change reports](docs/changes) |
@@ -1232,6 +1591,16 @@ under GPLv3. Distributing the executable alone omits these accompanying files.
   Notifications independently of the spray toggle.
 
 Recent source updates for this build family:
+
+- **2 December 2026 (Auckland).** Global Sun 3.3 completes the accepted celestial
+  lighting foundation; Optical Lighting 1.0, Rain & Pickup Contact 1.0, Enhanced
+  Stealth 1.0/1.1 and Dynamic Atmosphere 1.0–1.3.1 extend the source. The developer
+  reported passing Global Sun 3.3 and atmospheric 1.0 tests. The later sky, audio,
+  gameplay and performance patches have the individual focused validation scopes
+  above. Consolidated SOLID Performance 1.0 supersedes Performance Defaults 1.0,
+  enables eligible optimizations automatically and addresses redundant sight,
+  glass captures and address-dependent light grouping. Full local integration and
+  post-patch WAD performance remain pending. No new binary release ID is asserted.
 
 - **1 December 2026 (Auckland).** Fluid Plasma 1.1–1.3.1 adds charge visuals,
   native audio and Thermal fire/pain reactions, with developer-reported passing
@@ -1344,6 +1713,16 @@ Recent source updates for this build family:
 The [bug and debugging log](Log-Status.md) records reproductions, causes,
 fixes, verification levels and follow-up checks. Current open validation items:
 
+- SOLID Performance 1.0: complete Windows build/CTest, comparable DiE.wad frame
+  traces, destructible geometry, save restoration, glass GPU behavior and repeated
+  light-cache source fingerprints. Deeper SOLID backend optimization remains blocked
+  on the parent map/volume source and complete test tree.
+- Atmospheric Polish 1.3.1: actual computer-presence and movement-audio MSVC test
+  linkage, moon/dusk transitions, star/Mars/cloud occlusion, wind sound, F4 layout
+  and updated launcher parity. Shader-source updates require regeneration.
+- Optical Lighting, Rain & Pickup Contact and Enhanced Stealth: complete local
+  rendering/gameplay integration beyond their focused fixtures.
+
 - Inferno lightning now recognizes the short `TRE1` tree actor correctly, but
   the E3M1 in-game visual check is still open. See [HF-004](Log-Status.md#hf-004--inferno-lightning-targets-only-the-large-tree).
 - The Pinky facing correction builds successfully; its retreat, obstacle
@@ -1380,11 +1759,12 @@ See the dated report for its original build coverage and remaining in-game
 checks for visual steering, crowded-map performance, and animation.
 [Survival and retaliation report](docs/changes/SURVIVAL-ESCAPE-AND-FRENZY-RETALIATION.md)
 
-Build 2026.11.14.1 was an earlier integration milestone. New performance
-controls remain optional. Idle-search reuse is restricted to classic geometry;
-normal solid-map launches retain destruction. Profiling and benchmark tools
-are opt-in build configurations and are compiled out of the normal launcher
-engine. Historical reports retain their original builds, dates and coverage
+Build 2026.11.14.1 was an earlier integration milestone. Its original performance
+policy is superseded by the current default-on guarded SOLID Performance update.
+Idle-search reuse now also permits eligible pristine SOLID maps, with revocation
+on destruction or save restoration; normal solid-map launches retain destruction.
+Profiling and verification remain opt-in; some benchmark tools require a
+diagnostic build. Historical reports retain their original builds, dates and coverage
 limitations; see the current release notes for the integration checks and
 outstanding manual coverage.
 
@@ -1405,23 +1785,24 @@ not concept renders. Some optional combat effects contain stylized pixel-art gor
 
 ### Atmosphere, skies and storms
 
-Layered skies, outdoor fog, lightning, sun shafts and episode-specific
+Layered skies, outdoor fog, lightning, sun shafts, dynamic day/night, changing
+clouds, stars, Milky Way-like band, moon, optional Mars and episode-specific
 atmosphere. [Atmospheric rendering details](#recent-atmospheric-rendering-and-cosmetic-fx-updates).
 
-<!-- Add verified sky, fog, storm and sunlight captures here. -->
+<!-- Add verified day/dusk/night, Mars, galactic sky, fog, storm and sunlight captures here. -->
 
 ### Rain, roof drainage and living liquids
 
 Surface-adhering runoff, skylight drips, Blood Hell rain, puddles, acid and lava
-surface activity. [Rain and blood effects](#rain-and-blood-effects) ·
+surface activity, corrected rain descent and pickup grounding. [Rain and blood effects](#rain-and-blood-effects) ·
 [Living liquids](#living-liquid-surfaces--acid-and-lava-bubbles).
 
 <!-- Add verified water and crimson runoff comparisons and liquid surface captures here. -->
 
 ### Physical lighting and materials
 
-Source-driven illumination, emissive fixtures, shadows, window light and
-selected texture immersion. [Lighting architecture](#physical-environment-lighting-10).
+Source-driven illumination, emissive fixtures, celestial glass and bounce,
+diffuse sky access, shadows, optical bloom and selected texture immersion. [Lighting architecture](#physical-environment-lighting-10).
 
 <!-- Add verified lighting comparisons and material close-ups here. -->
 
@@ -1442,7 +1823,7 @@ lighting and pixel flames. [Weapon features and controls](#fluid-ammunition-and-
 ### Monsters, injuries and physical bodies
 
 Monster skin damage, visible eye injuries, ragdoll poses, physical impacts
-and corpse reactions. [Combat immersion](#kinetic-horror-and-physical-bodies) ·
+and corpse reactions, enhanced invisibility and species-specific impact effects. [Combat immersion](#kinetic-horror-and-physical-bodies) ·
 [Monster presentation](#demons-immersion-10).
 
 <!-- Add selected verified combat-presentation captures here. -->

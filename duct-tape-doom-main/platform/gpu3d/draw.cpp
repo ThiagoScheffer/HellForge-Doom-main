@@ -4,6 +4,9 @@
 #include "../scene3d/footprint_rules.h"
 #include "../optical_bloom.h"
 #include "../sky_polish_rules.h"
+#include "../dystopian_ambient.h"
+
+namespace doom3d { doom_cycle::Environment atmosphericEnvironment(const Image &sky); }
 #include "../scene3d/sky_atmosphere.h"
 #include "../scene3d/sky_effects.h"
 #include "../shaders/living_surfaces.h"
@@ -17,9 +20,52 @@ struct alignas(16) SkyUniforms {
     doom3d::SkyFireSmokeGpuBlock fireSmoke;
     std::array<float,4> optical; // dusk glare, atmosphere active, cloud front, night stars.
     std::array<float,4> celestialOptions; // twilight, Mars radius, visibility, phase.
+    std::array<float,4> dystopian, dystopianOptions, dystopianPass;
 };
 static_assert(offsetof(SkyUniforms,horizon)==64 && offsetof(SkyUniforms,scenery)==176 &&
-              offsetof(SkyUniforms,fireSmoke)==192 && offsetof(SkyUniforms,optical)==592 && offsetof(SkyUniforms,celestialOptions)==608 && sizeof(SkyUniforms)==624);
+              offsetof(SkyUniforms,fireSmoke)==192 && offsetof(SkyUniforms,optical)==592 && offsetof(SkyUniforms,celestialOptions)==608 && offsetof(SkyUniforms,dystopian)==624 &&
+              offsetof(SkyUniforms,dystopianOptions)==640 && offsetof(SkyUniforms,dystopianPass)==656 && sizeof(SkyUniforms)==672);
+
+static int dystopianProfileFor(const Image &art) {
+    if(!settings.accelerated||!settings.immersiveSky||!settings.doom2DeepSky||!settings.dystopianProfile)return 0;
+    return dystopian::resolve(true,settings.dystopianProfile,atmosphericEnvironment(art));
+}
+static void setDystopian(SkyUniforms &u,const Image &art,bool emission) {
+    u.dystopianPass[0]=emission?1.f:0.f;
+    const int profile=dystopianProfileFor(art);
+    if(!profile)return;
+    u.dystopian={float(profile),float(std::clamp(settings.dystopianDetail,1,3)),
+        float(std::clamp(settings.dystopianDensity,0,2)),float(std::clamp(settings.dystopianPower,0,3))};
+    u.dystopianOptions={settings.dystopianLights?1.f:0.f,settings.dystopianHaze?1.f:0.f,
+        settings.dystopianMotion?1.f:0.f,float(dystopian::seed(gameepisode,gamemap,profile,art.skyFingerprint))};
+    std::copy(skyDepthOrigin.begin(),skyDepthOrigin.end(),u.legacy+8);
+}
+
+// The same sky fragments are reused with an emission-only uniform. No new
+// shader variant, texture, storage buffer or extra blur pass is needed.
+bool drawDystopianBloom(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const Uniforms &camera) {
+    if(!settings.accelerated||!settings.immersiveSky||!settings.doom2DeepSky||!settings.dystopianProfile||
+       !settings.dystopianLights||settings.dystopianPower==3)return false;
+    bool visibleProfile=dystopianProfileFor(wallImage(skytexture))!=0;
+    if(!visibleProfile)for(const auto &batch:transferredSkies)
+        if(!batch.second.empty()&&dystopianProfileFor(wallImage(batch.first))){visibleProfile=true;break;}
+    if(!visibleProfile)return false;
+    pushWorldUniforms(command,camera);
+    auto bind=[&](int texture) {
+        const Image &art=wallImage(texture);
+        SkyUniforms u{};setDystopian(u,art,true);
+        SDL_PushGPUFragmentUniformData(command,3,&u,sizeof(u));
+        SDL_GPUTextureSamplerBinding samplers[]={{gpu(art.texture),linearRepeat},{paletteTexture,nearestClamp},
+            {gpu(cloudTexture),linearRepeat},{gpu(art.texture),linearRepeat}};
+        SDL_BindGPUFragmentSamplers(pass,0,samplers,4);
+    };
+    SDL_BindGPUGraphicsPipeline(pass,skyBloomSurfacePipeline);
+    if(!skyVertices.empty()){bind(skytexture);drawVertices(pass,skyVertices);}
+    for(const auto &batch:transferredSkies)if(!batch.second.empty()){bind(batch.first);drawVertices(pass,batch.second);}
+    SDL_BindGPUGraphicsPipeline(pass,skyBloomPipeline);
+    bind(skytexture);SDL_DrawGPUPrimitives(pass,3,1,0,0);
+    return true;
+}
 
 struct Arena { SDL_GPUBuffer *buffer=nullptr; Uint32 capacity=0; };
 static Arena vertexArena,blockerArena,sectorArena;
@@ -412,6 +458,7 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
                 uniforms.wind[1]=skyAtmosphereHeading[1];
             }
         }
+        setDystopian(uniforms,skyArt,false);
         SDL_PushGPUFragmentUniformData(command,3,&uniforms,sizeof(uniforms));
         SDL_GPUTextureSamplerBinding images[]={{gpu(skyArt.texture),linearRepeat},{paletteTexture,nearestClamp},
                                                {gpu(cloudTexture),linearRepeat},{depthArt,linearRepeat}};

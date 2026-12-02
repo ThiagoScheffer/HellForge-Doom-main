@@ -206,6 +206,10 @@ struct Settings {
     int immersiveSky=0; // Milestone C sky profiles: 0 Off, 1 Auto, 2 Rocky, 3 Ice, 4 Inferno, 5 City.
     int hellBloodEclipse=0;
     int doom2DeepSky=0;
+    // Dystopian Ambient 1.0: presentation only, independent of gameplay RNG.
+    int dystopianProfile=0; // Off, Auto, Phobos, Deimos, Earth, Industrial, Lunar.
+    int dystopianDetail=3, dystopianDensity=0, dystopianPower=1;
+    int dystopianLights=1, dystopianHaze=1, dystopianMotion=1;
     int doom2SkyVariant=0; // Stock SKY1/SKY4/RSKY1: manual when atmospheric cycle is off.
     int marsSky=0; // Optional fixed Mars disc, visual only, on recognized SKY1/SKY2.
     int skyFireSmoke=0;

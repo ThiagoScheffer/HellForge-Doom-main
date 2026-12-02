@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="e99225f07b0dd30f589f5ea19c6ebf227d732e6a35a4027f4f09b61723c3597e">
+<settings source="platform/settings_panel.cpp" source_sha256="720975b78d5aab319e0fbe4f07328efd71e9a0c8a1f85541c293e8d5608cc45a">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -256,6 +256,13 @@
   <option key="dust_motes" title="Dust motes" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="embers" title="Embers" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="heat_haze" title="Heat haze" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="dystopian_profile" title="Dystopian Ambient" category="Advanced" kind="choice" choices="0=Off|1=Auto|2=Phobos / Starport|3=Deimos / Colony|4=Earth / Megacity|5=Earth / Industry|6=Lunar / Dark Side" />
+  <option key="dystopian_detail" title="Architectural detail" category="Advanced" kind="choice" choices="1=Low|2=Medium|3=High" />
+  <option key="dystopian_density" title="Architectural density" category="Advanced" kind="choice" choices="0=Sparse|1=Balanced|2=Dense" />
+  <option key="dystopian_power" title="Infrastructure power" category="Advanced" kind="choice" choices="0=Operational|1=Abandoned|2=Emergency|3=Blackout" />
+  <option key="dystopian_lights" title="Architectural emission" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="dystopian_haze" title="Illuminated architectural haze" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="dystopian_motion" title="Living infrastructure" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="reactive_decorations" title="Reactive Decorations" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="destructible_organic_decorations" title="Destructible organic decorations" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="destructible_light_fixtures" title="Destructible light fixtures" category="Advanced" kind="check" choices="0=Off|1=On" />

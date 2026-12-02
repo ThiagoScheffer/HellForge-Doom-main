@@ -65,6 +65,7 @@ inline std::pair<const char*,const char*> settingLocation(const Option &o,const 
     if(!strcmp(k,"weapon_lighting"))return {"Lighting","Flashlight"};
     if(settingIs(k,{"reactive_decorations","destructible_organic_decorations","destructible_light_fixtures"}))
         return {"World detail","Decorations"};
+    if(!strncmp(k,"dystopian_",10))return {"Atmosphere","Dystopian Ambient"};
     if(settingIs(k,{"atmospheric_clock","atmospheric_cycle_minutes","doom2_sky_variant","moonlight",
                     "mars_sky","sun_disc","immersive_sky","doom2_deep_sky","hell_blood_eclipse","sky_fire_smoke","celestial_glare"}))return {"Atmosphere","Day & night / sky"};
     if(settingIs(k,{"sun_shafts","sun_scatter","sky_light","sun_shadows","sun_cloud_shadows"}))return {"Lighting","Natural light"};
@@ -107,7 +108,7 @@ inline std::vector<OptionTab> settingsLayout(std::vector<OptionTab> source) {
         {"Destruction",{},{{"Surfaces",{}},{"Doors",{}},{"Collapses",{}},{"Debris",{}},{"Lights",{}},{"Effects",{}}}},
         {"World detail",{},{{"Filtering",{}},{"Surfaces",{}},{"Glass",{}},{"Living",{}},{"Screens",{}},{"Liquids",{}},{"Caustics",{}},{"Decorations",{}}}},
         {"Lighting",{},{{"Global illumination",{}},{"Natural light",{}},{"Live",{}},{"Flashlight",{}},{"Optical effects",{}}}},
-        {"Atmosphere",{},{{"Day & night / sky",{}},{"Weather",{}},{"Air & particles",{}},{"Episodes",{}},{"Decorations",{}},{"Footprints",{}}}},
+        {"Atmosphere",{},{{"Day & night / sky",{}},{"Dystopian Ambient",{}},{"Weather",{}},{"Air & particles",{}},{"Episodes",{}},{"Decorations",{}},{"Footprints",{}}}},
         {"Audio",{},{{"Output",{}},{"Ambience",{}},{"Weapons",{}},{"World",{}},{"Rooms",{}}}},
         {"Mods",{},{{"Enable",{}},{"Voxels",{}},{"Smoke",{}},{"Weapons",{}},{"Gloves",{}}}},
         {"Performance",{},{{"Lights",{}},{"Monsters",{}},{"Visibility",{}},{"Diagnostics",{}}}}

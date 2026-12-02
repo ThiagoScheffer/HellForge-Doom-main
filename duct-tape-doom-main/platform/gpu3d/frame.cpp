@@ -386,7 +386,14 @@ static void drawBloom(SDL_GPUCommandBuffer *render,const FrameView &view,const U
     SDL_GPUTextureSamplerBinding solid={solidTexel,nearestClamp};
     SDL_BindGPUFragmentSamplers(glowPass,0,&solid,1);SDL_BindGPUFragmentSamplers(glowPass,2,&solid,1);
     float noBlend[4]={};SDL_PushGPUFragmentUniformData(render,0,noBlend,sizeof(noBlend));
-    drawVertices(glowPass,skyVertices);for(const auto &sky:transferredSkies)drawVertices(glowPass,sky.second);
+    if(drawDystopianBloom(render,glowPass,camera)) {
+        SDL_BindGPUGraphicsPipeline(glowPass,emissionPipeline);
+        SDL_BindGPUFragmentSamplers(glowPass,1,&palette,1);
+        bindEmissionEdges(render,glowPass,camera);
+        SDL_PushGPUFragmentUniformData(render,0,noBlend,sizeof(noBlend));
+    } else {
+        drawVertices(glowPass,skyVertices);for(const auto &sky:transferredSkies)drawVertices(glowPass,sky.second);
+    }
     // Use the completed world depth to keep rubble emission behind intact
     // walls. Reuse the existing HDR blur, with no extra full-screen pass.
     if(!rubbleEmissionVertices.empty()){
