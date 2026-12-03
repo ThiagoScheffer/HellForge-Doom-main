@@ -13,6 +13,14 @@ layout(set=2,binding=3) uniform sampler2D skyDepthArt;
 layout(set=2,binding=4) uniform sampler2D dystopianColorAtlas;
 layout(set=2,binding=5) uniform sampler2D dystopianEmissionAtlas;
 layout(set=2,binding=6) uniform sampler2D marsPlanet;
+// SDL_gpu storage buffers follow the seven samplers in Vulkan and the
+// four fragment uniform blocks in Metal.
+#ifdef METAL
+#define SKY_BLOCKER_BINDING 4
+#else
+#define SKY_BLOCKER_BINDING 7
+#endif
+layout(std430,set=2,binding=SKY_BLOCKER_BINDING) readonly buffer Blockers {uvec4 lightWords[];};
 layout(std140,set=3,binding=0) uniform Camera CAMERA_BLOCK c;
 layout(std140,set=3,binding=1) uniform Lights FLASH_BLOCK;
 layout(std140,set=3,binding=2) uniform Fog FOG_BLOCK;
@@ -55,7 +63,7 @@ vec3 skyEmissionGain() {
 // The flashlight beam ends at geometry; through the sky it would gather its
 // whole length of fog and seem to light the sky itself.
 #define NO_BEAM_FOG
-#define NO_LOCAL_FOG
+#define BLOCKERS
 #include "lighting.glsl"
 #include "sky_storm.glsl"
 #include "sky_city.glsl"
@@ -263,7 +271,7 @@ void main() {
             float whiteout=(c.style.w<=-3.0&&c.style.w>-5.0)?(1.0-smoothstep(-.18,.83,ray.z))*(.11+.80*snow):0.0;
             vec3 mood=dystopianPass.y>.5?vec3(1.0):c.mood.x*c.mood.yzw;
             emission=scene.emission*(1.0-whiteout)*mood;
-            emission*=fogAlong(c.eye.xyz+ray*2000.0).a*c.fx.x;
+            emission*=fogAlong(c.eye.xyz+ray*2000.0,true,0.0).a*c.fx.x;
         }
         outColor=vec4(emission*.8,1.0);return;
     }
@@ -693,7 +701,13 @@ void main() {
                      coldElectrical?vec3(0.73,0.86,1.01):vec3(0.60,0.72,0.96);
         color.rgb=mix(color.rgb,max(color.rgb,diffuse),pulse);
     }
-    vec4 fog=fogAlong(c.eye.xyz+ray*2000.0);
+    // Preserve the far-sky extinction; only integrate local light up to
+    // the actual sky-surface depth when a sky polygon seals the geometry.
+    float airDistance=2000.0;
+#ifdef SURFACE
+    airDistance=min(airDistance,length(vWorld-c.eye.xyz));
+#endif
+    vec4 fog=fogAlong(c.eye.xyz+ray*2000.0,true,airDistance);
     color.rgb=(color.rgb*fog.a+fog.rgb)*c.fx.x;
     // Mirror pass (world.frag): the sky is far, but stays a faint reflection.
     color.a=(c.water.z==0.0&&c.water.w>0.0)?0.35:1.0;

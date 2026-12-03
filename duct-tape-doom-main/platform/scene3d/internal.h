@@ -129,7 +129,7 @@ struct StaticCell { bool used=false; float low=0,high=0; StaticSample at[2]; };
 constexpr float bounceStrength=1.0f;
 // A light that casts things' floor shadows (addEnemyShadow).
 // Bake-only static lights near the eye, for the fog glow (collectSurfaceLights).
-struct StaticFog { float x,y,z,radius,strength;std::array<float,3> color; };
+struct StaticFog { float x,y,z,radius,strength;std::array<float,3> color;std::array<float,4> direction{}; };
 struct Debris { float x,y,z,vx,vy,vz,born,life,size; std::array<float,3> color; float light=1;bool liquidHit=false;float bounce=-1,bx=0,by=0,bz=0,bvx=0,bvy=0,bvz=0; }; // color unlit.
 struct FlatDecal { float x,y,born,size;int sector;bool ceiling,flip; };
 struct WallSpan { Point a,b;float bottom,top,anchor;int texture; };

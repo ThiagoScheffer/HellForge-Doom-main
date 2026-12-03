@@ -182,20 +182,55 @@ float fogSampleAt(vec3 point,uint i) {
     }
     return lights[i].strength*falloff*falloff*(3.0-2.0*falloff)*emission;
 }
+// Bounded HG-inspired phase response (relative to isotropic scattering).
+// A broad floor avoids an implausibly black back-scattering hemisphere.
+float atmosphericPhase(vec3 fromLight,vec3 ray) {
+    const float g=0.55;
+    float cosine=dot(fromLight*inversesqrt(max(dot(fromLight,fromLight),1e-6)),-ray);
+    float hg=(1.0-g*g)*pow(max(1.0+g*g-2.0*g*clamp(cosine,-1.0,1.0),0.20),-1.5);
+    return 0.55+0.45*min(hg,3.0);
+}
+#ifdef BLOCKERS
+vec3 atmosphericScatter(uint i,vec3 ray,float near,float far,float air) {
+    // Equal subintervals of the clipped light chord. One to three samples,
+    // with existing panel emission and sliced portal visibility per sample.
+    int count=1+int(clamp(c.atmosphericLight.w,0.0,2.0));
+    float step=(far-near)/float(count);
+    vec3 energy=vec3(0.0);
+    for(int j=0;j<count;++j) {
+        float t=near+(float(j)+0.5)*step;
+        vec3 point=c.eye.xyz+ray*t;
+        float amount=flashAt(point,i);
+        if(amount<=0.0)continue;
+        vec3 fromLight=point-lights[i].position.xyz;
+        float toEye=exp(-heightFogTau(c.eye.z,point.z,t,c.fog.x,c.fog.y,c.fog.z));
+        float fromSource=exp(-heightFogTau(lights[i].position.z,point.z,length(fromLight),c.fog.x,c.fog.y,c.fog.z));
+        // The base local-fog coefficient is retained inside the new model;
+        // added humid-air scattering is calibrated independently of exposure.
+        float density=(0.000133+0.0030*air)*exp(clamp(-c.fog.y*(max(point.z,c.fog.z-96.0)-c.fog.z),-3.0,1.15));
+        energy+=lights[i].color.rgb*(amount*step*density*toEye*fromSource*atmosphericPhase(fromLight,ray));
+    }
+    return max(energy,vec3(0.0));
+}
 #endif
-vec4 fogAlong(vec3 end) {
+#endif
+vec4 fogAlong(vec3 end,bool skyView,float localLimit) {
     if(c.materials.z<=0.0||c.effects.z!=0.0) return vec4(0,0,0,1);
     vec3 delta=end-c.eye.xyz;
     float distance=length(delta);
     if(distance<0.01) return vec4(0,0,0,1);
     vec3 ray=delta/distance;
     float transmission=exp(-heightFogTau(c.eye.z,end.z,distance,c.fog.x,c.fog.y,c.fog.z));
-    distance=min(distance,2000.0); // Bound only the approximate light-glow work.
+    distance=min(distance,min(2000.0,localLimit)); // Bound only the approximate light-glow work.
     vec3 glow=fogHaze(c.fx.yzw)*atmosphericFogScale(c.outdoor.z,c.mood.x)*(1.0-transmission);
 #ifndef NO_LOCAL_FOG
-    for(uint n=0u;n<fogA.x;++n) {
+    vec3 humidGlow=vec3(0.0);
+    float air=clamp(c.atmosphericLight.x,0.0,2.0);
+    for(uint n=0u;n<min(fogA.x,4u);++n) {
+        if(distance<=0.0||(skyView&&air<=0.0))break;
         uint i=fogLight(n);
-        if(lights[i].strength==0.0) continue;
+        if(i>=flashCount||lights[i].strength<=0.0||lights[i].position.w<=0.0) continue;
+        if(skyView&&lights[i].direction.w>0.0)continue;
         vec3 offset=lights[i].position.xyz-c.eye.xyz;
         float radius=lights[i].position.w,energy=0.0,center=0.0;
         if(lights[i].direction.w>0.0&&dot(offset,offset)<1600.0) {
@@ -216,6 +251,12 @@ vec4 fogAlong(vec3 end) {
             float chord=sqrt(chord2);
             float near=max(0.0,along-chord),far=min(distance,along+chord);
             if(far<=near) continue;
+#ifdef BLOCKERS
+            if(air>0.0) {
+                humidGlow+=atmosphericScatter(i,ray,near,far,air);
+                continue;
+            }
+#endif
             center=clamp(along,near,far);
             // Unoccluded on purpose: a portal test per pixel and fog light
             // doubled the fog cost. Geometry still ends each ray at walls.
@@ -227,6 +268,11 @@ vec4 fogAlong(vec3 end) {
         if(energy==0.0) continue;
         glow+=lights[i].color.rgb*energy*(0.00035*0.38)*exp(-heightFogTau(c.eye.z,c.eye.z+ray.z*center,center,c.fog.x,c.fog.y,c.fog.z));
     }
+    // A shared bounded local scattering budget preserves dark surroundings
+    // and prevents several overlapping lights from whitening a courtyard.
+    float peak=max(humidGlow.r,max(humidGlow.g,humidGlow.b));
+    glow+=humidGlow/(1.0+peak*1.25);
 #endif
     return vec4(glow,transmission);
 }
+vec4 fogAlong(vec3 end) {return fogAlong(end,false,2000.0);}

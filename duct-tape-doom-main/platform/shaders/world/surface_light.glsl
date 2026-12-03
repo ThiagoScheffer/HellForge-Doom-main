@@ -5,7 +5,7 @@
 // gloss, added to pulse; highlights and wet blood glints into specular.
 // glassy surfaces use the glass dome (screenNormal) for their normal.
 void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool glassy,bool blood,vec4 color,
-                  vec3 dp1,vec3 dp2,vec2 duv1,vec2 duv2,LivingShading living,float water,inout vec3 pulse,inout vec3 specular,inout vec3 pickupTint) {
+                  vec3 dp1,vec3 dp2,vec2 duv1,vec2 duv2,LivingShading living,float water,float rainFilm,inout vec3 pulse,inout vec3 specular,inout vec3 pickupTint) {
     uint bakeFlags=uint(c.flashlightTint.w);
     vec4 baked=lit.baked,direction=lit.direction;vec3 bounce=lit.bounce;float shownLight=lit.shown,occlusion=lit.occlusion;
     vec3 specularBefore=specular;
@@ -73,6 +73,18 @@ void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool g
     if(living.finish>0.0&&plateWear<0.0) {
         gloss=mix(gloss,living.gloss,living.finish);
         shininess=mix(shininess,living.sharpness,living.finish);
+    }
+    if(rainFilm>0.0) {
+        // Thin wet film on actual materials. Retain the relief normal and
+        // the underlying art: no puddle ripple or mirror on vertical walls.
+        float metal=material==4u?1.0:material<=2u?saturate(gloss*2.0):0.0;
+        float targetGloss=mix(0.29,0.82,metal);
+        float targetShine=mix(20.0,52.0,metal);
+        if(material==5u||material==7u||material==9u) {targetGloss=0.16;targetShine=14.0;}
+        float wetPatch=0.65+0.35*wearNoise(vUV,5.0,0x72bc48a1u);
+        float amount=saturate(rainFilm*wetPatch*1.6);
+        gloss=mix(gloss,max(gloss,targetGloss),amount);
+        shininess=mix(shininess,targetShine,amount);
     }
     gloss=mix(gloss,0.82,water);
     shininess=mix(shininess,46.0,water);

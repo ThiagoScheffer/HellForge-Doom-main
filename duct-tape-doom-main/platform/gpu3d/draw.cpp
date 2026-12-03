@@ -52,6 +52,7 @@ static void bindSkyImages(SDL_GPURenderPass *pass,const Image &art,SDL_GPUTextur
         {gpu(cloudTexture),linearRepeat},{depth,linearRepeat},atlas(0),atlas(1),
         {marsArtwork?gpu(marsArtwork):dummyContact,marsSampler?marsSampler:linearClamp}};
     SDL_BindGPUFragmentSamplers(pass,0,images,7);
+    bindLightBlockers(pass);
 }
 
 // The same sky fragments are reused with an emission-only uniform and the

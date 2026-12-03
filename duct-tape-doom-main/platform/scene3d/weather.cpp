@@ -12,6 +12,7 @@
    random numbers. */
 #include "internal.h"
 #include "rain_rules.h"
+#include "../atmospheric_light.h"
 #include <type_traits>
 #include <cstdlib>
 #include "storm_audio.h"
@@ -893,6 +894,30 @@ std::array<float,3> rainAlbedo() {return {0.5f+0.12f*skyTint[0],0.5f+0.12f*skyTi
 // nearer the ground: a glowing pool or a lamp's pool of light below takes
 // the rain falling into it over to its own color, by its share of the
 // light there, and brightens it a little in that color. One lookup a drop.
+// Selected once per weather frame. Indices refer to the current CPU light
+// records (before GPU blocker packing). No pointers survive the frame.
+std::array<unsigned,12> rainLightIndices{};
+int rainLightCount=0;
+void selectRainLights(const Uniforms &camera) {
+    rainLightCount=0;
+    if(!settings.atmosphericLight||!settings.illuminatedRain||!settings.weather||
+       (rainNow<=.01f&&wetNow<=.01f&&glassWetNow<=.01f))return;
+    std::array<std::pair<float,unsigned>,maxLights> ranked{};
+    int count=0;
+    for(unsigned i=0;i<flashes.count;++i) {
+        const auto &f=flashes.lights[i];
+        if(f.strength<=0.f||f.position[3]<=0.f||f.direction[3]>0.f)continue;
+        if(lightKinds[i]!=I_RENDER3D_LIGHT_SURFACE&&lightKinds[i]!=I_RENDER3D_LIGHT_FOG&&
+           lightKinds[i]!=I_RENDER3D_LIGHT_DECORATION&&lightKinds[i]!=I_RENDER3D_LIGHT_DOOR)continue;
+        if(profile.enabled&&(profile.skip&(1u<<lightKinds[i])))continue;
+        const float distance=std::hypot(f.position[0]-camera.eye[0],f.position[1]-camera.eye[1]);
+        if(distance>f.position[3]+704.f)continue;
+        ranked[count++]={f.strength/(1.f+distance/128.f),i};
+    }
+    std::sort(ranked.begin(),ranked.begin()+count,[](auto a,auto b){return a.first==b.first?a.second<b.second:a.first>b.first;});
+    rainLightCount=std::min(count,doom_atmospheric_light::candidates(settings.atmosphericLightQuality));
+    for(int n=0;n<rainLightCount;++n)rainLightIndices[n]=ranked[n].second;
+}
 std::array<float,3> rainColor(const sector_t &sector,float x,float y,float z) {
     float light=lighting(&sector),glow[3]={0,0,0};
     if(bakedLightsActive&&!flatLightCells.empty()) {
@@ -908,6 +933,26 @@ std::array<float,3> rainColor(const sector_t &sector,float x,float y,float z) {
     for(int c=0;c<3;++c) {
         float tint=peak>0.01f?glow[c]/peak:1;
         color[c]=std::min(1.0f,albedo[c]*light*1.15f*(1+(tint-1)*share)+glow[c]*0.15f+0.04f);
+    }
+    if(rainLightCount>0) {
+        // Cheap open-light rejection/ranking first; at most two expensive
+        // portal/blocker evaluations per streak or impact, not per pixel.
+        std::array<std::pair<float,unsigned>,2> best{};
+        for(int n=0;n<rainLightCount;++n) {
+            const unsigned i=rainLightIndices[n];
+            const float score=doom_atmospheric_light::openAmount(flashes.lights[i],x,y,z);
+            if(score<=.001f)continue;
+            if(score>best[0].first){best[1]=best[0];best[0]={score,i};}
+            else if(score>best[1].first)best[1]={score,i};
+        }
+        std::array<float,3> direct{};
+        for(int n=0;n<doom_atmospheric_light::rainSamples(settings.atmosphericLightQuality);++n) {
+            if(best[n].first<=0.f)continue;
+            const auto &f=flashes.lights[best[n].second];
+            const float amount=flashAt(x,y,z,f);
+            for(int c=0;c<3;++c)direct[c]+=f.color[c]*amount;
+        }
+        color=doom_atmospheric_light::coupleRain(color,direct);
     }
     return color;
 }
@@ -1527,8 +1572,10 @@ void logRainDetails(const RainDetailFrame &frame,const rainfx::DetailBudget &lim
 } // namespace
 
 void buildRain(const Uniforms &camera) {
+    rainLightCount=0;
     if(!settings.accelerated||gamestate!=GS_LEVEL||camera.effects[2]!=0||seamCells.empty()||
        levelSerial!=r_levelserial||weatherLevelSerial!=r_levelserial)return;
+    selectRainLights(camera);
     const bool blood=episodeAtmosphereNow==int(doom_episode::Profile::BloodHell);
     // Normal rain and Blood Hell share a single local detail budget; when
     // both are configured, the themed liquid wins for the surface streams.
@@ -1630,6 +1677,7 @@ void buildRain(const Uniforms &camera) {
         }
     }
     logRainDetails(frame,limit,puddleCount);
+    rainLightCount=0;
 }
 
 // D2.1 — Whiteout: Deimos has a near-field windblown layer and a thinner

@@ -14,6 +14,7 @@ extern "C" int Menu_BrandOpen(void);
    (prepareFrame), plus the backend-independent I_Render3D calls. */
 #include "internal.h"
 #include "../sky_polish_rules.h"
+#include "../atmospheric_light.h"
 #include "../performance_trace.h"
 #include "sky_atmosphere.h"
 #include "../audio/ambience_spots.h"
@@ -1350,6 +1351,22 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
                 std::clamp(game.haze+stormHazeNow+extraHaze,0.f,1.f)):0.f;
         if(settings.fog&&dynamicWeatherAllowed()&&(atmosphereStarport||atmosphereCity))
             camera.haze[3]=std::clamp(camera.haze[3]+stormHazeNow*(1.f-camera.haze[3]),0.f,1.f);
+        // Use the actual cycle/manual moon, not the sun toggle or screen luma.
+        // Use the camera sky sector as a conservative shelter gate.
+        const auto *airSector=player->mo->subsector->sector;
+        const float exposure=airSector->ceilingpic==skyflatnum?1.f:0.f;
+        const float night=cycleFrame.active?1.f-cycleFrame.day:
+            (activeCelestial==CelestialSource::Moon?1.f:0.f);
+        const bool airEnabled=settings.atmosphericLight&&camera.effects[2]==0;
+        const auto air=doom_atmospheric_light::evaluate(airEnabled,
+            settings.fog&&settings.atmosphericScattering,settings.atmosphericDiffusion,
+            camera.weather[0],camera.haze[3],night,exposure,
+            settings.atmosphericScatterStrength,settings.atmosphericDiffusionStrength);
+        camera.atmosphericLight[0]=air.scatter;
+        camera.atmosphericLight[1]=air.diffusion;
+        camera.atmosphericLight[2]=airEnabled&&settings.weather&&settings.wetSurfaceLighting?1.f:0.f;
+        camera.atmosphericLight[3]=float(doom_atmospheric_light::quality(settings.atmosphericLightQuality));
+        camera.fog[0]*=air.densityScale;
         const unsigned skip=profile.enabled?profile.skip:0;
         if(skip&I_RENDER3D_SKIP_MIST)mistVertices.clear();
         else buildMist(camera);

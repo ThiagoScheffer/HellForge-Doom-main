@@ -94,18 +94,20 @@ vec3 bloomSignal() {
     vec3 local=textureLod(bloom,vUV,0.0).rgb;
     // Legacy retains its original blur and gain. Selective gets a second,
     // softer scale from the mip chain already generated for metering.
+    float air=clamp(c.atmosphericLight.y,0.0,1.8);
     if(c.materials.y>=1.5)
         return max(local,vec3(0.0))*(0.8*shutter.y)*opticalSuppression(bloom,last,0.08);
-    vec3 shoulder=textureLod(bloom,vUV,min(1.5,last)).rgb;
-    return max(mix(local,shoulder,0.30),vec3(0.0))*(1.20*shutter.y)*
+    vec3 shoulder=textureLod(bloom,vUV,min(1.5+air*0.48,last)).rgb;
+    return max(mix(local,shoulder,0.30+air*0.12),vec3(0.0))*(1.20*shutter.y*(1.0+0.30*air))*
            opticalSuppression(bloom,last,0.10);
 }
 #ifdef OPTICAL_GLOW
 vec3 broadGlowSignal() {
     float last=opticalLastMip(opticalGlow);
-    vec3 nearGlow=textureLod(opticalGlow,vUV,min(2.0,last)).rgb;
-    vec3 farGlow=textureLod(opticalGlow,vUV,min(3.0,last)).rgb;
-    return max(nearGlow*0.65+farGlow*0.35,vec3(0.0))*(1.35*shutter.z)*
+    float air=clamp(c.atmosphericLight.y,0.0,1.8);
+    vec3 nearGlow=textureLod(opticalGlow,vUV,min(2.0+air*0.55,last)).rgb;
+    vec3 farGlow=textureLod(opticalGlow,vUV,min(3.0+air*0.65,last)).rgb;
+    return max(nearGlow*0.65+farGlow*0.35,vec3(0.0))*(1.35*shutter.z*(1.0+air))*
            opticalSuppression(opticalGlow,last,0.06);
 }
 #endif

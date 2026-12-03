@@ -714,17 +714,27 @@ void collectSurfaceLights() {
         // The bake holds these lights; the nearest static lights stay as
         // fog-only lights so the glow around torches and pools remains.
         surfaceSelection.clear();
-        if(!settings.fog)return;
+        const bool rainLight=settings.atmosphericLight&&settings.illuminatedRain&&settings.weather&&(rainNow>.01f||wetNow>.01f);
+        const bool directional=settings.atmosphericLight&&((settings.fog&&settings.atmosphericScattering)||rainLight);
+        if(!settings.fog&&!rainLight)return;
         const bool sourceDriven=sourceDrivenLighting(settings);
         if(settings.emissive)for(const auto &light:mergedSurfaceLights(surfaceLights)) {
             float strength=sourceDriven?doom_material_light::effectivePower(light.strength,light.shine):light.strength;
             if(sourceDriven&&strength<=0)continue;
-            staticFog.push_back({light.x,light.y,light.z,light.radius,strength,light.color});
+            const auto normal=panelNormal(light);
+            if(directional) {
+                // Preserve lamp power and animation for atmospheric copies.
+                if(!sourceDriven)strength*=std::clamp(light.shine,0.f,1.f);
+                strength*=doom_material_light::animationGain(light.animation,gameSeconds());
+                if(strength<=0.f)continue;
+            }
+            staticFog.push_back({light.x,light.y,light.z,light.radius,strength,light.color,
+                {std::min(light.extent,light.radius),normal[0],normal[1],0.f}});
         }
         std::vector<std::pair<float,size_t>> scored;
         for(size_t n=0;n<staticFog.size();++n) {
             const StaticFog &f=staticFog[n];
-            if(sourceDriven&&!doom_material_light::canEmit(f.strength,f.radius))continue;
+            if((sourceDriven||directional)&&!doom_material_light::canEmit(f.strength,f.radius))continue;
             float distance=std::hypot(f.x-surfaceEye[0],f.y-surfaceEye[1]);
             if(distance<=f.radius+512)scored.emplace_back(f.strength/(1+distance/128),n);
         }
@@ -732,7 +742,8 @@ void collectSurfaceLights() {
         for(size_t n=0;n<std::min(size_t(4),scored.size())&&flashes.count<maxLights;++n) {
             const StaticFog &f=staticFog[scored[n].second];
             const auto before=flashes.count;
-            appendLight(f.x,f.y,f.z,f.radius,f.strength,f.color,nullptr,0.75f,false);
+            appendLight(f.x,f.y,f.z,f.radius,f.strength,f.color,nullptr,0.75f,directional,0.f,
+                directional?f.direction:std::array<float,4>{});
             if(flashes.count>before)fogOnly[before]=true;
         }
         return;

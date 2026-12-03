@@ -281,6 +281,20 @@ void main() {
         (vMode&(MODE_LIQUID|MODE_MIRROR_FLOOR|MODE_EXCAVATED_FLAT|MODE_SCREEN|MODE_ROCK))==0u;
     if(mapped&&!blood&&!glassy&&cycleMean.a==0.0) wear=surfaceWear(vWorld,normal,sector,bakeFlags,standingWater);
     float waterFinish=(bakeFlags&FEATURE_SURFACE_DETAIL)!=0u?wear.puddle:0.0;
+    float rainFinish=0.0;
+    if(c.atmosphericLight.z>0.0&&mapped&&!sprite&&!blood&&!glassy&&cycleMean.a==0.0&&
+       (bakeFlags&FEATURE_SURFACE_DETAIL)!=0u&&
+       (vMode&(MODE_LIQUID|MODE_MIRROR_FLOOR|MODE_SCREEN|MODE_ROCK))==0u) {
+        rainFinish=saturate(wear.wet)*(1.0-saturate(waterFinish));
+        // The full emissive color is resolved later; reject the live mask
+        // here so the wet lobe does not polish luminous artwork itself.
+        if(rainFinish>0.0&&c.materials.x>0.0&&!dead&&!unpowered) {
+            vec2 at=c.effects.x==2.0?sharpen(uv,texelPixel+c.texFilter.x):uv;
+            float liveMask=maskAt(image,at,c.effects.x>0.0);
+            if(blend>0.0)liveMask=mix(liveMask,maskAt(nextImage,at,c.effects.x>0.0),blend);
+            rainFinish*=1.0-saturate(liveMask);
+        }
+    }
     // Worn plates are marked in bit 4.
     if(mapped&&!blood&&!glassy&&(surfaceMeta&16u)!=0u) {
         wear.grime=plateGrime(vUV,vWorld,normal,sector,vStatic);plateWear=wear.grime;
@@ -348,7 +362,7 @@ void main() {
         vec3 pulse=sprite?vTint*grounding:vec3(0);
         if(sprite&&(vMode&(MODE_SCREEN|MODE_RELIT))==MODE_RELIT) billboardLight(color,pulse,specular);
         if(weapon) weaponLight(relit,light,pulse,specular);
-        if(!sprite) surfaceLight(lit,mapped,normal,screenNormal,glassy,blood,color,dp1,dp2,duv1,duv2,living,waterFinish,pulse,specular,pickupTint);
+        if(!sprite) surfaceLight(lit,mapped,normal,screenNormal,glassy,blood,color,dp1,dp2,duv1,duv2,living,waterFinish,rainFinish,pulse,specular,pickupTint);
         if(stormSurface&&hazeSector!=noSector&&sectorInfo[hazeSector].w>0.0) {
             float exposure=clamp(1.0-outdoorShape(hazeSector).x,0.0,1.0);
             vec3 direction=normalize(vec3(cos(c.style.y),sin(c.style.y),.80));

@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="5b7cfde183678420f0f5ce45d43e566b0ef45e8404f812296053fffe213cef30">
+<settings source="platform/settings_panel.cpp" source_sha256="e8e147d2abe3b5711bb562137ad03f1f937e1217d3bd747c2d25f4600cbf12f8">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -216,6 +216,14 @@
   <option key="fluid_shade_red" title="Shadow red" category="Advanced" kind="slider" min="0" max="255" step="1" />
   <option key="fluid_shade_green" title="Shadow green" category="Advanced" kind="slider" min="0" max="255" step="1" />
   <option key="fluid_shade_blue" title="Shadow blue" category="Advanced" kind="slider" min="0" max="255" step="1" />
+  <option key="atmospheric_light" title="Atmospheric Light Immersion" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="atmospheric_light_quality" title="Immersion quality" category="Advanced" kind="choice" choices="0=Performance|1=Balanced|2=High" />
+  <option key="atmospheric_scattering" title="Atmospheric scattering" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="atmospheric_scatter_strength" title="Scattering intensity" category="Advanced" kind="slider" min="0" max="2" step=".05" />
+  <option key="atmospheric_diffusion" title="Weather-adaptive diffusion" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="atmospheric_diffusion_strength" title="Diffusion intensity" category="Advanced" kind="slider" min="0" max="2" step=".05" />
+  <option key="illuminated_rain" title="Illuminated rain and splashes" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="wet_surface_lighting" title="Wet surface reflections" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="map_light_cache" title="Cache map lighting" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="baked_lights" title="Baked static lights" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="lighting_model" title="Illumination model" category="Advanced" kind="choice" choices="0=Enhanced|1=Source-driven Hybrid|2=Physical Environment" />

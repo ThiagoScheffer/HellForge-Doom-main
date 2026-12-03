@@ -8,8 +8,8 @@
 //   nearly dry in the lee of walls, soaked at the foot of walls facing the
 //   rain, patches damp, wet and soaked between, puddles darkest. Without the
 //   bake, patches of puddles. Walls a little, most near their feet. Where rain blew in through a
-//   broken pane the sill and floor in front of it are wet. Darkening only:
-//   damp, never glossy.
+//   broken pane the sill and floor in front of it are wet. Albedo darkening
+//   here; optional wet-film gloss is evaluated in surface_light.glsl.
 // - Leaks while it rains: a crack in the ceiling, damp round it, and a
 //   small puddle on the floor below.
 // - Worn plates (Game_WornPlate): plain metal plates marked by use, see

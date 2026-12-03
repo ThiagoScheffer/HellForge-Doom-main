@@ -61,8 +61,8 @@ struct Vertex { float x,y,z,u,v,light; unsigned mode; float red=0,green=0,blue=0
 // fx: exposure, sky light tint; fx2: render-target pixels per Doom pixel,
 // sky light level (0: off); texFilter: sharp bilinear edge softness in texels, palette mipmaps (0: off);
 // flicker: the current light of the baked flicker groups, group 0 steady.
-struct Uniforms { float eye[4],right[4],forward[4],up[4],projection[4],effects[4],materials[4],flashlightTint[4],fog[4],map[4],water[4],sun[4],bake[4],fx[4],fx2[4],texFilter[4],outdoor[4],haze[4],mood[4],weather[4],style[4],flicker[4][4]; };
-static_assert(sizeof(Vertex)==64&&sizeof(Uniforms)==400,"Shader buffer layout");
+struct Uniforms { float eye[4],right[4],forward[4],up[4],projection[4],effects[4],materials[4],flashlightTint[4],fog[4],map[4],water[4],sun[4],bake[4],fx[4],fx2[4],texFilter[4],outdoor[4],haze[4],mood[4],weather[4],style[4],flicker[4][4],atmosphericLight[4]; };
+static_assert(sizeof(Vertex)==64&&sizeof(Uniforms)==416,"Shader buffer layout");
 using Flash=doom_flash_t;
 // 63 lights keep the FlashSet uniform block under 4 KB and fit the 64-bit light masks.
 constexpr unsigned maxLights=63;
@@ -95,6 +95,11 @@ struct Settings {
     int adaptiveEmissive=0; // Optional custom fixtures; latched at map preparation.
     int opticalBloom=1; // 0 off, 1 selective, 2 legacy; independent of emissive lighting.
     float opticalBloomIntensity=.65f;
+    // Cosmetic weather/light coupling. Existing Fog, Glow, weather and
+    // surface-detail switches remain authoritative.
+    int atmosphericLight=1, atmosphericLightQuality=1;
+    int atmosphericScattering=1, atmosphericDiffusion=1, illuminatedRain=1, wetSurfaceLighting=1;
+    float atmosphericScatterStrength=1.f, atmosphericDiffusionStrength=1.f;
     int opticalGlow=0;
     float opticalGlowIntensity=kDefaultOpticalGlowIntensity;
     int celestialGlare=1; // Restrained optical halo in the visible sky.
