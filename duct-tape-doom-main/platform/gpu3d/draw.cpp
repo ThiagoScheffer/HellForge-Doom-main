@@ -304,7 +304,10 @@ void bindSurface(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,int key,U
     float blend[36]={binding.blend};
     if(!world) {
         blend[1]=binding.poolBloom?1.f:0.f;
-        auto halo=[](const Image &im){return opticalBloomWeight(im.lightMaterial,im.emissionCoverage,im.signalLED);};
+        auto halo=[opticalGlow](const Image &im){
+            return opticalGlow?opticalGlowMaterialWeight(im.lightMaterial,im.emissionCoverage,im.signalLED):
+                opticalBloomWeight(im.lightMaterial,im.emissionCoverage,im.signalLED);
+        };
         const float current=halo(*binding.image),nextHalo=halo(*binding.next);
         blend[3]=current+(nextHalo-current)*std::clamp(binding.blend,0.f,1.f);
     }

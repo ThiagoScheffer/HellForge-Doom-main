@@ -196,7 +196,7 @@ static SDL_GPUTexture *createOpticalMipTarget(int w,int h) {
 }
 
 SDL_GPUTexture *opticalGlowOutput(bool bloomActive) {
-    if(!opticalGlowPipeline||!opticalGlowAddPipeline||!presentGlowPipeline||!dystopianSampler)return nullptr;
+    if(!opticalGlowPipeline||!opticalGlowAddPipeline||!presentGlowPipeline||!opticalSampler)return nullptr;
     if(!bloomActive)return bloomTexture;
     if(!opticalTargetAttempted) {
         opticalTargetAttempted=true;

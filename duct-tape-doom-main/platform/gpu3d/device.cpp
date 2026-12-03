@@ -9,7 +9,7 @@ SDL_GPUShaderFormat shaderFormat;
 static SDL_GPUCommandBuffer *uploadCommand; // Texture uploads, submitted before the frame that uses them.
 SDL_GPUTextureFormat depthFormat,swapchainFormat;
 int maxSamples=1;bool forceSingleSample=false;
-SDL_GPUSampler *linearRepeat,*linearClamp,*nearestClamp;
+SDL_GPUSampler *linearRepeat,*linearClamp,*nearestClamp,*opticalSampler;
 SDL_GPUSampler *dystopianSampler,*marsSampler;
 SDL_GPUTexture *settingsTexture,*hudTexture,*paletteTexture,*paletteLUT,*dummySeam,*dummyContact,*dummyBake,*dummyBakeArray,*dummyRelief,*solidTexel;
 static std::array<unsigned,256> paletteKey;
@@ -264,6 +264,9 @@ int I_Render3DInit(SDL_Window *window) {
     linearRepeat=sampler(SDL_GPU_FILTER_LINEAR,SDL_GPU_SAMPLERADDRESSMODE_REPEAT);
     linearClamp=sampler(SDL_GPU_FILTER_LINEAR,SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE);
     nearestClamp=sampler(SDL_GPU_FILTER_NEAREST,SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE);
+    // Optical presentation needs the full mip chain even with broad Glow off.
+    opticalSampler=sampler(SDL_GPU_FILTER_LINEAR,SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,true);
+    if(!opticalSampler)fprintf(stderr,"Optical effects: mip sampler unavailable; disabling optical halos.\n");
     dystopianSampler=sampler(SDL_GPU_FILTER_LINEAR,SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,true);
     if(!dystopianSampler)fprintf(stderr,"Dystopian Ambient: atlas sampler unavailable, using procedural scenery.\n");
     marsSampler=sampler(SDL_GPU_FILTER_LINEAR,SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,true);
@@ -304,7 +307,7 @@ void I_Render3DShutdown(void) {
     releaseTargets();releaseReflection();width=height=0;
     for(SDL_GPUTexture **t:{&settingsTexture,&hudTexture,&paletteTexture,&paletteLUT,&dummySeam,&dummyContact,&dummyBake,&dummyBakeArray,&dummyRelief,&solidTexel})release(*t);
     releasePipelines();
-    for(SDL_GPUSampler **s:{&linearRepeat,&linearClamp,&nearestClamp,&dystopianSampler,&marsSampler})release(*s,SDL_ReleaseGPUSampler);
+    for(SDL_GPUSampler **s:{&linearRepeat,&linearClamp,&nearestClamp,&opticalSampler,&dystopianSampler,&marsSampler})release(*s,SDL_ReleaseGPUSampler);
     releaseFrameUploads();releaseLoading();
     if(device) {
         if(gameWindow)SDL_ReleaseWindowFromGPUDevice(device,gameWindow);

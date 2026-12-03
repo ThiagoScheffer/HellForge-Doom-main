@@ -1,6 +1,7 @@
 #ifndef HELLFORGE_OPTICAL_GLOW_H
 #define HELLFORGE_OPTICAL_GLOW_H
 
+#include "optical_bloom.h"
 #include <algorithm>
 #include <cmath>
 
@@ -27,6 +28,30 @@ inline OpticalPassPolicy makeOpticalPassPolicy(bool allowed,int bloomMode,float 
     bloomIntensity=bloomMode?opticalGlowStrength(bloomIntensity):0.f;
     return {bloomIntensity>0.f?bloomMode:0,bloomIntensity,
             glowEnabled?opticalGlowStrength(glowIntensity):0.f};
+}
+
+// Broad optical diffusion has its own material budget. Keep large luminous
+// surfaces and decorative artwork restrained; never grant emission eligibility.
+inline float opticalGlowMaterialWeight(doom_material_light::Kind kind,float coverage,bool signal) {
+    using K=doom_material_light::Kind;
+    float strength=.20f;
+    switch(kind) {
+    case K::None: strength=.20f;break;
+    case K::Indicator:case K::ArtworkIndicator:case K::ConsoleDot:case K::MiniIndicator:case K::GreenPixel:
+    case K::Signal:case K::ConsolePulse:case K::ArtworkAccent:case K::SecurityStrip:strength=1.f;break;
+    case K::Fixture:strength=.75f;break;
+    case K::Diffuser:case K::ArtworkDiffuser:case K::ArtworkLowerDiffuser:strength=.25f;break;
+    case K::Display:strength=.18f;break;
+    case K::ScreenText:strength=.10f;break;
+    case K::ExitDoor:strength=.40f;break;
+    case K::ArtworkStep:case K::Bookshelf:strength=.20f;break;
+    case K::Fire:strength=.20f;break;
+    case K::Liquid:strength=.18f;break;
+    case K::Glass:return 0.f;
+    case K::Custom:strength=.35f;break;
+    }
+    if(signal)strength=1.f;
+    return strength*(1.f-.65f*std::clamp((opticalCoverage(coverage)-.10f)/.65f,0.f,1.f));
 }
 
 // Only used when the caller has already identified actual luminous artwork.

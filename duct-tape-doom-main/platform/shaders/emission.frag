@@ -102,7 +102,7 @@ void main() {
     float bloomStrength=sprite||poolBloom>0.0?2.5:0.85;
     if(selective) {
         bloomStrength=sprite?((vMode&MODE_PICKUP)!=0u?0.45:0.75):
-            poolBloom>0.0?0.25:clamp(materialBloom,0.0,0.95);
+            poolBloom>0.0?0.25:clamp(materialBloom,0.0,1.0);
     }
     if(!sprite&&
 #ifdef OPTICAL_GLOW
@@ -116,9 +116,12 @@ void main() {
             color.rgb=paint;e=glow*poolHalo;bloomStrength=selective?0.25:2.5;
         }
     }
-    // White strips glow in every channel at once and wash the view out up
-    // close; attenuate the neutral part of each source.
+    // Preserve the Legacy response and restrained large neutral surfaces.
+    // Compact lamps should retain their energy even with a pale/white core.
     float hi=max(color.r,max(color.g,color.b)),lo=min(color.r,min(color.g,color.b));
     float neutral=1.0-saturate((hi-lo)/max(hi,0.001)*2.0);
-    outColor=vec4(color.rgb*e*bloomStrength*(1.0-0.6*neutral),1);
+    float neutralPenalty=0.6;
+    if(selective&&!sprite&&poolBloom<=0.0)
+        neutralPenalty=mix(0.55,0.15,smoothstep(0.25,0.85,bloomStrength));
+    outColor=vec4(color.rgb*e*bloomStrength*(1.0-neutralPenalty*neutral),1);
 }

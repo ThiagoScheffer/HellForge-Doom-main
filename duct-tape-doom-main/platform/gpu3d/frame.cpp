@@ -58,12 +58,14 @@ static void present(SDL_GPUCommandBuffer *command,SDL_GPUTexture *target,const F
             std::copy_n(view.overlayRects[i],4,uniforms.overlayRects[i]);
     }
     SDL_PushGPUFragmentUniformData(command,2,&uniforms,sizeof(uniforms));
+    // A base-level sampler is only a placeholder when optics are disabled.
+    auto *haloSampler=opticalSampler?opticalSampler:linearClamp;
     SDL_GPUTextureSamplerBinding samplers[]={
-        {colorTexture,linearClamp},{bloomTexture,glowActive?dystopianSampler:linearClamp},
+        {colorTexture,linearClamp},{bloomTexture,haloSampler},
         {hudTexture,linearClamp},{paletteLUT,nearestClamp},
         {sampleCount!=SDL_GPU_SAMPLECOUNT_1?sceneDepth:depthTexture,nearestClamp},
         {view.optical.bloomActive()?opticalGlowTexture:bloomTexture,
-         glowActive?dystopianSampler:linearClamp}
+         haloSampler}
     };
     SDL_BindGPUFragmentSamplers(pass,0,samplers,glowActive?6:5);
     SDL_DrawGPUPrimitives(pass,3,1,0,0);
@@ -546,6 +548,9 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
     if(!paletteLUT||((settings.palette||(settings.reflections&&settings.retroReflections))&&worldPending))updatePaletteLUT(palette);
     std::vector<unsigned> overlay=hudPixels(pixels);
     FrameView view=prepareFrame(w,h,sample?&*sample:nullptr);Uniforms &camera=view.camera;
+    // Keep the world renderer usable if the optional optical sampler fails.
+    // Clear the shader mode as well as the CPU policy: no stale mip reads.
+    if(!opticalSampler) {view.optical={};camera.materials[1]=0.f;}
     SDL_GPUTexture *glowOutput=view.optical.glowActive()?opticalGlowOutput(view.optical.bloomActive()):nullptr;
     if(!glowOutput)view.optical.glowIntensity=0.f;
     stage(1);

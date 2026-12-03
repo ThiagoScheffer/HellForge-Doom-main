@@ -79,6 +79,36 @@ vec3 applyChromaticAberration(vec2 screenUV,vec2 sceneUV,vec3 original,float cov
         return original;
     return vec3(textureLod(image,red/size,0.0).r,original.g,textureLod(image,blue/size,0.0).b);
 }
+// Each optical channel meters its own mip chain. The user's other optical
+// slider must not alter this channel's suppression or sample selection.
+float opticalLastMip(sampler2D signal) {
+    return float(max(textureQueryLevels(signal)-1,0));
+}
+float opticalSuppression(sampler2D signal,float last,float limit) {
+    vec3 mean=max(textureLod(signal,vec2(0.5),last).rgb,vec3(0.0));
+    float most=max(mean.r,max(mean.g,mean.b));
+    return most>limit?pow(limit/most,0.75):1.0;
+}
+vec3 bloomSignal() {
+    float last=opticalLastMip(bloom);
+    vec3 local=textureLod(bloom,vUV,0.0).rgb;
+    // Legacy retains its original blur and gain. Selective gets a second,
+    // softer scale from the mip chain already generated for metering.
+    if(c.materials.y>=1.5)
+        return max(local,vec3(0.0))*(0.8*shutter.y)*opticalSuppression(bloom,last,0.08);
+    vec3 shoulder=textureLod(bloom,vUV,min(1.5,last)).rgb;
+    return max(mix(local,shoulder,0.30),vec3(0.0))*(1.20*shutter.y)*
+           opticalSuppression(bloom,last,0.10);
+}
+#ifdef OPTICAL_GLOW
+vec3 broadGlowSignal() {
+    float last=opticalLastMip(opticalGlow);
+    vec3 nearGlow=textureLod(opticalGlow,vUV,min(2.0,last)).rgb;
+    vec3 farGlow=textureLod(opticalGlow,vUV,min(3.0,last)).rgb;
+    return max(nearGlow*0.65+farGlow*0.35,vec3(0.0))*(1.35*shutter.z)*
+           opticalSuppression(opticalGlow,last,0.06);
+}
+#endif
 void main() {
     vec2 sceneUV=vUV;
     vec4 color=textureLod(image,sceneUV,0.0);
@@ -116,35 +146,18 @@ void main() {
 #endif
     if(chromatic.x>0.0001&&photo.x<=0.5)
         color.rgb=applyChromaticAberration(vUV,sceneUV,color.rgb,coverage);
+    vec3 optical=vec3(0.0);
+    if(bloomActive)optical=bloomSignal();
 #ifdef OPTICAL_GLOW
-    vec3 optical=vec3(0.0),mean=vec3(0.0);
-    if(bloomActive) {
-        optical=textureLod(bloom,vUV,0.0).rgb*(0.8*shutter.y)*(1.0-coverage);
-        mean=textureLod(bloom,vec2(0.5),float(textureQueryLevels(bloom)-1)).rgb;
-    }
-    if(!coversOverlay(vUV*vec2(textureSize(image,0)))) {
-        float last=float(max(textureQueryLevels(opticalGlow)-1,0));
-        vec3 nearGlow=textureLod(opticalGlow,vUV,min(2.0,last)).rgb;
-        vec3 farGlow=textureLod(opticalGlow,vUV,min(3.0,last)).rgb;
-        optical+=max(nearGlow*0.65+farGlow*0.35,vec3(0.0))*shutter.z*(1.0-coverage);
-    }
-    mean+=textureLod(opticalGlow,vec2(0.5),float(textureQueryLevels(opticalGlow)-1)).rgb*shutter.z;
-    float most=max(mean.r,max(mean.g,mean.b));
-    if(most>0.08)optical*=pow(0.08/most,0.75);
-    color.rgb=1.0-(1.0-color.rgb)*exp(-optical);
-#else
-    if(bloomActive) {
-        // Screen-like additive glow retains detail without clipping to white.
-        vec3 glow=textureLod(bloom,vUV,0.0).rgb*(1.0-coverage)*(0.8*shutter.y);
-         // Where much of the view glows (SIGIL's rooms walled in fire and red rock) the bloom gives way, as
-        // the eye does, or it floods the view in one colour; lamps and screens in a room never come near.
-        // From the bloom's last mip level, the whole view's average.
-        vec3 mean=textureLod(bloom,vec2(0.5),float(textureQueryLevels(bloom)-1)).rgb;
-        float most=max(mean.r,max(mean.g,mean.b));
-        if(most>0.08) glow*=pow(0.08/most,0.75);
-        color.rgb=1.0-(1.0-color.rgb)*exp(-glow);
-    }
+    // Glow-only aliases the bloom allocation, so never read an inactive channel.
+    if(shutter.z>0.0&&!coversOverlay(vUV*vec2(textureSize(image,0))))
+        optical+=broadGlowSignal();
 #endif
+    if(bloomActive||shutter.z>0.0) {
+        // Screen-like additive diffusion leaves the original artwork intact.
+        optical*=1.0-clamp(coverage,0.0,1.0);
+        color.rgb=1.0-(1.0-color.rgb)*exp(-optical);
+    }
     if(c.materials.w>0.0) color.rgb=texelFetch(paletteLUT,ivec3(round(saturate(color.rgb)*31.0)),0).rgb;
     if(photo.x>0.5){
         float l=dot(color.rgb,vec3(.2126,.7152,.0722));
