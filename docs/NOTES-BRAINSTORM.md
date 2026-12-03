@@ -552,16 +552,24 @@ revenants should not spread blood or bleeding, should spread dust or bones fragm
 
 destructible decorations improvements:
 Some lamps are current destroyable after normal shoots:
-problem: but not by explosives
+problem: but not by explosives, like rockets
 COLUA0
 from TLMPA0to TLMPD0
 from TLP2A0 to  TLP2D0
 
+fix: remove haze effect on:
+CANDA0 and CBRAA0
+blood pool and mud pool - remove Haze effect
+
 missing deadbodies:
 
 
-fix: remove haze effect on:
-CANDA0 and CBRAA0
+decoration immersion:
+ELECA0 - this is a computer pillar - add some small eletric effect to the white cables pixel-parts
+
+
+
+
 
 Monster texture immersion:
 we can rework on some monster to create immersive fear and design

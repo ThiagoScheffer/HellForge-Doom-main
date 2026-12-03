@@ -139,6 +139,9 @@ extern void (*R_GoreForget)(const mobj_t *actor,int event);
 extern void (*R_PlayerTerrorDamage)(player_t *player, int healthLost);
 // Every damage event, before it is applied (renderer only: who hit what, with what).
 extern void (*R_DamageHit)(mobj_t *target, mobj_t *inflictor, mobj_t *source, int damage);
+/* Confirmed cosmetic contact; region is a verified wp_region_t or WP_UNKNOWN. */
+extern void (*R_ConfirmedImpact)(const mobj_t *target, const mobj_t *source, int lost, int region, int punch);
+extern mobj_t *R_PunchPresentationSource;
 extern void (*R_VileHurt)(const mobj_t *vile);
 extern void (*R_RevenantDeath)(const mobj_t *revenant);
 extern void (*R_VileImpact)(fixed_t x,fixed_t y,fixed_t z);

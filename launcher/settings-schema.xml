@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="44ff1b848f9f19b2455be052c759f9c4171c5317b358719533431418bec76956">
+<settings source="platform/settings_panel.cpp" source_sha256="58b0879ee13607a822e489c7c0cd71698218391b9ac8716d85e3737a64bb184c">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -89,6 +89,18 @@
   <option key="visible_eye_injuries" title="Visible Eye Injuries" category="Combat" kind="check" choices="0=Off|1=On" />
   <option key="monster_bleeding" title="Monster Bleeding" category="Combat" kind="check" choices="0=Off|1=On" />
   <option key="monster_feeding" title="Monster Feeding" category="Combat" kind="check" choices="0=Off|1=On" />
+  <option key="kinetic_feedback" title="Kinetic Combat Feedback" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="kinetic_camera" title="Camera kickback" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="kinetic_camera_strength" title="Kickback intensity" category="Advanced" kind="slider" min="0" max="2" step=".05" />
+  <option key="kinetic_shotgun" title="Shotgun kickback" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="kinetic_super_shotgun" title="Super Shotgun kickback" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="kinetic_rocket" title="Rocket Launcher kickback" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="kinetic_bfg" title="BFG9000 kickback" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="kinetic_body" title="Enhanced monster hit response" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="kinetic_body_strength" title="Impact response intensity" category="Advanced" kind="slider" min="0" max="2" step=".05" />
+  <option key="kinetic_audio" title="Material-aware hit sounds" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="kinetic_volume" title="Impact volume" category="Advanced" kind="slider" min="0" max="1" step=".05" />
+  <option key="kinetic_punch" title="Enhanced punch feedback" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="headshot_sound" title="Headshot Sound" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="headshot_frenzy" title="Headshot Frenzy" category="Combat" kind="check" choices="0=Off|1=On" />
   <option key="monster_metal_sparks" title="Monster Metal Sparks" category="Advanced" kind="check" choices="0=Off|1=On" />

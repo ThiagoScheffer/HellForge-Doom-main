@@ -170,6 +170,11 @@ struct Settings {
     int physicalBodyStableCards=1;
     int deathFaceViewer=0; // With deathDirector: a monster killed facing away turns toward the eye before its death frames.
     int deathDirector=0; // Optional varied staggers and turns from the monster's own frames.
+    int kineticFeedback=1, kineticCamera=1;
+    int kineticShotgun=1, kineticSuperShotgun=1, kineticRocket=1, kineticBFG=1;
+    float kineticCameraStrength=1.f;
+    int kineticBody=1, kineticAudio=1, kineticPunch=1;
+    float kineticBodyStrength=1.f, kineticVolume=.75f;
     int hitFlinch=1; // Living monsters flinch from hits, leaning with the push.
     float bodyMotionStrength=1; // How far death reactions and flinches throw the body (0.5-3).
     int flashlightShadows=1; // Things in the flashlight beam cast their silhouette on the wall behind.

@@ -30,6 +30,7 @@ inline int thunderOptionOrder(const char *key) {
 // dependency predicate, valid values, help and persistence key.
 inline std::pair<const char*,const char*> settingLocation(const Option &o,const char *tab,const char *section) {
     const char *k=o.key?o.key:"";
+    if(!strncmp(k,"kinetic_",8))return {"Combat","Feedback"};
     if(!strcmp(tab,"Game"))return {"Game","Maps"};
     if(!strcmp(tab,"Multiplayer"))return {"Multiplayer","LAN"};
     if(settingIs(k,{"quick_confirm","death_load_last_save"}))return {"Game","Saving"};

@@ -1,6 +1,8 @@
 /* Body motion: monsters jolt from the blow that hits or kills them. A
    drawing-only layer over the game's own frames; the game never sees it. */
 #include "internal.h"
+#include "../kinetic_feedback.h"
+extern "C" void I_KineticImpactSound(int material,int variant,float x,float y,float z,float level);
 extern "C" {
 #include "../audio/impact_synth.h"
 #include "../audio/sound_options.h"
@@ -22,7 +24,7 @@ struct Body { int health;float momx,momy;bool alive,seen;bool pendingDeath=false
 // This tic's hits on one body: hitscan points (exact) and the attack that
 // did the damage (its inflictor: the shooter for hitscan, else the missile
 // or blast), which groups bodies struck by one blast.
-struct Hit { int tic;float z,dx,dy,side;int count;const mobj_t *attack;float missileZ,missileSide;bool missile;float kinetic=0.f;bool blast=false; };
+struct Hit { int tic;float z,dx,dy,side;int count;const mobj_t *attack;float missileZ,missileSide;bool missile;float kinetic=0.f;bool blast=false;int confirmedLoss=0; };
 static std::unordered_map<const mobj_t*,Body> watched;
 static std::unordered_map<const mobj_t*,std::vector<Impulse>> impulses;
 static std::unordered_map<const mobj_t*,Hit> hits;
@@ -363,7 +365,52 @@ void bodyKineticHint(const mobj_t *target,float strength) {
     if(hit!=hits.end()&&hit->second.tic==leveltime)
         hit->second.kinetic=std::max(hit->second.kinetic,std::clamp(strength,0.f,1.f));
 }
-static void addImpulse(const mobj_t &thing,const Body &before,float hitZ,bool hitKnown,float hitDx,float hitDy,bool death,float kinetic) {
+static doom_kinetic::Batch kineticContacts;
+static unsigned kineticContactLevel=~0u;
+static int kineticContactTic=-1;
+static unsigned kineticSoundTurn=0;
+void resetKineticImpacts(){kineticContacts.clear();kineticContactLevel=~0u;kineticContactTic=-1;}
+bool kineticImpactQueued(const mobj_t *target) {
+    return settings.kineticFeedback&&settings.kineticAudio&&settings.kineticVolume>0&&
+        kineticContactLevel==r_levelserial&&kineticContactTic==leveltime&&
+        kineticContacts.contains(reinterpret_cast<std::uintptr_t>(target));
+}
+void confirmedKineticImpact(const mobj_t *target,const mobj_t *source,int lost,int region,int punch) {
+    if(!target||!source||!target->info||target->player||lost<=0||
+       (!monster(*target)&&target->type!=MT_SKULL)||!settings.kineticFeedback)return;
+    if(settings.kineticBody&&settings.hitFlinch&&monster(*target)&&target->health>0) {
+        Hit &hit=hits[target];
+        if(hit.tic!=leveltime)hit={leveltime,0,0,0,0,0,nullptr,0,0,false};
+        hit.confirmedLoss=std::min(10000,hit.confirmedLoss+std::min(10000,lost));
+    }
+    if(!settings.kineticAudio||settings.kineticVolume<=0||(punch&&!settings.kineticPunch))return;
+    using doom_kinetic::Material;
+    Material material=Material::Native;
+    const bool mixed=target->type==MT_BABY||target->type==MT_SPIDER||target->type==MT_CYBORG;
+    // Unknown mixed anatomy deliberately retains native audio rather than
+    // assigning a flesh sound to an unverified contact on metal.
+    if(mixed&&(region==WP_CHASSIS||(target->type!=MT_CYBORG&&region==WP_LEGS)))material=Material::Metal;
+    else if(P_BiologicalEffectsAllowed(target)&&(!mixed||region==WP_BRAIN||region==WP_HEAD||region==WP_FACE||region==WP_EYE))material=Material::Organic;
+    if(material==Material::Native)return;
+    if(kineticContactLevel!=r_levelserial||kineticContactTic!=leveltime){kineticContacts.clear();kineticContactLevel=r_levelserial;kineticContactTic=leveltime;}
+    const float x=units(target->x),y=units(target->y),z=units(target->z)+units(target->height)*.5f;
+    const float distance=std::hypot(x-units(source->x),y-units(source->y));
+    kineticContacts.add({reinterpret_cast<std::uintptr_t>(target),x,y,z,distance,lost,material,punch!=0});
+}
+void flushKineticImpacts(bool play) {
+    if(play&&settings.kineticFeedback&&settings.kineticAudio&&kineticContactLevel==r_levelserial&&
+       leveltime>=kineticContactTic&&leveltime-kineticContactTic<=1) {
+        kineticContacts.prioritize();
+        for(unsigned i=0;i<std::min(kineticContacts.count,doom_kinetic::maxSoundsPerTic);++i) {
+            const auto &hit=kineticContacts.items[i];
+            const int variant=hit.material==doom_kinetic::Material::Organic?int(kineticSoundTurn++%3):0;
+            I_KineticImpactSound(int(hit.material),variant,hit.x,hit.y,hit.z,
+                doom_kinetic::soundLevel(hit.lost,hit.punch,settings.kineticVolume));
+        }
+    }
+    resetKineticImpacts();
+}
+static void addImpulse(const mobj_t &thing,const Body &before,float hitZ,bool hitKnown,float hitDx,float hitDy,bool death,float kinetic,float confirmed) {
     float dx,dy,speed;pushOf(thing,before,hitDx,hitDy,dx,dy,speed);
     uint32_t seed=hash32((uint32_t)(uintptr_t)&thing*2654435761u^(uint32_t)leveltime*40503u);
     auto vary=[&](int k,float spread){return 1+spread*(hashUnit(k,0,seed)*2-1);};
@@ -397,8 +444,10 @@ static void addImpulse(const mobj_t &thing,const Body &before,float hitZ,bool hi
         impulse.lean=lean*back*strength;impulse.whip=lean*0.5f*std::max(high,-0.5f)*strength;
         impulse.squash=high<0?0.1f*-high*strength:0;
     }
-    if(kinetic>0.f&&horrorGoreEnabled(settings)&&settings.goreKineticImpact) {
-        float response=std::clamp(kinetic*std::clamp(settings.goreImpactStrength,.5f,1.5f),0.f,1.f);
+    const float horror=kinetic>0.f&&horrorGoreEnabled(settings)&&settings.goreKineticImpact
+        ?std::clamp(kinetic*std::clamp(settings.goreImpactStrength,.5f,1.5f),0.f,1.f):0.f;
+    const float response=std::max(horror,death?0.f:confirmed);
+    if(response>0.f) {
         impulse.lean*=1.f+.4f*response;
         impulse.whip*=1.f+.5f*response;
         if(!impulse.flier)impulse.squash=std::max(impulse.squash,.08f*response*strength);
@@ -453,9 +502,12 @@ void watchBodies() {
             float z=0,hdx=0,hdy=0,side=0;bool known=false;const mobj_t *attack=nullptr;
             auto hit=hits.find(thing);
             bool missile=false,blast=false;
-            float kinetic=0.f;
+            float kinetic=0.f,confirmed=0.f;
             if(hit!=hits.end()&&leveltime-hit->second.tic<=1) {
                 Hit &h=hit->second;attack=h.attack;blast=h.blast;kinetic=h.kinetic;h.kinetic=0.f;
+                if(settings.kineticFeedback&&settings.kineticBody&&settings.hitFlinch)
+                    confirmed=doom_kinetic::bodyResponse(h.confirmedLoss,thing->info->spawnhealth,settings.kineticBodyStrength);
+                h.confirmedLoss=0;
                 if(h.count>0) {z=h.z/h.count;hdx=h.dx;hdy=h.dy;side=h.side/h.count;known=true;}
                 else if(h.missile) {z=h.missileZ;side=h.missileSide;known=true;missile=true;}
             }
@@ -471,7 +523,7 @@ void watchBodies() {
                     sprayHurt(*thing,dx,dy,z,body.health-thing->health);
                 } else if(!fatalHeadshot)deathSpray();
             }
-            if(died?settings.deathMotion:settings.hitFlinch)addImpulse(*thing,body,z,known,hdx,hdy,died,kinetic);
+            if(died?settings.deathMotion:settings.hitFlinch)addImpulse(*thing,body,z,known,hdx,hdy,died,kinetic,confirmed);
             if(died&&(settings.deathDirector||ragdolls)) {
                 float dx,dy,speed;pushOf(*thing,body,hdx,hdy,dx,dy,speed);
                 // Hit height: 1 well above the hip, -1 at the legs (as addImpulse).

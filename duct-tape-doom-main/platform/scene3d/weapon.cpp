@@ -131,6 +131,7 @@ void updateFluidAmmoPresentation(const player_t *player) {
     }
 }
 void fluidWeaponShot(mobj_t*origin,int weapon,int flash) {
+    queueWeaponKick(origin,weapon,flash);
     muzzleFlash(origin,weapon,flash);
     if(fluidEnabled())fluidIndoorSmoke(origin,weapon);
     if(weapon==wp_missile)fluidRocketLaunch(origin);
@@ -658,7 +659,7 @@ std::vector<Vertex> crosshairVertices(float worldW,float worldH) {
     screenQuad(cross,-7*px,py,5*px,2*py,0,0,1,1);screenQuad(cross,2*px,py,5*px,2*py,0,0,1,1);
     screenQuad(cross,-px,7*py,2*px,5*py,0,0,1,1);screenQuad(cross,-px,-2*py,2*px,5*py,0,0,1,1);
     }
-    for(auto &v:cross){v.x+=cornerPeekAim[0];v.y+=cornerPeekAim[1];v.red=.85f;v.green=1;v.blue=.85f;v.light=.8f;}
+    for(auto &v:cross){v.x+=cornerPeekAim[0];v.y+=cornerPeekAim[1]+kineticAimY;v.red=.85f;v.green=1;v.blue=.85f;v.light=.8f;}
     if((settings.headshotFeedback&1)&&headshotLevel==r_levelserial&&headshotUntil>gameSeconds()) {
         size_t start=cross.size();
         const char *rows[]={"1010111","1010100","1110111","1010001","1010111"};

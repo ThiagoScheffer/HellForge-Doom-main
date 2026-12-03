@@ -452,6 +452,8 @@ static void horrorShotFeedback(const mobj_t &target,GoreTier tier,float x,float 
     bodyKineticHint(&target,strength);
     // Fatal events retain their existing death burst or later landing sounds.
     if(fatal||!settings.goreImpactAudio||strength*std::clamp(settings.goreImpactStrength,.5f,1.5f)<.4f)return;
+    // The confirmed contact will supply the replacement cue, not a second slap.
+    if(kineticImpactQueued(&target))return;
     static unsigned soundLevel=~0u;
     static int soundTic=-1,sounds=0;
     if(soundLevel!=r_levelserial||soundTic!=leveltime) {

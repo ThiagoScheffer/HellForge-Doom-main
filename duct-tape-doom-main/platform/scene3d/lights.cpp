@@ -440,7 +440,9 @@ void collectFlashes(float fraction,const Uniforms &camera) {
     // flashlightSilhouette).
     if(flashlightOn) {
         bool classic=settings.classicFlashlight;
-        const auto beam=computeFlashlightBeam(camera,players[displayplayer].bob/16.0f/FRACUNIT,leveltime+fraction,classic);
+        // The temporary view kick must not turn the actual aiming light.
+        Uniforms aimCamera=camera;undoWeaponKick(aimCamera);
+        const auto beam=computeFlashlightBeam(aimCamera,players[displayplayer].bob/16.0f/FRACUNIT,leveltime+fraction,classic);
         if(beam.valid)appendLight(beam.origin[0],beam.origin[1],beam.origin[2],beam.radius,beam.strength,
                     classic?std::array<float,3>{1.0f,0.86f,0.62f}:std::array<float,3>{1.0f,0.96f,0.86f},nullptr,0.85f,true,0,
                     {beam.direction[0],beam.direction[1],beam.direction[2],beam.cone});

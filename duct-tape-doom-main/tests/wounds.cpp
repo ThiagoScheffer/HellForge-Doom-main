@@ -45,6 +45,7 @@ static std::vector<GoreOutcome> goreBursts;
 static GoreTier lastGoreTier;
 static std::vector<float> kineticHints;
 static unsigned forgottenHits=0;
+bool kineticImpactQueued(const mobj_t*) {return false;}
 void bodyKineticHint(const mobj_t*,float strength) {kineticHints.push_back(strength);}
 void bodyForgetHit(const mobj_t*) {++forgottenHits;}
 GoreBurstReport goreBurst(const mobj_t&,float,float,float,float,float,GoreOutcome outcome,uint64_t,GoreEmission emission) {

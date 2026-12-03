@@ -550,7 +550,12 @@ A_Punch
     angle = player->mo->angle;
     angle += (P_Random()-P_Random())<<18;
     slope = P_AimLineAttack (player->mo, angle, MELEERANGE);
-    P_LineAttack (player->mo, angle, MELEERANGE, slope, damage);
+    {
+        mobj_t *previous = R_PunchPresentationSource;
+        R_PunchPresentationSource = player->mo;
+        P_LineAttack (player->mo, angle, MELEERANGE, slope, damage);
+        R_PunchPresentationSource = previous;
+    }
 
     // turn to face target
     if (linetarget)

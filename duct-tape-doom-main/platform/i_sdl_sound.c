@@ -19,6 +19,7 @@
 #include "audio/hidden.h"
 #include "audio/impact_synth.h"
 #include "audio/made_bank.h"
+#include "kinetic_impact_pcm.h"
 #include "audio/occlusion.h"
 #include "audio/steps.h"
 #include "audio/resample.h"
@@ -41,6 +42,7 @@ extern boolean paused, menuactive;
 
 #define OUTPUT_RATE 44100
 #define MIX_CHANNELS 32
+#define KINETIC_SOUND_GROUP 0x4b494e45u
 /* SoundFont voices, allocated up front: GeneralUser GS peaks at 286 (D_SHAWN). */
 #define SF2_VOICES 512
 /* Effects at full volume, center: headroom for a few at once before the limiter. */
@@ -374,6 +376,7 @@ void I_InitSound(void)
     { fprintf(stderr, "Audio unavailable: %s\n", SDL_GetError()); return; }
     SDL_AudioSpec spec = { SDL_AUDIO_F32, 2, OUTPUT_RATE };
     MadeBank_Build();
+    KineticPCM_Init();
     room_reverb = Reverb_New(OUTPUT_RATE);
     beyond_reverb = Reverb_New(OUTPUT_RATE);
     Resample_Init();
@@ -529,6 +532,8 @@ static int start_sample(sample_t sample, float volume, int separation, int pitch
         float level = channels[i].left + channels[i].right, quietest = channels[slot].left + channels[slot].right;
         if (level < quietest || (level == quietest && channels[i].handle < channels[slot].handle)) slot = i;
     }
+    // Supplemental contact sounds must never steal a native weapon/pain voice.
+    if(group==KINETIC_SOUND_GROUP&&channels[slot].handle){SDL_UnlockAudioStream(stream);return 0;}
     mix_channel_t *channel = &channels[slot];
     channel->sample = sample;channel->gain=gain;channel->group=group;
     channel->position = 0;
@@ -686,6 +691,35 @@ static void play_kind(int kind, float x, float y, float z, float level, float re
 void I_HeadshotSound(void) {
     const mobj_t *listener=players[consoleplayer].mo;if(!listener)return;
     play_kind(IMPACT_HEADSHOT,listener->x/(float)FRACUNIT,listener->y/(float)FRACUNIT,listener->z/(float)FRACUNIT,.65f,1,1);
+}
+/* Confirmed-contact samples are decoded once at audio initialization.
+   All playback follows the existing stream lock, limiter and room acoustics. */
+void I_KineticImpactSound(int material,int variant,float x,float y,float z,float level)
+{
+    const mobj_t *listener=players[consoleplayer].mo;
+    if(!stream||!listener||gamestate!=GS_LEVEL||level<=0||snd_SfxVolume<=0)return;
+    sample_t sample={0};
+    if(material==2) {
+        static unsigned metal_turn;
+        if(!made_impacts)return;
+        const int count=MadeBank_Variants(IMPACT_SPARK_FIZZ);
+        if(count<=0)return;
+        const made_sample_t *metal=MadeBank_Impact(IMPACT_SPARK_FIZZ,(int)(metal_turn++%(unsigned)count));
+        if(!metal||!metal->data||metal->length<=0||metal->rate<=0)return;
+        sample=(sample_t){metal->data,metal->length,metal->rate,NULL,0};
+        level*=.7f;
+    } else if(material==1&&variant>=0&&variant<KINETIC_PCM_COUNT) {
+        sample=(sample_t){NULL,kinetic_pcm_lengths[variant],KINETIC_PCM_RATE,kinetic_pcm_float[variant],1};
+    } else return;
+    const float distance=listener_distance(x,y);
+    if(distance>=1200)return;
+    const float volume=snd_SfxVolume*SDL_clamp(level,0.f,1.f)*distance_gain(distance);
+    if(volume<=0)return;
+    const float dx=x-listener->x/(float)FRACUNIT,dy=y-listener->y/(float)FRACUNIT;
+    const float angle=atan2f(dy,dx)-listener->angle*(2*SDL_PI_F/4294967296.0f);
+    const int separation=128-(int)(96*sinf(angle)*SDL_min(distance/64,1.f));
+    const float cutoff=Occlusion_Cutoff((fixed_t)(x*FRACUNIT),(fixed_t)(y*FRACUNIT),(fixed_t)(z*FRACUNIT),muffle_walls,muffle_distance);
+    start_sample(sample,volume,separation,128,cutoff,Beyond_Share(&beyond,x,y),.7f,1.f,KINETIC_SOUND_GROUP,4);
 }
 void I_MadeSound(int kind, float x, float y, float z)
 {

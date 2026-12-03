@@ -1144,6 +1144,18 @@ damageMobj
     previousBurn=acid?0:P_CombatVisualKind(target);
     healthBefore=target->health;
     target->health -= damage;	
+    /* Presentation only: dispatch once after actual loss, before death changes
+       the sprite/height. Never use the two pre-damage R_DamageHit notifications. */
+    if (R_ConfirmedImpact && anatomicalHit && !acid && !oilFire && !p_wp_bleed_damage && !p_wp_dot_damage &&
+        source && source->player && healthBefore > 0 && target->health < healthBefore)
+    {
+        const int lost = healthBefore - (target->health > 0 ? target->health : 0);
+        const int region = anatomicalHit->impact.confidence >= 100
+            ? anatomicalHit->impact.region : WP_UNKNOWN;
+        const int punch = source == R_PunchPresentationSource && inflictor == source &&
+            anatomicalHit->kind == WP_OTHER;
+        R_ConfirmedImpact(target, source, lost, region, punch);
+    }
     if (!acid && target->type==MT_BARREL && damage>0)
         P_AcidBarrelDamaged(target,source,healthBefore,target->health);
     if(!acid)P_WeakpointRecordHealthLoss(target,source,healthBefore,target->health);

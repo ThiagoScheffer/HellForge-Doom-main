@@ -2,6 +2,7 @@
 #include "../night_stars.h"
 #include "../sky_cycle_rules.h"
 #include "../terror_immersion.h"
+#include "../kinetic_feedback.h"
 extern "C" {
 #include "i_lan.h"
 }
@@ -334,7 +335,47 @@ static void updateCycleFrame() {
     fairCloudNow=cycleFrame.active&&doom_cycle::automaticClouds(cycleEnvironment)&&
         settings.doom2DeepSky&&settings.immersiveSky?doom_cycle::fairCloud(cloudTic/TICRATE,fairCloudSeed):0.f;
 }
+static doom_kinetic::Kick weaponKick;
+static unsigned weaponKickLevel=~0u;
+static const mobj_t *weaponKickOwner=nullptr;
+static float kineticPitch=0;
+float kineticAimY=0;
+static void resetWeaponKick(){weaponKick.clear();weaponKickOwner=nullptr;kineticPitch=kineticAimY=0;}
+static bool kineticViewAllowed() {
+    return settings.accelerated&&settings.kineticFeedback&&gamestate==GS_LEVEL&&
+        Game_WadKind()==DOOM_WAD_DOOM&&!paused&&!menuactive&&!I_Render3DSettingsOpen()&&
+        !demoplayback&&!demorecording&&!terrorDetachedView()&&!wheelActive&&
+        displayplayer==consoleplayer&&terrorPlayer()!=nullptr;
+}
+void queueWeaponKick(const mobj_t *origin,int weapon,int flash) {
+    if(flash!=-1||!origin||!kineticViewAllowed()||origin!=players[consoleplayer].mo||!settings.kineticCamera)return;
+    using doom_kinetic::Weapon;
+    Weapon kind=Weapon::None;
+    if(weapon==wp_shotgun&&settings.kineticShotgun)kind=Weapon::Shotgun;
+    else if(weapon==wp_supershotgun&&settings.kineticSuperShotgun)kind=Weapon::SuperShotgun;
+    else if(weapon==wp_missile&&settings.kineticRocket)kind=Weapon::Rocket;
+    else if(weapon==wp_bfg&&settings.kineticBFG)kind=Weapon::BFG;
+    if(kind==Weapon::None)return;
+    if(weaponKickLevel!=r_levelserial||weaponKickOwner!=origin){resetWeaponKick();weaponKickLevel=r_levelserial;weaponKickOwner=origin;}
+    weaponKick.fire(kind,double(leveltime)/TICRATE);
+}
+static void applyWeaponKick(Uniforms &camera,float fraction) {
+    kineticAimY=kineticPitch=0;
+    if(!kineticViewAllowed()||!settings.kineticCamera||weaponKickLevel!=r_levelserial||weaponKickOwner!=players[consoleplayer].mo) {
+        resetWeaponKick();return;
+    }
+    const double now=(double(leveltime)-1.+std::clamp(fraction,0.f,1.f))/TICRATE;
+    kineticPitch=weaponKick.degrees(now,settings.kineticCameraStrength)*doomPi/180.f;
+    doom_kinetic::rotatePitch(camera.forward,camera.up,kineticPitch);
+    kineticAimY=doom_kinetic::aimOffset(kineticPitch,camera.projection[1]);
+}
+void undoWeaponKick(Uniforms &camera){if(kineticPitch!=0)doom_kinetic::rotatePitch(camera.forward,camera.up,-kineticPitch);}
+static void kineticContact(const mobj_t *target,const mobj_t *source,int lost,int region,int punch) {
+    if(kineticViewAllowed()&&source==players[consoleplayer].mo)confirmedKineticImpact(target,source,lost,region,punch);
+}
 static void beforeTic() {
+    flushKineticImpacts(kineticViewAllowed());
+    if(!kineticViewAllowed())resetWeaponKick();
     updateTerror();
     if(!paused)tickBloodFootsteps();
     if(gamestate==GS_LEVEL&&!paused)tickHellfire();
@@ -457,6 +498,8 @@ static int flashlightIlluminates(const mobj_t *monster) {
 }
 
 void applySettings() {
+    resetWeaponKick();resetKineticImpacts();
+    R_ConfirmedImpact=settings.accelerated&&settings.kineticFeedback?kineticContact:nullptr;
     if(!settings.accelerated||!settings.blood||!advancedGoreMode(settings)||!settings.goreFragments)clearGiblets();
     if(!settings.accelerated||!settings.greenImpactFire)resetGreenImpactFire();
     if(!settings.accelerated||!settings.fireballWallMelt||settings.fireballWallMeltIntensity<=0.f)clearThermalWallMelts();
@@ -739,6 +782,7 @@ void sceneShutdown() {
 #ifdef DOOM_BOOM_SECTORS
     R_PlayerTeleported=nullptr;
 #endif
+    R_ConfirmedImpact=nullptr;resetWeaponKick();resetKineticImpacts();
     R_BeforeLevelReset=nullptr;R_AcceleratedView=nullptr;R_BeforeTic=nullptr;R_MuzzleFlash=nullptr;R_WallImpact=nullptr;R_RocketImpact=nullptr;R_DoorRocketImpact=nullptr;R_BFGHit=nullptr;R_DoorMotion=nullptr;R_DoorDamage=nullptr;R_CraterCrumble=nullptr;R_SurfaceChip=nullptr;R_SolidBulletImpact=nullptr;R_RubbleImpact=nullptr;R_DamageHit=nullptr;R_BloodHit=nullptr;R_GoreHit=nullptr;R_GoreShotEnd=nullptr;R_GoreForget=nullptr;R_PlaneImpact=nullptr;R_ShotPassed=nullptr;r_uncapped=0;v_overlayactive=0;
     lightBlockers.clear();flashes={};oldThings.clear();oldHeights.clear();
     clearLevelGeometry();
@@ -775,7 +819,7 @@ static void startLevel() {
     resetOpticalMasks();
     latchAdaptiveEmissive();
     oldThings.clear();oldHeights.clear();tickTime=0;
-    resetWeaponPositions();
+    resetWeaponPositions();resetWeaponKick();resetKineticImpacts();
     causticsShutdown(); // Release the previous level's map and reset lazy-build state.
     buildMap();
     // Anchor to the authored start in XY and the map datum in Z. These
@@ -967,6 +1011,8 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         diag=now;
     };
     FrameView view={};Uniforms &camera=view.camera;
+    kineticAimY=kineticPitch=0;
+    if(!kineticViewAllowed()){resetWeaponKick();resetKineticImpacts();}
     // If caustics were disabled at map load, build them only when enabled.
     // The edge-strip-only pattern remains available for glowing liquid edges.
     if(worldPending)ensureCaustics();
@@ -1190,6 +1236,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         camera.forward[0]=cos(yaw)*cos(look);camera.forward[1]=sin(yaw)*cos(look);camera.forward[2]=sin(look);
         camera.up[0]=-cos(yaw)*sin(look);camera.up[1]=-sin(yaw)*sin(look);camera.up[2]=cos(look);
         applyPeek(camera);directorView(camera,float(fraction));photoView(camera);
+        applyWeaponKick(camera,float(fraction));
         camera.fog[0]=0.00045f*(player->mo->subsector->sector->ceilingpic==skyflatnum?0.35f:1.0f);
         camera.fog[1]=0.012f;camera.fog[2]=fogReferenceHeight;
         camera.fog[3]=(leveltime+fraction)/TICRATE;
