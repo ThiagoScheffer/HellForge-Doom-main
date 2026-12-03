@@ -3,6 +3,7 @@
 #include "internal.h"
 #include "../sky_cycle_rules.h"
 #include <cassert>
+#include <cstring>
 #include <numeric>
 #include "sky_atmosphere.h"
 #include "sky_effects.h"
@@ -17,6 +18,7 @@
 #include <miniz.h>
 #include "dystopian_art.generated.h"
 #include "mars_planet.generated.h"
+#include "inferno_art.generated.h"
 
 namespace doom3d {
 // Keep all lazily loaded textures on the same recognition policy until the
@@ -50,6 +52,30 @@ void prepareDystopianArtwork() {
     fprintf(stderr,"Dystopian Ambient: architecture atlas unavailable, using procedural scenery.\n");
 }
 
+// A dedicated Inferno cache uses the same sampler slots, not the approved
+// architecture atlas. Lazily allocated only when a Hell profile is needed.
+std::array<GpuTextureRef,2> infernoArtwork;
+static bool infernoArtworkAttempted=false;
+void prepareInfernoArtwork() {
+    if(infernoArtworkAttempted)return;
+    infernoArtworkAttempted=true;
+    using namespace inferno_art;
+    auto load=[](const char *const *chunks,size_t packedBytes,size_t bytes,GpuFormat format,int stride) {
+        std::vector<unsigned char> packed(packedBytes);
+        for(size_t offset=0;offset<packedBytes;offset+=12000)
+            std::memcpy(packed.data()+offset,chunks[offset/12000],std::min(size_t(12000),packedBytes-offset));
+        std::vector<unsigned char> pixels(bytes);
+        mz_ulong decoded=static_cast<mz_ulong>(pixels.size());
+        if(mz_uncompress(pixels.data(),&decoded,packed.data(),static_cast<mz_ulong>(packedBytes))!=MZ_OK||decoded!=pixels.size())return GpuTextureRef{};
+        return gpuCreateTexture(format,width,height,pixels.data(),width*stride,levels);
+    };
+    try {
+        auto base=load(color,colorPackedBytes,colorBytes,GpuFormat::RGBA8,4);
+        auto masks=base?load(emission,emissionPackedBytes,emissionBytes,GpuFormat::R8,1):GpuTextureRef{};
+        if(base&&masks) {infernoArtwork={std::move(base),std::move(masks)};return;}
+    } catch(const std::bad_alloc &) {}
+    fprintf(stderr,"Inferno Ambient: artwork unavailable, retaining original Hell scenery.\n");
+}
 static bool marsArtworkAttempted=false;
 void prepareMarsArtwork() {
     if(marsArtworkAttempted)return;
@@ -1889,6 +1915,7 @@ void imagesShutdown() {
     treeArtwork={};burningWoodBytes=0;
     skyDepthCache={};skyAtmosphereCache.clear();cloudTexture=nullptr;
     dystopianArtwork={};dystopianArtworkAttempted=false;
+    infernoArtwork={};infernoArtworkAttempted=false;
     marsArtwork=nullptr;marsArtworkAttempted=false;
 }
 } // namespace doom3d

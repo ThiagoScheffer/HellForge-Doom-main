@@ -246,7 +246,7 @@ struct Settings {
     float eclipseCoronaIntensity=1.f,eclipseWorldIntensity=1.f,eclipseScatterIntensity=1.f;
     int doom2DeepSky=0;
     // Dystopian Ambient 1.0: presentation only, independent of gameplay RNG.
-    int dystopianProfile=0; // Off, Auto, Phobos, Deimos, Earth, Industrial, Lunar.
+    int dystopianProfile=0; // Off, Auto, Phobos, Deimos, Earth, Industrial, Lunar, Inferno.
     int dystopianDetail=3, dystopianDensity=0, dystopianPower=1;
     int dystopianLights=1, dystopianHaze=1, dystopianMotion=1;
     int dystopianHazeIntensity=100; // Architectural atmosphere, percent; old on/off remains authoritative.
@@ -546,6 +546,8 @@ void applySettings();
 void settingsChanged();
 void buildCloudTexture();
 void prepareDystopianArtwork();
+void prepareInfernoArtwork();
+extern std::array<GpuTextureRef,2> infernoArtwork;
 void prepareMarsArtwork();
 extern GpuTextureRef marsArtwork;
 extern std::array<GpuTextureRef,2> dystopianArtwork;

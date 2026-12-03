@@ -26,15 +26,33 @@ static_assert(offsetof(SkyUniforms,horizon)==64 && offsetof(SkyUniforms,scenery)
               offsetof(SkyUniforms,fireSmoke)==192 && offsetof(SkyUniforms,optical)==592 && offsetof(SkyUniforms,celestialOptions)==608 && offsetof(SkyUniforms,dystopian)==624 &&
               offsetof(SkyUniforms,dystopianOptions)==640 && offsetof(SkyUniforms,dystopianPass)==656 && sizeof(SkyUniforms)==672);
 
-static int dystopianProfileFor(const Image &art) {
+static int requestedDystopianProfile(const Image &art) {
     if(!settings.accelerated||!settings.immersiveSky||!settings.doom2DeepSky||!settings.dystopianProfile)return 0;
     return dystopian::resolve(true,settings.dystopianProfile,atmosphericEnvironment(art));
+}
+void prepareSkyDystopianArtwork() {
+    if(!dystopianSampler||!settings.accelerated||!settings.immersiveSky||!settings.doom2DeepSky||!settings.dystopianProfile)return;
+    // Auto may have transferred sky surfaces from a different profile.
+    auto prepare=[](int texture) {
+        int profile=requestedDystopianProfile(wallImage(texture));
+        if(profile==7)prepareInfernoArtwork();
+        else if(profile>0)prepareDystopianArtwork();
+    };
+    prepare(skytexture);
+    for(const auto &batch:transferredSkies)if(!batch.second.empty())prepare(batch.first);
+}
+static int dystopianProfileFor(const Image &art) {
+    const int profile=requestedDystopianProfile(art);
+    // Never suppress the stock Hell background if the new atlas fails.
+    if(profile==7&&(!dystopianSampler||!infernoArtwork[0]||!infernoArtwork[1]))return 0;
+    return profile;
 }
 static void setDystopian(SkyUniforms &u,const Image &art,bool emission) {
     u.dystopianPass[0]=emission?1.f:0.f;
     const int profile=dystopianProfileFor(art);
     if(!profile)return;
-    u.dystopianPass[1]=dystopianArtwork[0]&&dystopianArtwork[1]?1.f:0.f;
+    const auto &artwork=profile==7?infernoArtwork:dystopianArtwork;
+    u.dystopianPass[1]=dystopianSampler&&artwork[0]&&artwork[1]?1.f:0.f;
     u.dystopianPass[2]=float(std::clamp(settings.dystopianHazeIntensity,50,200))*.01f;
     u.dystopian={float(profile),float(std::clamp(settings.dystopianDetail,1,3)),
         float(std::clamp(settings.dystopianDensity,0,2)),float(std::clamp(settings.dystopianPower,0,3))};
@@ -43,9 +61,9 @@ static void setDystopian(SkyUniforms &u,const Image &art,bool emission) {
     std::copy(skyDepthOrigin.begin(),skyDepthOrigin.end(),u.legacy+8);
 }
 
-static void bindSkyImages(SDL_GPURenderPass *pass,const Image &art,SDL_GPUTexture *depth,bool useArtwork) {
-    const auto atlas=[useArtwork](int index) -> SDL_GPUTextureSamplerBinding {
-        if(useArtwork)return {gpu(dystopianArtwork[index]),dystopianSampler};
+static void bindSkyImages(SDL_GPURenderPass *pass,const Image &art,SDL_GPUTexture *depth,bool useArtwork,int profile) {
+    const auto atlas=[useArtwork,profile](int index) -> SDL_GPUTextureSamplerBinding {
+        if(useArtwork)return {gpu((profile==7?infernoArtwork:dystopianArtwork)[index]),dystopianSampler};
         return {dummyContact,nearestClamp};
     };
     const SDL_GPUTextureSamplerBinding images[]={{gpu(art.texture),linearRepeat},{paletteTexture,nearestClamp},
@@ -78,7 +96,7 @@ bool drawSkyOptical(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const 
         if(architecture(art))setDystopian(u,art,true);
         else u.dystopianPass[0]=1.f; // black depth-writing sky
         SDL_PushGPUFragmentUniformData(command,3,&u,sizeof(u));
-        bindSkyImages(pass,art,gpu(art.texture),u.dystopianPass[1]>0.f);
+        bindSkyImages(pass,art,gpu(art.texture),u.dystopianPass[1]>0.f,int(u.dystopian[0]));
     };
     SDL_BindGPUGraphicsPipeline(pass,skyBloomSurfacePipeline);
     if(!skyVertices.empty()){bind(skytexture);drawVertices(pass,skyVertices);}
@@ -500,7 +518,7 @@ static void bindSceneSky(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,i
         setDystopian(uniforms,skyArt,false);
         uniforms.dystopianPass[0]=float(opticalPass);
         SDL_PushGPUFragmentUniformData(command,3,&uniforms,sizeof(uniforms));
-        bindSkyImages(pass,skyArt,depthArt,uniforms.dystopianPass[1]>0.f);
+        bindSkyImages(pass,skyArt,depthArt,uniforms.dystopianPass[1]>0.f,int(uniforms.dystopian[0]));
 }
 
 void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGraphicsPipeline *opaque,SDL_GPUGraphicsPipeline *skySurface,

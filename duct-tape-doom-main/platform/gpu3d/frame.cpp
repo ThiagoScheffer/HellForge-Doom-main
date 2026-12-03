@@ -691,9 +691,7 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
         sample->upload=float((encodeStart-uploadStart)/1e6);
     }
     { MP_AUTO(MP_GPU_ENCODE);
-    if(worldPending&&dystopianSampler&&settings.accelerated&&settings.immersiveSky&&
-       settings.doom2DeepSky&&settings.dystopianProfile)
-        prepareDystopianArtwork();
+    if(worldPending)prepareSkyDystopianArtwork();
     if(worldPending&&settings.marsSky)prepareMarsArtwork();
     drawReflection(render,view,camera);
     captureGlassProbes(render,camera);

@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="fb9b416f9c696163db4b3a06c61f19283b2a28eb82094ed16e4ad9fc979372e7">
+<settings source="platform/settings_panel.cpp" source_sha256="9388c86cd704e0c179f30f458b8b4baa23e5e18875038a29d6e870038408ecaa">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -290,7 +290,7 @@
   <option key="dust_motes" title="Dust motes" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="embers" title="Embers" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="heat_haze" title="Heat haze" category="Advanced" kind="check" choices="0=Off|1=On" />
-  <option key="dystopian_profile" title="Dystopian Ambient" category="Advanced" kind="choice" choices="0=Off|1=Auto|2=Phobos / Starport|3=Deimos / Colony|4=Earth / Megacity|5=Earth / Industry|6=Lunar / Dark Side" />
+  <option key="dystopian_profile" title="Dystopian Ambient" category="Advanced" kind="choice" choices="0=Off|1=Auto|2=Phobos / Starport|3=Deimos / Colony|4=Earth / Megacity|5=Earth / Industry|6=Lunar / Dark Side|7=Hell / Inferno" />
   <option key="dystopian_detail" title="Architectural detail" category="Advanced" kind="choice" choices="1=Low|2=Medium|3=High" />
   <option key="dystopian_density" title="Architectural density" category="Advanced" kind="choice" choices="0=Sparse|1=Balanced|2=Dense" />
   <option key="dystopian_power" title="Infrastructure power" category="Advanced" kind="choice" choices="0=Operational|1=Abandoned|2=Emergency|3=Blackout" />

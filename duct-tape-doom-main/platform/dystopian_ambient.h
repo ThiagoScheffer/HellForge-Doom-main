@@ -6,13 +6,14 @@ namespace dystopian {
 // Stable public setting values. Auto is artwork/palette verified by the caller.
 inline constexpr int resolve(bool enabled,int requested,doom_cycle::Environment env) {
     using E=doom_cycle::Environment;
-    if(!enabled||requested<1||requested>6)return 0;
+    if(!enabled||requested<1||requested>7)return 0;
     if(requested!=1)return requested;
     switch(env) {
         case E::Phobos: return 2;
         case E::Deimos: return 3;
         case E::Starport: return 5;
         case E::City: return 4;
+        case E::Inferno: case E::BloodHell: return 7;
         default: return 0;
     }
 }

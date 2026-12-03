@@ -10,6 +10,7 @@ DystopianPalette dystopianPalette(int profile) {
         if(dystopianPass.y>.5)return DystopianPalette(vec3(.24,.31,.26),vec3(.075,.083,.070),vec3(1.0,.50,.12),vec3(.80,.85,.62),.92);
         return DystopianPalette(vec3(.32,.26,.15),vec3(.079,.078,.058),vec3(1.0,.50,.12),vec3(.80,.85,.62),.92);
     }
+    if(profile==7)return DystopianPalette(vec3(.52,.105,.055),vec3(.10,.026,.018),vec3(1.0,.20,.035),vec3(.60,.055,.025),.85);
     return DystopianPalette(vec3(.12,.14,.19),vec3(.085,.09,.105),vec3(1.0,.56,.18),vec3(.66,.77,.93),0.0);
 }
 uint dystopianHash(uint x) {
@@ -34,6 +35,7 @@ DystopianSample dystopianOver(DystopianSample back,DystopianSample front) {
         front.coverage+back.coverage*(1.0-front.coverage));
 }
 #include "sky_dystopian_art.glsl"
+#include "sky_inferno.glsl"
 
 DystopianSample dystopianLayer(vec2 direction,int layer,int profile,DystopianPalette pal,
     float footprint,vec3 eyeBasis,float haze) {
@@ -236,7 +238,7 @@ DystopianSample dystopianGround(vec2 direction,int layer,int profile,DystopianPa
 }
 DystopianSample dystopianScene(vec3 ray,float angle,float rise,float footprint,vec3 weatherAir) {
     DystopianSample result=DystopianSample(vec3(0.0),vec3(0.0),0.0);
-    if(ray.z>.78||ray.z<-.65)return result;
+    if(int(dystopian.x)!=7&&(ray.z>.78||ray.z<-.65))return result;
     int profile=int(dystopian.x),quality=int(dystopian.y);
     DystopianPalette pal=dystopianPalette(profile);
     vec3 eye=skyDepthEye(c.eye.xyz,depthOrigin.xyz,3600.0);
@@ -245,6 +247,10 @@ DystopianSample dystopianScene(vec3 ray,float angle,float rise,float footprint,v
     float haze=dystopianOptions.y>.5&&c.materials.z>0.0?1.0:0.0;
     haze*=1.0+.45*clamp(c.haze.w,0.0,1.0)+.22*clamp(c.weather.x,0.0,1.0);
     bool atlas=dystopianPass.y>.5;
+    if(profile==7) {
+        if(!atlas||ray.z>.90)return result;
+        return infernoScene(ray,angle,rise,footprint,haze,eyeBasis,quality);
+    }
     // Dedicated Phobos depth system. Sky/celestial/weather passes are shared;
     // only architecture/terrain and their own atmosphere are replaced.
     if(atlas&&profile==2) {

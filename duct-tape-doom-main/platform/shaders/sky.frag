@@ -636,6 +636,11 @@ void main() {
         }
         // The original sky grade is left intact; only background scenery is replaced.
         coronaVisibility*=1.0-clamp(architecture.coverage,0.0,1.0);
+        if(int(dystopian.x)==7) {
+            // Only a graded horizon, not a replacement cloud/sky texture.
+            float grade=(1.0-smoothstep(.04,.86,rise))*.30;
+            color.rgb=mix(color.rgb,color.rgb*vec3(1.12,.56,.49)+vec3(.12,.014,.006),grade);
+        }
         color.rgb=color.rgb*(1.0-architecture.coverage)+architecture.color;
         if(dystopianPass.y>.5)independentArchitectureLight=architecture.emission;
         else color.rgb+=architecture.emission;
@@ -691,10 +696,10 @@ void main() {
     color.rgb+=independentArchitectureLight;
     // Inferno's smoky horizon tint preserves authored WAD art while making
     // the air read dry and volcanic; independent of rain and Immersive Sky.
-    if(inferno) {
+    if(inferno&&int(dystopian.x)!=7) {
         float band=(1.0-smoothstep(-0.08,0.55,ray.z))*0.22;
         color.rgb=mix(color.rgb,vec3(0.31,0.10,0.065)*min(c.mood.x,1.0),band);
-    } else if(bloodHell&&!mountains) {
+    } else if(bloodHell&&!mountains&&int(dystopian.x)!=7) {
         // E3: a cold blood-grey horizon veil over the existing skull sky art.
         float band=(1.0-smoothstep(-.16,.80,ray.z))*.58;
         color.rgb=mix(color.rgb,vec3(.31,.17,.23)*min(c.mood.x,1.0),band);

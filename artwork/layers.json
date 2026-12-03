@@ -1,0 +1,154 @@
+{
+  "resolution": [
+    2172,
+    724
+  ],
+  "depth_convention": "16-bit normalized artistic inverse-depth, black=far/sky, white=near; not metric or linear camera Z",
+  "layer_ids": "literal grayscale byte values 0-10, not normalized; sample nearest",
+  "occlusion": "visible surfaces only; hidden pixels behind cutouts are not reconstructed",
+  "layers": [
+    {
+      "id": 0,
+      "name": "sky_and_clouds",
+      "depth_reference": 0,
+      "suggested_radius_doom_units": null,
+      "ring": "infinite / direction only",
+      "visible_pixels": 431826,
+      "display_rgb": [
+        37,
+        42,
+        64
+      ]
+    },
+    {
+      "id": 1,
+      "name": "far_infernal_skyline",
+      "depth_reference": 0.12,
+      "suggested_radius_doom_units": 144000,
+      "ring": "D5",
+      "visible_pixels": 53855,
+      "display_rgb": [
+        99,
+        102,
+        146
+      ]
+    },
+    {
+      "id": 2,
+      "name": "distant_lava_plains",
+      "depth_reference": 0.21,
+      "suggested_radius_doom_units": 100000,
+      "ring": "D4-D5",
+      "visible_pixels": 47549,
+      "display_rgb": [
+        122,
+        101,
+        83
+      ]
+    },
+    {
+      "id": 3,
+      "name": "infernal_pyramid",
+      "depth_reference": 0.29,
+      "suggested_radius_doom_units": 72000,
+      "ring": "D4",
+      "visible_pixels": 69842,
+      "display_rgb": [
+        195,
+        110,
+        70
+      ]
+    },
+    {
+      "id": 4,
+      "name": "monolithic_gate",
+      "depth_reference": 0.53,
+      "suggested_radius_doom_units": 20000,
+      "ring": "D2-D3",
+      "visible_pixels": 113904,
+      "display_rgb": [
+        246,
+        72,
+        68
+      ]
+    },
+    {
+      "id": 5,
+      "name": "tentacle_bound_tower",
+      "depth_reference": 0.38,
+      "suggested_radius_doom_units": 36000,
+      "ring": "D3",
+      "visible_pixels": 118094,
+      "display_rgb": [
+        151,
+        68,
+        157
+      ]
+    },
+    {
+      "id": 6,
+      "name": "ruins_bridges_lava_terraces",
+      "depth_reference": 0.65,
+      "suggested_radius_doom_units": 12000,
+      "ring": "D2",
+      "visible_pixels": 428912,
+      "display_rgb": [
+        229,
+        171,
+        68
+      ]
+    },
+    {
+      "id": 7,
+      "name": "near_volcanic_cliffs",
+      "depth_reference": 0.92,
+      "suggested_radius_doom_units": 3600,
+      "ring": "D1",
+      "visible_pixels": 248554,
+      "display_rgb": [
+        62,
+        177,
+        158
+      ]
+    },
+    {
+      "id": 8,
+      "name": "far_hanging_tentacles",
+      "depth_reference": 0.36,
+      "suggested_radius_doom_units": 36000,
+      "ring": "overhead far",
+      "visible_pixels": 19223,
+      "display_rgb": [
+        115,
+        153,
+        225
+      ]
+    },
+    {
+      "id": 9,
+      "name": "near_hanging_tentacles",
+      "depth_reference": 0.76,
+      "suggested_radius_doom_units": 8000,
+      "ring": "overhead near",
+      "visible_pixels": 36038,
+      "display_rgb": [
+        225,
+        100,
+        177
+      ]
+    },
+    {
+      "id": 10,
+      "name": "floating_rocks",
+      "depth_reference": 0.44,
+      "suggested_radius_doom_units": 24000,
+      "ring": "overhead middle",
+      "visible_pixels": 4731,
+      "display_rgb": [
+        213,
+        221,
+        122
+      ]
+    }
+  ]
+}
