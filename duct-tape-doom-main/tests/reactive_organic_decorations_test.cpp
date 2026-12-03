@@ -53,6 +53,8 @@ int main()
     assert(profile(Family::FloorLamp).integrity==20);
     assert(profile(Family::TallTechLamp).integrity==25);
     assert(profile(Family::ShortTechLamp).integrity==25);
+    assert(doom3d::impactRegion(Family::ShortTechLamp,10,15,60)); // center housing at player shot height
+    assert(!doom3d::impactRegion(Family::ShortTechLamp,10,30,60)); // pedestal
     assert(vocal(Family::HangingTwitch)&&vocal(Family::LivingImpaled));
     assert(!vocal(Family::GroundBody)&&!vocal(Family::HangingHDB1));
     assert(ground(Family::GroundBody)&&ground(Family::GroundFlesh));

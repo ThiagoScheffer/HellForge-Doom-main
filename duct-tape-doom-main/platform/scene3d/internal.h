@@ -8,6 +8,7 @@
 #include "../atmospheric_cycle.h"
 #include "../gore_giblets.h"
 #include "../pixel_surface_fx.h"
+#include "../dropitems_visuals.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -30,6 +31,7 @@ extern "C" {
 #include "doomdef.h"
 #include "../../linuxdoom-1.10/p_gameplay_effects.h"
 #include "../../linuxdoom-1.10/p_abyssal.h"
+#include "../../linuxdoom-1.10/p_dropitems.h"
 #include "../../linuxdoom-1.10/p_weakpoints.h"
 #include "../../linuxdoom-1.10/p_fluid_plasma.h"
 #include "../../linuxdoom-1.10/p_acid.h"
@@ -462,6 +464,7 @@ void appendLight(float x,float y,float z,float radius,float strength,const std::
                  const std::array<float,4> &spot={});
 bool decorationLight(const mobj_t &thing);
 bool opticalSpriteSource(const mobj_t &thing,int sprite,int frame);
+bool monsterHandFire(const mobj_t &thing,int sprite,int frame);
 bool prepareOpticalSpriteMask(Image &image,const byte *voxelTexels=nullptr,bool rocket=false);
 void resetOpticalMasks();
 int flickerGroup(const mobj_t &thing);

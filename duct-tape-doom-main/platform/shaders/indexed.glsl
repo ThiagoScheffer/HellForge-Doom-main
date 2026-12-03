@@ -52,6 +52,15 @@ float weaponEmission(sampler2D image,vec2 uv,uint mode) {
     return texelFetch(image,p,0).b;
 }
 
+float monsterHandEmission(sampler2D image,vec2 uv,uint mode) {
+    const uint flags=MODE_SPRITE|MODE_MONSTER_HAND_FIRE;
+    if((mode&(flags|MODE_SCREEN|MODE_FUZZ|MODE_SOFT|MODE_WOUND))!=flags)return 0.0;
+    ivec2 p=clamp(ivec2(floor(uv)),ivec2(0),textureSize(image,0)-1);
+    vec2 sampleColor=texelFetch(image,p,0).rg;
+    float index=round(sampleColor.r*255.0);
+    return index>=112.0&&index<=127.0?(1.0-.6*(index-112.0)/15.0)*sampleColor.g:0.0;
+}
+
 float signalMaskTexel(sampler2D image,ivec2 p,ivec2 size,float pulse) {
     vec4 sampleColor=texelFetch(image,wrapTexel(p,size),0);
     int index=int(round(sampleColor.r*255.0));

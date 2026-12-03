@@ -263,7 +263,8 @@ bool impactRegion(Family family,int x,int y,int height)
         if(y==5)return x>=6&&x<=16;
         return y>=6&&y<=16&&((x>=1&&x<=2)||(x>=5&&x<=17)||(x>=20&&x<=21));
     case Family::ShortTechLamp:
-        return y>=1&&y<=12&&((x>=4&&x<=8)||(x>=11&&x<=16));
+        // Include the housing between the two emitters and just below them.
+        return y>=0&&y<=18;
     default: return false;
     }
 }

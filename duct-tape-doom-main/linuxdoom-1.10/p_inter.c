@@ -1,4 +1,5 @@
 #include "p_abyssal.h"
+#include "p_dropitems.h"
 #include "i_lan.h"
 #include "m_arcade.h"
 #include "p_arena.h"
@@ -914,6 +915,7 @@ P_KillMobj
 {
     mobj_t*	mo;
 
+    const int rewardHandled=P_DropItemsDeath(source,target);
     P_AbyssalDied(target);
     if (R_RevenantDeath && target->type == MT_UNDEAD && !P_AbyssalId(target) && !(target->flags & MF_CORPSE))
         R_RevenantDeath(target);
@@ -989,6 +991,7 @@ P_KillMobj
     // Drop stuff.
     // This determines the kind of object spawned
     // during the death frame of a thing.
+    if(rewardHandled)return;
     if(P_AbyssalReplacement(target)){mo=P_SpawnMobj(target->x,target->y,ONFLOORZ,MT_MISC20);mo->flags|=MF_DROPPED;return;}
     const monster_death_drop_t drop = P_MonsterDeathDrop(target->type);
     if (drop.type == NUMMOBJTYPES)

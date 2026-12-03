@@ -358,7 +358,7 @@ namespace doom3d
                                            { return d.accelerated && d.enhancedWeakPoints && d.eyeInjuries; }),
                                      check("monster_bleeding", "Monster Bleeding", &s.monsterBleeding, "Player bullets and pellets: 30% bleeding chance on Imp, Hell Knight, Mancubus and Pinky; enabled criticals guarantee bleeding. Repeated discharges raise severity: 2/3/4 HP per second for 6/8/10 seconds. Walking remains 20% slower.", [](const Settings &d)
                                            { return d.accelerated != 0; }),
-                                     check("monster_feeding", "Monster Feeding", &s.monsterFeeding, "Cacodemons/Pinkies below 30% health search faster and retreat to eat; after 10 seconds without recovery they return aggressively to combat. Arch-viles below 50% hunt living biological prey to steal health. Stops at 60%. Single-player sprites only.", [](const Settings &d)
+                                     check("monster_feeding", "Monster Feeding", &s.monsterFeeding, "Cacodemons/Pinkies below 30% health retreat to eat. Arch-viles below 50% hunt living biological prey. Feeding stops at 60%. Recovering health can trigger six seconds of rage and 25% more attack damage. Single-player sprites only.", [](const Settings &d)
                                            { return d.accelerated != 0; }),
                                      check("organic_decoration_feeding", "Feed on organic decorations", &s.organicDecorationFeeding, "Injured eligible Cacodemons and Pinkies may consume verified settled organic decoration remains. Uses existing recovery limits.", [](const Settings &d){return d.accelerated && d.reactiveDecorations && d.destructibleOrganicDecorations && d.monsterFeeding;}),
                                      check("kinetic_feedback", "Kinetic Combat Feedback", &s.kineticFeedback, "Cosmetic weapon kick and confirmed monster contact feedback. No damage, aim or simulation changes.", [](const Settings &d){return d.accelerated != 0;}),
@@ -708,6 +708,8 @@ namespace doom3d
                                                         [](const Settings &d)
                                                         { return d.accelerated != 0 && d.episodeLightning != 0 &&
                                                                  d.stormMode != 0 && d.stormBolts != 0; }),
+                                                  check("inferno_corpse_strikes", "Hell lightning resurrection", &s.infernoCorpseStrikes, "Lightning can raise a fallen monster under open sky in Inferno or Blood Hell. Requires Themed Episode Lightning, Thunderstorms and Visible lightning bolts.",
+                                                        [](const Settings &d) { return d.accelerated && d.episodeLightning && d.stormMode && d.stormBolts; }),
                                                   check("storm_pixel_fire", "Enhanced Burning Wood", &s.stormPixelFire, "Burning trees use the enhanced pixel flames, glowing embers, smoke and charcoal presentation. Requires eligible Hell tree strikes.", [](const Settings &d)
                                                         { return d.accelerated && d.episodeLightning && d.stormMode &&
                                                                  d.stormBolts && d.infernoTreeStrikes; }),
@@ -970,6 +972,22 @@ namespace doom3d
             slider("abyssal_marine_health","DemonMarine health",&s.demonMarineHealth,60,200,10,"Native hit points."),
             slider("abyssal_marine_rain","Minimum rainfall (%)",&s.demonMarineRain,5,60,5,"Three consecutive seconds of qualifying rainfall."),
             check("abyssal_marine_lighting","Corrupted armor and plasma lighting",&s.demonMarineLighting,"Dark armor and green plasma illumination.")
+        }},{"DROPITEMS",{
+            check("dropitems_enabled","Enable Abyssal item rewards",&s.dropItems,"Rarity loot replaces variant-specific drops. Applies next map."),
+            slider("dropitems_common","Common drop chance (%)",&s.dropCommon,0,100,5,"One small ammo pickup or Berserk."),
+            slider("dropitems_rare","Rare drop chance (%)",&s.dropRare,0,100,5,"Soul Sphere."),
+            slider("dropitems_unique","Unique drop chance (%)",&s.dropUnique,0,100,5,"Soul Sphere and Invisibility."),
+            slider("dropitems_legendary","Legendary drop chance (%)",&s.dropLegendary,0,100,5,"Megasphere or Invulnerability."),
+            slider("dropitems_bullets","Bullet relative weight",&s.dropBullets,0,100,5,"Relative ammunition weight within Common rewards."),
+            slider("dropitems_shells","Shell relative weight",&s.dropShells,0,100,5,"Relative ammunition weight within Common rewards."),
+            slider("dropitems_rockets","Rocket relative weight",&s.dropRockets,0,100,5,"Relative ammunition weight within Common rewards."),
+            slider("dropitems_cells","Cell relative weight",&s.dropCells,0,100,5,"Relative ammunition weight within Common rewards."),
+            slider("dropitems_berserk","Common Berserk weighting (%)",&s.dropBerserk,0,100,5,"Conditional reward weight before compatibility filtering."),
+            slider("dropitems_mega","Legendary Megasphere weighting (%)",&s.dropMega,0,100,5,"Non-commercial WADs use Invulnerability."),
+            check("dropitems_infighting","Allow monster-infighting rewards",&s.dropItemsInfighting,"Player-attributed deaths only by default. Applies next map."),
+            check("dropitems_particles","Rarity emergence particles",&s.dropItemsParticles,"Temporary reward particles; live visual option."),
+            check("dropitems_lights","Temporary reward illumination",&s.dropItemsLights,"Bounded native item lights; live visual option."),
+            check("dropitems_scanner","MK-II reward identification",&s.dropItemsScanner,"Shows rarity and source for directly visible rewards.")
         }}}});
         tabs.push_back({"Visor",{{"Immersive Visor",{
             check("visor_enabled","Immersive HUD visor",&s.immersiveVisor,"Optional protective glass optics. Does not change gameplay.",[](const Settings &d){return d.accelerated!=0;}),

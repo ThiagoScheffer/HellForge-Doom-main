@@ -178,6 +178,8 @@ struct Settings {
     int physicalBodyStableCards=1;
     int deathFaceViewer=0; // With deathDirector: a monster killed facing away turns toward the eye before its death frames.
     int deathDirector=0; // Optional varied staggers and turns from the monster's own frames.
+    int dropItems=1,dropItemsInfighting=0,dropItemsParticles=1,dropItemsLights=1,dropItemsScanner=1;
+    float dropCommon=80,dropRare=100,dropUnique=100,dropLegendary=100,dropBullets=25,dropShells=30,dropRockets=15,dropCells=20,dropBerserk=10,dropMega=50;
     int abyssalCreatures=0, abyssalDarkSoul=1, abyssalActiveLimit=2;
     float abyssalSpawnChance=5;
     int abyssalPredation=1, abyssalFire=1, abyssalImmunity=1, abyssalVisuals=1, abyssalScanner=1;
@@ -237,6 +239,7 @@ struct Settings {
     int deimosFog=2; // D2.2: 0 Off, 1 Light, 2 Heavy (default), 3 Whiteout; Deimos only.
     int episodeLightning=1; // Episode-specific lightning presentation and dry storms; independent of the atmosphere effects profile.
     int infernoTreeStrikes=1; // D3: cosmetic, sky-exposed dead-tree strikes in Inferno/Blood Hell; no damage.
+    int infernoCorpseStrikes=1;
     int immersiveSky=0; // Milestone C sky profiles: 0 Off, 1 Auto, 2 Rocky, 3 Ice, 4 Inferno, 5 City.
     int hellBloodEclipse=0;
     int eclipsePresentation=1,eclipseLivingCorona=1;

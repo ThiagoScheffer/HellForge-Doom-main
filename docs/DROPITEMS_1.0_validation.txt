@@ -1,0 +1,42 @@
+In file included from linuxdoom-1.10/p_encounter.cpp:26:
+linuxdoom-1.10/z_zone.h:79:19: warning: invalid suffix on literal; C++11 requires a space between literal and string macro [-Wliteral-suffix]
+   79 |           I_Error("Z_CT at "__FILE__":%i",__LINE__); \
+      |                   ^
+PASS: 8 native C and 2 native C++ syntax checks
+Common item 0: 24.861%
+Common item 1: 30.274%
+Common item 2: 15.195%
+Common item 3: 19.741%
+Common item 4: 9.929%
+Common drop rate 79.998% (159995/200000)
+Legendary Megasphere 49.993%
+PASS: 302,000+ selections, tier bundles, compatibility, zero weights, endpoint policy, independent RNG
+PASS: registry, map latch, blocked/revived emergence, rarity limits, immunity/deflection, bounded prey search, feeding/healing/interruption, burn refresh/height/timers, save restoration/corruption, disabled/network fallback
+PASS: Ghoul map latch and four decorations, clearance, cancel/remove, effective health, independent policy, triple raise, ritual limits, interrupted/revalidated casting, portal caps, summon identity, pitch trail, AB01 migration and AB02 round trips/corruption
+PASS: BloodyLostSoul day/night, dawn cancellation, resurrection/clearance, sunrise survival, movement isolation, projectile ownership and deduplication, status damage, floor deposits, AB03/clock roundtrip, population caps, ability gating and AB02 migration
+PASS: HellRevenant completion/deferred gating, night/dawn/revival, portal clearance, fury/timing/expiration, variant shots, rain qualification/reset, replacement ownership and burst, AB04/AB03 round trips and malformed suffix
+PASS: native registry reward identities, player attribution, infighting, duplicate rejection, deferred floor placement, timeout/removal, original item flags, DemonMarine ownership, FX age, DR01/AB round trip, disabled policy and malformed footer
+PASS: 4 rarity profiles plus Legendary gold accent
+PASS: 14120 deterministic weather reconstruction cases, 8 water-rain policy checks
+PASS: 172800 per-second night checks, 11 boundary/fallback assertions; visor header compiles
+OpenGL: 4.5 (Core Profile) Mesa 25.0.7-2 llvmpipe (LLVM 19.1.7, 256 bits)
+world.frag () PASS 
+world.frag ('METAL',) PASS 
+world.frag ('OPAQUE',) PASS 
+world.frag ('OPAQUE', 'METAL') PASS 
+world.frag ('CUTOUT',) PASS 
+world.frag ('CUTOUT', 'METAL') PASS 
+world.frag ('COVERAGE',) PASS 
+world.frag ('COVERAGE', 'METAL') PASS 
+emission.frag () PASS 
+emission.frag ('METAL',) PASS 
+emission.frag ('OPTICAL_GLOW',) PASS 
+emission.frag ('OPTICAL_GLOW', 'METAL') PASS 
+present.frag () PASS 
+present.frag ('METAL',) PASS 
+present.frag ('OPTICAL_GLOW',) PASS 
+present.frag ('OPTICAL_GLOW', 'METAL') PASS 
+PASS: 16 adapted GLSL variants
+PASS: executed legacy violet parity, crimson/portal color, charcoal non-emission, hard-sprite guard, pitch visor tint
+PASS: actual corrupted skull/projectile emission, dark texel rejection, visor tint and sprite mode
+PASS: indexed HellRevenant/Marine armor, crimson-violet fire, green plasma, portal, hard-sprite guards and non-emissive neutral/dark texels

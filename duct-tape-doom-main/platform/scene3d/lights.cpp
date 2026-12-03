@@ -290,6 +290,10 @@ bool nominalDecorationLight(const mobj_t &thing) {
 bool decorationLight(const mobj_t &thing) {
     return nominalDecorationLight(thing)&&!reactiveLampDestroyed(thing);
 }
+bool monsterHandFire(const mobj_t &thing,int sprite,int frame) {
+    return thing.health>0&&!(thing.flags&MF_SHADOW)&&(frame&FF_FRAMEMASK)<8&&
+        ((thing.type==MT_BRUISER&&sprite==SPR_BOSS)||(thing.type==MT_KNIGHT&&sprite==SPR_BOS2));
+}
 bool opticalSpriteSource(const mobj_t &thing,int sprite,int frame) {
     if(thing.player||(thing.flags&(MF_COUNTKILL|MF_SHADOW)))return false;
     if(thing.flags&MF_SPECIAL)return glowingPickup(sprite);
@@ -500,12 +504,34 @@ void collectFlashes(float fraction,const Uniforms &camera) {
             appendLight(x,y,z+units(p.actor->height)*.55f,p.kind==AB_VIS_SOUL?144.f:p.kind==AB_VIS_GHOUL?176.f:p.kind==AB_VIS_PORTAL?160.f:100.f,strength*fade,color,p.actor,.65f,true);
         }
     }
+    if(settings.emissive&&settings.dropItemsLights){
+        struct RewardLight {const mobj_t *item=nullptr;float distance=0;int rarity=0,age=0;};
+        struct RewardLights {const Uniforms *camera;std::array<RewardLight,2> nearest{};int count=0;} rewards{&camera};
+        P_DropItemsVisit(+[](const mobj_t *item,int rarity,int age,void *data){
+            auto &r=*static_cast<RewardLights*>(data);
+            const float d=std::hypot(units(item->x)-r.camera->eye[0],units(item->y)-r.camera->eye[1]);
+            if(d>512.f)return;int n=r.count;
+            if(n==2){if(d>=r.nearest[1].distance)return;n=1;}else ++r.count;
+            while(n>0&&d<r.nearest[n-1].distance){r.nearest[n]=r.nearest[n-1];--n;}
+            r.nearest[n]={item,d,rarity,age};
+        },&rewards);
+        lightKind=I_RENDER3D_LIGHT_SHOT;
+        for(int n=0;n<rewards.count;++n){const auto &r=rewards.nearest[n];
+            const float fade=std::clamp(1.f-r.age/(2.f*TICRATE),0.f,1.f)*std::clamp((512.f-r.distance)/128.f,0.f,1.f);
+            appendLight(units(r.item->x),units(r.item->y),units(r.item->z)+8.f,70.f+14.f*r.rarity,
+                fade*(.20f+.10f*r.rarity),doom_dropitems::color(r.rarity,false),r.item,.65f,true);
+        }
+    }
     // Live WAD missile objects supply continuous light, including their bright
     // impact frames. Keep the nearest eight so rapid fire has a bounded cost.
     struct Candidate {mobj_t *thing;float distance;};
-    std::vector<Candidate> projectiles,barrels,decorations,teleports,keys;
+    std::vector<Candidate> projectiles,barrels,decorations,teleports,keys,handFires;
     for(auto &entry:burstBarrels)entry.second=false;
     for(int i=0;i<numsectors;++i) for(mobj_t *thing=sectors[i].thinglist;thing;thing=thing->snext) {
+        if(settings.emissive&&monsterHandFire(*thing,thing->sprite,thing->frame)) {
+            const float distance=std::hypot(units(thing->x)-camera.eye[0],units(thing->y)-camera.eye[1]);
+            if(distance<512.f)handFires.push_back({thing,distance});
+        }
         if(barrelLight(*thing)>0) {
             float x,y,z;interpolatedPosition(*thing,fraction,x,y,z);
             float dx=x-camera.eye[0],dy=y-camera.eye[1],dz=z-camera.eye[2];
@@ -544,6 +570,22 @@ void collectFlashes(float fraction,const Uniforms &camera) {
         float x,y,z;interpolatedPosition(*thing,fraction,x,y,z);
         float dx=x-camera.eye[0],dy=y-camera.eye[1],dz=z-camera.eye[2];
         projectiles.push_back({thing,dx*dx+dy*dy+dz*dz});
+    }
+    std::sort(handFires.begin(),handFires.end(),[](const Candidate &a,const Candidate &b) {return a.distance<b.distance;});
+    lightKind=I_RENDER3D_LIGHT_SHOT;
+    for(size_t n=0;n<std::min(size_t(4),handFires.size());++n) {
+        const auto &fire=handFires[n];
+        const mobj_t &thing=*fire.thing;
+        float x,y,z;
+        interpolatedPosition(thing,fraction,x,y,z);
+        const unsigned angle=thing.angle>>ANGLETOFINESHIFT;
+        const int frame=thing.frame&FF_FRAMEMASK;
+        const bool attacking=frame>=4&&frame<=6;
+        const float reach=attacking?22.f:12.f;
+        const float fade=std::min(1.f,(512.f-fire.distance)/128.f);
+        appendLight(x+reach*units(finecosine[angle]),y+reach*units(finesine[angle]),
+            z+(attacking?49.f:38.f),attacking?88.f:60.f,(attacking?.44f:.20f)*fade,
+            {.17f,1.f,.22f},&thing,.7f);
     }
     for(auto it=burstBarrels.begin();it!=burstBarrels.end();) it=it->second?std::next(it):burstBarrels.erase(it);
     std::sort(barrels.begin(),barrels.end(),[](const Candidate &a,const Candidate &b) {return a.distance<b.distance;});

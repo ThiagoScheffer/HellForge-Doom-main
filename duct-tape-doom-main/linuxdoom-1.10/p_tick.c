@@ -1,4 +1,5 @@
 #include "p_abyssal.h"
+#include "p_dropitems.h"
 #include "p_weakpoints.h"
 #include "../platform/monster_profile.h"
 #include "p_swarm.h"
@@ -223,6 +224,7 @@ void MP_BODY(P_Ticker) (void)
     if(leveltime<3)MP_STAGE("initial_thinkers_begin");
     P_RunThinkers ();
     P_AbyssalTick();
+    P_DropItemsTick();
     if(leveltime<3)MP_STAGE("initial_thinkers_end");
     P_UpdateSpecials ();
     P_RespawnSpecials ();

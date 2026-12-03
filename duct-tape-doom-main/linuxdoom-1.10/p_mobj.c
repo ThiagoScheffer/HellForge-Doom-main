@@ -62,6 +62,7 @@ rcsid[] = "$Id: p_mobj.c,v 1.5 1997/02/03 22:45:12 b1 Exp $";
 
 
 #include "p_abyssal.inc"
+#include "p_dropitems.inc"
 
 void G_PlayerReborn (int player);
 void P_SpawnMapThing (mapthing_t*	mthing);
@@ -644,12 +645,12 @@ void MP_BODY(P_MobjThinker) (mobj_t* mobj)
 //
 // P_SpawnMobj
 //
-mobj_t*
-P_SpawnMobj
+static mobj_t*
+spawnMobjInternal
 ( fixed_t	x,
   fixed_t	y,
   fixed_t	z,
-  mobjtype_t	type )
+  mobjtype_t	type, int reward )
 {
     mobj_t*	mobj;
     state_t*	st;
@@ -671,7 +672,7 @@ P_SpawnMobj
     if (gameskill != sk_nightmare)
 	mobj->reactiontime = info->reactiontime;
     
-    mobj->lastlook = ED_SpawnRandom () % MAXPLAYERS;
+    mobj->lastlook = reward ? 0 : ED_SpawnRandom () % MAXPLAYERS;
     // do not set the state with P_SetMobjState,
     // because action routines can not be called yet
     st = &states[info->spawnstate];
@@ -705,6 +706,8 @@ P_SpawnMobj
     return mobj;
 }
 
+mobj_t *P_SpawnMobj(fixed_t x,fixed_t y,fixed_t z,mobjtype_t type)
+{ return spawnMobjInternal(x,y,z,type,0); }
 
 //
 // P_RemoveMobj
@@ -723,6 +726,7 @@ void P_RemoveMobj (mobj_t* mobj)
 static void P_RemoveMobjWithGoreEvent(mobj_t *mobj, int event)
 {
 	AM_UnregisterKeyMobj(mobj);
+    P_DropItemsForget(mobj);
     P_AbyssalForget(mobj);
     ED_Forget(mobj);
     WA_Remove(mobj);

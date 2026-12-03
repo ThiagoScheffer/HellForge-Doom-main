@@ -598,8 +598,6 @@ demons can also eat the meat from these decorations if near them when they are i
 
 
 
-decoration immersion:
-ELECA0 - this is a computer pillar - add some small eletric effect to the white cables pixel-parts
 
 
 
@@ -768,15 +766,17 @@ improve monster injuries feeding
 
 
 improve lit light effect on monster:
-BOS2A1C1 and BOSSA1 - both monster have some kind of fire on hands, make it light emissive.
+BOS2A1C1 and BOSSA1 - both monster have some kind of green fire on hands, make it light emissive.
 
 
 Colossal Thunderstorm - Supercell Ambience
 
 
+decoration immersion:
+ELECA0 - this is a computer pillar - add some small eletric effect to the white cables pixel-parts
 
 
-TLP2A0 - not breaking
+TLP2A0 - fix decoration light not breaking
 
 https://doom.fandom.com/wiki/Thing_types
 https://www.doomwiki.org/wiki/DeHackEd#Code_pointers

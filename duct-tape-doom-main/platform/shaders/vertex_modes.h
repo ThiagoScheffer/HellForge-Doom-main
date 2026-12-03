@@ -50,5 +50,6 @@
 #define MODE_LOCAL_VOXEL_VERTEX (1u<<31) // entire input mode on local voxel meshes, tested by equality
 #define SPECTRAL_CORRUPTED_TAG 0xfcffffffu
 #define MODE_WEAPON_EMISSION (1u<<23) // screen sprites only: painted weapon lights
+#define MODE_MONSTER_HAND_FIRE (1u<<23) // hard world sprites only: green hand pixels
 
 #endif

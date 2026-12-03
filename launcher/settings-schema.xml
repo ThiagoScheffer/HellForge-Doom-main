@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="dbd0048857943e11e96384679a6465e209b9c32047a1d3f9cc539ed6241fb432">
+<settings source="platform/settings_panel.cpp" source_sha256="fb9b416f9c696163db4b3a06c61f19283b2a28eb82094ed16e4ad9fc979372e7">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -316,6 +316,7 @@
   <option key="deimos_fog" title="Deimos blizzard visibility" category="Advanced" kind="choice" choices="0=Off|1=Light|2=Heavy|3=Whiteout" />
   <option key="episode_lightning" title="Themed Episode Lightning" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="inferno_tree_strikes" title="Hell tree lightning strikes" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="inferno_corpse_strikes" title="Hell lightning resurrection" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="storm_pixel_fire" title="Enhanced Burning Wood" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="atmospheric_clock" title="Atmospheric cycle" category="Advanced" kind="choice" choices="0=Off - authored|1=Dynamic day and night|2=Real-world local time" />
   <option key="atmospheric_cycle_minutes" title="Full day duration (minutes)" category="Advanced" kind="slider" min="6" max="60" step="3" />
@@ -463,6 +464,21 @@
   <option key="abyssal_marine_health" title="DemonMarine health" category="Abyssal" kind="slider" min="60" max="200" step="10" />
   <option key="abyssal_marine_rain" title="Minimum rainfall (%)" category="Abyssal" kind="slider" min="5" max="60" step="5" />
   <option key="abyssal_marine_lighting" title="Corrupted armor and plasma lighting" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="dropitems_enabled" title="Enable Abyssal item rewards" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="dropitems_common" title="Common drop chance (%)" category="Abyssal" kind="slider" min="0" max="100" step="5" />
+  <option key="dropitems_rare" title="Rare drop chance (%)" category="Abyssal" kind="slider" min="0" max="100" step="5" />
+  <option key="dropitems_unique" title="Unique drop chance (%)" category="Abyssal" kind="slider" min="0" max="100" step="5" />
+  <option key="dropitems_legendary" title="Legendary drop chance (%)" category="Abyssal" kind="slider" min="0" max="100" step="5" />
+  <option key="dropitems_bullets" title="Bullet relative weight" category="Abyssal" kind="slider" min="0" max="100" step="5" />
+  <option key="dropitems_shells" title="Shell relative weight" category="Abyssal" kind="slider" min="0" max="100" step="5" />
+  <option key="dropitems_rockets" title="Rocket relative weight" category="Abyssal" kind="slider" min="0" max="100" step="5" />
+  <option key="dropitems_cells" title="Cell relative weight" category="Abyssal" kind="slider" min="0" max="100" step="5" />
+  <option key="dropitems_berserk" title="Common Berserk weighting (%)" category="Abyssal" kind="slider" min="0" max="100" step="5" />
+  <option key="dropitems_mega" title="Legendary Megasphere weighting (%)" category="Abyssal" kind="slider" min="0" max="100" step="5" />
+  <option key="dropitems_infighting" title="Allow monster-infighting rewards" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="dropitems_particles" title="Rarity emergence particles" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="dropitems_lights" title="Temporary reward illumination" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="dropitems_scanner" title="MK-II reward identification" category="Abyssal" kind="check" choices="0=Off|1=On" />
   <option key="visor_enabled" title="Immersive HUD visor" category="Visor" kind="check" choices="0=Off|1=On" />
   <option key="visor_curve" title="Curved visor" category="Visor" kind="check" choices="0=Off|1=On" />
   <option key="visor_curvature" title="Curvature intensity" category="Visor" kind="slider" min="0" max="1" step=".05" />

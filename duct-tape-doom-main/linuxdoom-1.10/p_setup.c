@@ -1,4 +1,5 @@
 #include "p_abyssal.h"
+#include "p_dropitems.h"
 #include "../platform/level_lifecycle.h"
 #include "p_swarm.h"
 #include "../platform/monster_profile.h"
@@ -895,6 +896,7 @@ P_SetupLevel
     P_WeakpointClear();P_WeakpointInitFeedingHooks();
     P_InitThinkers ();
     P_AbyssalReset();
+    P_DropItemsReset();
 
     // if working with a devlopment map, reload it
     W_Reload ();			

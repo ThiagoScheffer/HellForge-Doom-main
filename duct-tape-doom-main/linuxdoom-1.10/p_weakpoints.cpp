@@ -19,6 +19,7 @@ extern "C" {
 #include "p_hazard.h"
 #include "doomstat.h"
 #include "m_random.h"
+#include "s_sound.h"
 }
 wp_balance_t p_wp_balance={200,175,150,150,150,200,175,150,200,300,150,150,125,
     30,25,8,105,105,30,35,175,96,128,3,7,10,50,30,210,2,20,40,350,128,512,3,4,280,350,15,25,105,70,30,60,384,16,5,10,35,105,175,128,14,8,32,175,175,64,3,15,350,70,15,200,200,512,350,120,350,50,24,96};
@@ -127,12 +128,13 @@ struct Runtime {
     int feedPhase=0,feedUntil=0,feedCooldown=0,feedSearch=0;
     bool noEat=false;
     mobj_t *feedTarget=nullptr,*feedPrevious=nullptr,*feedDanger=nullptr;
-    int feedAttemptUntil=0;
+    int feedAttemptUntil=0,feedRageUntil=0;
     mobj_t *retaliationTarget=nullptr,*retaliationVictim=nullptr;
     float start[3]={},end[3]={};
     uint64_t shot=0;
 };
-bool keepSurvival(const Runtime &r){return r.retaliationTarget||r.retaliationVictim;}
+constexpr int feedRageDuration=6*TICRATE;
+bool keepSurvival(const Runtime &r){return r.retaliationTarget||r.retaliationVictim||r.feedRageUntil>leveltime;}
 bool keepExpansion(const Runtime &r){return r.ionCooldownUntil>leveltime||r.hazardDeath!=HAZARD_NONE||r.dotUntil>=leveltime&&r.dotKind||r.charred||r.burnUntil>leveltime||r.staggerCooldown>leveltime||r.baronUntil>leveltime||r.siphonUntil>leveltime||r.siphonCooldown>leveltime;}
 std::unordered_map<mobj_t*,Runtime> runtime;
 mobj_t *deathCleanup=nullptr;
@@ -285,13 +287,22 @@ void P_WeakpointBlindAim(mobj_t *actor,angle_t *yaw,fixed_t *slope) {
     *slope=(fixed_t)std::lround(std::tan(pitch*3.141592653589793/180)*FRACUNIT);actor->angle=*yaw;
 }
 int P_WeakpointAdjustDamage(mobj_t *target,mobj_t *inflictor,mobj_t *source,int damage) {
-    if(p_wp_dot_damage||damage<=0||!p_wp_eyes||!p_wp_enhanced||!P_WeakpointActive())return damage;
+    if(p_wp_dot_damage||damage<=0||!P_WeakpointActive())return damage;
+    const auto outgoing=[&](int amount) {
+        if(!p_wp_feeding||p_wp_bleed_damage||source==target||!source)return amount;
+        const auto it=runtime.find(source);
+        if(it==runtime.end()||it->second.feedRageUntil<=leveltime||!allowed(source))return amount;
+        // Preserve the damage and recovery balance of prey bites.
+        if(it->second.feedPhase==3&&it->second.feedTarget==target)return amount;
+        return P_WeakpointScale(amount,125);
+    };
+    if(!p_wp_eyes||!p_wp_enhanced)return outgoing(damage);
     bool resolved=damageContext&&!damageContext->consumed&&damageContext->event->target==target&&
         damageContext->event->source==source&&damageContext->event->inflictor==inflictor&&damageContext->event->finalDamage==damage;
     if(resolved)damageContext->consumed=true;
     if(!resolved&&P_WeakpointEyeRage(target))damage=P_WeakpointScale(damage,p_wp_balance.eyeIncoming);
     if(target->player&&P_WeakpointEyeRage(source))damage=P_WeakpointScale(damage,p_wp_balance.eyePlayerDamage);
-    return damage;
+    return outgoing(damage);
 }
 void P_WeakpointDealDamage(wp_damage_event_t *e) {
     DamageContext context{e,false,damageContext};damageContext=&context;
@@ -721,6 +732,7 @@ void P_WeakpointTick(mobj_t *actor) {
     auto it=runtime.find(actor);if(it==runtime.end())return;
     if (it->second.ionCooldownUntil && !P_FluidPlasmaEnabled()) it->second.ionUntil=it->second.ionCooldownUntil=0;
     if(!allowed(actor)) {
+        it->second.feedRageUntil=0;
         if(!keepExpansion(it->second)&&!keepSurvival(it->second)&&it->second.kind==WP_OTHER&&!it->second.eyeMissile&&!it->second.friendlyMissile&&!it->second.noEat)P_WeakpointForget(actor);
         return;
     }
@@ -816,6 +828,10 @@ std::vector<mobj_t*> actors(){std::vector<mobj_t*> out;for(auto *t=thinkercap.ne
 }
 size_t P_WeakpointSave(unsigned char *destination) {
     auto list=actors();
+    const bool hasFeedRage=std::any_of(list.begin(),list.end(),[](mobj_t *actor) {
+        const auto it=runtime.find(actor);
+        return it!=runtime.end()&&it->second.feedRageUntil>leveltime;
+    });
     const bool hasHazard=std::any_of(list.begin(),list.end(),[](mobj_t *actor) {
         const auto it=runtime.find(actor);
         return it!=runtime.end()&&it->second.hazardDeath!=HAZARD_NONE;
@@ -825,7 +841,7 @@ size_t P_WeakpointSave(unsigned char *destination) {
         return it!=runtime.end() && (it->second.plasmaCharge || it->second.ionCooldownUntil>leveltime ||
             it->second.burnKind==COMBAT_THERMAL || it->second.dotKind==COMBAT_THERMAL);
     });
-    std::vector<unsigned char> out;put(out,hasPlasma?9:hasHazard?8:7);put(out,0);uint32_t count=0;
+    std::vector<unsigned char> out;put(out,hasFeedRage?10:hasPlasma?9:hasHazard?8:7);put(out,0);uint32_t count=0;
     for(size_t i=0;i<list.size();++i) {
         auto it=runtime.find(list[i]);if(it==runtime.end())continue;const auto &r=it->second;
         if(!keepExpansion(r)&&!keepSurvival(r)&&r.kind==WP_OTHER&&!r.blind&&!r.eyeRageUntil&&!r.eyeMissile&&!r.friendlyMissile&&!r.noEat&&!r.feedPhase&&r.feedCooldown<=leveltime&&r.feedSearch<=leveltime&&r.bleedUntil<=leveltime&&r.frenzyUntil<=leveltime&&r.aimUntil<=leveltime&&r.aimCooldown<=leveltime&&r.legUntil<=leveltime&&r.legCooldown<=leveltime)continue;
@@ -849,15 +865,16 @@ size_t P_WeakpointSave(unsigned char *destination) {
         put(out,std::max(0,r.dotUntil-leveltime));put(out,std::max(0,r.dotNext-leveltime));put(out,r.dotKind);put(out,r.dotDamage);
         put(out,actorId(r.dotSource));put(out,r.dotPlayer+1);
         put(out,std::max(0,r.feedAttemptUntil-leveltime));put(out,actorId(r.feedDanger));put(out,actorId(r.retaliationTarget));put(out,actorId(r.retaliationVictim));
-        if(hasHazard||hasPlasma) {
+        if(hasHazard||hasPlasma||hasFeedRage) {
             put(out,r.hazardDeath);
             put(out,r.hazardDeath!=HAZARD_NONE?P_HazardDeathAge(list[i]):0);
         }
-        if (hasPlasma) {
+        if (hasPlasma||hasFeedRage) {
             put(out,r.plasmaCharge);
             put(out,std::max(0,r.ionUntil-leveltime));
             put(out,std::max(0,r.ionCooldownUntil-leveltime));
         }
+        if(hasFeedRage)put(out,std::max(0,r.feedRageUntil-leveltime));
     }
     for(int i=0;i<4;++i)out[4+i]=(unsigned char)(count>>(i*8));
     put(out,(uint32_t)(out.size()+8));out.insert(out.end(),{'W','P','0','1'});
@@ -867,8 +884,8 @@ size_t P_WeakpointLoad(const unsigned char *data,size_t length) {
     P_WeakpointClear();if(length<16||std::memcmp(data+length-4,"WP01",4))return 0;
     size_t bytes=get(data+length-8);if(bytes<16||bytes>length)return 0;
     const auto *p=data+length-bytes;uint32_t count=get(p+4);
-    uint32_t version=get(p);size_t stride=version==1?60:version==2?84:version==3?136:version==4?160:version==5?196:version==6?220:version==7?236:version==8?244:256;
-    if((version!=1&&version!=2&&version!=3&&version!=4&&version!=5&&version!=6&&version!=7&&version!=8&&version!=9)||count>(bytes-16)/stride||bytes!=16+(size_t)count*stride)return bytes;
+    uint32_t version=get(p);size_t stride=version==1?60:version==2?84:version==3?136:version==4?160:version==5?196:version==6?220:version==7?236:version==8?244:version==9?256:260;
+    if(version<1||version>10||count>(bytes-16)/stride||bytes!=16+(size_t)count*stride)return bytes;
     auto list=actors();p+=8;
     for(uint32_t i=0;i<count;++i,p+=stride) {
         uint32_t id=get(p),kind=get(p+4);if(!id||id>list.size()||kind>static_cast<unsigned>(version>=9?WP_PLASMA_THERMAL:WP_SHOTGUN_SLUG))continue;
@@ -944,6 +961,10 @@ size_t P_WeakpointLoad(const unsigned char *data,size_t length) {
                 r.ionCooldownUntil=cooldown?leveltime+static_cast<int>(cooldown):0;
             }
         }
+        if(version>=10&&p_wp_feeding&&allowed(actor)) {
+            const auto remaining=get(p+256);
+            if(remaining&&remaining<=feedRageDuration)r.feedRageUntil=leveltime+static_cast<int>(remaining);
+        }
         if(version>=8&&actor->health<=0&&!actor->player&&P_HazardSupportedType(actor->type)) {
             const auto kind=get(p+236);
             if(kind==HAZARD_ACID||kind==HAZARD_LAVA) {
@@ -993,6 +1014,7 @@ void MP_StateCombat(MP_StateHash *h){
                           r.bleedUntil,r.bleedNext,r.frenzyUntil,r.bleedTier,r.bleedVoiceNext,r.attackCredit,r.bleedPlayer,
                           r.feedPhase,r.feedUntil,r.feedCooldown,r.feedSearch,r.feedAttemptUntil,(int)r.noEat,(int)r.blind,r.blindFire,r.eyeRageUntil,r.eyeSearch,(int)r.eyeMissile,r.burnUntil,r.burnKind,r.charred,r.dotUntil,r.dotNext,r.dotKind,r.dotDamage,r.dotPlayer,r.staggerUntil,r.staggerCooldown,r.baronUntil,r.siphonUntil,r.siphonNext,r.siphonCooldown,r.plasmaCharge,r.ionUntil,r.ionCooldownUntil})MP_StateField(h,(uint64_t)(int64_t)value);
             MP_StateField(h,r.shot);MP_StateField(h,r.bleedDischarge);
+            MP_StateField(h,r.feedRageUntil>leveltime?r.feedRageUntil:0);
             MP_StateActor(h,r.dotSource);MP_StateActor(h,r.bleedSource);MP_StateActor(h,r.frenzyTarget);MP_StateActor(h,r.feedTarget);MP_StateActor(h,r.feedPrevious);MP_StateActor(h,r.eyeTarget);MP_StateActor(h,r.feedDanger);MP_StateActor(h,r.retaliationTarget);MP_StateActor(h,r.retaliationVictim);
             for(float value:r.start)MP_StateFloat(h,value);for(float value:r.end)MP_StateFloat(h,value);
         }

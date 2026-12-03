@@ -80,6 +80,9 @@ static int ghCorpseFits(mobj_t *b){fixed_t oldHeight=b->height;int oldFlags=b->f
     ok=P_CheckPosition(b,b->x,b->y)&&(int64_t)tmceilingz-tmfloorz>=b->height&&b->z>=tmfloorz&&(int64_t)b->z+b->height<=tmceilingz;
     b->height=oldHeight;b->flags=oldFlags;return ok;
 }
+int P_AbyssalRaiseCorpseIfClear(mobj_t *actor) {
+    return P_AbyssalCanRaise(actor)&&ghCorpseFits(actor)&&P_AbyssalRaiseCorpse(actor);
+}
 static unsigned ghFindCorpses(mobj_t *a){unsigned count=0,visited=0;int ring,x,y;int bx=(int)(((int64_t)a->x-bmaporgx)>>MAPBLOCKSHIFT),by=(int)(((int64_t)a->y-bmaporgy)>>MAPBLOCKSHIFT);
     memset(gh.selected,0,sizeof gh.selected);
     for(ring=0;ring<=3&&visited<GH_VISITS&&count<3;++ring)for(y=by-ring;y<=by+ring&&visited<GH_VISITS&&count<3;++y)for(x=bx-ring;x<=bx+ring&&visited<GH_VISITS&&count<3;++x){mobj_t *b;if(x<0||y<0||x>=bmapwidth||y>=bmapheight||(abs(x-bx)!=ring&&abs(y-by)!=ring))continue;
@@ -117,7 +120,7 @@ static void ghBeginCast(unsigned kind){mobj_t *a=gh.actor;gh.cast=kind;gh.remain
 int P_AbyssalGhoulChase(mobj_t *a){if(!ghEnabled()||!ghId(a))return 0;if(ghHolding(a))return 1;gh.wantsCast=1;return 0;}
 static unsigned ghLiveSummons(void){unsigned i,n=0;for(i=0;i<GH_SUMMONS;++i)if(abLive(gh.summoned[i]))++n;return n;}
 static void ghFinishCast(void){mobj_t *a=gh.actor;unsigned i,n=0,kind=gh.cast;
-    if(kind==GH_CAST_RAISE){for(i=0;i<3&&gh.raiseCount<GH_RAISES;++i){mobj_t *b=gh.selected[i];if(ghRaiseCandidate(a,b)&&ghCorpseFits(b)&&P_AbyssalRaiseCorpse(b)){gh.raised[gh.raiseCount++]=b;++n;}}
+    if(kind==GH_CAST_RAISE){for(i=0;i<3&&gh.raiseCount<GH_RAISES;++i){mobj_t *b=gh.selected[i];if(ghRaiseCandidate(a,b)&&P_AbyssalRaiseCorpseIfClear(b)){gh.raised[gh.raiseCount++]=b;++n;}}
         if(n)++gh.rituals;gh.raiseCooldown=ghPolicy.raiseDelay;
     }else if(kind==GH_CAST_SUMMON){mobj_t *b=NULL;if(gh.summons<GH_SUMMONS&&ghLiveSummons()<2)b=ghSpawnAt(MT_BRUISER,gh.portalX,gh.portalY,gh.portalZ,a,NULL);
         if(b){gh.summoned[gh.summons++]=b;b->target=abLive(a->target)?a->target:NULL;b->angle=a->angle;if(b->target)P_SetMobjState(b,(statenum_t)b->info->seestate);S_StartSound(b,sfx_telept);}gh.summonCooldown=ghPolicy.summonDelay;

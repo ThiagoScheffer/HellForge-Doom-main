@@ -8,8 +8,8 @@
    liquids they ring. Through a broken window the wind blows it in, and the
    floor and wall under the window soak (wear.cpp draws them wet). The ground
    under the sky soaks and dries using shelter baked once (bakeWetness). The glass draws its drops itself (glass.frag), the ground its
-   wetness (wear.glsl), the ambience its sound. Render-only, with its own
-   random numbers. */
+   wetness (wear.glsl), the ambience its sound. Weather uses its own random
+   numbers. In Hell, local lightning can also resurrect a corpse. */
 #include "internal.h"
 #include "rain_rules.h"
 #include "../atmospheric_light.h"
@@ -20,10 +20,14 @@
 #include "../storm_atmosphere.h"
 #include "../episode_atmosphere.h"
 #include "../lightning_interactions.h"
+#include "../corpse_decomposition.h"
+#include "../wad_probe.h"
 #include "../../../volume.h"
 extern "C" {
 #include "../audio/sound_options.h"
 #include "../../linuxdoom-1.10/p_solid.h"
+#include "../../linuxdoom-1.10/p_local.h"
+#include "../../linuxdoom-1.10/m_arcade.h"
 }
 
 namespace doom3d {
@@ -60,10 +64,10 @@ doom_cycle::Front livingFront;
 doom_abyssal::RainTimeline abyssalRainTimeline;
 bool livingFrontActive=false;
 // Only coordinates survive an event: never retain a mobj_t* across tics.
-struct TreeStrike {
+struct LocalStrike {
     float x=0,y=0,ground=0,crownZ=0,skyZ=0,crownOffset=0;
     int born=-1,sector=-1,type=-1,sprite=-1,spriteLump=-1,impactTic=-1;
-    bool impactProcessed=false;
+    bool impactProcessed=false,corpse=false;
     std::uint32_t seed=0;
 };
 struct BurningTree {
@@ -83,7 +87,7 @@ struct TreeStrikeHistory {
     int sector=-1,type=-1,sprite=-1;
     unsigned hits=0,order=0;
 };
-TreeStrike treeStrike;
+LocalStrike localStrike;
 std::array<BurningTree,doom_strike::maxBurningTrees> treeFires{};
 std::array<CharredTree,doom_strike::maxCharredTrees> charredTrees{};
 int charredCount=0;
@@ -207,7 +211,7 @@ void newLevel() {
     weatherLevelSerial=r_levelserial;weatherTic=-1;
     weatherSeed=levelWeatherSeed();
     doom_storm::reset(stormState);
-    treeStrike=TreeStrike{};
+    localStrike=LocalStrike{};
     treeFires={};charredTrees={};charredCount=0;
     treeHistory={};historyCount=0;strikeOrder=0;
     treeCloseThunder={};
@@ -260,7 +264,7 @@ const TreeStrikeHistory *treeHistoryFor(int sector,int type,int sprite,float x,f
     }
     return nullptr;
 }
-void rememberTreeStrike(const TreeStrike &target) {
+void rememberTreeStrike(const LocalStrike &target) {
     int index=-1;
     for(int n=0;n<historyCount;++n) {
         const TreeStrikeHistory &entry=treeHistory[n];
@@ -287,8 +291,64 @@ void rememberTreeStrike(const TreeStrike &target) {
 }
 // A rare fork can connect to a nearby, sky-exposed stock dead tree.
 // Candidate selection runs only when the approved storm scheduler flashes.
+bool corpseStrikeEnabled() {
+    return settings.infernoCorpseStrikes&&Game_WadKind()==DOOM_WAD_DOOM&&
+        !netgame&&!demoplayback&&!demorecording&&!arcade_active;
+}
+
+bool eligibleLightningCorpse(mobj_t *thing) {
+    if(!P_AbyssalCanRaise(thing)||P_HazardLavaCorpse(thing)||P_CombatCharred(thing)||
+       corpseReaction(thing)||corpseDecayStage(thing)>=doom_decay::putridStage||
+       thing->z!=thing->floorz||ragdollDeathPending(thing))return false;
+    CorpseRestLocation rest;
+    const auto state=ragdollRestLocation(thing,rest);
+    return state==CorpseRestState::NoRagdoll||(state==CorpseRestState::Resting&&thing->subsector&&
+        rest.sector==thing->subsector->sector-sectors&&std::abs(rest.floor-units(thing->z))<=4.f&&
+        std::hypot(rest.x-units(thing->x),rest.y-units(thing->y))<=12.f);
+}
+
+bool chooseCorpseStrike(std::uint32_t seed) {
+    mobj_t *viewer=players[consoleplayer].mo;
+    if(!viewer||viewer->health<=0||seed%5u!=0)return false;
+    float nearest=doom_strike::maxTargetDistance;
+    for(int s=0;s<numsectors;++s) {
+        auto *sector=&sectors[s];
+        if(sector->ceilingpic!=skyflatnum)continue;
+        for(mobj_t *thing=sector->thinglist;thing;thing=thing->snext) {
+            if(!eligibleLightningCorpse(thing))continue;
+            const float x=units(thing->x),y=units(thing->y),z=units(thing->z);
+            const float distance=std::hypot(x-units(viewer->x),y-units(viewer->y));
+            if(distance<24.f||distance>=nearest||!P_CheckSight(viewer,thing))continue;
+            nearest=distance;
+            localStrike={};
+            localStrike.x=x;localStrike.y=y;localStrike.ground=z;
+            localStrike.crownZ=z+std::clamp(units(thing->height)*.6f,3.f,12.f);
+            localStrike.skyZ=std::max(ceilZ(sector)-1.5f,localStrike.crownZ+96.f);
+            localStrike.born=leveltime;localStrike.sector=s;
+            localStrike.type=thing->type;localStrike.sprite=thing->sprite;
+            localStrike.seed=seed;localStrike.corpse=true;
+            localStrike.impactTic=leveltime+doom_strike::crownContactAge;
+        }
+    }
+    return localStrike.corpse;
+}
+
+bool strikeCorpseContact() {
+    if(localStrike.sector<0||localStrike.sector>=numsectors)return false;
+    auto *sector=&sectors[localStrike.sector];
+    if(sector->ceilingpic!=skyflatnum)return false;
+    for(mobj_t *thing=sector->thinglist;thing;thing=thing->snext) {
+        if(thing->type!=localStrike.type||thing->sprite!=localStrike.sprite||
+           units(thing->x)!=localStrike.x||units(thing->y)!=localStrike.y||
+           units(thing->z)!=localStrike.ground||!eligibleLightningCorpse(thing))continue;
+        P_AbyssalRaiseCorpseIfClear(thing);
+        return true;
+    }
+    return false;
+}
+
 void chooseTreeStrike(std::uint32_t eventSeed) {
-    treeStrike=TreeStrike{};
+    localStrike=LocalStrike{};
     if(!doom_strike::selectEvent(eventSeed)||gamestate!=GS_LEVEL||
        !players[displayplayer].mo)return;
     const mobj_t *viewer=players[displayplayer].mo;
@@ -328,45 +388,45 @@ void chooseTreeStrike(std::uint32_t eventSeed) {
             float offset,crown;
             if(!treeCrownArtwork(*thing,lump,offset,crown)||crown<=base+1.f)continue;
             bestHits=hits;bestOrder=order;bestTie=tie;
-            treeStrike.x=x;treeStrike.y=y;treeStrike.ground=base;
-            treeStrike.crownZ=crown;treeStrike.crownOffset=offset;
-            treeStrike.skyZ=std::max(ceil-1.5f,crown+96.f);
-            treeStrike.spriteLump=lump;
-            treeStrike.impactTic=leveltime+doom_strike::crownContactAge;
-            treeStrike.seed=h;treeStrike.born=leveltime;
-            treeStrike.sector=s;treeStrike.type=thing->type;treeStrike.sprite=thing->sprite;
+            localStrike.x=x;localStrike.y=y;localStrike.ground=base;
+            localStrike.crownZ=crown;localStrike.crownOffset=offset;
+            localStrike.skyZ=std::max(ceil-1.5f,crown+96.f);
+            localStrike.spriteLump=lump;
+            localStrike.impactTic=leveltime+doom_strike::crownContactAge;
+            localStrike.seed=h;localStrike.born=leveltime;
+            localStrike.sector=s;localStrike.type=thing->type;localStrike.sprite=thing->sprite;
         }
     }
-    if(treeStrike.born>=0)rememberTreeStrike(treeStrike);
+    if(localStrike.born>=0)rememberTreeStrike(localStrike);
 }
 
 // Store coordinates only, not actor pointers. A cosmetic fire lasts at most
 // 24 seconds and never edits actor health, collision, sprites, or the WAD.
 void tryIgniteTree() {
-    if(treeStrike.born<0||!doom_strike::ignite(treeStrike.seed))return;
+    if(localStrike.born<0||!doom_strike::ignite(localStrike.seed))return;
     int burning=0;
     for(const BurningTree &fire:treeFires) {
         // Includes a just-expired fire awaiting this tic's cleanup pass.
         if(fire.born<0)continue;
         ++burning;
-        if(doom_strike::sameTree(treeStrike.sector,treeStrike.type,treeStrike.sprite,
-               treeStrike.x,treeStrike.y,fire.sector,fire.type,fire.sprite,fire.x,fire.y))return;
+        if(doom_strike::sameTree(localStrike.sector,localStrike.type,localStrike.sprite,
+               localStrike.x,localStrike.y,fire.sector,fire.type,fire.sprite,fire.x,fire.y))return;
     }
     // Every new ignition reserves room for a permanent cosmetic charred entry.
     // Never start fires we cannot later mark as burned-out and ineligible.
     if(charredCount+burning>=doom_strike::maxCharredTrees||
-       treeAlreadyBurned(treeStrike.sector,treeStrike.type,treeStrike.sprite,
-           treeStrike.x,treeStrike.y))return;
+       treeAlreadyBurned(localStrike.sector,localStrike.type,localStrike.sprite,
+           localStrike.x,localStrike.y))return;
     for(BurningTree &fire:treeFires) {
         if(doom_strike::fireActive(fire.born,leveltime))continue;
-        fire.x=treeStrike.x;fire.y=treeStrike.y;fire.ground=treeStrike.ground;
-        const bool small=treeStrike.type==MT_MISC40;
-        fire.height=small?std::clamp((treeStrike.crownZ-treeStrike.ground)*.48f,22.f,46.f):
-            std::clamp((treeStrike.crownZ-treeStrike.ground)*.45f,36.f,76.f);
-        fire.crownZ=treeStrike.crownZ;
-        fire.sector=treeStrike.sector;fire.born=leveltime;
-        fire.type=treeStrike.type;fire.sprite=treeStrike.sprite;
-        fire.seed=doom_strike::hash(treeStrike.seed^0x7589de31u);
+        fire.x=localStrike.x;fire.y=localStrike.y;fire.ground=localStrike.ground;
+        const bool small=localStrike.type==MT_MISC40;
+        fire.height=small?std::clamp((localStrike.crownZ-localStrike.ground)*.48f,22.f,46.f):
+            std::clamp((localStrike.crownZ-localStrike.ground)*.45f,36.f,76.f);
+        fire.crownZ=localStrike.crownZ;
+        fire.sector=localStrike.sector;fire.born=leveltime;
+        fire.type=localStrike.type;fire.sprite=localStrike.sprite;
+        fire.seed=doom_strike::hash(localStrike.seed^0x7589de31u);
         break;
     }
 }
@@ -387,19 +447,19 @@ bool fireHasTree(const BurningTree &fire) {
     return false;
 }
 bool validateTreeContact() {
-    if(treeStrike.sector<0||treeStrike.sector>=numsectors)return false;
-    const auto *sector=&sectors[treeStrike.sector];
+    if(localStrike.sector<0||localStrike.sector>=numsectors)return false;
+    const auto *sector=&sectors[localStrike.sector];
     if(sector->ceilingpic!=skyflatnum)return false;
     for(const auto *thing=sector->thinglist;thing;thing=thing->snext) {
-        if(!doom_strike::sameTree(treeStrike.sector,thing->type,thing->sprite,
-            units(thing->x),units(thing->y),treeStrike.sector,treeStrike.type,treeStrike.sprite,
-            treeStrike.x,treeStrike.y)||treeAlreadyBurned(treeStrike.sector,thing->type,thing->sprite,
+        if(!doom_strike::sameTree(localStrike.sector,thing->type,thing->sprite,
+            units(thing->x),units(thing->y),localStrike.sector,localStrike.type,localStrike.sprite,
+            localStrike.x,localStrike.y)||treeAlreadyBurned(localStrike.sector,thing->type,thing->sprite,
                 units(thing->x),units(thing->y)))continue;
         int lump;float offset,z;
-        if(!treeCrownArtwork(*thing,lump,offset,z)||lump!=treeStrike.spriteLump)continue;
-        treeStrike.crownZ=z;treeStrike.crownOffset=offset;
-        treeStrike.ground=units(thing->z);
-        return z>treeStrike.ground+1.f;
+        if(!treeCrownArtwork(*thing,lump,offset,z)||lump!=localStrike.spriteLump)continue;
+        localStrike.crownZ=z;localStrike.crownOffset=offset;
+        localStrike.ground=units(thing->z);
+        return z>localStrike.ground+1.f;
     }
     return false;
 }
@@ -569,7 +629,7 @@ void watchWeather() {
     if(leveltime==weatherTic) return;
     const bool consecutive=leveltime==weatherTic+1;
     if(leveltime<weatherTic) {
-        treeStrike={};treeFires={};treeCloseThunder={};
+        localStrike={};treeFires={};treeCloseThunder={};
         resetStormSites();windMotion={};
         storm_audio::muteQueued();
     }
@@ -726,24 +786,29 @@ void watchWeather() {
     }
     stormStrikeKind=storm.strikeKind;stormStrikeEvent=storm.strikeEvent;
     stormBoltLayerNow=int(doom_storm::boltLayer(storm.strikeKind));
-    if(storm.strikeEvent==0){treeStrike={};treeCloseThunder={};}
-    const bool treeMode=(episodeLightningProfileNow==int(doom_episode::Profile::Inferno)||
+    if(storm.strikeEvent==0){localStrike={};treeCloseThunder={};}
+    const bool localMode=(episodeLightningProfileNow==int(doom_episode::Profile::Inferno)||
         episodeLightningProfileNow==int(doom_episode::Profile::BloodHell))&&
-        settings.infernoTreeStrikes&&settings.episodeLightning&&settings.stormBolts&&
+        settings.episodeLightning&&settings.stormBolts&&
         settings.stormMode>0&&settings.accelerated;
-    if(!active||!settings.stormMode) {
-        treeStrike={};treeFires={};treeCloseThunder={};
-    } else if(!treeMode) {
-        treeStrike={};treeFires={};
+    const bool treeMode=active&&localMode&&settings.infernoTreeStrikes;
+    const bool corpseMode=active&&localMode&&corpseStrikeEnabled();
+    if(!treeMode)treeFires={};
+    if(!treeMode&&!corpseMode) {
+        localStrike={};treeCloseThunder={};
     } else {
-        if(storm.flash>0.f&&stormState.flashTic==leveltime)
-            chooseTreeStrike(doom_strike::hash(weatherSeed^
-                std::uint32_t(storm.strikeEvent)*0x4b7d1365u));
-        if(treeStrike.born>=0&&!treeStrike.impactProcessed&&leveltime>=treeStrike.impactTic) {
-            if(!validateTreeContact())treeStrike={};
+        if(localStrike.corpse?!corpseMode:!treeMode)localStrike={};
+        if(storm.flash>0.f&&stormState.flashTic==leveltime) {
+            const auto seed=doom_strike::hash(weatherSeed^std::uint32_t(storm.strikeEvent)*0x4b7d1365u);
+            localStrike={};
+            if(!(corpseMode&&chooseCorpseStrike(doom_strike::hash(seed^0x4d5fce5bu)))&&treeMode)
+                chooseTreeStrike(seed);
+        }
+        if(localStrike.born>=0&&!localStrike.impactProcessed&&leveltime>=localStrike.impactTic) {
+            if(!(localStrike.corpse?strikeCorpseContact():validateTreeContact()))localStrike={};
             else {
-                treeStrike.impactProcessed=true;
-                tryIgniteTree();
+                localStrike.impactProcessed=true;
+                if(!localStrike.corpse)tryIgniteTree();
                 doom_strike::scheduleClose(treeCloseThunder,leveltime,TICRATE);
                 // A skipped render interval can deliver the ordinary event
                 // in this call. Otherwise replace only its queued recording.
@@ -761,7 +826,7 @@ void watchWeather() {
     }
     if(!active||settings.stormMode<=0)storm_audio::muteQueued();
     else {
-        // Never double-play close + ordinary thunder for one tree impact.
+        // Never double-play close and ordinary thunder for one local impact.
         if(storm.thunder!=doom_storm::Kind::None&&
            doom_strike::useOrdinaryThunder(treeCloseThunder))
             storm_audio::play(storm.thunder,settings.stormVolume/100.f,snd_SfxVolume);
@@ -863,11 +928,12 @@ void collectStormLights(const Uniforms &camera) {
     const auto color=stormColor();
     const auto oldKind=lightKind;
     lightKind=I_RENDER3D_LIGHT_DECORATION;
-    if(treeStrike.impactProcessed&&settings.infernoTreeStrikes&&settings.episodeLightning&&settings.stormBolts) {
-        const auto visual=doom_strike::strikeVisual(leveltime-treeStrike.born);
+    if(localStrike.impactProcessed&&(localStrike.corpse?corpseStrikeEnabled():settings.infernoTreeStrikes)&&
+       settings.episodeLightning&&settings.stormBolts) {
+        const auto visual=doom_strike::strikeVisual(leveltime-localStrike.born);
         const float strength=std::min(visual.impact*.70f,settings.stormStrongFlashes?.70f:.19f);
-        if(strength>0.f&&treeStrike.crownZ<ceilZ(&sectors[treeStrike.sector]))
-            appendLight(treeStrike.x,treeStrike.y,treeStrike.crownZ,180.f,strength,color,nullptr,.75f);
+        if(strength>0.f&&localStrike.crownZ<ceilZ(&sectors[localStrike.sector]))
+            appendLight(localStrike.x,localStrike.y,localStrike.crownZ,180.f,strength,color,nullptr,.75f);
     }
     if(camera.weather[3]>0.f&&stormStrikeEvent&&stormStrikeKind==doom_storm::Kind::Close) {
         if(stormOpeningEvent!=stormStrikeEvent)chooseStormOpenings(camera);
@@ -2358,33 +2424,35 @@ void treeBoltSegment(const Uniforms &camera,lab::Vec a,lab::Vec b,float radius,
 }
 
 void extendTreeStrikeSky(std::vector<float> &skyTop) {
-    const int owner=treeStrike.sector;
+    const int owner=localStrike.sector;
     if(weatherLevelSerial!=r_levelserial||!settings.stormMode||
-       !settings.infernoTreeStrikes||!settings.episodeLightning||!settings.stormBolts||
+       !(localStrike.corpse?corpseStrikeEnabled():settings.infernoTreeStrikes)||
+       !settings.episodeLightning||!settings.stormBolts||
        owner<0||owner>=numsectors||sectors[owner].ceilingpic!=skyflatnum||
-       !doom_strike::strikeVisual(leveltime-treeStrike.born).main)return;
+       !doom_strike::strikeVisual(leveltime-localStrike.born).main)return;
     // The renderer already raises sky-only planes above tall decorations.
     // Extend this one column if the ordinary plane would cut off the descent.
     float &top=skyTop[owner];
-    top=std::max(top,std::min(top+64.f,treeStrike.crownZ+58.f));
+    top=std::max(top,std::min(top+64.f,localStrike.crownZ+58.f));
 }
 
 void buildInfernoTreeStrikes(const Uniforms &camera,const std::vector<float> &skyTop) {
     if((episodeLightningProfileNow!=int(doom_episode::Profile::Inferno)&&
         episodeLightningProfileNow!=int(doom_episode::Profile::BloodHell))||
-       !settings.infernoTreeStrikes||!settings.episodeLightning||!settings.stormBolts||
+       !(settings.infernoTreeStrikes||corpseStrikeEnabled())||!settings.episodeLightning||!settings.stormBolts||
        !settings.stormMode||camera.effects[2]!=0||levelSerial!=r_levelserial||
        weatherLevelSerial!=r_levelserial)return;
-    if(treeStrike.born>=0&&std::hypot(camera.eye[0]-treeStrike.x,camera.eye[1]-treeStrike.y)
+    if(localStrike.born>=0&&(localStrike.corpse?corpseStrikeEnabled():settings.infernoTreeStrikes)&&
+       std::hypot(camera.eye[0]-localStrike.x,camera.eye[1]-localStrike.y)
         <=doom_strike::maxTargetDistance+100.f) {
-        const int age=leveltime-treeStrike.born;
+        const int age=leveltime-localStrike.born;
         const auto visual=doom_strike::strikeVisual(age);
-        const int contactAge=leveltime-treeStrike.impactTic;
-        const float fade=treeStrike.impactProcessed?doom_strike::impactFade(contactAge):0.f;
-        const float crown=treeStrike.crownZ,ground=treeStrike.ground;
-        const int owner=treeStrike.sector;
-        const float origin=std::min(treeStrike.skyZ,skyTop[owner]-.55f);
-        const auto seed=treeStrike.seed;
+        const int contactAge=leveltime-localStrike.impactTic;
+        const float fade=localStrike.impactProcessed?doom_strike::impactFade(contactAge):0.f;
+        const float crown=localStrike.crownZ,ground=localStrike.ground;
+        const int owner=localStrike.sector;
+        const float origin=std::min(localStrike.skyZ,skyTop[owner]-.55f);
+        const auto seed=localStrike.seed;
         const bool blood=episodeLightningProfileNow==int(doom_episode::Profile::BloodHell);
         const std::array<float,3> outer=blood?std::array<float,3>{.96f,.065f,.22f}:
                                               std::array<float,3>{.96f,.20f,.07f};
@@ -2393,8 +2461,8 @@ void buildInfernoTreeStrikes(const Uniforms &camera,const std::vector<float> &sk
         const float flashLimit=settings.stormStrongFlashes?1.f:.24f;
         // Match the sprite's horizontal basis only at contact. A small offset
         // toward the view avoids fighting the sprite for the same depth.
-        const float contactX=treeStrike.x+camera.right[0]*treeStrike.crownOffset-camera.forward[0]*.30f;
-        const float contactY=treeStrike.y+camera.right[1]*treeStrike.crownOffset-camera.forward[1]*.30f;
+        const float contactX=localStrike.x+camera.right[0]*localStrike.crownOffset-camera.forward[0]*.30f;
+        const float contactY=localStrike.y+camera.right[1]*localStrike.crownOffset-camera.forward[1]*.30f;
         constexpr int trunkSegments=8,skySegments=doom_strike::boltSegments-trunkSegments;
         if(visual.main>0.f&&origin>crown+.25f) {
             const float height=origin-crown;
@@ -2403,10 +2471,10 @@ void buildInfernoTreeStrikes(const Uniforms &camera,const std::vector<float> &sk
                 const float u=float(n)/skySegments;
                 float dx=doom_strike::lateral(n,skySegments,seed)*zigScale;
                 float dy=doom_strike::lateral(n,skySegments,seed^0xb941d15fu)*zigScale;
-                if(n>0&&n<skySegments&&preciseWeatherSector(treeStrike.x+dx,treeStrike.y+dy)!=&sectors[owner])
+                if(n>0&&n<skySegments&&preciseWeatherSector(localStrike.x+dx,localStrike.y+dy)!=&sectors[owner])
                     dx=dy=0.f;
                 if(n==skySegments)return lab::Vec{contactX,contactY,crown};
-                return lab::Vec{treeStrike.x+dx,treeStrike.y+dy,origin-height*u};
+                return lab::Vec{localStrike.x+dx,localStrike.y+dy,origin-height*u};
             };
             const float light=std::min(visual.main,flashLimit);
             const float reach=visual.descent*skySegments;
@@ -2434,15 +2502,15 @@ void buildInfernoTreeStrikes(const Uniforms &camera,const std::vector<float> &sk
                 }
             }
         }
-        if(treeStrike.impactProcessed&&visual.trunk>0.f) {
+        if(!localStrike.corpse&&localStrike.impactProcessed&&visual.trunk>0.f) {
             lab::Vec a={contactX,contactY,crown};
             const float reach=visual.trunkProgress*trunkSegments;
             for(int i=0;i<trunkSegments&&float(i)<reach;++i) {
                 const float u=float(i+1)/trunkSegments;
                 const float dx=doom_strike::lateral(i+1,trunkSegments,seed^0xfa21u)*.38f;
                 const lab::Vec b={
-                    stormInterpolate(contactX,treeStrike.x-camera.forward[0]*.55f,u)+camera.right[0]*dx,
-                    stormInterpolate(contactY,treeStrike.y-camera.forward[1]*.55f,u)+camera.right[1]*dx,
+                    stormInterpolate(contactX,localStrike.x-camera.forward[0]*.55f,u)+camera.right[0]*dx,
+                    stormInterpolate(contactY,localStrike.y-camera.forward[1]*.55f,u)+camera.right[1]*dx,
                     stormInterpolate(crown,ground+2.f,u)};
                 const float t=std::min(1.f,reach-i);
                 const lab::Vec tip={stormInterpolate(a.x,b.x,t),stormInterpolate(a.y,b.y,t),stormInterpolate(a.z,b.z,t)};
@@ -2472,6 +2540,7 @@ void buildInfernoTreeStrikes(const Uniforms &camera,const std::vector<float> &sk
     }
     // Up to four independent fires. Billboards never affect actor health,
     // map geometry or sound; each fire expires after 24 simulation seconds.
+    if(!settings.infernoTreeStrikes)return;
     for(const BurningTree &fire:treeFires) {
         if(!doom_strike::fireActive(fire.born,leveltime))continue;
         if(std::hypot(camera.eye[0]-fire.x,camera.eye[1]-fire.y)>
@@ -2668,7 +2737,7 @@ void weatherShutdown() {
     citySmokeNow=bloodHellMistNow=0;
     episodeAtmosphereNow=0;
     episodeLightningProfileNow=0;
-    doom_storm::reset(stormState);treeStrike=TreeStrike{};treeFires={};
+    doom_storm::reset(stormState);localStrike=LocalStrike{};treeFires={};
     charredTrees={};charredCount=0;treeHistory={};historyCount=0;strikeOrder=0;
     treeCloseThunder={};
     storm_audio::stop();

@@ -49,6 +49,7 @@ int P_AbyssalMaxHealth(const struct mobj_s *actor);
 int P_AbyssalGhoulChase(struct mobj_s *actor);
 int P_AbyssalCanRaise(const struct mobj_s *actor);
 int P_AbyssalRaiseCorpse(struct mobj_s *actor);
+int P_AbyssalRaiseCorpseIfClear(struct mobj_s *actor);
 int P_AbyssalVisualProfile(const struct mobj_s *actor);
 void P_AbyssalGhoulFire(struct mobj_s *actor,struct mobj_s *fire);
 typedef void (*abyssal_pitch_visit_t)(int32_t x,int32_t y,int32_t z,int age,unsigned angle,void *data);

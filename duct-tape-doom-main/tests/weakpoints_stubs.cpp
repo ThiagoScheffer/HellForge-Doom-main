@@ -36,6 +36,7 @@ boolean P_CheckSight(mobj_t*,mobj_t *other){return wp_test_sight&&other!=wp_test
 mobj_t *wp_test_last_source=nullptr;
 int wp_test_rng_value=127,wp_test_rng_calls=0,wp_test_damage_calls=0;
 int P_Random(void){++wp_test_rng_calls;return wp_test_rng_value;}
+void S_StartSound(void*,int){}
 void P_DamageMobj(mobj_t *target,mobj_t* inflictor,mobj_t *source,int damage){
     wp_test_last_source=source;++wp_test_damage_calls;int before=target->health;
     int kind=P_CombatDamageKind(inflictor,source),burn=P_CombatVisualKind(target);

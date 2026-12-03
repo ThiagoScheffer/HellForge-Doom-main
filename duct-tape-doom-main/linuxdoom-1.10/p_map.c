@@ -1,4 +1,5 @@
 #include "p_abyssal.h"
+#include "p_dropitems.h"
 #include <limits.h>
 #include "../platform/monster_profile.h"
 #include "p_swarm.h"

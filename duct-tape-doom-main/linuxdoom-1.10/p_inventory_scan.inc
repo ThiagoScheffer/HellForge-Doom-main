@@ -26,6 +26,10 @@ static boolean eqScanTraverse(intercept_t *in) {
         eqScan.sector=next;return true;
     }else{
         mobj_t *mo=in->d.thing;
+        if(P_DropItemsScannerEnabled()&&mo!=eqScan.viewer&&(mo->flags&MF_SPECIAL)&&z>=mo->z&&(int64_t)z<=(int64_t)mo->z+mo->height){
+            int origin=P_DropItemsOrigin(mo);
+            if(origin){eqScan.result.type=mo->type;eqScan.result.rewardOrigin=origin;return false;}
+        }
         if(mo==eqScan.viewer||!(mo->flags&(MF_SOLID|MF_SHOOTABLE))||z<mo->z||(int64_t)z>(int64_t)mo->z+mo->height)return true;
         if(!mo->player&&mo->health>0&&((mo->flags&MF_COUNTKILL)||mo->type==MT_SKULL||P_AbyssalId(mo))&&!(mo->flags&MF_SHADOW)&&mo->info){
             eqScan.result.type=mo->type;eqScan.result.health=mo->health;eqScan.result.maxHealth=mo->info->spawnhealth;
@@ -58,5 +62,5 @@ int P_InventoryScan(const player_t *p,float yaw,float pitch,equipment_target_t *
         if(f<1.f)eqScan.limit=(fixed_t)(f*FRACUNIT);
     }
     P_PathTraverse(x,y,x2,y2,PT_ADDLINES|PT_ADDTHINGS,eqScanTraverse);
-    *out=eqScan.result;memset(&eqScan,0,sizeof(eqScan));return out->health>0;
+    *out=eqScan.result;memset(&eqScan,0,sizeof(eqScan));return out->health>0||out->rewardOrigin!=0;
 }

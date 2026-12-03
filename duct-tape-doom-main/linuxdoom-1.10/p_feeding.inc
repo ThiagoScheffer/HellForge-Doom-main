@@ -42,8 +42,14 @@ void feedHeal(mobj_t *actor,int amount) {
     int ceiling=(int)((int64_t)actor->info->spawnhealth*p_wp_balance.feedStop/100);
     int before=actor->health;
     actor->health=std::min(actor->info->spawnhealth,std::max(actor->health,(int)std::min<int64_t>(ceiling,(int64_t)actor->health+amount)));
-    if(actor->health>before)runtime[actor].feedAttemptUntil=leveltime+p_wp_balance.feedWindow;
-    if(actor->type==MT_VILE&&actor->health>before&&P_CombatVisual)P_CombatVisual(actor,3);
+    if(actor->health<=before)return;
+    auto &r=runtime[actor];
+    r.feedAttemptUntil=leveltime+p_wp_balance.feedWindow;
+    if(p_wp_feeding&&r.feedRageUntil<=leveltime&&roll(35)) {
+        r.feedRageUntil=leveltime+feedRageDuration;
+        if(actor->info->seesound)S_StartSound(actor,actor->info->seesound);
+    }
+    if(actor->type==MT_VILE&&P_CombatVisual)P_CombatVisual(actor,3);
 }
 mobj_t *findFood(mobj_t *actor) {
     MP_AUTO(MP_FEED);
@@ -95,7 +101,7 @@ void P_WeakpointStopFeeding(mobj_t *actor) {
 }
 void P_WeakpointConfigureFeeding(int enabled) {
     if(p_wp_feeding==enabled)return;p_wp_feeding=enabled;
-    if(!enabled)for(auto &entry:runtime){if(P_WeakpointBlind(entry.first))continue;P_WeakpointStopFeeding(entry.first);entry.second.feedCooldown=entry.second.feedSearch=0;}
+    if(!enabled)for(auto &entry:runtime){entry.second.feedRageUntil=0;if(P_WeakpointBlind(entry.first))continue;P_WeakpointStopFeeding(entry.first);entry.second.feedCooldown=entry.second.feedSearch=0;}
 }
 void P_WeakpointFeedingHurtFrom(mobj_t* actor,mobj_t* source){
     if((!p_wp_feeding&&!P_WeakpointBlind(actor))||!predator(actor)||!allowed(actor))return;

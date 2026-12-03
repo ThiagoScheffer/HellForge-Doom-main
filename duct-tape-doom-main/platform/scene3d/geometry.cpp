@@ -1151,6 +1151,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             mode |= MODE_SOFT | sectorMode(&sectors[i]);
         else if (!self && thing->health>0 && ((thing->flags&MF_COUNTKILL)||thing->type==MT_SKULL) && !(thing->flags&MF_SHADOW))
             mode |= MODE_SPECTRAL_MONSTER;
+        if(!soft&&settings.emissive&&monsterHandFire(*thing,death.sprite,death.frame))
+            mode|=MODE_MONSTER_HAND_FIRE;
         const bool abyssalSprite=!soft&&(abyssalProfile==1||ghoulArt||bloodyArt||indexedArt);
         if(abyssalSprite) {
             if(indexedArt){mode|=MODE_ABYSSAL_INDEXED|(unsigned(abyssalProfile-5)<<MODE_ABYSSAL_PROFILE_SHIFT);mode&=~MODE_GLOWING_EYES;}
@@ -1498,6 +1500,31 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             }
             if(art&&collar)
                 queueDecorationCritter(*thing,*art,baseImage,x,y,top,rx,ry,roll,pivotDown,flipped(seen));
+            if(collar&&settings.decorationAmbience&&camera.effects[2]==0&&
+               thing->type==MT_MISC48&&death.sprite==SPR_ELEC&&frame==0&&
+               image.width==38&&image.height==128&&image.pixels.size()==38u*128u*2u) {
+                const uint32_t seed=hash32(uint32_t(thing->x)^hash32(uint32_t(thing->y)));
+                const unsigned tick=unsigned(leveltime)+seed%72u;
+                const unsigned age=tick%72u;
+                if(age<5u) {
+                    // Short runs of pale cable pixels on the stock ELECA0 patch.
+                    static constexpr int cables[][3][2]={
+                        {{14,27},{14,28},{14,29}},{{24,38},{23,39},{23,40}},
+                        {{21,56},{21,57},{21,58}},{{15,83},{14,84},{15,85}}
+                    };
+                    const auto &cable=cables[hash32(seed^tick/72u)%4u];
+                    for(const auto &point:cable) {
+                        const auto texel=2u*(38u*point[1]+point[0]);
+                        if(!image.pixels[texel+1]||image.pixels[texel]<80||image.pixels[texel]>92)continue;
+                        const float pixel=point[0]+.5f;
+                        const float across=left+(flipImage?image.width-pixel:pixel);
+                        const float height=top-(point[1]+.5f)*(top-bottom)/image.height;
+                        drawHellfireGlow(camera,{x+rx*across-camera.forward[0]*.45f,
+                            y+ry*across-camera.forward[1]*.45f,height-camera.forward[2]*.45f},
+                            .65f,.8f,0.f,{.53f,.79f,1.f},.80f*(1.f-(age+fraction)/5.f),true,false);
+                    }
+                }
+            }
             if (!putrid && demonImmersionEnabled && collar && !self && !reaction &&
                 !death.fall.active && !death.fall.rig && !posed && !wounded && roll == 0.f)
                 drawDemonImmersion(*thing, lump, sourceImage, image, &sectors[i], camera, fraction,

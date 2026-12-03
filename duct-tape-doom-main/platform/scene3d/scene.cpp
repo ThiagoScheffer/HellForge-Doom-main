@@ -578,6 +578,11 @@ static int flashlightIlluminates(const mobj_t *monster) {
 
 void applySettings() {
     resetWeaponKick();resetKineticImpacts();
+    P_DropItemsScanner(settings.dropItemsScanner);
+    P_DropItemsConfigure(settings.abyssalCreatures&&settings.dropItems&&Game_WadKind()==DOOM_WAD_DOOM,
+        int(std::lround(settings.dropCommon)),int(std::lround(settings.dropRare)),int(std::lround(settings.dropUnique)),int(std::lround(settings.dropLegendary)),
+        int(std::lround(settings.dropBullets)),int(std::lround(settings.dropShells)),int(std::lround(settings.dropRockets)),int(std::lround(settings.dropCells)),
+        int(std::lround(settings.dropBerserk)),int(std::lround(settings.dropMega)),settings.dropItemsInfighting);
     P_AbyssalConfigure(settings.abyssalCreatures&&Game_WadKind()==DOOM_WAD_DOOM,
         settings.abyssalDarkSoul?int(std::lround(settings.abyssalSpawnChance)):0,settings.abyssalActiveLimit,
         (settings.abyssalPredation?ABYSSAL_PREDATION:0)|(settings.abyssalFire?ABYSSAL_CONTACT_FIRE:0)|
@@ -1856,6 +1861,18 @@ static void equipmentHud(unsigned *out) {
     if(lastTic!=gametic||lastLevel!=r_levelserial||lastYaw!=yaw||lastPitch!=look||lastX!=p.mo->x||lastY!=p.mo->y||lastZ!=p.viewz){
         lastTic=gametic;lastLevel=r_levelserial;lastYaw=yaw;lastPitch=look;lastX=p.mo->x;lastY=p.mo->y;lastZ=p.viewz;
         P_InventoryScan(&p,yaw,look,&target);
+    }
+    if(target.rewardOrigin){
+        const auto *origin=P_AbyssalDefinition(target.rewardOrigin);
+        if(settings.dropItemsScanner&&origin){
+            const char *rarities[]={"COMMON","RARE","UNIQUE","LEGENDARY"};
+            const unsigned colors[]={0xffc2c9c7u,0xffc8a5edu,0xffe2b37du,0xffe68089u};
+            const int tier=std::clamp(origin->rarity,0,3);
+            std::snprintf(text,sizeof(text),"%s %s",rarities[tier],P_DropItemsName(target.type));
+            const bool right=settings.equipmentScannerPosition==1;
+            panel(text,right?SCREENWIDTH-68:SCREENWIDTH/2,right?std::max(viewwindowy+10,bottom-43):std::min(bottom-12,viewwindowy+29),1.f,colors[tier]);
+            if(!right){std::snprintf(text,sizeof(text),"FROM %s",origin->name);panel(text,SCREENWIDTH/2,std::min(bottom-12,viewwindowy+40),1.f,colors[tier]);}
+        }return;
     }
     if(target.health<=0)return;
     const auto *abyssal=settings.abyssalScanner?P_AbyssalDefinition(target.abyssalId):nullptr;

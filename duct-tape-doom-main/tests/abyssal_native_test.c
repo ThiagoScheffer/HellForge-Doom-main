@@ -119,6 +119,13 @@ static void ghoulTests(void){
     /* Independent creature policy, effective health multiplier and save migration. */
     ghFixture(56);mobjinfo[MT_VILE].spawnhealth=810;c=P_SpawnMobj(0,0,0,MT_MISC73);P_AbyssalMapReady();tick(1+GH_WAKE);assert(gh.actor&&gh.actor->health==1620&&P_AbyssalMaxHealth(gh.actor)==1620);assert(!P_AbyssalImmune(gh.actor,1));
     ghRoundTrip();assert(gh.actor->health==1620&&P_AbyssalMaxHealth(gh.actor)==1620);
+    ghFixture(0);mobj_t *lightningCorpse=ghCorpse(64);
+    const fixed_t deadHeight=lightningCorpse->height;
+    blocked=1;assert(!P_AbyssalRaiseCorpseIfClear(lightningCorpse));
+    assert(lightningCorpse->height==deadHeight&&lightningCorpse->health==0);
+    blocked=0;assert(P_AbyssalRaiseCorpseIfClear(lightningCorpse));
+    assert(lightningCorpse->health==60&&lightningCorpse->height==4*deadHeight);
+    assert(!P_AbyssalRaiseCorpseIfClear(lightningCorpse));
     ghFixture(56);mobj_t *a=ghAwaken();assert(abPolicy.chance==0&&P_AbyssalAbilities(a)==56);
     /* Triple ritual: valid targets only, exactly one synchronized completion. */
     mobj_t *b[5];for(int i=0;i<5;++i)b[i]=ghCorpse(64+i*5);acidCorpse=b[4];

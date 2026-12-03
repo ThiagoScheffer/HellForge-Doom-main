@@ -70,7 +70,15 @@ static void survivalRules() {
     check(target.health==hp&&foodConsumed==0,"corpse recovery waits for the eating animation to complete");
     std::vector<unsigned char> save(P_WeakpointSave(nullptr));P_WeakpointSave(save.data());P_WeakpointClear();P_WeakpointLoad(save.data(),save.size());
     check(P_WeakpointFeeding(&target)&&target.target==&corpse,"pending corpse animation restores through the shared save trailer");
+    check(P_WeakpointAdjustDamage(&prey,&target,&target,20)==20,"feeding animation alone does not increase damage");
+    wp_test_rng_value=0;
     P_WeakpointFeedingChase(&target);check(target.health==hp+15&&foodConsumed==1,"completed corpse action heals ten percent and consumes once");
+    wp_test_rng_value=127;
+    check(P_WeakpointAdjustDamage(&prey,&target,&target,20)==25,"successful recovery can trigger feeding rage");
+    save.resize(P_WeakpointSave(nullptr));P_WeakpointSave(save.data());P_WeakpointLoad(save.data(),save.size());
+    check(save[0]==10&&P_WeakpointAdjustDamage(&prey,&target,&target,20)==25,"feeding rage survives save/load");
+    leveltime+=6*TICRATE;
+    check(P_WeakpointAdjustDamage(&prey,&target,&target,20)==20,"feeding rage expires after six seconds");
     check(!P_WeakpointFoodEligible(&corpse,1),"consumed corpse cannot resurrect or feed again");
     // A lethal living bite earns only its actual damage, and its corpse is ineligible.
     feedingFixture();prey={};prey.info=&corpseInfo;prey.type=MT_TROOP;prey.health=2;prey.flags=MF_SHOOTABLE;prey.height=56*FRACUNIT;prey.x=16*FRACUNIT;link(&prey);
@@ -95,9 +103,11 @@ static void survivalRules() {
     feedingFixture(MT_SHADOWS);P_WeakpointTick(&target);check(!P_WeakpointFeeding(&target),"Spectres never become feeding predators");
     // A single episode may earn several bites, but never exceed the sixty-percent recovery ceiling.
     feedingFixture();prey={};prey.info=&corpseInfo;prey.type=MT_TROOP;prey.health=100;prey.flags=MF_SHOOTABLE;prey.height=56*FRACUNIT;prey.x=16*FRACUNIT;link(&prey);
+    wp_test_rng_value=0;
     P_WeakpointTick(&target);
     for(int i=0;i<12&&P_WeakpointFeeding(&target);++i){P_WeakpointFeedingChase(&target);P_WeakpointFeedingAttack(&target);P_WeakpointFeedingChase(&target);}
-    check(target.health==90&&!P_WeakpointFeeding(&target),"repeated earned bites stop exactly at sixty percent, never maximum-health regeneration");
+    check(target.health==90&&!P_WeakpointFeeding(&target),"feeding rage preserves prey bite damage and the sixty-percent recovery ceiling");
+    wp_test_rng_value=127;
     // Search periods, damage interruption and nearby player threats.
     feedingFixture();P_WeakpointTick(&target);prey={};prey.info=&corpseInfo;prey.type=MT_TROOP;prey.health=100;prey.flags=MF_SHOOTABLE;prey.height=56*FRACUNIT;prey.x=16*FRACUNIT;link(&prey);
     P_WeakpointTick(&target);check(P_WeakpointFeeding(&target)&&target.target==nullptr,"food search is periodic while the seek episode remains active");leveltime+=35;P_WeakpointTick(&target);check(P_WeakpointFeeding(&target),"next search interval can discover new prey");
