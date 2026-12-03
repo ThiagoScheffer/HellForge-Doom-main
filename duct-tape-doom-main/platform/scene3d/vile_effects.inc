@@ -4,6 +4,8 @@ namespace {
 constexpr std::array<float,3> vileRed{.92f,.12f,.025f};
 constexpr std::array<float,3> vileOrange{1.f,.37f,.053f};
 constexpr std::array<float,3> vileGold{1.f,.82f,.32f};
+constexpr std::array<float,3> ghoulRed{.44f,.012f,.06f},ghoulOrange{.82f,.035f,.12f},ghoulGold{1.f,.28f,.18f};
+bool crimsonVile(const mobj_t &vile){return settings.abyssalVisuals&&settings.ghoulLighting&&P_AbyssalId(&vile)==ABYSSAL_GHOUL;}
 struct VileBurst {
     lab::Vec at{};
     float angle=0;
@@ -44,9 +46,9 @@ void emitVileBurst(lab::Vec at,float angle,bool impact) {
                                uint32_t(int(at.y))*0x85157af5u^uint32_t(leveltime));
     *slot={at,angle,leveltime,seed,impact};
 }
-void vileSpark(const Uniforms &camera,lab::Vec at,float size,float alpha,bool hot) {
+void vileSpark(const Uniforms &camera,lab::Vec at,float size,float alpha,bool hot,bool crimson=false) {
     pixelBlock(particleVertices,camera,at.x,at.y,at.z,size,1.45f,
-               hot?vileGold:vileOrange,false,nullptr,false,nullptr,alpha);
+               crimson?(hot?ghoulGold:ghoulOrange):(hot?vileGold:vileOrange),false,nullptr,false,nullptr,alpha);
 }
 }
 
@@ -70,6 +72,7 @@ void drawVileFire(const mobj_t &fire,const mobj_t &vile,const mobj_t &victim,
                   const Uniforms &camera,float fraction) {
     if(vile.type!=MT_VILE||vile.health<=0||victim.health<=0||
        vile.tracer!=&fire||vile.target!=&victim)return;
+    const bool crimson=crimsonVile(vile);
     const int stage=vileCastStage(vile);
     if(stage<3)return;
     // The original actor moves through A_Fire. Never create a second flame at
@@ -87,9 +90,9 @@ void drawVileFire(const mobj_t &fire,const mobj_t &vile,const mobj_t &victim,
         const float sway=std::sin(phase),flicker=.76f+.24f*std::cos(phase*1.23f);
         lab::Vec flame{base.x+7.f*std::cos(phase),base.y+7.f*sway,base.z+10.f+9.f*n};
         projectileQuad(camera,flame,5.4f+1.5f*charge,(8.f+7.f*charge)*flicker,
-                       .38f*sway,n%2?vileOrange:vileRed,opacity*flicker,false);
+                       .38f*sway,crimson?(n%2?ghoulOrange:ghoulRed):(n%2?vileOrange:vileRed),opacity*flicker,false);
         if(n<3)projectileQuad(camera,flame,2.6f,5.5f+4.f*charge,.28f*sway,
-                             vileGold,opacity*.68f,true);
+                             crimson?ghoulGold:vileGold,opacity*.68f,true);
     }
     for(int n=0;n<8;++n) {
         const float age=std::fmod(t*(1.65f+.055f*n)+n*.381f,1.f);
@@ -97,13 +100,14 @@ void drawVileFire(const mobj_t &fire,const mobj_t &vile,const mobj_t &victim,
         const float spread=4.f+age*(6.f+5.f*charge);
         vileSpark(camera,{base.x+spread*std::cos(phase),base.y+spread*std::sin(phase),
             base.z+10.f+age*(44.f+11.f*charge)},.84f,opacity*(1.f-age),
-            n%3==0);
+            n%3==0,crimson);
     }
 }
 
 void drawVileHands(mobj_t &vile,const mobj_t *victim,const Uniforms &camera,float fraction) {
     if(!victim||victim->health<=0||vile.health<=0||!vile.info)return;
     if(vile.state>=&states[S_VILE_HEAL1]&&vile.state<=&states[S_VILE_HEAL3])return;
+    const bool crimson=crimsonVile(vile);
     const int cast=vileCastStage(vile);
     const bool frenzy=P_WeakpointFrenzied(&vile)!=0;
     const bool wounded=vile.info->spawnhealth>0&&int64_t(vile.health)*3<=vile.info->spawnhealth;
@@ -128,12 +132,12 @@ void drawVileHands(mobj_t &vile,const mobj_t *victim,const Uniforms &camera,floa
             base.y+forwardY*handForward+forwardX*spread,
             base.z+handZ+2.5f*std::sin(phase)};
         projectileQuad(camera,hand,4.4f,6.f+3.f*charge,.36f*std::cos(phase),
-                       vileOrange,charge*.66f*flicker,false);
-        projectileQuad(camera,hand,2.1f,3.6f,.1f,vileGold,charge*.55f*flicker,true);
+                       crimson?ghoulOrange:vileOrange,charge*.66f*flicker,false);
+        projectileQuad(camera,hand,2.1f,3.6f,.1f,crimson?ghoulGold:vileGold,charge*.55f*flicker,true);
         if(cast||frenzy) {
             const float age=std::fmod(t*2.2f+(side>0?.42f:0.f),1.f);
             vileSpark(camera,{hand.x-forwardY*side*age*6.f,hand.y+forwardX*side*age*6.f,
-                hand.z+age*13.f},.91f,charge*(1.f-age),true);
+                hand.z+age*13.f},.91f,charge*(1.f-age),true,crimson);
         }
     }
 }

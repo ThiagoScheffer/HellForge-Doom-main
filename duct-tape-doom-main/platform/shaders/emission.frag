@@ -61,7 +61,7 @@ void main() {
     if(blend>0.0) color=mix(color,indexed(nextImage,palette,vUV,false,true),blend);
     if(abyssalSprite(vMode)) {
         if(color.a<0.45)discard;
-        outColor=vec4(c.materials.x>0.0&&c.effects.z==0.0?abyssalRadiance(color.rgb)*.85:vec3(0.0),color.a);
+        outColor=vec4(c.materials.x>0.0&&c.effects.z==0.0?abyssalRadiance(color.rgb,vMode)*.85:vec3(0.0),color.a);
         return;
     }
 #ifdef OPTICAL_GLOW

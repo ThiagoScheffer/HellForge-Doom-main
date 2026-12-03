@@ -768,7 +768,7 @@ improve lit light effect on monster:
 BOS2A1C1 and BOSSA1 - both monster have some kind of fire on hands, make it light emissive.
 
 
- 
+Colossal Thunderstorm - Supercell Ambience
 
 
 https://doom.fandom.com/wiki/Thing_types

@@ -541,10 +541,14 @@ static int flashlightIlluminates(const mobj_t *monster) {
 
 void applySettings() {
     resetWeaponKick();resetKineticImpacts();
-    P_AbyssalConfigure(settings.abyssalCreatures&&settings.abyssalDarkSoul&&Game_WadKind()==DOOM_WAD_DOOM,
-        int(std::lround(settings.abyssalSpawnChance)),settings.abyssalActiveLimit,
+    P_AbyssalConfigure(settings.abyssalCreatures&&Game_WadKind()==DOOM_WAD_DOOM,
+        settings.abyssalDarkSoul?int(std::lround(settings.abyssalSpawnChance)):0,settings.abyssalActiveLimit,
         (settings.abyssalPredation?ABYSSAL_PREDATION:0)|(settings.abyssalFire?ABYSSAL_CONTACT_FIRE:0)|
         (settings.abyssalImmunity?ABYSSAL_EXPLOSIVE_IMMUNITY:0));
+    P_AbyssalGhoulConfigure(settings.ghoulEnabled,M_CheckParm((char*)"-forceghoul")?1000:int(std::lround(settings.ghoulChance*10.f)),
+        int(std::lround(settings.ghoulHealthMultiplier*100.f)),(settings.ghoulRaise?ABYSSAL_MASS_RESURRECTION:0)|
+        (settings.ghoulSummon?ABYSSAL_PORTAL_SUMMONING:0)|ABYSSAL_PITCH_TRAIL,
+        int(std::lround(settings.ghoulRaiseSeconds)),int(std::lround(settings.ghoulSummonSeconds)));
     refreshBloodArtwork();
     R_ConfirmedImpact=settings.accelerated&&settings.kineticFeedback?kineticContact:nullptr;
     R_VisorImpact=settings.accelerated&&settings.immersiveVisor&&settings.visorBlood?visorImpact:nullptr;
@@ -1812,7 +1816,10 @@ static void equipmentHud(unsigned *out) {
     const bool ammo=settings.equipmentScannerPosition==1;
     panel(text,ammo?SCREENWIDTH-68:SCREENWIDTH/2,ammo?std::max(viewwindowy+10,bottom-43):std::min(bottom-12,viewwindowy+29),
           target.health/float(std::max(1,target.maxHealth)),abyssal?0xffe3b2c9u:0xffdfc6b8u);
-    if(abyssal&&(target.abyssalAbilities&(ABYSSAL_EXPLOSIVE_IMMUNITY|ABYSSAL_CONTACT_FIRE))) {
+    if(abyssal&&target.abyssalId==ABYSSAL_GHOUL&&!ammo) {
+        const bool raise=target.abyssalAbilities&ABYSSAL_MASS_RESURRECTION,summon=target.abyssalAbilities&ABYSSAL_PORTAL_SUMMONING;
+        if(raise||summon)panel(raise?(summon?"RAISE 3 / SUMMON":"RAISE 3"):"SUMMON",SCREENWIDTH/2,std::min(bottom-12,viewwindowy+40),1.f,0xffe3b2c9u);
+    } else if(abyssal&&(target.abyssalAbilities&(ABYSSAL_EXPLOSIVE_IMMUNITY|ABYSSAL_CONTACT_FIRE))) {
         const bool immune=target.abyssalAbilities&ABYSSAL_EXPLOSIVE_IMMUNITY,fire=target.abyssalAbilities&ABYSSAL_CONTACT_FIRE;
         if(!ammo)panel(immune?(fire?"BLAST IMMUNE / FIRE":"BLAST IMMUNE"):"ABYSSAL FIRE",SCREENWIDTH/2,std::min(bottom-12,viewwindowy+40),1.f,0xffe3b2c9u);
     }

@@ -605,7 +605,7 @@ void MP_BODY(P_MobjThinker) (mobj_t* mobj)
     // calling action functions at transitions
     if (mobj->tics != -1)
     {
-        if (mobj->tics == 1 && ionStunned && mobj->health>0) return;
+        if (mobj->tics == 1 && (ionStunned || (P_AbyssalId(mobj)==ABYSSAL_GHOUL&&P_AbyssalHolding(mobj))) && mobj->health>0) return;
 	mobj->tics--;
 		
 	// you can cycle through multiple states in a tic
@@ -616,7 +616,7 @@ void MP_BODY(P_MobjThinker) (mobj_t* mobj)
     else
     {
 	// check for nightmare respawn
-	if (! (mobj->flags & MF_COUNTKILL) )
+	if (P_AbyssalId(mobj)||P_AbyssalSummoned(mobj)||! (mobj->flags & MF_COUNTKILL) )
 	    return;
 
 	if (!respawnmonsters)

@@ -224,8 +224,8 @@ void main() {
     if(color.a<((overlayOpacity||wetPrint)?0.001:0.45)) discard;
     vec3 abyssalEmission=vec3(0.0);
     if(abyssalSprite(vMode)) {
-        abyssalEmission=abyssalRadiance(color.rgb);
-        color.rgb=abyssalPaint(color.rgb);
+        abyssalEmission=abyssalRadiance(color.rgb,vMode);
+        color.rgb=abyssalPaint(color.rgb,vMode);
     }
     // Blood the rain washes away goes texel by texel.
     float bloodStep=blood?floor(vTint.b*0.5+0.001):0.0,bloodPale=bloodStep*0.25,bloodWash=blood?max(vTint.b-bloodStep*2.0,0.0):0.0;
@@ -564,9 +564,11 @@ void main() {
             color.rgb=max(color.rgb,albedo*gain);
         }
         if(c.equipmentVision.x>1.5) {
+            bool pitch=blood&&vLampTint==SPECTRAL_PITCH_TAG;
             bool biological=(blood&&vLampTint==SPECTRAL_BLOOD_TAG)||wound;
             bool monster=sprite&&(vMode&(MODE_SOFT|MODE_WOUND))==0u&&(vMode&MODE_SPECTRAL_MONSTER)!=0u;
-            if(biological)color.rgb=mix(color.rgb,vec3(.63,.25,.88)*(.45+.55*max(albedo.r,max(albedo.g,albedo.b))),.80);
+            if(pitch)color.rgb=mix(color.rgb,vec3(.33,.10,.57)*(.65+.35*max(albedo.r,max(albedo.g,albedo.b))),.80);
+            else if(biological)color.rgb=mix(color.rgb,vec3(.63,.25,.88)*(.45+.55*max(albedo.r,max(albedo.g,albedo.b))),.80);
             else if(monster){float l=dot(max(albedo,vec3(0)),vec3(.2126,.7152,.0722));color.rgb=max(color.rgb,vec3(.36,.56,.67)*(.25+.75*l));}
         }
     }

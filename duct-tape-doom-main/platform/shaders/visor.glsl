@@ -81,6 +81,7 @@ float bcontRunoff(vec2 uv,vec2 anchor,float age,float lengthScale,float width) {
 vec3 bcontTint(int tint) {
     if(tint==1)return vec3(.045,.105,.42);
     if(tint==2)return vec3(.07,.31,.085);
+    if(tint==4)return vec3(.065,.046,.072);
     return vec3(.40,.035,.048);
 }
 vec3 visorBcontComposite(vec3 color,vec2 q,vec2 halfExtent) {

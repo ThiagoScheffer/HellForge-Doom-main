@@ -1,7 +1,8 @@
 // Preserve indexed WAD silhouettes, turn warm fire into violet radiance.
 // This is an artwork heuristic: a neutral skull is dark, only warm texels emit.
 bool abyssalSprite(uint mode) {
-    return (mode&(MODE_SPRITE|MODE_ABYSSAL_SOUL|MODE_SOFT|MODE_SCREEN|MODE_WOUND)) == (MODE_SPRITE|MODE_ABYSSAL_SOUL);
+    return (mode&(MODE_SPRITE|MODE_SOFT|MODE_SCREEN|MODE_WOUND))==MODE_SPRITE &&
+           (mode&(MODE_ABYSSAL_SOUL|MODE_ABYSSAL_GHOUL|MODE_ABYSSAL_PORTAL|MODE_ABYSSAL_CRIMSON))!=0u;
 }
 float abyssalFlame(vec3 art) {
     float warmth=(art.r-art.b)/max(art.r,.001);
@@ -16,3 +17,27 @@ vec3 abyssalPaint(vec3 art) {
     return mix(vec3(.40,.35,.46)*value,abyssalFlameColor(art),abyssalFlame(art));
 }
 vec3 abyssalRadiance(vec3 art) {return abyssalFlameColor(art)*abyssalFlame(art);}
+
+// Separate profiles: the body remains charcoal, luminous fire and portal fog
+// retain their WAD silhouettes. The mask is intentionally conservative on VILE.
+float ghoulEnergy(vec3 art,uint mode) {
+    float value=max(art.r,max(art.g,art.b));
+    if((mode&MODE_ABYSSAL_PORTAL)!=0u)return smoothstep(.12,.70,value);
+    if((mode&MODE_ABYSSAL_CRIMSON)!=0u)return smoothstep(.12,.72,value);
+    return abyssalFlame(art)*smoothstep(.68,.95,value)*.45;
+}
+vec3 ghoulEmissionColor(vec3 art,uint mode) {
+    float value=max(art.r,max(art.g,art.b));
+    if((mode&MODE_ABYSSAL_PORTAL)!=0u)return mix(vec3(.095,.012,.24),vec3(.62,.32,1.),value*value);
+    return mix(vec3(.30,.012,.038),vec3(1.,.24,.13),value*value);
+}
+vec3 abyssalRadiance(vec3 art,uint mode) {
+    if((mode&MODE_ABYSSAL_SOUL)!=0u)return abyssalRadiance(art);
+    return ghoulEmissionColor(art,mode)*ghoulEnergy(art,mode);
+}
+vec3 abyssalPaint(vec3 art,uint mode) {
+    if((mode&MODE_ABYSSAL_SOUL)!=0u)return abyssalPaint(art);
+    float l=dot(art,vec3(.299,.587,.114));
+    vec3 base=(mode&MODE_ABYSSAL_PORTAL)!=0u?vec3(.20,.08,.38)*l:vec3(.39,.25,.29)*l;
+    return mix(base,ghoulEmissionColor(art,mode),ghoulEnergy(art,mode));
+}

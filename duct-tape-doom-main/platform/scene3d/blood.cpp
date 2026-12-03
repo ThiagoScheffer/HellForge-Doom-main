@@ -47,25 +47,26 @@ CorpseLifetime bloodSourceLifetime() {
 
 int monsterBloodTint(const mobj_t *thing) {
     if(!thing)return 0;
+    if(settings.ghoulPitchBlood&&P_AbyssalId(thing)==ABYSSAL_GHOUL)return LIQUID_TINT_PITCH;
     return thing->type==MT_HEAD?1:(thing->type==MT_BRUISER||thing->type==MT_KNIGHT)?2:0;
 }
 byte bloodTintIndex(byte index,int tint) {
     if(!tint)return index;
     const byte *pal=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
-    static std::array<std::array<byte,256>,3> tables;
+    static std::array<std::array<byte,256>,4> tables;
     static std::array<byte,768> previous{};
     static bool ready=false;
     if(!ready||!std::equal(previous.begin(),previous.end(),pal)){
         std::copy_n(pal,768,previous.begin());ready=true;
-        for(int kind=0;kind<3;++kind)for(int i=0;i<256;++i){
+        for(int kind=0;kind<4;++kind)for(int i=0;i<256;++i){
             float intensity=std::max({pal[i*3],pal[i*3+1],pal[i*3+2]});
-            std::array<float,3> color=kind==0?std::array<float,3>{.1f,.1f,1.f}:kind==1?std::array<float,3>{.16f,1.f,.29f}:std::array<float,3>{.62f,1.f,.10f};
+            std::array<float,3> color=kind==0?std::array<float,3>{.1f,.1f,1.f}:kind==1?std::array<float,3>{.16f,1.f,.29f}:kind==2?std::array<float,3>{.62f,1.f,.10f}:std::array<float,3>{.21f,.17f,.22f};
             float best=1e9f;int match=0;
             for(int j=0;j<256;++j){float d=0;for(int k=0;k<3;++k){float delta=pal[j*3+k]-intensity*color[k];d+=delta*delta;}if(d<best){best=d;match=j;}}
             tables[kind][i]=byte(match);
         }
     }
-    return tables[std::clamp(tint,1,3)-1][index];
+    return tables[std::clamp(tint,1,4)-1][index];
 }
 constexpr int bloodKeyBase=-0x40000000; // Image keys clear of walls and lumps.
 constexpr int bloodPool=0,bloodSplats=4,bloodSpeckFirst=1+bloodSplats,bloodSpecks=3,bloodDrip=bloodSpeckFirst+bloodSpecks,bloodSmear=bloodDrip+1;
@@ -113,10 +114,11 @@ static std::array<float,3> bloodColorForTint(float shade,int tint) {
 }
 std::array<float,3> bloodColor(float shade) {return bloodColorForTint(shade,bloodSourceTint);}
 Image &bloodSpriteImage(int lump,int tint,int &key) {
-    if(tint) tint=std::clamp(tint,1,2);
+    const int tag=std::clamp(tint,0,3);
+    tint=tag==3?(settings.ghoulPitchBlood?LIQUID_TINT_PITCH:0):tag;
     key=-1-lump;
     if(!tint)return lumpImage(lump,false);
-    key=-15000000-lump*3-std::clamp(tint,1,2);
+    key=-15000000-lump*3-tag;
     auto found=images.find(key);if(found!=images.end())return found->second;
     const auto &source=lumpImage(lump,false);auto pixels=source.pixels;
     for(size_t i=0;i<pixels.size();i+=2)pixels[i]=bloodTintIndex(pixels[i],tint);
@@ -147,7 +149,7 @@ void refreshBloodArtwork() {
     bool requested=settings.bloodBcont!=0;
     if(enhanced==requested)return;
     enhanced=requested;
-    for(int tint=0;tint<3;++tint)for(int i=1;i<=bloodSplats;++i)
+    for(int tint:{0,1,2,int(LIQUID_TINT_PITCH)})for(int i=1;i<=bloodSplats;++i)
         images.erase(bloodKeyBase+i+32*tint);
 }
 static Image &bloodImage(int variant) {
@@ -164,7 +166,7 @@ static Image &bloodImage(int variant) {
         size_t i=((size_t)y*width+x)*2;
         pixels[i]=bloodTintIndex(bloodIndex(shade),tint);pixels[i+1]=255;
     };
-    if(settings.bloodBcont&&tint<LIQUID_TINT_ACID&&variant>=1&&variant<=bloodSplats) {
+    if(settings.bloodBcont&&tint!=LIQUID_TINT_ACID&&variant>=1&&variant<=bloodSplats) {
         // Same 32x32 physical footprint and palette-index upload as Classic.
         const uint8_t *mask=doom_bcont::worldMasks[variant-1];
         for(int y=0;y<32;++y)for(int x=0;x<32;++x) {
@@ -736,7 +738,7 @@ void bloodHit(mobj_t *target,mobj_t *shooter,fixed_t fx,fixed_t fy,fixed_t fz,fi
 // polygons: size across, stretched along angle.
 static void emitFloorDecal(const Image &image,std::vector<Vertex> &out,int sectorIndex,
                            float cx,float cy,float size,float angle,float stretch,bool flip,bool ceiling,
-                           float wet,float dark,float wash,const Uniforms &camera,bool biological=true) {
+                           float wet,float dark,float wash,const Uniforms &camera,bool biological=true,unsigned biologicalTag=SPECTRAL_BLOOD_TAG) {
     if(sectorIndex<0||sectorIndex>=numsectors||size_t(sectorIndex)>=sectorFloors.size())return;
     const sector_t &sector=sectors[sectorIndex];
     float h=size*0.5f,w=h*stretch*image.width/std::max(1,image.height),c=std::cos(angle),s=std::sin(angle),reach=std::hypot(w,h);
@@ -756,7 +758,7 @@ static void emitFloorDecal(const Image &image,std::vector<Vertex> &out,int secto
         auto vertex=[&](Point p) {
             float u=((p.x-cx)*across.x+(p.y-cy)*across.y+w)/(2*w),v=(h-((p.x-cx)*up.x+(p.y-cy)*up.y))/size;
             Vertex vtx{p.x,p.y,z,(flip?1-u:u)*image.width,v*image.height,light,mode,wet,dark,wash};
-            if(biological)vtx.lampTint=SPECTRAL_BLOOD_TAG;
+            if(biological)vtx.lampTint=biologicalTag;
             return vtx;
         };
         for(size_t n=1;n+1<polygon.size();++n)
@@ -770,7 +772,7 @@ static void flatBlood(int variant,int sectorIndex,float cx,float cy,float size,f
     if((ceiling?sector.ceilingpic:sector.floorpic)==skyflatnum)return;
     const Image &image=bloodImage(variant);
     emitFloorDecal(image,batches[bloodKeyBase+variant],sectorIndex,cx,cy,size,angle,stretch,
-                   flip,ceiling,wet,dark,wash,camera,biological);
+                   flip,ceiling,wet,dark,wash,camera,biological,variant/32==LIQUID_TINT_PITCH?SPECTRAL_PITCH_TAG:SPECTRAL_BLOOD_TAG);
 }
 // Wet blood steps from glossy to matte, darkening as it dries; values move
 // in quarters and eighths at tic-rate ages, never smoothly.
@@ -1069,20 +1071,20 @@ void tickRainBloodWashout() {
     };
     for(auto *marks:{&bloodFloors,&environmentFloors})erase(*marks,[&](BloodFloor &d) {
         if(d.ceiling||d.born>=now||d.variant/32==LIQUID_TINT_ACID||
-           !advance(d,rainExposureAt(d.sector,d.x,d.y)))return false;
+           !advance(d,rainExposureAt(d.sector,d.x,d.y)*(d.variant/32==LIQUID_TINT_PITCH?.5f:1.f)))return false;
         if(d.markId)forgetFatalCeilingDrip(d.markId);
         return true;
     });
     // The pool is removed independently of its owner's already-pooled marker.
     erase(bloodPools,[&](BloodPool &d) {
-        return d.born<now&&advance(d,rainExposureAt(d.sector,d.x,d.y));
+        return d.born<now&&advance(d,rainExposureAt(d.sector,d.x,d.y)*(d.tint==LIQUID_TINT_PITCH?.5f:1.f));
     });
     if(severeLevel==r_levelserial)erase(severePools,[&](BloodPool &d) {
-        return d.born<now&&advance(d,rainExposureAt(d.sector,d.x,d.y));
+        return d.born<now&&advance(d,rainExposureAt(d.sector,d.x,d.y)*(d.tint==LIQUID_TINT_PITCH?.5f:1.f));
     });
     auto walls=[&](auto &marks,bool environment) {
         erase(marks,[&](BloodWall &d) {
-            return d.born<now&&d.variant/32!=LIQUID_TINT_ACID&&advance(d,wallRainSupply(d,environment));
+            return d.born<now&&d.variant/32!=LIQUID_TINT_ACID&&advance(d,wallRainSupply(d,environment)*(d.variant/32==LIQUID_TINT_PITCH?.5f:1.f));
         });
     };
     walls(bloodWalls,false);
@@ -1214,6 +1216,26 @@ static void buildFootprints(const Uniforms &camera,float now,bool showBlood) {
     }
 }
 
+// Independent, non-flammable Abyssal Pitch traces; native positions/tic age.
+static void buildAbyssalPitch(const Uniforms &camera) {
+    if(!settings.ghoulTrail||!settings.abyssalVisuals||bloodPalette().empty())return;
+    P_AbyssalVisitPitch(+[](int32_t fx,int32_t fy,int32_t fz,int ticks,unsigned direction,void *opaque){
+        const auto &camera=*static_cast<const Uniforms*>(opaque);
+        const float x=units(fx),y=units(fy),z=units(fz),age=ticks/float(TICRATE);
+        if(std::hypot(x-camera.eye[0],y-camera.eye[1])>1000.f)return;
+        const auto *sub=footprintSubsector(x,y);if(!sub||!sub->sector)return;
+        const int sector=int(sub->sector-sectors);if(sector<0||sector>=numsectors||suppressHazardFloorBlood(sector)||
+            std::abs(floorZ(sub->sector)-z)>2.f||editedSupport(x,y,z)||camera.eye[2]<z)return;
+        // Check a small supported footprint before clipping to the original floor.
+        for(float dx:{-4.f,4.f})for(float dy:{-4.f,4.f}){
+            const auto *q=footprintSubsector(x+dx,y+dy);if(!q||q->sector!=sub->sector||editedSupport(x+dx,y+dy,z))return;
+        }
+        const float angle=float(double(direction)*(2.0*doomPi/4294967296.0));
+        const float wet=settings.bloodShine?std::clamp((45.f-age)/15.f,0.f,1.f):0.f;
+        const float wash=std::clamp((age-65.f)/25.f,0.f,1.f);
+        flatBlood(bloodFootHeavy+32*LIQUID_TINT_PITCH,sector,x,y,12.f,angle,1.f,false,false,wet,.95f,wash,camera);
+    },const_cast<Uniforms*>(&camera));
+}
 void buildBlood(const Uniforms &camera) {
     buildSevereBlood(camera);
     float now=gameSeconds();
@@ -1225,6 +1247,7 @@ void buildBlood(const Uniforms &camera) {
     const bool showAcid=acidLiquidOn();
     if(!showAcid){acidFloors.clear();acidWalls.clear();}
     checkBloodLevel();
+    buildAbyssalPitch(camera);
     if(!showBlood&&!showAcid) {
         buildFootprints(camera,now,false);
         return;
@@ -1239,7 +1262,7 @@ void buildBlood(const Uniforms &camera) {
         float age=now-pool.born;
         // The pool spreads over four seconds in eight steps.
         float grow=0.3f+0.7f*std::min(1.0f,std::floor(age*2)/8);
-        float wet,dark;bloodAge(age,4,6,wet,dark);
+        float wet,dark;bloodAge(age,pool.tint==LIQUID_TINT_PITCH?20.f:4.f,pool.tint==LIQUID_TINT_PITCH?25.f:6.f,wet,dark);
         float spread,wash=rainWash(pool.rainExposure,dark,spread);
         if(wash<0)continue;
         flatBlood(bloodPool+32*pool.tint,pool.sector,pool.x,pool.y,pool.size*grow*spread,pool.angle,1,false,false,wet,dark,wash,camera);
@@ -1250,7 +1273,7 @@ void buildBlood(const Uniforms &camera) {
         const float age=now-pool.born;
         if(age<0||camera.eye[2]<floorZ(&sectors[pool.sector]))continue;
         const float grow=.45f+.55f*std::min(1.f,age*1.5f);
-        float wet,dark;bloodAge(age,2,6,wet,dark);
+        float wet,dark;bloodAge(age,pool.tint==LIQUID_TINT_PITCH?20.f:2.f,pool.tint==LIQUID_TINT_PITCH?25.f:6.f,wet,dark);
         float spread,wash=rainWash(pool.rainExposure,dark,spread);
         if(wash>=0)flatBlood(bloodPool+32*pool.tint,pool.sector,pool.x,pool.y,
             pool.size*grow*spread,pool.angle,1,false,false,wet,dark,wash,camera);
@@ -1267,7 +1290,8 @@ void buildBlood(const Uniforms &camera) {
         if(marks==&environmentFloors&&!wallBloodEnabled())continue;
         if(now<d.born||(!d.ceiling&&marks!=&acidFloors&&suppressHazardFloorBlood(d.sector)))continue;
         if(d.ceiling?camera.eye[2]>ceilZ(&sectors[d.sector]):camera.eye[2]<floorZ(&sectors[d.sector]))continue; // Back of the flat.
-        float wet,dark;bloodAge(now-d.born,0,3,wet,dark);
+        float wet,dark;const bool pitch=d.variant/32==LIQUID_TINT_PITCH;
+        bloodAge(now-d.born,pitch?12.f:0.f,pitch?24.f:3.f,wet,dark);
         float spread,wash=rainWash(d.rainExposure,dark,spread);
         if(wash<0)continue;
         flatBlood(d.variant,d.sector,d.x,d.y,d.size*spread,d.angle,d.stretch,d.flip,d.ceiling,d.ceiling?0:wet,dark,wash,camera,marks!=&acidFloors);
@@ -1304,8 +1328,9 @@ void buildBlood(const Uniforms &camera) {
             for(float u:{u0,u1})for(float z:{z0,z1})supported=supported&&goreWallSupport(wallHit,span,u,z);
             if(!supported)continue;
         }
-        float wet,dark;bloodAge(now-d.born,0,3,wet,dark);
-        float wallWet=d.thickDeposit&&horrorGoreEnabled(settings)&&settings.goreWetDeposits&&settings.goreWallBlood&&settings.bloodShine?
+        float wet,dark;const bool pitch=d.variant/32==LIQUID_TINT_PITCH;
+        bloodAge(now-d.born,pitch?12.f:0.f,pitch?24.f:3.f,wet,dark);
+        float wallWet=(pitch||(d.thickDeposit&&horrorGoreEnabled(settings)&&settings.goreWetDeposits&&settings.goreWallBlood))&&settings.bloodShine?
             .35f*std::clamp(wet,0.f,1.f):0.f;
         const line_t &line=lines[d.line];const sector_t *front=sides[line.sidenum[d.side]].sector;
         float spread,wash=rainWash(d.rainExposure,dark,spread);
@@ -1317,7 +1342,7 @@ void buildBlood(const Uniforms &camera) {
         unsigned mode=MODE_BLOOD|sectorMode(front);
         auto vertex=[&](float u,float z,float s,float t) {
             Vertex v={span.a.x+tx*u+nx,span.a.y+ty*u+ny,z,s,t,light,mode,wallWet,dark,wash};
-            if(wallMarks!=&acidWalls)v.lampTint=SPECTRAL_BLOOD_TAG;
+            if(wallMarks!=&acidWalls)v.lampTint=d.variant/32==LIQUID_TINT_PITCH?SPECTRAL_PITCH_TAG:SPECTRAL_BLOOD_TAG;
             bakeWallCoordinates(line,d.side,u,v);
             return v;
         };
@@ -1331,11 +1356,11 @@ void buildBlood(const Uniforms &camera) {
         for(int n=0;n<d.drips;++n) {
             float age=std::floor((now-d.born-0.3f)*TICRATE/4)*4/TICRATE;
             if(age<=0)continue;
-            float length=std::round(d.dripLength[n]*doom_liquid::runoffGrowth(age)),u=d.along+d.dripU[n];
+            float length=std::round(d.dripLength[n]*doom_liquid::runoffGrowth(pitch?age*.5f:age)),u=d.along+d.dripU[n];
             float top=zc-h*0.35f;
             float width=environment?1.2f:float(drip.width);
             const int shape=d.variant%32;
-            const bool authored=settings.bloodBcont&&d.variant/32<LIQUID_TINT_ACID&&shape>=1&&shape<=bloodSplats;
+            const bool authored=settings.bloodBcont&&d.variant/32!=LIQUID_TINT_ACID&&shape>=1&&shape<=bloodSplats;
             if(authored&&h>0.f&&hu>0.f) {
                 // Locate a precomputed opaque texel near the original drip
                 // column, respecting the decal's actual flip and clipping.

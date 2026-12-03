@@ -476,6 +476,7 @@ void collectFlashes(float fraction,const Uniforms &camera) {
         struct AbyssalLights {const Uniforms *camera;std::array<AbyssalCandidate,4> nearest{};int count=0;} list{&camera};
         P_AbyssalVisitVisuals(+[](const mobj_t *actor,int kind,int ticks,void *opaque){
             auto &s=*static_cast<AbyssalLights*>(opaque);if(kind==AB_VIS_DEFLECT)return;
+            if(kind>=AB_VIS_GHOUL&&!settings.ghoulLighting)return;
             const float d=std::hypot(units(actor->x)-s.camera->eye[0],units(actor->y)-s.camera->eye[1]);
             if(d>800.f)return;int n=s.count;
             if(n==4){if(d>=s.nearest[3].distance)return;n=3;}else ++s.count;
@@ -487,7 +488,10 @@ void collectFlashes(float fraction,const Uniforms &camera) {
             const float fade=std::clamp((800.f-p.distance)/160.f,0.f,1.f);
             float strength=p.kind==AB_VIS_BURN?.30f:p.kind==AB_VIS_EMERGENCE?.52f:.64f;
             if(p.kind==AB_VIS_BURN)strength*=std::clamp(p.ticks/35.f,0.f,1.f);
-            appendLight(x,y,z+units(p.actor->height)*.55f,p.kind==AB_VIS_SOUL?144.f:100.f,strength*fade,{.53f,.10f,1.f},p.actor,.65f,true);
+            const bool crimson=p.kind==AB_VIS_GHOUL||p.kind==AB_VIS_GHOUL_WAKE||p.kind==AB_VIS_RITUAL||p.kind==AB_VIS_CRIMSON_FIRE;
+            if(p.kind==AB_VIS_GHOUL||p.kind==AB_VIS_PORTAL)strength=.78f;
+            const auto color=crimson?std::array<float,3>{.92f,.075f,.14f}:std::array<float,3>{.53f,.10f,1.f};
+            appendLight(x,y,z+units(p.actor->height)*.55f,p.kind==AB_VIS_SOUL?144.f:p.kind==AB_VIS_GHOUL?176.f:p.kind==AB_VIS_PORTAL?160.f:100.f,strength*fade,color,p.actor,.65f,true);
         }
     }
     // Live WAD missile objects supply continuous light, including their bright
@@ -506,6 +510,7 @@ void collectFlashes(float fraction,const Uniforms &camera) {
             continue;
         }
         if(teleportLight(*thing)>0) {
+            if(settings.abyssalVisuals&&settings.ghoulLighting&&P_AbyssalVisualProfile(thing)==3)continue;
             float dx=units(thing->x)-camera.eye[0],dy=units(thing->y)-camera.eye[1];
             float distance=std::hypot(dx,dy);
             if(distance<1400)teleports.push_back({thing,distance});

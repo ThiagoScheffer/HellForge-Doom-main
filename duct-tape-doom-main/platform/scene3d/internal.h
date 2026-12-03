@@ -704,7 +704,7 @@ public:
 };
 extern int bloodSourceTint;
 enum class LiquidMaterial : uint8_t { Blood, Acid };
-enum LiquidTint : int { LIQUID_TINT_NORMAL=0, LIQUID_TINT_BLUE=1, LIQUID_TINT_GREEN=2, LIQUID_TINT_ACID=3 };
+enum LiquidTint : int { LIQUID_TINT_NORMAL=0, LIQUID_TINT_BLUE=1, LIQUID_TINT_GREEN=2, LIQUID_TINT_ACID=3, LIQUID_TINT_PITCH=4 };
 bool acidLiquidOn();
 struct BloodSourceScope {
     explicit BloodSourceScope(int tint,CorpseLifetime lifetime=0);

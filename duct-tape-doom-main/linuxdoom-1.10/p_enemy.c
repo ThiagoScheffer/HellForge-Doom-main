@@ -1648,7 +1648,7 @@ boolean PIT_VileCheck (mobj_t*	thing)
     if (thing->tics != -1)
 	return true;	// not lying still yet
     
-    if (P_AbyssalId(thing)||thing->info->raisestate == S_NULL)
+    if (P_AbyssalId(thing)||P_AbyssalSummoned(thing)||thing->info->raisestate == S_NULL)
 	return true;	// monster doesn't have a raise state
     
     maxdist = thing->info->radius + mobjinfo[MT_VILE].radius;
@@ -1685,10 +1685,12 @@ void A_VileChase (mobj_t* actor)
     int			bx;
     int			by;
 
-    mobjinfo_t*		info;
     mobj_t*		temp;
-    boolean		raised;
 	
+    if(P_AbyssalId(actor)==ABYSSAL_GHOUL) {
+        if(!P_AbyssalGhoulChase(actor))A_Chase(actor);
+        return;
+    }
     if (actor->movedir != DI_NODIR)
     {
 	// check for corpses to raise
@@ -1719,17 +1721,7 @@ void A_VileChase (mobj_t* actor)
 		    actor->target = temp;
 					
 		    P_SetMobjState (actor, S_VILE_HEAL1);
-		    S_StartSound (corpsehit, sfx_slop);
-		    info = corpsehit->info;
-		    
-		    raised = P_SetMobjState (corpsehit,info->raisestate);
-		    corpsehit->height <<= 2;
-		    corpsehit->flags = info->flags;
-		    P_WeakpointForget(corpsehit);
-		    corpsehit->health = info->spawnhealth;
-            ED_OriginalRevived(corpsehit);
-		    corpsehit->target = NULL;
-		    if (raised && R_GoreForget) R_GoreForget(corpsehit,GORE_ACTOR_RENEWED);
+		    P_AbyssalRaiseCorpse(corpsehit);
 
 		    return;
 		}
@@ -1811,6 +1803,7 @@ void A_VileTarget (mobj_t*	actor)
 		       actor->target->z, MT_FIRE);
     
     actor->tracer = fog;
+    P_AbyssalGhoulFire(actor,fog);
     fog->target = actor;
     fog->tracer = actor->target;
     A_Fire (fog);
@@ -2145,7 +2138,7 @@ void A_Explode (mobj_t* thingy)
 //
 void A_BossDeath (mobj_t* mo)
 {
-    if(mo->flags&(MF_ARENA|MF_ARENAOLD))return;
+    if(P_AbyssalSummoned(mo)||mo->flags&(MF_ARENA|MF_ARENAOLD))return;
     thinker_t*	th;
     mobj_t*	mo2;
     line_t	junk;
@@ -2235,6 +2228,7 @@ void A_BossDeath (mobj_t* mo)
 	mo2 = (mobj_t *)th;
 	if (mo2 != mo
 	    && mo2->type == mo->type
+        && !P_AbyssalSummoned(mo2)
 	    && mo2->health > 0)
 	{
 	    // other boss not dead

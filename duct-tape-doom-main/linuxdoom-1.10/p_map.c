@@ -1522,7 +1522,7 @@ boolean PTR_ShootTraverse(intercept_t *in)
     {
         /* Blood-only translation tag is saved with the ordinary actor flags. */
         mobj_t *blood = P_SpawnBlood(x, y, z, hitDamage);
-        int tint = th->type == MT_HEAD ? 1 : (th->type == MT_BRUISER || th->type == MT_KNIGHT) ? 2
+        int tint = P_AbyssalVisualProfile(th)==2 ? 3 : th->type == MT_HEAD ? 1 : (th->type == MT_BRUISER || th->type == MT_KNIGHT) ? 2
                                                                                                : 0;
         blood->flags |= tint << MF_TRANSSHIFT;
         if (R_BloodHit)

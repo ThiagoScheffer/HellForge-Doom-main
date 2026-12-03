@@ -27,7 +27,7 @@ def expand(p):
     return re.sub(r'^\s*#include\s+"([^"]+)"\s*$',inc,s,flags=re.M)
 
 count=0
-for name,variants in [('world.frag',[(),('OPAQUE',),('CUTOUT',),('COVERAGE',)]),('emission.frag',[(),('OPTICAL_GLOW',)])]:
+for name,variants in [('world.frag',[(),('OPAQUE',),('CUTOUT',),('COVERAGE',)]),('emission.frag',[(),('OPTICAL_GLOW',)]),('present.frag',[(),('OPTICAL_GLOW',)])]:
     orig=expand(root/name)
     orig=re.sub(r'^#extension GL_GOOGLE_include_directive : require\s*','',orig,flags=re.M)
     orig=re.sub(r'\bset\s*=\s*\d+\s*,\s*','',orig)
@@ -41,3 +41,38 @@ for name,variants in [('world.frag',[(),('OPAQUE',),('CUTOUT',),('COVERAGE',)]),
             if not ok.value: raise SystemExit(1)
             count+=1
 print(f'PASS: {count} adapted GLSL variants')
+
+# Execute the actual profile functions (not a Python reimplementation).
+# This checks color-channel semantics and the hard-sprite guard in isolation.
+profile=expand(root/'vertex_modes.h')+'\n'+expand(root/'abyssal.glsl')
+visor=expand(root/'visor.glsl')
+tint=re.search(r'vec3 bcontTint\(int tint\)\s*\{[^}]*\}',visor).group()
+cs='''#version 450
+layout(local_size_x=1) in;
+layout(std430,binding=0) buffer Output {vec4 values[10];};
+'''+profile+'\n'+tint+'''
+void main(){
+ vec3 warm=vec3(1.,.6,.08),neutral=vec3(.3);
+ values[0]=vec4(abyssalRadiance(warm,MODE_ABYSSAL_SOUL),1);
+ values[1]=vec4(abyssalRadiance(warm,MODE_ABYSSAL_CRIMSON),1);
+ values[2]=vec4(abyssalRadiance(warm,MODE_ABYSSAL_PORTAL),1);
+ values[3]=vec4(abyssalPaint(neutral,MODE_ABYSSAL_GHOUL),1);
+ values[4]=vec4(abyssalRadiance(neutral,MODE_ABYSSAL_GHOUL),1);
+ values[5]=vec4(abyssalSprite(MODE_SPRITE|MODE_ABYSSAL_GHOUL)?1.:0.);
+ values[6]=vec4(abyssalSprite(MODE_SPRITE|MODE_SOFT|MODE_ABYSSAL_GHOUL)?1.:0.);
+ values[7]=vec4(abyssalSprite(MODE_ABYSSAL_GHOUL)?1.:0.);
+ values[8]=vec4(bcontTint(4),1);
+ values[9]=vec4(abyssalRadiance(warm),1);
+}
+'''
+shader=new(0x91B9); b=B(cs.encode()); source(shader,1,c.byref(b),None);compile_(shader);ok=I();getiv(shader,0x8B81,c.byref(ok));length=I();getiv(shader,0x8B84,c.byref(length));buf=c.create_string_buffer(max(length.value,1));log(shader,len(buf),None,buf);assert ok.value,buf.value.decode()
+program=f(gl,'glCreateProgram',U)();f(gl,'glAttachShader',None,U,U)(program,shader);f(gl,'glLinkProgram',None,U)(program);f(gl,'glGetProgramiv',None,U,U,c.POINTER(I))(program,0x8B82,c.byref(ok));assert ok.value
+f(gl,'glUseProgram',None,U)(program);buffer=U();f(gl,'glGenBuffers',None,I,c.POINTER(U))(1,c.byref(buffer));f(gl,'glBindBuffer',None,U,U)(0x90D2,buffer);f(gl,'glBufferData',None,U,c.c_ssize_t,P,U)(0x90D2,160,None,0x88E8);f(gl,'glBindBufferBase',None,U,U,U)(0x90D2,0,buffer);f(gl,'glDispatchCompute',None,U,U,U)(1,1,1);f(gl,'glMemoryBarrier',None,U)(0x2200);out=(c.c_float*40)();f(gl,'glGetBufferSubData',None,U,c.c_ssize_t,c.c_ssize_t,P)(0x90D2,0,160,out)
+v=[list(out[i:i+4]) for i in range(0,40,4)]
+assert v[0][2]>v[0][0]>v[0][1] and v[0]==v[9],v
+assert v[1][0]>v[1][1]>v[1][2] and v[1][0]>.8,v
+assert v[2][2]>v[2][0]>v[2][1] and v[2][2]>.8,v
+assert max(v[3][:3])<.15 and max(v[4][:3])<.001,v
+assert v[5][0]==1 and v[6][0]==v[7][0]==0,v
+assert max(v[8][:3])<.1 and min(v[8][:3])>0,v
+print('PASS: executed legacy violet parity, crimson/portal color, charcoal non-emission, hard-sprite guard, pitch visor tint')

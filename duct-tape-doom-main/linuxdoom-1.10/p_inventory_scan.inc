@@ -32,7 +32,7 @@ static boolean eqScanTraverse(intercept_t *in) {
             eqScan.result.abyssalId=P_AbyssalId(mo);
             eqScan.result.abyssalAbilities=P_AbyssalAbilities(mo);
             const abyssal_definition_t *def=P_AbyssalDefinition(eqScan.result.abyssalId);
-            if(def)eqScan.result.maxHealth=def->health;
+            if(def)eqScan.result.maxHealth=P_AbyssalMaxHealth(mo);
         }
         return false;
     }

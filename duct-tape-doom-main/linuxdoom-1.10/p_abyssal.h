@@ -7,13 +7,24 @@ extern "C" {
 #endif
 struct mobj_s;
 /* Stable serialized IDs: never renumber. Rarity is encounter policy, not a stat multiplier. */
-enum { ABYSSAL_NONE=0, ABYSSAL_DARK_LOST_SOUL=1 };
+enum { ABYSSAL_NONE=0, ABYSSAL_DARK_LOST_SOUL=1, ABYSSAL_GHOUL=2 };
 enum { ABYSSAL_COMMON=0, ABYSSAL_RARE, ABYSSAL_UNIQUE, ABYSSAL_LEGENDARY };
-enum { ABYSSAL_PREDATION=1, ABYSSAL_CONTACT_FIRE=2, ABYSSAL_EXPLOSIVE_IMMUNITY=4 };
+enum { ABYSSAL_PREDATION=1, ABYSSAL_CONTACT_FIRE=2, ABYSSAL_EXPLOSIVE_IMMUNITY=4, ABYSSAL_MASS_RESURRECTION=8, ABYSSAL_PORTAL_SUMMONING=16, ABYSSAL_PITCH_TRAIL=32 };
 typedef struct { int id, rarity, baseType, health, chance, activeLimit, mapLimit, abilities; const char *name; } abyssal_definition_t;
 const abyssal_definition_t *P_AbyssalDefinition(int id);
 void P_AbyssalConfigure(int enabled,int chance,int activeLimit,int abilities);
 void P_AbyssalReset(void);
+void P_AbyssalGhoulConfigure(int enabled,int chanceTenths,int healthPercent,int abilities,int raiseSeconds,int summonSeconds);
+void P_AbyssalMapReady(void);
+int P_AbyssalSummoned(const struct mobj_s *actor);
+int P_AbyssalMaxHealth(const struct mobj_s *actor);
+int P_AbyssalGhoulChase(struct mobj_s *actor);
+int P_AbyssalCanRaise(const struct mobj_s *actor);
+int P_AbyssalRaiseCorpse(struct mobj_s *actor);
+int P_AbyssalVisualProfile(const struct mobj_s *actor);
+void P_AbyssalGhoulFire(struct mobj_s *actor,struct mobj_s *fire);
+typedef void (*abyssal_pitch_visit_t)(int32_t x,int32_t y,int32_t z,int age,unsigned angle,void *data);
+void P_AbyssalVisitPitch(abyssal_pitch_visit_t visit,void *data);
 int P_AbyssalId(const struct mobj_s *actor);
 int P_AbyssalAbilities(const struct mobj_s *actor);
 int P_AbyssalBurning(const struct mobj_s *actor);
@@ -28,7 +39,7 @@ void P_AbyssalIgnite(struct mobj_s *actor,struct mobj_s *victim);
 void P_AbyssalTick(void);
 void P_DamageMobjAbyssal(struct mobj_s *victim,struct mobj_s *source,int damage);
 int P_AbyssalDeflect(struct mobj_s *actor,int explosive);
-enum { AB_VIS_SOUL=1, AB_VIS_EMERGENCE=2, AB_VIS_BURN=3, AB_VIS_DEFLECT=4 };
+enum { AB_VIS_SOUL=1, AB_VIS_EMERGENCE=2, AB_VIS_BURN=3, AB_VIS_DEFLECT=4, AB_VIS_GHOUL=5, AB_VIS_GHOUL_WAKE=6, AB_VIS_RITUAL=7, AB_VIS_PORTAL=8, AB_VIS_CRIMSON_FIRE=9 };
 typedef void (*abyssal_visual_visit_t)(const struct mobj_s *,int kind,int ticks,void *);
 int P_AbyssalHasVisuals(void);
 void P_AbyssalVisitVisuals(abyssal_visual_visit_t visit,void *data);

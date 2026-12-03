@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="95ff2115d3ee444f32bac910bb7be6cb3752c4e33654aaaee925e9eeafdbc218">
+<settings source="platform/settings_panel.cpp" source_sha256="69c3351f489c714625b54136b6531e1231a7d8ef4f494a5606dc8d5671eb02cd">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -428,8 +428,19 @@
   <option key="abyssal_predation" title="Lost Soul predation" category="Abyssal" kind="check" choices="0=Off|1=On" />
   <option key="abyssal_contact_fire" title="Abyssal contact fire" category="Abyssal" kind="check" choices="0=Off|1=On" />
   <option key="abyssal_explosive_immunity" title="Explosive immunity" category="Abyssal" kind="check" choices="0=Off|1=On" />
-  <option key="abyssal_visuals" title="Purple flames and environmental lighting" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_visuals" title="Abyssal flames and environmental lighting" category="Abyssal" kind="check" choices="0=Off|1=On" />
   <option key="abyssal_scanner" title="Reveal Abyssal identity in MK-II" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_ghoul_enabled" title="Ghoul (Legendary)" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_ghoul_chance" title="Legendary encounter chance (%)" category="Abyssal" kind="slider" min="0" max="10" step=".1" />
+  <option key="abyssal_ghoul_health" title="Arch-vile health multiplier" category="Abyssal" kind="slider" min="1" max="3" step=".25" />
+  <option key="abyssal_ghoul_raise" title="Triple resurrection" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_ghoul_raise_seconds" title="Resurrection cooldown (s)" category="Abyssal" kind="slider" min="6" max="30" step="1" />
+  <option key="abyssal_ghoul_summon" title="Infernal Baron summoning" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_ghoul_summon_seconds" title="Summoning cooldown (s)" category="Abyssal" kind="slider" min="15" max="60" step="1" />
+  <option key="abyssal_ghoul_aura" title="Black supernatural aura" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_ghoul_pitch" title="Abyssal Pitch blood" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_ghoul_trail" title="Persistent oil traces" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_ghoul_lighting" title="Crimson fire and portal lighting" category="Abyssal" kind="check" choices="0=Off|1=On" />
   <option key="visor_enabled" title="Immersive HUD visor" category="Visor" kind="check" choices="0=Off|1=On" />
   <option key="visor_curve" title="Curved visor" category="Visor" kind="check" choices="0=Off|1=On" />
   <option key="visor_curvature" title="Curvature intensity" category="Visor" kind="slider" min="0" max="1" step=".05" />

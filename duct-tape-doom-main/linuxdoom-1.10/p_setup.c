@@ -983,6 +983,7 @@ P_SetupLevel
     // set up world state
     P_SpawnSpecials ();
     ED_MapReady();
+    P_AbyssalMapReady();
 	
     // build subsector connect matrix
     //	UNUSED P_ConnectSubsectors ();

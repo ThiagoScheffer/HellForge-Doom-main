@@ -502,7 +502,7 @@ void testFatalCeilingLifecycle(float x,float y) {
 
 void wallBloodDrop(float x,float y,float z,float nx,float ny,uint32_t seed,int bloodTint) {
     checkSprayLevel();
-    const BloodSourceScope tint(std::clamp(bloodTint,0,2));
+    const BloodSourceScope tint(bloodTint==LIQUID_TINT_PITCH?bloodTint:std::clamp(bloodTint,0,2));
     throwDrop(x,y,z,4.f*nx,4.f*ny,-6.f,.62f,3.4f,BLOOD_SPECK,nullptr,&seed,
               DropVisual::Blood,sprayGravity,nullptr,LiquidMaterial::Blood,LiquidSource::Environment);
 }
@@ -696,7 +696,7 @@ GoreBurstReport goreBurst(const mobj_t &target,float x,float y,float z,float dx,
             randomRange(-18,45),randomRange(.9f,1.4f),randomRange(14,23),BLOOD_SPLAT,&wallBudget,nullptr,
             DropVisual::GoreBlood,sprayGravity,&flatBudget);
     }
-    if(!settings.goreFragments){report.path="fragments_off";return report;}
+    if(!settings.goreFragments||species==LIQUID_TINT_PITCH){report.path="fragments_off";return report;}
     const float now=gameSeconds();
     int active=0;
     for(const auto &drop:drops)if(drop.visual>=DropVisual::Flesh&&(drop.end>now||drop.reaction.touching))++active;

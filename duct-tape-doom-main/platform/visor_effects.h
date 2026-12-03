@@ -34,7 +34,7 @@ struct Film {
         blood=unit(blood+(.45f+.35f*proximity));bloodAge=0;
         uint32_t s=hash(uint32_t(discharge?discharge:uint64_t(tic))^uint32_t(discharge>>32));
         seed=random(s);
-        Stain st;st.variant=int(s%4);st.tint=std::clamp(tint,0,2);st.flip=(s&4u)!=0;
+        Stain st;st.variant=int(s%4);st.tint=tint==4?4:std::clamp(tint,0,2);st.flip=(s&4u)!=0;
         lateral=finiteClamp(lateral,-1.f,1.f,0.f);
         float side=std::abs(lateral)>.12f?(lateral<0?-1.f:1.f):(s&8u?1.f:-1.f);
         st.x=side*(.56f+.20f*std::abs(lateral)+.10f*random(s+1));

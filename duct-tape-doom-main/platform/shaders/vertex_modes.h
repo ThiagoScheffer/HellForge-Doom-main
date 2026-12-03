@@ -37,8 +37,12 @@
 #define MODE_WOUND_PALETTE_SHIFT 14
 #define MODE_WOUND_STAIN     (1u<<22) // blend blood into the source paint instead of replacing it
 #define MODE_SPECTRAL_MONSTER (1u<<24) // living visible monster sprites only; never sector-packed soft sprites
+#define SPECTRAL_PITCH_TAG 0xfdffffffu // Abyssal Pitch decal
 #define SPECTRAL_BLOOD_TAG 0xfeffffffu // blood decal lampTint, ignored by map lighting
 #define MODE_ABYSSAL_SOUL (1u<<25) // registered variant, ordinary hard sprite only
+#define MODE_ABYSSAL_GHOUL (1u<<26) // hard VILE sprite only
+#define MODE_ABYSSAL_PORTAL (1u<<27) // hard TFOG sprite only
+#define MODE_ABYSSAL_CRIMSON (1u<<28) // hard FIRE sprite only
 #define MODE_WEAPON_EMISSION (1u<<23) // screen sprites only: painted weapon lights
 
 #endif

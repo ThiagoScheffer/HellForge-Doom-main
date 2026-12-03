@@ -935,8 +935,19 @@ namespace doom3d
             check("abyssal_predation","Lost Soul predation",&s.abyssalPredation,"Bounded nearby searches; interruptible feeding. Applies next map."),
             check("abyssal_contact_fire","Abyssal contact fire",&s.abyssalFire,"A short, non-stacking supernatural burn. Applies next map."),
             check("abyssal_explosive_immunity","Explosive immunity",&s.abyssalImmunity,"Immune to direct rockets and concussion splash, not energy or ordinary fire. Applies next map."),
-            check("abyssal_visuals","Purple flames and environmental lighting",&s.abyssalVisuals,"Live visual option. Existing Emissive, Bloom and Glow switches remain authoritative.",[](const Settings &d){return d.accelerated!=0;}),
-            check("abyssal_scanner","Reveal Abyssal identity in MK-II",&s.abyssalScanner,"Live scanner label with native variant health and rarity.",[](const Settings &d){return d.accelerated!=0;})
+            check("abyssal_visuals","Abyssal flames and environmental lighting",&s.abyssalVisuals,"Live visual option. Existing Emissive, Bloom and Glow switches remain authoritative.",[](const Settings &d){return d.accelerated!=0;}),
+            check("abyssal_scanner","Reveal Abyssal identity in MK-II",&s.abyssalScanner,"Live scanner label with native variant health and rarity.",[](const Settings &d){return d.accelerated!=0;}),
+            check("abyssal_ghoul_enabled","Ghoul (Legendary)",&s.ghoulEnabled,"One Legendary encounter per eligible map; independent of DarkLostSoul. Applies next map.",[](const Settings &d){return d.abyssalCreatures!=0;}),
+            slider("abyssal_ghoul_chance","Legendary encounter chance (%)",&s.ghoulChance,0,10,.1,"One deterministic roll per map with eligible decorations; -forceghoul overrides the roll for development.",[](const Settings &d){return d.abyssalCreatures&&d.ghoulEnabled;}),
+            slider("abyssal_ghoul_health","Arch-vile health multiplier",&s.ghoulHealthMultiplier,1,3,.25,"Uses the configured native Arch-vile spawn health. Applies next map."),
+            check("abyssal_ghoul_raise","Triple resurrection",&s.ghoulRaise,"At most four rituals and twelve restored actors. Applies next map."),
+            slider("abyssal_ghoul_raise_seconds","Resurrection cooldown (s)",&s.ghoulRaiseSeconds,6,30,1,"Applies next map.",[](const Settings &d){return d.abyssalCreatures&&d.ghoulEnabled&&d.ghoulRaise;}),
+            check("abyssal_ghoul_summon","Infernal Baron summoning",&s.ghoulSummon,"Three total, at most two living summons. Applies next map."),
+            slider("abyssal_ghoul_summon_seconds","Summoning cooldown (s)",&s.ghoulSummonSeconds,15,60,1,"Applies next map.",[](const Settings &d){return d.abyssalCreatures&&d.ghoulEnabled&&d.ghoulSummon;}),
+            check("abyssal_ghoul_aura","Black supernatural aura",&s.ghoulAura,"Live cosmetic smoke shroud.",[](const Settings &d){return d.accelerated!=0;}),
+            check("abyssal_ghoul_pitch","Abyssal Pitch blood",&s.ghoulPitchBlood,"Black oily biological liquid artwork.",[](const Settings &d){return d.accelerated!=0;}),
+            check("abyssal_ghoul_trail","Persistent oil traces",&s.ghoulTrail,"Non-damaging grounded traces, independent of barrel oil.",[](const Settings &d){return d.accelerated!=0;}),
+            check("abyssal_ghoul_lighting","Crimson fire and portal lighting",&s.ghoulLighting,"Crimson VILE artwork and violet TFOG artwork, using existing optical effects.",[](const Settings &d){return d.accelerated!=0;})
         }}}});
         tabs.push_back({"Visor",{{"Immersive Visor",{
             check("visor_enabled","Immersive HUD visor",&s.immersiveVisor,"Optional protective glass optics. Does not change gameplay.",[](const Settings &d){return d.accelerated!=0;}),

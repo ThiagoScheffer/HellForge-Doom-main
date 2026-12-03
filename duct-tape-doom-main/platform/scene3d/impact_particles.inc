@@ -6,7 +6,7 @@ struct ImpactParticle {
     std::array<float,3> color;
 };
 static std::vector<ImpactParticle> impactParticles;
-constexpr int thermalFlameParticle=7,thermalEmberParticle=8,thermalSmokeParticle=9,abyssalFlameParticle=10;
+constexpr int thermalFlameParticle=7,thermalEmberParticle=8,thermalSmokeParticle=9,abyssalFlameParticle=10,ghoulFlameParticle=11,ghoulAuraParticle=12;
 constexpr int thermalParticleLimit=128; // Bound the extra mask geometry within the shared 512-particle limit.
 
 struct GunPuff {float x,y,z;int tic;};
@@ -90,21 +90,27 @@ void tickImpactParticles() {
         moveImpactParticle(p,dt);
     }
     const bool thermalVisible=p_fluid_plasma_pixels&&p_wp_elemental&&P_FluidPlasmaEnabled();
-    impactParticles.erase(std::remove_if(impactParticles.begin(),impactParticles.end(),[thermalVisible](const auto &p){return p.age>=p.life||(p.kind==4&&!settings.rocketChunks)||(p.kind>=thermalFlameParticle&&p.kind<=thermalSmokeParticle&&!thermalVisible)||(p.kind==abyssalFlameParticle&&!settings.abyssalVisuals);}),impactParticles.end());
+    impactParticles.erase(std::remove_if(impactParticles.begin(),impactParticles.end(),[thermalVisible](const auto &p){return p.age>=p.life||(p.kind==4&&!settings.rocketChunks)||(p.kind>=thermalFlameParticle&&p.kind<=thermalSmokeParticle&&!thermalVisible)||(p.kind>=abyssalFlameParticle&&!settings.abyssalVisuals)||(p.kind==ghoulFlameParticle&&!settings.ghoulLighting)||(p.kind==ghoulAuraParticle&&!settings.ghoulAura);}),impactParticles.end());
 
     if(settings.abyssalVisuals&&P_AbyssalHasVisuals()&&leveltime%3==0) {
         struct AbyssalParticleBudget {int count,emitted;};
-        AbyssalParticleBudget budget{int(std::count_if(impactParticles.begin(),impactParticles.end(),[](const auto &p){return p.kind==abyssalFlameParticle;})),0};
+        AbyssalParticleBudget budget{int(std::count_if(impactParticles.begin(),impactParticles.end(),[](const auto &p){return p.kind>=abyssalFlameParticle;})),0};
         P_AbyssalVisitVisuals(+[](const mobj_t *actor,int kind,int ticks,void *opaque){
             auto &b=*static_cast<AbyssalParticleBudget*>(opaque);
             if(kind==AB_VIS_EMERGENCE||actor->player||!actor->subsector||b.count>=64||b.emitted>=12||impactParticles.size()>=512)return;
             auto *viewer=players[displayplayer].mo;if(!viewer||std::hypot(units(actor->x)-units(viewer->x),units(actor->y)-units(viewer->y))>900.f)return;
-            const int count=kind==AB_VIS_DEFLECT?3:kind==AB_VIS_SOUL?2:1;
+            const bool crimson=kind==AB_VIS_GHOUL||kind==AB_VIS_GHOUL_WAKE||kind==AB_VIS_RITUAL||kind==AB_VIS_CRIMSON_FIRE;
+            const bool ghoul=crimson||kind==AB_VIS_PORTAL;
+            if(ghoul&&!settings.ghoulLighting&&!(kind==AB_VIS_GHOUL&&settings.ghoulAura))return;
+            const int count=kind==AB_VIS_DEFLECT?3:kind==AB_VIS_SOUL?2:kind==AB_VIS_GHOUL?3:ghoul?2:1;
             for(int j=0;j<count&&b.count<64&&b.emitted<12&&impactParticles.size()<512;++j){
+                const bool smoke=kind==AB_VIS_GHOUL&&settings.ghoulAura&&(j==0||!settings.ghoulLighting);
+                if(ghoul&&!settings.ghoulLighting&&!smoke)continue;
                 const float angle=randomRange(0.f,2.f*doomPi),radius=units(actor->radius)*.75f;
                 const float x=units(actor->x)+std::cos(angle)*radius,y=units(actor->y)+std::sin(angle)*radius;
                 const float z=units(actor->z)+units(actor->height)*randomRange(.12f,.75f);
-                impactParticle(x,y,z,std::cos(angle)*3.f,std::sin(angle)*3.f,randomRange(10.f,24.f),.38f,kind==AB_VIS_DEFLECT?5.f:7.f,abyssalFlameParticle,{.67f,.25f,1.f});
+                impactParticle(x,y,z,std::cos(angle)*3.f,std::sin(angle)*3.f,randomRange(10.f,24.f),smoke?.70f:.38f,
+                    smoke?18.f:kind==AB_VIS_DEFLECT?5.f:ghoul?9.f:7.f,smoke?ghoulAuraParticle:crimson?ghoulFlameParticle:abyssalFlameParticle,{.67f,.25f,1.f});
                 ++b.count;++b.emitted;
             }
         },&budget);
@@ -169,24 +175,26 @@ static void drawImpactParticles(const Uniforms &camera) {
             }
         }else if(p.kind>=thermalFlameParticle){
             // Upright, camera-facing pixel masks; no texture filtering or new assets.
-            const bool abyssal=p.kind==abyssalFlameParticle;
-            if(abyssal?!settings.abyssalVisuals:(!p_fluid_plasma_pixels||!p_wp_elemental))continue;
+            const bool abyssal=p.kind>=abyssalFlameParticle;
+            const bool crimson=p.kind==ghoulFlameParticle,shroud=p.kind==ghoulAuraParticle;
+            if(abyssal?(!settings.abyssalVisuals||(crimson&&!settings.ghoulLighting)||(shroud&&!settings.ghoulAura)):(!p_fluid_plasma_pixels||!p_wp_elemental))continue;
             const float life=std::clamp(t/p.life,0.f,1.f);
             const float fade=doom_pixel_fx::smooth((1.f-life)/.32f);
-            const float size=p.size*(p.kind==thermalSmokeParticle?(.75f+.55f*life):(.85f+.15f*doom_pixel_fx::smooth(life/.25f)));
+            const float size=p.size*((p.kind==thermalSmokeParticle||shroud)?(.75f+.55f*life):(.85f+.15f*doom_pixel_fx::smooth(life/.25f)));
             const auto run=[&](float left,float right,float bottom,float top,const std::array<float,3> &color,float alpha){
                 auto v=[&](float u,float h){Vertex o={x+camera.right[0]*u*size,y+camera.right[1]*u*size,z+h*size,0,0,alpha,0};
                     o.red=color[0];o.green=color[1];o.blue=color[2];return o;};
                 quad(particleVertices,v(left,bottom),v(right,bottom),v(right,top),v(left,top));
             };
-            if(p.kind==thermalFlameParticle||abyssal){
+            if(p.kind==thermalFlameParticle||(abyssal&&!shroud)){
                 static constexpr std::array<float,3> colors[]={{0,0,0},{.67f,.12f,.025f},{1.f,.29f,.035f},{1.f,.65f,.09f},{1.f,.94f,.50f}};
                 static constexpr std::array<float,3> violet[]={{0,0,0},{.18f,.025f,.32f},{.38f,.07f,.68f},{.66f,.20f,.98f},{.88f,.63f,1.f}};
+                static constexpr std::array<float,3> crimsonColors[]={{0,0,0},{.20f,.008f,.032f},{.42f,.018f,.065f},{.76f,.045f,.11f},{1.f,.31f,.18f}};
                 const unsigned phase=unsigned(p.spin*10000.f);
                 const unsigned frame=(unsigned(t*12.f)+phase)%6u;
                 doom_pixel_fx::thermalFlameRuns(frame,(phase&1u)!=0,[&](int a,int b,int row,unsigned color){
                     constexpr float h=1.f/doom_pixel_fx::thermalFlameHeight;
-                    run((a-4.5f)*h,(b-4.5f)*h,1.f-(row+1)*h,1.f-row*h,abyssal?violet[color]:colors[color],.94f*fade);
+                    run((a-4.5f)*h,(b-4.5f)*h,1.f-(row+1)*h,1.f-row*h,crimson?crimsonColors[color]:abyssal?violet[color]:colors[color],.94f*fade);
                 });
             }else if(p.kind==thermalEmberParticle){
                 run(-.5f,.5f,0.f,1.f,p.color,fade);
@@ -197,7 +205,7 @@ static void drawImpactParticles(const Uniforms &camera) {
                 for(int row=0;row<5;++row)for(int a=0;a<5;){
                     const char c=mask[row][a];int b=a+1;while(b<5&&mask[row][b]==c)++b;
                     if(c!='0')run((a-2.5f)/5.f,(b-2.5f)/5.f,(4-row)/5.f,(5-row)/5.f,
-                        c=='1'?std::array<float,3>{.11f,.09f,.085f}:std::array<float,3>{.24f,.19f,.16f},.34f*fade);
+                        shroud?(c=='1'?std::array<float,3>{.008f,.005f,.012f}:std::array<float,3>{.025f,.014f,.023f}):(c=='1'?std::array<float,3>{.11f,.09f,.085f}:std::array<float,3>{.24f,.19f,.16f}), (shroud?.48f:.34f)*fade);
                     a=b;
                 }
             }
