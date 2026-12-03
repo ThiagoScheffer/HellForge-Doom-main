@@ -260,11 +260,14 @@ void main() {
     float rise=ray.z/horizontal;
     float dystopianFootprint=0.0;
     if(dystopian.x>0.0)dystopianFootprint=max(length(dFdx(ray)),length(dFdy(ray)));
+    bool eclipseExtraction=dystopianPass.x>1.5;
+    bool enhanced=skyEnvironment.z>0.0&&c.eclipseLight.x>.5;
+    bool outsideCorona=!enhanced||dot(ray,bloodEclipseCenter(eclipseRidge>0.0))<.86;
     // The half-resolution bloom path runs only the same architectural model,
     // not the expensive original cloud, storm and terrain compositors.
-    if(dystopianPass.x>0.5) {
+    if((dystopianPass.x>0.5&&dystopianPass.x<1.5)||(eclipseExtraction&&outsideCorona)) {
         vec3 emission=vec3(0.0);
-        if(dystopian.x>0.0&&dystopianOptions.x>0.5&&c.effects.z==0.0) {
+        if(dystopianPass.x<2.5&&dystopian.x>0.0&&dystopianOptions.x>0.5&&c.effects.z==0.0) {
             float footprint=dystopianPass.y>.5?dystopianFootprint*.5:dystopianFootprint;
             DystopianSample scene=dystopianScene(ray,angle,rise,footprint,atmosphereZenith.w>0.0?atmosphereHorizon.rgb:vec3(.30,.25,.20));
             float snow=(c.style.w<=-3.0&&c.style.w>-5.0)?clamp(c.haze.w,0.0,1.0):0.0;
@@ -458,7 +461,18 @@ void main() {
     int hfMode=int(skyEnvironment.x+0.5);
     bool eclipse=skyEnvironment.z>0.0;
     // The eclipse sits behind the existing skyline and cloud decks.
-    if(eclipse)color.rgb=hellBloodEclipse(ray,color.rgb,eclipseRidge>0.0,clamp(-celestialVisual,0.0,1.0));
+    EclipseRadiance corona=EclipseRadiance(vec3(0),0.0);
+    float coronaVisibility=1.0;
+    float horizonTransmission=1.0;
+    if(enhanced) {
+        corona=enhancedEclipse(ray,eclipseRidge>0.0,clamp(-celestialVisual,0.0,1.0),c.eclipseLight);
+        color.rgb=mix(color.rgb,vec3(.001),corona.disc);
+        // The sky's authored mood dims the background, not its emitted light.
+        // Bounded reciprocal avoids pathological gain at zero mood.
+        // Compress only the visible corona into the existing UNORM scene;
+        // the optical targets still receive the uncompressed radiance.
+        color.rgb+=(1.0-exp(-corona.light))/max(c.mood.x*c.mood.yzw,vec3(.035));
+    } else if(eclipse)color.rgb=hellBloodEclipse(ray,color.rgb,eclipseRidge>0.0,clamp(-celestialVisual,0.0,1.0));
     bool citySmoke=city||hfMode==5||depthMode==3.0||(skyEnvironment.y==2.0&&c.effects.z==0.0&&
         (uint(c.map.w)&(LS_ENABLED|LS_MORPH))==(LS_ENABLED|LS_MORPH));
     float cloudCover=0.0;
@@ -500,7 +514,7 @@ void main() {
         color.rgb=atmosphericCloudDecks(ray,angle/6.2831853,color.rgb,cloudArt,cloudProfile,
                                         key,eclipseCenter,stormLight,deep,cloudData,cloudCover);
     } else if(hfMode>=2 && hfMode<=5 && foregroundMask<1.0) {
-        if(depthMode==0.0&&!separateScenery)color.rgb=hellforgeDistantHorizon(ray,color.rgb,low,hfMode);
+        if(depthMode==0.0&&!separateScenery)color.rgb=hellforgeDistantHorizon(ray,color.rgb,low,hfMode,horizonTransmission);
         if(hfMode!=5&&depthMode!=3.0)color.rgb=hellforgeCloudDecks(ray,color.rgb,low,hfMode,cloudCover);
         // E1 Starport: existing clouds become slightly heavier at sundown.
         // No new layers or extra texture lookups are required.
@@ -522,6 +536,12 @@ void main() {
         float smokeCover;
         color.rgb=burningCitySmoke(ray,angle,color.rgb,smokeCover);
         cloudCover=1.0-(1.0-cloudCover)*(1.0-smokeCover);
+    }
+    if(enhanced) {
+        coronaVisibility=horizonTransmission*(useAtmosphere?clamp(cloudTransmission,0.0,1.0):1.0-clamp(cloudCover,0.0,1.0));
+        float alignment=max(0.0,dot(ray,bloodEclipseCenter(eclipseRidge>0.0)));
+        float cloudLight=pow(alignment,28.0)*clamp(cloudCover,0.0,1.0)*(1.0-clamp(cloudCover,0.0,1.0));
+        color.rgb+=vec3(1.0,.25,.09)*cloudLight*.38*clamp(-celestialVisual,0.0,1.0)*c.eclipseLight.z/max(c.mood.x*c.mood.yzw,vec3(.035));
     }
     // The sun at the baked yaw and the height the sky paints it (c.outdoor.w;
     // bakeSun in scene3d/bake_sun.cpp, 40 degrees for DOOM): a small
@@ -564,6 +584,7 @@ void main() {
                 float chordSquared=2.0-2.0*dot(ray,bloodEclipseCenter(eclipseRidge>0.0));
                 opacity*=mix(.23,1.0,smoothstep(.019,.052,chordSquared));
             }
+            coronaVisibility*=1.0-clamp(opacity,0.0,1.0);
             color.rgb=skyCompositeOver(color.rgb,SkyLayerSample(wall.rgb*.71,opacity));
         }
         vec3 opacity=vec3(scenery.far.alpha,middle.coverage,near.coverage);
@@ -572,16 +593,20 @@ void main() {
         outColor=vec4((SKY_EFFECTS_DEBUG==1?color.rgb*.26:vec3(0.0))+effects.debug,1.0);
         return;
 #endif
+        coronaVisibility*=(1.0-clamp(scenery.far.alpha,0.0,1.0))*(1.0-clamp(middle.coverage,0.0,1.0))*(1.0-clamp(near.coverage,0.0,1.0));
+        for(int i=0;i<4;++i)coronaVisibility*=1.0-clamp(effects.layers[i].a,0.0,1.0);
         color.rgb=composeSkyScenery(color.rgb,scenery,low,v,effects,ivec2(size),
             strikeLayer,boltCore,boltAmount*(useAtmosphere?cloudTransmission:
                 1.0-.65*clamp(cloudCover,0.0,1.0)));
     } else if(paintedScenery) {
+        coronaVisibility*=1.0-clamp(painting.a,0.0,1.0);
         color.rgb=skyCompositeOver(color.rgb,SkyLayerSample(
             sceneryAir(painting.rgb,low,atmosphereWind.w,v),painting.a));
     } else if(depthBand) {
         for(int layer=0;layer<2;++layer) {
             SkyShellSample surface=layer==0?middle:near;
             if(surface.coverage<=0.0)continue;
+            coronaVisibility*=1.0-clamp(surface.coverage,0.0,1.0);
             vec3 facade=skyForegroundAir(surface.color,low,air,v,ray.z);
             if(deepCity&&v<1.02) {
                 vec2 at=vec2(mod(surface.uv.x,size.x*skyRepeats),surface.uv.y);
@@ -591,6 +616,7 @@ void main() {
             color.rgb=skyCompositeOver(color.rgb,SkyLayerSample(facade,surface.coverage));
         }
     } else if(foregroundMask>0.0) {
+        coronaVisibility*=1.0-clamp(foregroundMask,0.0,1.0);
         if(deepCity&&v<1.02) {
             vec2 at=vec2(mod(uv.x,size.x*4.0),uv.y);
             vec3 facade=deepCityFacade(foreground,at,artworkData.x,artworkData.y,
@@ -600,9 +626,16 @@ void main() {
         color.rgb=skyCompositeOver(color.rgb,SkyLayerSample(foreground,foregroundMask));
     }
     vec3 independentArchitectureLight=vec3(0.0);
+    vec3 architectureOptical=vec3(0.0);
     if(dystopian.x>0.0&&c.effects.z==0.0) {
-        DystopianSample architecture=dystopianScene(ray,angle,rise,dystopianFootprint,atmosphereZenith.w>0.0?atmosphereHorizon.rgb:vec3(.30,.25,.20));
+        float footprint=eclipseExtraction&&dystopianPass.y>.5?dystopianFootprint*.5:dystopianFootprint;
+        DystopianSample architecture=dystopianScene(ray,angle,rise,footprint,atmosphereZenith.w>0.0?atmosphereHorizon.rgb:vec3(.30,.25,.20));
+        if(eclipseExtraction&&dystopianPass.x<2.5&&dystopianOptions.x>0.5) {
+            vec3 mood=dystopianPass.y>.5?vec3(1.0):c.mood.x*c.mood.yzw;
+            architectureOptical=architecture.emission*mood;
+        }
         // The original sky grade is left intact; only background scenery is replaced.
+        coronaVisibility*=1.0-clamp(architecture.coverage,0.0,1.0);
         color.rgb=color.rgb*(1.0-architecture.coverage)+architecture.color;
         if(dystopianPass.y>.5)independentArchitectureLight=architecture.emission;
         else color.rgb+=architecture.emission;
@@ -690,7 +723,7 @@ void main() {
             float chord2=2.0-2.0*dot(ray,bloodEclipseCenter(eclipseRidge>0.0));
             outer=smoothstep(0.131*0.131,0.155*0.155,chord2);
         }
-        color.rgb+=c.sun.rgb*volcanicForwardScatter(cosine,c.sun.w)*
+        color.rgb+=c.sun.rgb*eclipseForwardScatter(cosine,c.sun.w,c.eclipseLight)*
             (0.35*c.haze.w*(1.0-foregroundMask)*(1.0-0.65*clamp(cloudCover,0.0,1.0))*outer);
     }
     // Brief diffuse electrical illumination of the visible sky only.
@@ -707,7 +740,22 @@ void main() {
 #ifdef SURFACE
     airDistance=min(airDistance,length(vWorld-c.eye.xyz));
 #endif
-    vec4 fog=fogAlong(c.eye.xyz+ray*2000.0,true,airDistance);
+    vec4 fog=fogAlong(c.eye.xyz+ray*2000.0,true,eclipseExtraction?0.0:airDistance);
+    if(eclipseExtraction) {
+        // Extract only source radiance, not the graded sky, cloud light,
+        // lightning or additive fog. Use the same terrain/cloud layers and
+        // actual depth-tested sky surfaces as the visible compositor.
+        float weight=dystopianPass.x>2.5?.23:.38;
+        // In broad glow, favor radiance outside the immediate rim to reduce
+        // filling of the dark disc by the mip chain.
+        if(dystopianPass.x>2.5) {
+            float chord=sqrt(max(0.0,2.0-2.0*dot(ray,bloodEclipseCenter(eclipseRidge>0.0))));
+            weight*=mix(.30,1.0,smoothstep(.132,.18,chord));
+        }
+        vec3 signal=corona.light*clamp(coronaVisibility,0.0,1.0)*fog.a*c.fx.x*weight;
+        if(dystopianPass.x<2.5)signal+=architectureOptical*fog.a*c.fx.x*.8;
+        outColor=vec4(max(signal,vec3(0)),1.0);return;
+    }
     color.rgb=(color.rgb*fog.a+fog.rgb)*c.fx.x;
     // Mirror pass (world.frag): the sky is far, but stays a faint reflection.
     color.a=(c.water.z==0.0&&c.water.w>0.0)?0.35:1.0;

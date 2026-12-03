@@ -46,7 +46,8 @@ float hfFireSpire(float az) {
           *(0.09+0.24*hfHash(cell+43.0));
 }
 
-vec3 hellforgeDistantHorizon(vec3 ray,vec3 sky,vec3 low,int profile) {
+vec3 hellforgeDistantHorizon(vec3 ray,vec3 sky,vec3 low,int profile,out float transmission) {
+    transmission=1.0;
     if(profile<2 || profile>5) return sky;
     float horizontal=length(ray.xy);
     if(horizontal<0.7) return sky;
@@ -105,6 +106,7 @@ vec3 hellforgeDistantHorizon(vec3 ray,vec3 sky,vec3 low,int profile) {
     float midMask=1.0-smoothstep(midH-edge,midH+edge,rise);
     float nearMask=1.0-smoothstep(nearH-edge,nearH+edge,rise);
     float fadeBelow=smoothstep(-0.36,-0.08,rise);
+    transmission=(1.0-farMask*fadeBelow*.65)*(1.0-midMask*fadeBelow*.78)*(1.0-nearMask*fadeBelow*.88);
     vec3 outSky=mix(sky,farTint,farMask*fadeBelow*0.65);
     outSky=mix(outSky,midTint,midMask*fadeBelow*0.78);
     return mix(outSky,nearTint,nearMask*fadeBelow*0.88);

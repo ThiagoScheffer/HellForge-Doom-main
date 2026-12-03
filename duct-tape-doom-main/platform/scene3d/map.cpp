@@ -354,7 +354,7 @@ float lighting(const sector_t *sector,bool bright,bool applyNight,bool runtime) 
             if(applyNight&&!settings.sun)level=0.12f;
             else {
                 level*=cycleReference?1.f:levelMood().outdoor;
-                if(applyNight)level*=celestialProfile(activeCelestial).ambient;
+                if(applyNight)level*=celestialProfile(activeCelestial,settings.eclipsePresentation,settings.eclipseWorldIntensity).ambient;
             }
         }
         level=std::clamp(level,0.12f,1.0f);

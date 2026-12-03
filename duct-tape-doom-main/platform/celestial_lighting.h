@@ -20,7 +20,13 @@ struct CelestialProfile {
     float energy,ambient,sky,shade,gain;
     std::array<float,3> tint;
 };
-inline constexpr CelestialProfile celestialProfile(CelestialSource source) {
+// Presentation 0=Classic, 1=Enhanced, 2=Horror. Only eclipses use the controls.
+inline constexpr CelestialProfile celestialProfile(CelestialSource source,int presentation=0,float worldGain=1.f) {
+    if(isEclipse(source)&&presentation>0) {
+        const float gain=std::clamp(worldGain,.5f,1.5f);
+        if(presentation>=2)return {.78f*gain,.23f,.34f,.90f,.95f,{1.f,.30f,.19f}};
+        return {.72f*gain,.26f,.40f,.85f,.90f,{1.f,.43f,.26f}};
+    }
     // Artistic exposure ratios relative to the existing authored daylight.
     switch(source) {
         case CelestialSource::Moon: return {.28f,.20f,.32f,.55f,.45f,{.58f,.76f,1.f}};

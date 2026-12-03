@@ -61,8 +61,8 @@ struct Vertex { float x,y,z,u,v,light; unsigned mode; float red=0,green=0,blue=0
 // fx: exposure, sky light tint; fx2: render-target pixels per Doom pixel,
 // sky light level (0: off); texFilter: sharp bilinear edge softness in texels, palette mipmaps (0: off);
 // flicker: the current light of the baked flicker groups, group 0 steady.
-struct Uniforms { float eye[4],right[4],forward[4],up[4],projection[4],effects[4],materials[4],flashlightTint[4],fog[4],map[4],water[4],sun[4],bake[4],fx[4],fx2[4],texFilter[4],outdoor[4],haze[4],mood[4],weather[4],style[4],flicker[4][4],atmosphericLight[4]; };
-static_assert(sizeof(Vertex)==64&&sizeof(Uniforms)==416,"Shader buffer layout");
+struct Uniforms { float eye[4],right[4],forward[4],up[4],projection[4],effects[4],materials[4],flashlightTint[4],fog[4],map[4],water[4],sun[4],bake[4],fx[4],fx2[4],texFilter[4],outdoor[4],haze[4],mood[4],weather[4],style[4],flicker[4][4],atmosphericLight[4],eclipseLight[4]; };
+static_assert(sizeof(Vertex)==64&&sizeof(Uniforms)==432,"Shader buffer layout");
 using Flash=doom_flash_t;
 // 63 lights keep the FlashSet uniform block under 4 KB and fit the 64-bit light masks.
 constexpr unsigned maxLights=63;
@@ -214,6 +214,8 @@ struct Settings {
     int infernoTreeStrikes=1; // D3: cosmetic, sky-exposed dead-tree strikes in Inferno/Blood Hell; no damage.
     int immersiveSky=0; // Milestone C sky profiles: 0 Off, 1 Auto, 2 Rocky, 3 Ice, 4 Inferno, 5 City.
     int hellBloodEclipse=0;
+    int eclipsePresentation=1,eclipseLivingCorona=1;
+    float eclipseCoronaIntensity=1.f,eclipseWorldIntensity=1.f,eclipseScatterIntensity=1.f;
     int doom2DeepSky=0;
     // Dystopian Ambient 1.0: presentation only, independent of gameplay RNG.
     int dystopianProfile=0; // Off, Auto, Phobos, Deimos, Earth, Industrial, Lunar.
@@ -404,6 +406,7 @@ extern Profile profile;
 extern Settings settings;
 extern CelestialSource activeCelestial;
 extern float sunWeatherFactor;
+float liveCelestialTransmission(); // Shared direct celestial weather/clock envelope.
 // Optional atmospheric presentation controls for the sky backend.
 bool atmosphericOpticsActive();
 bool atmosphericRainActive();

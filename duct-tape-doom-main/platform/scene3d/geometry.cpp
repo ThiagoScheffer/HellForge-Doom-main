@@ -1544,7 +1544,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             float visible = contactCells[4 * ((size_t)cy * mapWidth + cx) + 2] / 255.0f;
             if (visible > 0.5f)
                 lights.add({x+sunDirection[0]*1000, y+sunDirection[1]*1000, z+sunDirection[2]*1000,
-                    0.6f*visible*celestialProfile(activeCelestial).energy*celestialDaylightScale*liveCelestialTransmission()*sunCloudTransmissionAt(x,y,z)});
+                    0.6f*visible*celestialProfile(activeCelestial,settings.eclipsePresentation,settings.eclipseWorldIntensity).energy*celestialDaylightScale*liveCelestialTransmission()*sunCloudTransmissionAt(x,y,z)});
         }
         int frame = self->frame & FF_FRAMEMASK;
         if (frame < sprites[self->sprite].numframes)

@@ -127,7 +127,7 @@ void bakeSun() {
     const int skyMode=resolvedSkyMode(settings.immersiveSky,gamemode==commercial,gameepisode,gamemap);
     activeCelestial=selectCelestial(settings.moonlight!=0&&!cycleReference,settings.hellBloodEclipse!=0||(cycleReference&&doom_cycle::hell(cycleEnvironment)),skyMode,
         sky.skyArtwork==SkyArtwork::Inferno,sky.skyArtwork==SkyArtwork::BloodHell);
-    const auto profile=celestialProfile(activeCelestial);
+    const auto profile=celestialProfile(activeCelestial,settings.eclipsePresentation,settings.eclipseWorldIntensity);
     float yaw=-(best+0.5f)*2*doomPi/(4.0f*sky.width);
     if(isEclipse(activeCelestial)) {
         const auto angles=eclipseAngles(activeCelestial);

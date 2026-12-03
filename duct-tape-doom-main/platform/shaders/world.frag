@@ -517,7 +517,7 @@ void main() {
             vec3 delta=vWorld-c.eye.xyz;
             vec3 ray=delta*inversesqrt(max(dot(delta,delta),1e-8));
             vec3 source=sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
-            hazeColor+=c.sun.rgb*volcanicForwardScatter(dot(ray,source),c.sun.w);
+            hazeColor+=c.sun.rgb*eclipseForwardScatter(dot(ray,source),c.sun.w,c.eclipseLight);
         }
         if(bloodHell) {
             // E3: cold crimson fog starts in the same space as blood drips.

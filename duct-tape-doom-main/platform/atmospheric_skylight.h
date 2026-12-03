@@ -58,7 +58,7 @@ inline constexpr int brownSkyWeatherBin(float storm) {
 }
 inline AtmosphericSkylight atmosphericSkylight(SkyFillKind kind,CelestialSource source,
     std::array<float,3> art,int brownVariant,float weatherTransmission,float cold,
-    float clearStorm,bool authoredDaylight,bool enabled) {
+    float clearStorm,bool authoredDaylight,bool enabled,int eclipsePresentation=0,float eclipseWorldIntensity=1.f) {
     float strength=.32f;
     auto tint=art;
     switch(kind) {
@@ -80,7 +80,7 @@ inline AtmosphericSkylight atmosphericSkylight(SkyFillKind kind,CelestialSource 
             strength=.26f;tint={1.f,.74f,.53f};
         }
     }
-    const auto celestial=celestialProfile(source);
+    const auto celestial=celestialProfile(source,eclipsePresentation,eclipseWorldIntensity);
     if(source==CelestialSource::Moon)tint=mixSkyTint(tint,celestial.tint,.78f);
     else if(isEclipse(source))tint=mixSkyTint(tint,celestial.tint,.70f);
     // Diffuse scattering survives clouds and rain better than the direct beam.
@@ -93,7 +93,7 @@ inline AtmosphericSkylight atmosphericSkylight(SkyFillKind kind,CelestialSource 
 // Camera outdoor.z formerly held skyCast only (negative = master OFF).
 // Keep its negative sentinel; integral bits now store sky enable and the
 // quantized window strength. Fractional part holds half the authored tint.
-// The existing 400-byte Camera and all descriptor bindings stay unchanged.
+// The existing shared Camera and all descriptor bindings stay unchanged.
 inline constexpr float brownCloudProjectionScale(int variant,float storm) {
     return variant==1?float(2+(14*brownSkyWeatherBin(storm)+8)/16)/16.f:1.f;
 }

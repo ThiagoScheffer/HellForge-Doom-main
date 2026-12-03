@@ -15,7 +15,8 @@ cross = shutil.which('spirv-cross')
 if not compiler:
     raise SystemExit('glslangValidator not found; native shader compilation not performed.')
 variants = {'world.frag': [(), ('OPAQUE',), ('CUTOUT',), ('COVERAGE',), ('OVERLAY',)],
-            'sky.frag': [(), ('SURFACE',)], 'glass.frag': [()],
+            'sky.frag': [(), ('SURFACE',)], 'glass.frag': [()], 'mist.frag': [()],
+            'world.vert': [(), ('REFLECT',)],
             'emission.frag': [(), ('OPTICAL_GLOW',)], 'present.frag': [(), ('OPTICAL_GLOW',)]}
 with tempfile.TemporaryDirectory(prefix='hellforge-atmosphere-') as tmp:
     for name, options in variants.items():
@@ -24,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix='hellforge-atmosphere-') as tmp:
                 defines = metal + option
                 label = '-'.join((name, *defines))
                 output = Path(tmp) / (label + '.spv')
-                subprocess.run([compiler, '-V', '-S', 'frag', f'-I{root}',
+                subprocess.run([compiler, '-V', '-S', Path(name).suffix[1:], f'-I{root}',
                                 *[f'-D{d}=1' for d in defines], '-o', str(output), str(root / name)], check=True)
                 if validator:
                     subprocess.run([validator, str(output)], check=True)

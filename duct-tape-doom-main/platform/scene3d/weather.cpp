@@ -918,6 +918,21 @@ void selectRainLights(const Uniforms &camera) {
     rainLightCount=std::min(count,doom_atmospheric_light::candidates(settings.atmosphericLightQuality));
     for(int n=0;n<rainLightCount;++n)rainLightIndices[n]=ranked[n].second;
 }
+// Reuse the existing celestial exposure map. Floor-cell visibility is a
+// conservative low-cost approximation for water streaks; the short blood
+// atmosphere can use the height-aware cached query without a new ray budget.
+static float eclipseRainAmount(const sector_t &sector,float x,float y,float z,bool heightAware=false) {
+    if(!settings.atmosphericLight||!settings.illuminatedRain||!settings.sun||settings.eclipsePresentation<=0||
+       !isEclipse(activeCelestial)||sector.ceilingpic!=skyflatnum||sunLevel<=0.f)return 0.f;
+    const float visible=heightAware?sunVisibilityAt(x,y,z,&sector):sunVisibilityAt(x,y);
+    if(visible<=0.f)return 0.f;
+    return std::clamp(sunLevel*liveCelestialTransmission()*visible*sunCloudTransmissionAt(x,y,z),0.f,1.f);
+}
+static void addEclipseRain(std::array<float,3> &color,const std::array<float,3> &albedo,float amount) {
+    if(amount<=0.f)return;
+    const auto tint=liveCelestialTint();
+    for(int c=0;c<3;++c)color[c]=std::min(1.f,color[c]+albedo[c]*tint[c]*amount*.55f);
+}
 std::array<float,3> rainColor(const sector_t &sector,float x,float y,float z) {
     float light=lighting(&sector),glow[3]={0,0,0};
     if(bakedLightsActive&&!flatLightCells.empty()) {
@@ -954,6 +969,7 @@ std::array<float,3> rainColor(const sector_t &sector,float x,float y,float z) {
         }
         color=doom_atmospheric_light::coupleRain(color,direct);
     }
+    addEclipseRain(color,albedo,eclipseRainAmount(sector,x,y,z));
     return color;
 }
 const sector_t *sectorAt(float x,float y) {
@@ -1139,8 +1155,10 @@ static void buildStormCurtains(const Uniforms &camera,float now) {
             const float z=fall.z;
             if(z<floorZ(at)+10.f||fall.fade<.015f)continue;
             const float opacity=alpha*fall.fade*(.65f+.35f*hashUnit(n,gy,salt^6u));
+            auto litTint=tint;
+            addEclipseRain(litTint,tint,eclipseRainAmount(*at,x,y,z));
             streak(camera,x,y,z,rainWind[0],rainWind[1],-speed,
-                   12.f,1,tint,opacity);
+                   12.f,1,litTint,opacity);
         }
         ++rendered;
     }
@@ -1252,7 +1270,8 @@ void fineFlowQuad(float x,float y,float tx,float ty,float bottom,float top,
 std::array<float,3> flowColor(int sector,float x,float y,float z,bool blood) {
     if(!blood)return rainColor(sectors[sector],x,y,z);
     const float l=std::clamp(lighting(&sectors[sector]),.12f,1.f);
-    return {.64f*l,.075f*l,.065f*l};
+    const float gain=1.f+.65f*eclipseRainAmount(sectors[sector],x,y,z);
+    return {std::min(1.f,.64f*l*gain),.075f*l*gain,.065f*l*gain};
 }
 
 void fineFallingDrop(const Uniforms &camera,int sector,float x,float y,float bottom,float top,
@@ -2071,9 +2090,11 @@ static void buildBloodHellAtmosphere(const Uniforms &camera) {
                 ++embers;
             } else {
                 // Dark crimson drips, two short separated segments.
-                const std::array<float,3> red={(.43f+.22f*variation)*light,
+                std::array<float,3> red={(.43f+.22f*variation)*light,
                     (.055f+.07f*variation)*light,
                     (.060f+.065f*variation)*light};
+                const float gain=1.f+.65f*eclipseRainAmount(*at,x,y,z,true);
+                for(float &channel:red)channel=std::min(1.f,channel*gain);
                 pixelBlock(particleVertices,camera,x,y,z,.73f,2.9f,red,
                     false,nullptr,false,nullptr,fade*.86f);
                 pixelBlock(particleVertices,camera,x-wx*.75f,y-wy*.75f,z+2.f,

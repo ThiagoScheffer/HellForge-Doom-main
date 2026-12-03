@@ -644,16 +644,21 @@ void applySettings() {
     bakedAuthored=settings.authored;
     // These options change the direction or radiance of the single baked
     // celestial source. Invalidate dependents even if daylight is OFF.
-    static std::array<int,6> previousCelestial={-1,-1,-1,-1,-1,-1};
-    const std::array<int,6> requestedCelestial={settings.moonlight,settings.hellBloodEclipse,
+    static std::array<int,7> previousCelestial={-1,-1,-1,-1,-1,-1,-1};
+    static float previousEclipseGain=1.f;
+    const bool eclipseSettings=settings.hellBloodEclipse||settings.atmosphericClock;
+    const int eclipsePresentation=eclipseSettings?std::clamp(settings.eclipsePresentation,0,2):0;
+    const float eclipseGain=eclipsePresentation?std::clamp(settings.eclipseWorldIntensity,.5f,1.5f):1.f;
+    const std::array<int,7> requestedCelestial={settings.moonlight,settings.hellBloodEclipse,
         (settings.hellBloodEclipse||settings.doom2SkyVariant||settings.atmosphericClock)?settings.immersiveSky:0,
         settings.doom2SkyVariant,(settings.doom2SkyVariant||settings.atmosphericClock)?settings.doom2DeepSky:0,
-        settings.atmosphericClock!=0};
-    if(previousCelestial[0]>=0&&previousCelestial!=requestedCelestial) {
+        settings.atmosphericClock!=0,eclipsePresentation};
+    if(previousCelestial[0]>=0&&(previousCelestial!=requestedCelestial||previousEclipseGain!=eclipseGain)) {
         sunBaked=false;lightBakeKey=-1;bounceKey=-1;
         invalidateSunActorVisibility();
     }
     previousCelestial=requestedCelestial;
+    previousEclipseGain=eclipseGain;
 }
 // Map THINGS are loaded before I_InitGraphics. Read only persisted settings;
 // GPU/renderer initialization remains in sceneInit.
@@ -969,7 +974,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
     camera.projection[2]=1;camera.projection[3]=32768;
     camera.style[0]=settings.ps2Style&&worldPending;
     // Unused style components carry world-anchored bolt parameters without
-    // changing the 400-byte Camera layout or shader resource bindings.
+    // changing the shared Camera layout or shader resource bindings.
     camera.style[1]=0;camera.style[2]=0;camera.style[3]=0;
     camera.effects[0]=settings.filter;camera.effects[1]=settings.retro;
     camera.texFilter[0]=settings.sharpSoftness;camera.texFilter[1]=settings.paletteMips&&settings.filter;
@@ -1063,7 +1068,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         // Keep authored sky art visible, but remove its daylight brightness
         // when the master solar source is disabled. Sky lightning is composited
         // after this mood multiplier and remains visible.
-        const auto celestial=celestialProfile(activeCelestial);
+        const auto celestial=celestialProfile(activeCelestial,settings.eclipsePresentation,settings.eclipseWorldIntensity);
         if(!settings.sun)camera.mood[0]*=0.18f;
         else camera.mood[0]*=celestial.sky;
         if(cycleFrame.active) {
@@ -1083,6 +1088,10 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         // One runtime transmission drives world, sprite, material and sky
         // direct-sun terms. The underlying bake remains clear-weather data.
         camera.sun[3]=sun?sunLevel*beamWeather:0;
+        camera.eclipseLight[0]=sun&&isEclipse(activeCelestial)?float(std::clamp(settings.eclipsePresentation,0,2)):0.f;
+        camera.eclipseLight[1]=std::clamp(settings.eclipseScatterIntensity,0.f,2.f);
+        camera.eclipseLight[2]=std::clamp(settings.eclipseCoronaIntensity,.25f,2.f);
+        camera.eclipseLight[3]=settings.eclipseLivingCorona?1.f:0.f;
         camera.fx2[2]=sunYaw;camera.fx2[3]=sun&&settings.sunDisc?sunGlow*beamWeather:0;
         if(sun&&settings.sunDisc&&cycleFrame.active&&activeCelestial==CelestialSource::Sun&&settings.moonlight) {
             const auto disc=doom_cycle::discMix(cycleFrame.day,sunGlow,doom_cycle::lunarWeight(cycleFrame,cycleEnvironment,true));
@@ -1090,7 +1099,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         }
         // outdoor: weather-scaled shade/gain, sky color share, and canonical elevation.
         // A negative sky-share marks the master daylight switch OFF without
-        // changing the 400-byte Camera uniform or adding a descriptor.
+        // changing the shared Camera uniform or adding a descriptor.
         game_sun game;Game_Sun(&game);
         camera.outdoor[0]=sunShade*beamWeather;camera.outdoor[1]=sunGain*beamWeather;
         camera.outdoor[3]=sunDiscElevation;
@@ -1113,7 +1122,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         if(brownVariant==2)camera.mood[0]*=.82f;
         liveSkylight=atmosphericSkylight(skyFillKind(episodeAtmosphereNow,cloudyE1,brown,cloudyE4),activeCelestial,
             skyTint,brownVariant,weatherSun,deimosBlizzardNow,liveStormCoverage(),
-            levelMood().sun!=0||brownVariant!=0||cycleReference,settings.sun!=0);
+            levelMood().sun!=0||brownVariant!=0||cycleReference,settings.sun!=0,settings.eclipsePresentation,settings.eclipseWorldIntensity);
         if(cycleFrame.active) {
             const float twilight=brownVariant==1?atmosphericTwilight(primarySky):0.f;
             if(twilight>0.f) {
@@ -1219,7 +1228,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
             const int layer=settings.stormLayeredLightning?stormBoltLayerNow:0;
             camera.style[3]=(layer+std::min(stormBoltSeedNow,.999f))/3.f;
         }
-        // Keep the 400-byte Camera block: a negative style.z marks cloud
+        // Keep the shared Camera block: a negative style.z marks cloud
         // projection, while -1-boltStrength preserves the optional sky bolt.
         if(settings.sun&&settings.sunCloudShadows&&sunLevel>0)
             camera.style[2]=-1.0f-camera.style[2];
@@ -1826,7 +1835,7 @@ extern "C" int I_TestLightingModelTransition(int frame) {
             expected=std::clamp(expected,0.f,1.f)*(expectedModel==Hybrid?.25f:.05f);
         } else {
             if(preset.baked)expected-=lampDrop[i];
-            if(sector.ceilingpic==skyflatnum) {outdoor=true;expected=settings.sun?expected*levelMood().outdoor*celestialProfile(activeCelestial).ambient:.12f;}
+            if(sector.ceilingpic==skyflatnum) {outdoor=true;expected=settings.sun?expected*levelMood().outdoor*celestialProfile(activeCelestial,settings.eclipsePresentation,settings.eclipseWorldIntensity).ambient:.12f;}
             else indoor=true;
             expected=std::clamp(expected,.12f,1.f);
         }

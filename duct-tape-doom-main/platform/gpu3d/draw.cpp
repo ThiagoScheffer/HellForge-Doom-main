@@ -55,19 +55,28 @@ static void bindSkyImages(SDL_GPURenderPass *pass,const Image &art,SDL_GPUTextur
     bindLightBlockers(pass);
 }
 
+static void bindSceneSky(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,int texture,int opticalPass);
 // The same sky fragments are reused with an emission-only uniform and the
 // existing depth-masked optical bloom pass.
-bool drawDystopianBloom(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const Uniforms &camera) {
-    if(!settings.accelerated||!settings.immersiveSky||!settings.doom2DeepSky||!settings.dystopianProfile||
-       !settings.dystopianLights||settings.dystopianPower==3)return false;
-    bool visibleProfile=dystopianProfileFor(wallImage(skytexture))!=0;
-    if(!visibleProfile)for(const auto &batch:transferredSkies)
-        if(!batch.second.empty()&&dystopianProfileFor(wallImage(batch.first))){visibleProfile=true;break;}
-    if(!visibleProfile)return false;
+bool drawSkyOptical(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const Uniforms &camera,bool broad) {
+    auto eclipseArt=[&](const Image &art) {
+        return camera.eclipseLight[0]>.5f&&(art.skyArtwork==SkyArtwork::Inferno||art.skyArtwork==SkyArtwork::BloodHell);
+    };
+    auto architecture=[&](const Image &art) {
+        return !broad&&settings.dystopianLights&&settings.dystopianPower!=3&&dystopianProfileFor(art)!=0;
+    };
+    auto eligible=[&](const Image &art){return eclipseArt(art)||architecture(art);};
+    bool visible=eligible(wallImage(skytexture));
+    if(!visible)for(const auto &batch:transferredSkies)
+        if(!batch.second.empty()&&eligible(wallImage(batch.first))){visible=true;break;}
+    if(!visible)return false;
     pushWorldUniforms(command,camera);
     auto bind=[&](int texture) {
         const Image &art=wallImage(texture);
-        SkyUniforms u{};setDystopian(u,art,true);
+        if(eclipseArt(art)){bindSceneSky(command,pass,texture,broad?3:2);return;}
+        SkyUniforms u{};
+        if(architecture(art))setDystopian(u,art,true);
+        else u.dystopianPass[0]=1.f; // black depth-writing sky
         SDL_PushGPUFragmentUniformData(command,3,&u,sizeof(u));
         bindSkyImages(pass,art,gpu(art.texture),u.dystopianPass[1]>0.f);
     };
@@ -349,16 +358,12 @@ bool opaqueBatch(const std::pair<const int,std::vector<Vertex>> &batch) {
 // write their depth, after the sky so their soft edges still blend over it,
 // and then shade only where they are frontmost. Without sprites (glass
 // probes), only the map itself.
-void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGraphicsPipeline *opaque,SDL_GPUGraphicsPipeline *skySurface,
-               SDL_GPUGraphicsPipeline *sky,SDL_GPUGraphicsPipeline *world,SDL_GPUTexture *reflection,
-               SDL_GPUGraphicsPipeline *coverage,SDL_GPUGraphicsPipeline *cutout,bool sprites) {
-    SDL_BindGPUGraphicsPipeline(pass,opaque);bindWorld(pass,reflection);
-    for(const auto &batch:batches) if(opaqueBatch(batch)) {bindSurface(command,pass,batch.first,3);drawVertices(pass,batch.second);}
+static void bindSceneSky(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,int texture,int opticalPass=0) {
     // Milestone C: F4 sky mode, kept separate from the world Camera ABI and
     // world shader blend slot (the latter is restored by each bindSurface).
     // 0=off, 1=auto, 2=mountains, 3=ice, 4=inferno, 5=industrial.
     const int skyMode=resolvedSkyMode(settings.immersiveSky,gamemode==commercial,gameepisode,gamemap);
-    auto bindSky=[&](int texture) {
+
         const Image &skyArt=wallImage(texture);
         const SkyArtwork artwork=skyArt.skyArtwork;
         // The primary sky selects the global light. Transferred skies may
@@ -428,7 +433,7 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
         // 1 is manual moon; 2+share is cycle moon. Negative carries eclipse corona
         // transmission. Slot 7 was std140 padding, not a new uniform block.
         const float lunarShare=atmosphericMoonShare();
-        legacy[7]=eclipse?-std::clamp(sunWeatherFactor,0.35f,1.f):
+        legacy[7]=eclipse?-(settings.eclipsePresentation>0?std::clamp(liveCelestialTransmission(),0.f,1.f):std::clamp(sunWeatherFactor,0.35f,1.f)):
             settings.sun&&activeCelestial==CelestialSource::Moon?1.f:doom_cycle::encodeCycleMoon(lunarShare);
         if(depthScene||atmosphere)std::copy(skyDepthOrigin.begin(),skyDepthOrigin.end(),legacy+8);
         if(depthScene) {
@@ -493,9 +498,17 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
             }
         }
         setDystopian(uniforms,skyArt,false);
+        uniforms.dystopianPass[0]=float(opticalPass);
         SDL_PushGPUFragmentUniformData(command,3,&uniforms,sizeof(uniforms));
         bindSkyImages(pass,skyArt,depthArt,uniforms.dystopianPass[1]>0.f);
-    };
+}
+
+void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGraphicsPipeline *opaque,SDL_GPUGraphicsPipeline *skySurface,
+               SDL_GPUGraphicsPipeline *sky,SDL_GPUGraphicsPipeline *world,SDL_GPUTexture *reflection,
+               SDL_GPUGraphicsPipeline *coverage,SDL_GPUGraphicsPipeline *cutout,bool sprites) {
+    SDL_BindGPUGraphicsPipeline(pass,opaque);bindWorld(pass,reflection);
+    for(const auto &batch:batches) if(opaqueBatch(batch)) {bindSurface(command,pass,batch.first,3);drawVertices(pass,batch.second);}
+    auto bindSky=[&](int texture){bindSceneSky(command,pass,texture);};
     if(!skyVertices.empty()) {
         SDL_BindGPUGraphicsPipeline(pass,skySurface);bindSky(skytexture);
         drawVertices(pass,skyVertices);

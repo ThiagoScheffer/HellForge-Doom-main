@@ -399,11 +399,12 @@ static void drawOptical(SDL_GPUCommandBuffer *render,const FrameView &view,const
     SDL_BindGPUFragmentSamplers(glowPass,0,&solid,1);SDL_BindGPUFragmentSamplers(glowPass,2,&solid,1);
     float noBlend[8]={};SDL_PushGPUFragmentUniformData(render,0,noBlend,(broadGlow?8:4)*sizeof(float));
     if(broadGlow)bindOpticalMasks(glowPass,nullptr,nullptr);
-    if(!broadGlow&&drawDystopianBloom(render,glowPass,camera)) {
-        SDL_BindGPUGraphicsPipeline(glowPass,emissionPipeline);
+    if(drawSkyOptical(render,glowPass,camera,broadGlow)) {
+        SDL_BindGPUGraphicsPipeline(glowPass,extraction);
         SDL_BindGPUFragmentSamplers(glowPass,1,&palette,1);
         bindEmissionEdges(render,glowPass,camera);
-        SDL_PushGPUFragmentUniformData(render,0,noBlend,4*sizeof(float));
+        SDL_PushGPUFragmentUniformData(render,0,noBlend,(broadGlow?8:4)*sizeof(float));
+        if(broadGlow)bindOpticalMasks(glowPass,nullptr,nullptr);
     } else {
         drawVertices(glowPass,skyVertices);for(const auto &sky:transferredSkies)drawVertices(glowPass,sky.second);
     }

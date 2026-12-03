@@ -76,7 +76,7 @@ void drawVertices(SDL_GPURenderPass *pass,const std::vector<Vertex> &vertices);
 void setView(SDL_GPURenderPass *pass,float x,float y,float w,float h,const SDL_Rect *scissor=nullptr);
 void bindWorld(SDL_GPURenderPass *pass,SDL_GPUTexture *reflection);
 void bindEmissionEdges(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const Uniforms &camera);
-bool drawDystopianBloom(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const Uniforms &camera);
+bool drawSkyOptical(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const Uniforms &camera,bool broad);
 // Just the lights' blocker buffer, for passes that only light highlights (glass.frag).
 void bindLightBlockers(SDL_GPURenderPass *pass);
 void bindSurface(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,int key,Uint32 blendSlot,bool world=true,bool opticalGlow=false);

@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="e8e147d2abe3b5711bb562137ad03f1f937e1217d3bd747c2d25f4600cbf12f8">
+<settings source="platform/settings_panel.cpp" source_sha256="44ff1b848f9f19b2455be052c759f9c4171c5317b358719533431418bec76956">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -265,6 +265,11 @@
   <option key="sun_scatter" title="Sunbeam scattering" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="immersive_sky" title="Immersive sky environment" category="Advanced" kind="choice" choices="0=Off (original sky)|1=Auto (DOOM episodes)|2=Rocky mountains|3=Ice mountains|4=Inferno|5=Burning city" />
   <option key="hell_blood_eclipse" title="Hell Blood Eclipse" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="eclipse_presentation" title="Eclipse presentation" category="Advanced" kind="choice" choices="0=Classic|1=Enhanced|2=Horror" />
+  <option key="eclipse_corona_intensity" title="Corona intensity" category="Advanced" kind="slider" min=".25" max="2" step=".05" />
+  <option key="eclipse_world_intensity" title="Eclipse world intensity" category="Advanced" kind="slider" min=".5" max="1.5" step=".05" />
+  <option key="eclipse_scatter_intensity" title="Eclipse scattering" category="Advanced" kind="slider" min="0" max="2" step=".05" />
+  <option key="eclipse_living_corona" title="Living corona and prominences" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="doom2_deep_sky" title="Sky Environment 2.0" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="sky_fire_smoke" title="Sky Fire &amp; Smoke" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="sun_disc" title="Sun / moon in the sky" category="Advanced" kind="check" choices="0=Off|1=On" />

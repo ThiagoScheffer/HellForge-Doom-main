@@ -18,7 +18,8 @@ struct LightBlocker { vec4 line,opening; };
 // style: PS2-style flag, bolt azimuth, bolt strength/cloud marker, profile/bolt-seed encoding.
 // flicker: the current light of the baked flicker groups, group 0 steady.
 // atmosphericLight: scattering response, optical diffusion response, wet-film enable, quality (0..2).
-#define CAMERA_BLOCK { vec4 eye,right,forward,up,projection,effects,materials,flashlightTint,fog,map,water,sun,bake,fx,fx2,texFilter,outdoor,haze,mood,weather,style; vec4 flicker[4]; vec4 atmosphericLight; }
+// eclipseLight: presentation (0 classic, 1 enhanced, 2 horror), scatter, corona intensity, animation.
+#define CAMERA_BLOCK { vec4 eye,right,forward,up,projection,effects,materials,flashlightTint,fog,map,water,sun,bake,fx,fx2,texFilter,outdoor,haze,mood,weather,style; vec4 flicker[4]; vec4 atmosphericLight; vec4 eclipseLight; }
 #define FLASH_BLOCK { uint flashCount,flashReserved0,flashReserved1,flashReserved2; Flash lights[63]; }
 // count, then four light indices, then padding (see doom3d::FogLights).
 #define FOG_BLOCK { uvec4 fogA,fogB; }
@@ -39,6 +40,15 @@ float atmosphericFogScale(float packedControls,float moodBrightness) {
 float volcanicForwardScatter(float cosine,float energy) {
     float t=clamp((cosine-0.45)/0.55,0.0,1.0);
     return 0.16*clamp(energy,0.0,1.0)*t*t*t;
+}
+// Additional directional lobe only for the enhanced eclipse. The original
+// volcanic haze remains unchanged for every other celestial source.
+float eclipseForwardScatter(float cosine,float energy,vec4 eclipse) {
+    float base=volcanicForwardScatter(cosine,energy);
+    if(eclipse.x<.5)return base;
+    float q=max(0.0,1.0-clamp(cosine,-1.0,1.0));
+    float extra=.16*exp(-q*7.0)+.32*exp(-q*42.0);
+    return base+extra*clamp(energy,0.0,1.0)*clamp(eclipse.y,0.0,2.0)*(eclipse.x>1.5?1.35:1.0);
 }
 // Broad sky reflection, not a directional sun spot. Sky access and local AO
 // are included in skyEnergy; the reflected elevation rejects ground rays.
