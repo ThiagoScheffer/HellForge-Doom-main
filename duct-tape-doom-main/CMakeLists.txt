@@ -301,7 +301,7 @@ if(DOOM_BUILD_SDL)
     if(APPLE)
         enable_language(OBJCXX)
     endif()
-    find_package(SDL3 3.2 CONFIG QUIET)
+    find_package(SDL3 3.4.22 CONFIG QUIET)
     if(NOT SDL3_FOUND)
         include(FetchContent)
         set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -309,8 +309,8 @@ if(DOOM_BUILD_SDL)
         set(SDL_TESTS OFF CACHE BOOL "" FORCE)
         set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
         FetchContent_Declare(SDL3
-            URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz
-            URL_HASH SHA256=9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3)
+            URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
+            URL_HASH SHA256=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec942c)
         FetchContent_MakeAvailable(SDL3)
     endif()
     # Nuked OPL3 (LGPL-2.1+) emulates the FM chip for OPL music.

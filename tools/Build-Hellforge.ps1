@@ -1,4 +1,5 @@
-param([switch]$LauncherOnly, [switch]$RecompileShaders, [switch]$CheckOnly, [switch]$ForceRebuild)
+param([switch]$LauncherOnly, [switch]$RecompileShaders, [switch]$CheckOnly, [switch]$ForceRebuild,
+    [switch]$TestsOff, [ValidateRange(1, 64)][int]$ParallelJobs = 8)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Build-Common.ps1')
 $root = Split-Path $PSScriptRoot -Parent
@@ -42,6 +43,8 @@ try {
         $arguments = @{}
         if ($LauncherOnly) { $arguments.LauncherOnly = $true }
         if ($ForceRebuild) { $arguments.ForceRebuild = $true }
+        if ($TestsOff) { $arguments.TestsOff = $true }
+        $arguments.ParallelJobs = $ParallelJobs
         & (Join-Path $root 'launcher\build.ps1') @arguments
         if ($LASTEXITCODE) { throw "Build failed (exit $LASTEXITCODE)." }
         Write-Host 'SUCCESS: dist\DOOM-Hellforge.exe'

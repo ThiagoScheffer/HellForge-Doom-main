@@ -1,4 +1,6 @@
-param([switch]$LauncherOnly, [string]$OutputPath, [string]$EnginePath, [switch]$Experimental, [switch]$ForceRebuild, [switch]$MonsterProfiling)
+param([switch]$LauncherOnly, [string]$OutputPath, [string]$EnginePath, [switch]$Experimental,
+    [switch]$ForceRebuild, [switch]$MonsterProfiling, [switch]$TestsOff,
+    [ValidateRange(1, 64)][int]$ParallelJobs = 8)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 if ($LauncherOnly -and $ForceRebuild) { throw '-ForceRebuild cannot be combined with -LauncherOnly.' }
@@ -8,18 +10,19 @@ if ($MonsterProfiling -and ($LauncherOnly -or $EnginePath)) {
 . (Join-Path $root 'tools\Build-Common.ps1')
 $nativeBuild = if ($MonsterProfiling) { "$root\build\monster-profiling" } else { "$root\build" }
 $profiling = if ($MonsterProfiling) { 'ON' } else { 'OFF' }
+$testing = if ($TestsOff) { 'OFF' } else { 'ON' }
 if (-not $LauncherOnly) {
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $vs) { throw 'Visual Studio 2022 C++ Build Tools are required.' }
 $cmake = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
 $configureArguments = Get-HellforgeConfigureArguments "$root\duct-tape-doom-main" $nativeBuild
-& $cmake @configureArguments -G 'Visual Studio 17 2022' -A x64 -DDOOM_BUILD_SDL=ON -DDOOM_RENDER3D=ON -DDOOM_SOUNDFONT=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_TESTING=ON -DDOOM_GAME_DATA= -DDOOM_TEST_GPU=OFF -DDOOM_MONSTER_PROFILING=ON$profiling -DDOOM_MONSTER_PROFILE_ARGUMENTS=OFF -DDOOM_MONSTER_BENCHMARK=OFF
+& $cmake @configureArguments -G 'Visual Studio 17 2022' -A x64 -DDOOM_BUILD_SDL=ON -DDOOM_RENDER3D=ON -DDOOM_SOUNDFONT=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded "-DBUILD_TESTING=$testing" -DDOOM_GAME_DATA= -DDOOM_TEST_GPU=OFF "-DDOOM_MONSTER_PROFILING=$profiling" -DDOOM_MONSTER_PROFILE_ARGUMENTS=OFF -DDOOM_MONSTER_BENCHMARK=OFF
 if ($LASTEXITCODE) { throw 'Configure failed' }
 # Source archives can preserve older timestamps. Always refresh the F4 source
 # timestamp so incremental native builds compile its current contents.
 (Get-Item -LiteralPath "$root\duct-tape-doom-main\platform\settings_panel.cpp").LastWriteTimeUtc = [DateTime]::UtcNow
-$nativeBuildArguments = Get-HellforgeNativeBuildArguments $nativeBuild -ForceRebuild:$ForceRebuild
+$nativeBuildArguments = Get-HellforgeNativeBuildArguments $nativeBuild -ForceRebuild:$ForceRebuild -ParallelJobs:$ParallelJobs -TestsOff:$TestsOff
 if ($MonsterProfiling) { $nativeBuildArguments += @('--target', 'doom') }
 if ($ForceRebuild) { Write-Host 'Cleaning native build outputs before recompiling all code (ignoring source timestamps).' }
 & $cmake @nativeBuildArguments

@@ -39,8 +39,10 @@ function Get-HellforgeConfigureArguments([string]$SourceDirectory, [string]$Buil
     return $arguments
 }
 
-function Get-HellforgeNativeBuildArguments([string]$BuildDirectory, [switch]$ForceRebuild) {
-    $arguments = @('--build', $BuildDirectory, '--config', 'Release', '--parallel', '8')
+function Get-HellforgeNativeBuildArguments([string]$BuildDirectory, [switch]$ForceRebuild,
+    [int]$ParallelJobs = 8, [switch]$TestsOff) {
+    $arguments = @('--build', $BuildDirectory, '--config', 'Release', '--parallel', "$ParallelJobs")
+    if ($TestsOff) { $arguments += @('--target', 'doom') }
     if ($ForceRebuild) { $arguments += '--clean-first' }
     return $arguments
 }

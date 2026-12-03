@@ -48,6 +48,7 @@ Optional commands from the repository root:
 .\Build-Hellforge.bat -LauncherOnly       # Repackage the existing engine
 .\Build-Hellforge.bat -RecompileShaders   # Shaders, native build, then launcher
 .\Build-Hellforge.bat -CheckOnly          # Check dependencies without compiling
+.\Build-Hellforge-testsoff.bat           # Package release with tests off and two parallel engine jobs
 .\Build-Hellforge-V2.bat                 # Clean native rebuild, then launcher
 .\Build-Hellforge-V2.bat -RecompileShaders # Shader regeneration, clean native rebuild, launcher
 .\Build-Hellforge-V2.bat -CheckOnly      # Check V2 prerequisites; no cleaning/building
