@@ -1943,16 +1943,18 @@ void A_SkullAttack (mobj_t* actor)
 	return;
 		
     if(P_TacticsAttackBlocked(actor)){P_SetMobjState(actor,actor->info->seestate);return;}
+    if(P_AbyssalBloodAttack(actor)) { P_SetMobjState(actor,actor->info->seestate); return; }
+    const fixed_t chargeSpeed=P_AbyssalId(actor)==ABYSSAL_BLOODY_LOST_SOUL?26*FRACUNIT:SKULLSPEED;
     dest = actor->target;	
     actor->flags |= MF_SKULLFLY;
 
     S_StartSound (actor, actor->info->attacksound);
     A_FaceTarget (actor);
     an = actor->angle >> ANGLETOFINESHIFT;
-    actor->momx = FixedMul (SKULLSPEED, finecosine[an]);
-    actor->momy = FixedMul (SKULLSPEED, finesine[an]);
+    actor->momx = FixedMul (chargeSpeed, finecosine[an]);
+    actor->momy = FixedMul (chargeSpeed, finesine[an]);
     dist = P_AproxDistance (dest->x - actor->x, dest->y - actor->y);
-    dist = dist / SKULLSPEED;
+    dist = dist / chargeSpeed;
     
     if (dist < 1)
 	dist = 1;

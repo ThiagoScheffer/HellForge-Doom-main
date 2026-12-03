@@ -82,6 +82,7 @@ vec3 bcontTint(int tint) {
     if(tint==1)return vec3(.045,.105,.42);
     if(tint==2)return vec3(.07,.31,.085);
     if(tint==4)return vec3(.065,.046,.072);
+    if(tint==5)return vec3(.48,.014,.045);
     return vec3(.40,.035,.048);
 }
 vec3 visorBcontComposite(vec3 color,vec2 q,vec2 halfExtent) {
@@ -110,6 +111,7 @@ vec3 visorBcontComposite(vec3 color,vec2 q,vec2 halfExtent) {
         vec3 tint=bcontTint(int(data.w+.5));
         float luma=dot(color,vec3(.299,.587,.114));
         vec3 pigment=tint*(.42+.58*min(luma,1.0)) + color*.10;
+        if(int(data.w+.5)==5) pigment+=vec3(.16,.012,.018)*coverage*(1.0-smoothstep(0.0,3.0,data.y));
         color=mix(color,pigment,opacity);
         used+=opacity*(1.0-used);
     }

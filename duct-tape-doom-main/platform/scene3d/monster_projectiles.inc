@@ -174,6 +174,7 @@ void drawHellfireGlow(const Uniforms &camera,lab::Vec at,float width,float heigh
     projectileQuad(camera,at,width,height,roll,color,alpha,additive,false,floorAligned);
 }
 bool monsterProjectileVisual(const mobj_t &mo,const Uniforms &camera,float fraction){
+    if(P_AbyssalBloodProjectile(&mo))return false;
     const auto *p=monsterProjectileProfile(mo.type);
     if(!p||!mo.info||!(mo.info->flags&MF_MISSILE)||camera.effects[2]!=0||voxelMonster(mo))return false;
     // Impact is rendered by the confirmed explosion hook, not by a second sprite.
@@ -187,6 +188,7 @@ bool monsterProjectileVisual(const mobj_t &mo,const Uniforms &camera,float fract
     return true;
 }
 bool monsterProjectileLight(const mobj_t &mo,std::array<float,3> &color,float &radius,float &strength){
+    if(P_AbyssalBloodProjectile(&mo))return false;
     const auto *p=monsterProjectileProfile(mo.type);if(!p||!monsterProjectileFxAllowed(mo,p))return false;
     color=projectileColor(p->palette[2]);radius=p->lightRadius;strength=p->lightStrength;return true;
 }

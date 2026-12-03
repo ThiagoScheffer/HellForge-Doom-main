@@ -114,6 +114,7 @@ P_SetMobjState
 void P_ExplodeMissile (mobj_t* mo)
 {
     extern int P_DigImpact(mobj_t*);
+    P_AbyssalBloodImpact(mo);
     P_DigImpact(mo);
     if (R_RocketImpact && (mo->flags & MF_MISSILE))
         R_RocketImpact(mo);
@@ -1117,6 +1118,8 @@ P_SpawnMissileCore
 	S_StartSound (th, th->info->seesound);
 
     th->target = source;	// where it came from
+    const int bloodShot=P_AbyssalRegisterBloodShot(source,th);
+    const fixed_t shotSpeed=bloodShot?18*FRACUNIT:th->info->speed;
     an = directed?yaw:R_PointToAngle2 (source->x, source->y, dest->x, dest->y);
 
     // fuzzy player
@@ -1126,21 +1129,21 @@ P_SpawnMissileCore
     an+=P_WeakpointAttackOffset(source);
     th->angle = an;
     an >>= ANGLETOFINESHIFT;
-    th->momx = FixedMul (th->info->speed, finecosine[an]);
-    th->momy = FixedMul (th->info->speed, finesine[an]);
+    th->momx = FixedMul (shotSpeed, finecosine[an]);
+    th->momy = FixedMul (shotSpeed, finesine[an]);
 	
     if(directed)th->momz=FixedMul(th->info->speed,slope);
     else {
     dist = P_AproxDistance (dest->x - source->x, dest->y - source->y);
-    dist = dist / th->info->speed;
+    dist = dist / shotSpeed;
 
     if (dist < 1)
 	dist = 1;
 
     th->momz = (dest->z - source->z) / dist;
     }
-    P_WeakpointMonsterMissile(th,source);
-    if(!directed){P_TacticsFired(source);P_AggressiveMissile(th,source);}
+    if(!bloodShot)P_WeakpointMonsterMissile(th,source);
+    if(!directed&&!bloodShot){P_TacticsFired(source);P_AggressiveMissile(th,source);}
     P_CheckMissileSpawn (th);
 	
     return th;

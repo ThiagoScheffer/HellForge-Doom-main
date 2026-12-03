@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="69c3351f489c714625b54136b6531e1231a7d8ef4f494a5606dc8d5671eb02cd">
+<settings source="platform/settings_panel.cpp" source_sha256="61bcbbde1d30c5a70013623926d6bbeb37239ac925dd1343cd4f09f5faf28ebf">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -441,6 +441,15 @@
   <option key="abyssal_ghoul_pitch" title="Abyssal Pitch blood" category="Abyssal" kind="check" choices="0=Off|1=On" />
   <option key="abyssal_ghoul_trail" title="Persistent oil traces" category="Abyssal" kind="check" choices="0=Off|1=On" />
   <option key="abyssal_ghoul_lighting" title="Crimson fire and portal lighting" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_bloody_enabled" title="BloodyLostSoul (Common)" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_bloody_chance" title="Mancubus emergence chance (%)" category="Abyssal" kind="slider" min="0" max="40" step="1" />
+  <option key="abyssal_bloody_limit" title="Maximum active BloodyLostSouls" category="Abyssal" kind="choice" choices="1=1|2=2|3=3|4=4|5=5|6=6|7=7|8=8" />
+  <option key="abyssal_bloody_speed" title="BloodyLostSoul pursuit speed" category="Abyssal" kind="slider" min="1" max="2" step=".05" />
+  <option key="abyssal_bloody_shot" title="Corrupted-blood ranged attack" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_bloody_burn" title="Corrupted-blood burning" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_bloody_visor" title="Corrupted visor contamination" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_bloody_lighting" title="Corrupted crimson artwork and lights" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_bloody_liquid" title="Corrupted liquid droplets and deposits" category="Abyssal" kind="check" choices="0=Off|1=On" />
   <option key="visor_enabled" title="Immersive HUD visor" category="Visor" kind="check" choices="0=Off|1=On" />
   <option key="visor_curve" title="Curved visor" category="Visor" kind="check" choices="0=Off|1=On" />
   <option key="visor_curvature" title="Curvature intensity" category="Visor" kind="slider" min="0" max="1" step=".05" />

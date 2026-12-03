@@ -947,7 +947,16 @@ namespace doom3d
             check("abyssal_ghoul_aura","Black supernatural aura",&s.ghoulAura,"Live cosmetic smoke shroud.",[](const Settings &d){return d.accelerated!=0;}),
             check("abyssal_ghoul_pitch","Abyssal Pitch blood",&s.ghoulPitchBlood,"Black oily biological liquid artwork.",[](const Settings &d){return d.accelerated!=0;}),
             check("abyssal_ghoul_trail","Persistent oil traces",&s.ghoulTrail,"Non-damaging grounded traces, independent of barrel oil.",[](const Settings &d){return d.accelerated!=0;}),
-            check("abyssal_ghoul_lighting","Crimson fire and portal lighting",&s.ghoulLighting,"Crimson VILE artwork and violet TFOG artwork, using existing optical effects.",[](const Settings &d){return d.accelerated!=0;})
+            check("abyssal_ghoul_lighting","Crimson fire and portal lighting",&s.ghoulLighting,"Crimson VILE artwork and violet TFOG artwork, using existing optical effects.",[](const Settings &d){return d.accelerated!=0;}),
+            check("abyssal_bloody_enabled","BloodyLostSoul (Common)",&s.bloodySoulEnabled,"Night-only Mancubus emergence. Applies next map.",[](const Settings &d){return d.abyssalCreatures!=0;}),
+            slider("abyssal_bloody_chance","Mancubus emergence chance (%)",&s.bloodySoulChance,0,40,1,"Eligible nighttime deaths only. -forcebloodysoul bypasses the probability roll.",[](const Settings &d){return d.abyssalCreatures&&d.bloodySoulEnabled;}),
+            choice("abyssal_bloody_limit","Maximum active BloodyLostSouls",&s.bloodySoulLimit,{"1","2","3","4","5","6","7","8"},{1,2,3,4,5,6,7,8},"Includes pending emergences; eight successful releases per map."),
+            slider("abyssal_bloody_speed","BloodyLostSoul pursuit speed",&s.bloodySoulSpeed,1,2,.05,"Actor-specific native movement multiplier. Applies next map."),
+            check("abyssal_bloody_shot","Corrupted-blood ranged attack",&s.bloodySoulShot,"Independent native projectile profile. Applies next map."),
+            check("abyssal_bloody_burn","Corrupted-blood burning",&s.bloodySoulBurn,"Three-second non-stacking thermal status. Applies next map."),
+            check("abyssal_bloody_visor","Corrupted visor contamination",&s.bloodySoulVisor,"BCONT contamination from confirmed damage to the player.",[](const Settings &d){return d.accelerated!=0;}),
+            check("abyssal_bloody_lighting","Corrupted crimson artwork and lights",&s.bloodySoulLighting,"Dark-red liquid coating, eye-mask treatment and local emission.",[](const Settings &d){return d.accelerated!=0;}),
+            check("abyssal_bloody_liquid","Corrupted liquid droplets and deposits",&s.bloodySoulLiquid,"Cosmetic particles and floor splats; no damaging floor hazards.",[](const Settings &d){return d.accelerated!=0;})
         }}}});
         tabs.push_back({"Visor",{{"Immersive Visor",{
             check("visor_enabled","Immersive HUD visor",&s.immersiveVisor,"Optional protective glass optics. Does not change gameplay.",[](const Settings &d){return d.accelerated!=0;}),

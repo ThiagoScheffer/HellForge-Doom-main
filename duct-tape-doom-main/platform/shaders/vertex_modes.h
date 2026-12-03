@@ -43,6 +43,9 @@
 #define MODE_ABYSSAL_GHOUL (1u<<26) // hard VILE sprite only
 #define MODE_ABYSSAL_PORTAL (1u<<27) // hard TFOG sprite only
 #define MODE_ABYSSAL_CRIMSON (1u<<28) // hard FIRE sprite only
+#define MODE_ABYSSAL_BLOODY (1u<<29) // registered hard SKUL sprite
+#define MODE_ABYSSAL_BLOOD_SHOT (1u<<30) // registered hard projectile sprite
+#define SPECTRAL_CORRUPTED_TAG 0xfcffffffu
 #define MODE_WEAPON_EMISSION (1u<<23) // screen sprites only: painted weapon lights
 
 #endif

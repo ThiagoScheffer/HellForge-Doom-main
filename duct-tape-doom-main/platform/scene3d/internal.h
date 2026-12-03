@@ -228,6 +228,8 @@ extern bool cycleReference;
 bool atmosphericSessionAllowed();
 bool dynamicWeatherAllowed();
 doom_cycle::Environment atmosphericEnvironment(const Image &sky);
+doom_cycle::Environment atmosphericEnvironmentForTexture(int texture);
+Image &bloodySoulImage(int lump,Image &source,int &key);
 float liveStormCoverage();
 extern float dynamicCloudNow;
 
@@ -704,7 +706,7 @@ public:
 };
 extern int bloodSourceTint;
 enum class LiquidMaterial : uint8_t { Blood, Acid };
-enum LiquidTint : int { LIQUID_TINT_NORMAL=0, LIQUID_TINT_BLUE=1, LIQUID_TINT_GREEN=2, LIQUID_TINT_ACID=3, LIQUID_TINT_PITCH=4 };
+enum LiquidTint : int { LIQUID_TINT_NORMAL=0, LIQUID_TINT_BLUE=1, LIQUID_TINT_GREEN=2, LIQUID_TINT_ACID=3, LIQUID_TINT_PITCH=4, LIQUID_TINT_CORRUPTED=5 };
 bool acidLiquidOn();
 struct BloodSourceScope {
     explicit BloodSourceScope(int tint,CorpseLifetime lifetime=0);

@@ -530,6 +530,7 @@ int P_WeakpointTrajectory(mobj_t *projectile,float start[3],float end[3]) {
     std::copy(it->second.start,it->second.start+3,start);std::copy(it->second.end,it->second.end+3,end);return 1;
 }
 void P_WeakpointProjectileHit(mobj_t *projectile,mobj_t *target,int damage) {
+    if(P_AbyssalBloodHit(projectile,target))return;
     wp_damage_event_t e{};e.target=target;e.inflictor=projectile;e.source=projectile->target;e.baseDamage=damage;
     auto found=runtime.find(projectile);
     if(found!=runtime.end()&&found->second.directProcessed)return;

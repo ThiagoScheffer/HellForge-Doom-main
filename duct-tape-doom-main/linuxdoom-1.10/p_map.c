@@ -502,8 +502,10 @@ boolean PIT_CheckThing(mobj_t *thing)
         P_GlobalDigMonsterContact(tmthing, tmx, tmy);
         SV_MonsterContact(tmthing, thing);
         // damage / explode
-        damage = ((P_Random() % 8) + 1) * tmthing->info->damage;
-        P_WeakpointProjectileHit(tmthing, thing, damage);
+        if(!P_AbyssalBloodHit(tmthing,thing)) {
+            damage = ((P_Random() % 8) + 1) * tmthing->info->damage;
+            P_WeakpointProjectileHit(tmthing, thing, damage);
+        }
 
         // don't traverse any more
         return false;

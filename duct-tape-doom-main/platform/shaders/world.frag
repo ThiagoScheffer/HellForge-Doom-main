@@ -567,7 +567,8 @@ void main() {
             bool pitch=blood&&vLampTint==SPECTRAL_PITCH_TAG;
             bool biological=(blood&&vLampTint==SPECTRAL_BLOOD_TAG)||wound;
             bool monster=sprite&&(vMode&(MODE_SOFT|MODE_WOUND))==0u&&(vMode&MODE_SPECTRAL_MONSTER)!=0u;
-            if(pitch)color.rgb=mix(color.rgb,vec3(.33,.10,.57)*(.65+.35*max(albedo.r,max(albedo.g,albedo.b))),.80);
+            if(blood&&vLampTint==SPECTRAL_CORRUPTED_TAG)color.rgb=mix(color.rgb,vec3(.72,.08,.23)*(.55+.45*max(albedo.r,max(albedo.g,albedo.b))),.80);
+            else if(pitch)color.rgb=mix(color.rgb,vec3(.33,.10,.57)*(.65+.35*max(albedo.r,max(albedo.g,albedo.b))),.80);
             else if(biological)color.rgb=mix(color.rgb,vec3(.63,.25,.88)*(.45+.55*max(albedo.r,max(albedo.g,albedo.b))),.80);
             else if(monster){float l=dot(max(albedo,vec3(0)),vec3(.2126,.7152,.0722));color.rgb=max(color.rgb,vec3(.36,.56,.67)*(.25+.75*l));}
         }

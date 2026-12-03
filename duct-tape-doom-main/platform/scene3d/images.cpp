@@ -1034,6 +1034,17 @@ static void setLivingWallProfile(Image &image,int index,const char *name,const s
 #include "sky_depth.inc"
 
 /* Texture keys: wall index >=0, WAD lump = -1-lump. */
+doom_cycle::Environment atmosphericEnvironmentForTexture(int index) {
+    Image probe;R_TextureDimensions(index,&probe.width,&probe.height);
+    if(probe.width!=256||probe.height!=128)return doom_cycle::Environment::Unknown;
+    probe.pixels.resize(size_t(probe.width)*probe.height*2);
+    R_CopyIndexedTextureOwners(index,probe.pixels.data(),nullptr);
+    probe.skyArtwork=classifySkyArtwork(probe);
+    const int lump=W_CheckNumForName((char*)"PLAYPAL");
+    if(lump<0||W_LumpLength(lump)<768)return doom_cycle::Environment::Unknown;
+    probe.skyPalette=skyFingerprint((const byte*)W_CacheLumpNum(lump,PU_CACHE),768);
+    return atmosphericEnvironment(probe);
+}
 Image &wallImage(int index) {
     auto found=images.find(index); if(found!=images.end()) return found->second;
     loadingTick();
@@ -1711,7 +1722,33 @@ doom_eye_damage::PaintColors eyeColors(int type, const Image &original,
 }
 }
 
+static std::map<int,int> bloodyEyeVariants;
+Image &bloodySoulImage(int lump,Image &source,int &key) {
+    const auto old=bloodyEyeVariants.find(lump);
+    if(old!=bloodyEyeVariants.end()){if(!old->second)return source;key=old->second;return images.at(key);}
+    if(bloodyEyeVariants.size()>=128)return source;
+    const int candidate=-2010000000-int(bloodyEyeVariants.size());
+    auto &entry=bloodyEyeVariants.emplace(lump,0).first->second;
+    const int w=source.width,h=source.height;
+    if(lump<0||w<1||h<1||w>192||h>192||source.pixels.size()!=size_t(w)*h*2||images.count(candidate))return source;
+    const int palLump=W_CheckNumForName((char*)"PLAYPAL");
+    if(palLump<0||W_LumpLength(palLump)<768)return source;
+    const byte *pal=(const byte*)W_CacheLumpNum(palLump,PU_CACHE);
+    std::vector<byte> eyes;char name[9];memcpy(name,lumpinfo[lump].name,8);name[8]=0;
+    if(std::strncmp(name,"SKUL",4)!=0)return source;
+    if(!doom_stock_eyes(name,w,h,source.pixels.data(),eyes))eyes=doom_sprite_eyes(w,h,source.pixels.data(),pal);
+    if(eyes.size()!=size_t(w)*h||std::none_of(eyes.begin(),eyes.end(),[](byte v){return v!=0;}))return source;
+    // Keep sprite coverage and normals. Select the darkest palette entry, never punch holes.
+    int darkest=0;for(int i=1;i<256;++i)if(int(pal[i*3])+pal[i*3+1]+pal[i*3+2]<int(pal[darkest*3])+pal[darkest*3+1]+pal[darkest*3+2])darkest=i;
+    auto pixels=source.pixels;for(size_t i=0;i<eyes.size();++i)if(eyes[i]&&pixels[2*i+1])pixels[2*i]=byte(darkest);
+    auto normals=spriteNormals(w,h,source.pixels.data());
+    Image variant=upload(w,h,pixels.data(),source.left,source.top,nullptr,normals.data());
+    variant.glow=source.glow;variant.glowWeight=source.glowWeight;variant.glowHeight=source.glowHeight;
+    auto inserted=images.emplace(candidate,std::move(variant));if(!inserted.second)return source;
+    entry=key=candidate;return inserted.first->second;
+}
 void monsterEyeInjuryReset() {
+    bloodyEyeVariants.clear();
     eyeVariants.clear();
     eyeTextureBytes = 0;
 }

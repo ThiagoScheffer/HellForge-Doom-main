@@ -724,10 +724,11 @@ Very dangerous type: can revive 3 dead monsters at same time and spawn baron of 
  
 
 
-Lostsoul from mancubus - FATTA1 - common type - a change after it dies, will emmerge from its dead body a lostsoul.
+BloodyLostSoul from mancubus - FATTA1 - common type - a chance to spawn after FATTA1 dies,only spawn at night, will emerge from its dead body carcass a BloodyLostSoul - like bizarre corrupted no eyes and covered with glowing dark red blood visual lostsoul like. it is faster and shoot spill corrupted blood on player that is like hot and burn.
 
-Hellrevenants - SKELA1D1 - Legendary type - obscure - darkgray body color and envolved with a red purple fire flames.
-it can rise dead monster same as archvile,but it can also cause monsters near it to get frenzy and attacking everything. it fire mancubus like fire projectiles in place of the rockets.
+
+Hellrevenants - SKELA1D1 - Legendary type - obscure - revenants like darkgray body color and envolved with a red purple smoldering fire flames.
+it also cause monsters near it to get frenzy and attacking the player with angry like nightmare mode. it fire mancubus like fire projectiles in place of the rockets.
 
 
 

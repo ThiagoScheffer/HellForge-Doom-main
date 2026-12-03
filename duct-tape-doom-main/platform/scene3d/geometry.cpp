@@ -1140,17 +1140,19 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         // MODE_SOFT: effect sprites (shots, puffs, fogs) dither out at floors
         // and ceilings and draw in front of walls within half their width.
         const int abyssalProfile=settings.abyssalVisuals?P_AbyssalVisualProfile(thing):0;
-        const bool ghoulArt=abyssalProfile>=2&&settings.ghoulLighting;
+        const bool ghoulArt=abyssalProfile>=2&&abyssalProfile<=3&&settings.ghoulLighting;
+        const bool bloodyArt=abyssalProfile>=4&&settings.bloodySoulLighting;
         // Variant bits overlap the sector payload of soft sprites. Keep marked
         // FIRE/TFOG artwork depth-tested on the hard sprite path instead.
-        bool soft = !ghoulArt && settings.softSprites && ((thing->flags & MF_MISSILE) || ((thing->flags & MF_NOBLOCKMAP) && (thing->flags & MF_NOGRAVITY)));
+        bool soft = !ghoulArt && !bloodyArt && settings.softSprites && ((thing->flags & MF_MISSILE) || ((thing->flags & MF_NOBLOCKMAP) && (thing->flags & MF_NOGRAVITY)));
         if (soft)
             mode |= MODE_SOFT | sectorMode(&sectors[i]);
         else if (!self && thing->health>0 && ((thing->flags&MF_COUNTKILL)||thing->type==MT_SKULL) && !(thing->flags&MF_SHADOW))
             mode |= MODE_SPECTRAL_MONSTER;
-        const bool abyssalSprite=!soft&&(abyssalProfile==1||ghoulArt);
+        const bool abyssalSprite=!soft&&(abyssalProfile==1||ghoulArt||bloodyArt);
         if(abyssalSprite) {
             if(abyssalProfile==1)mode|=MODE_ABYSSAL_SOUL;
+            else if(bloodyArt){mode|=abyssalProfile==4?MODE_ABYSSAL_BLOODY:MODE_ABYSSAL_BLOOD_SHOT;mode&=~MODE_GLOWING_EYES;}
             else {
                 mode|=abyssalProfile==3?MODE_ABYSSAL_PORTAL:thing->type==MT_FIRE?MODE_ABYSSAL_CRIMSON:MODE_ABYSSAL_GHOUL;
                 mode&=~MODE_GLOWING_EYES;
@@ -1225,7 +1227,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             fp_projectile_t plasma{};
             const bool charged=p_fluid_plasma_fx&&(thing->sprite==SPR_PLSS||thing->sprite==SPR_PLSE)&&
                 P_FluidPlasmaProjectile(thing,&plasma);
-            Image &sourceImage=charged?plasmaEnergyImage(artwork,plasma.profile,spriteKey):artwork;
+            Image &sourceImage=bloodyArt&&abyssalProfile==4?bloodySoulImage(lump,artwork,spriteKey):charged?plasmaEnergyImage(artwork,plasma.profile,spriteKey):artwork;
             const bool oilRupture=thing->type==MT_MISC77&&thing->sprite==SPR_BEXP&&thing->state==&states[S_BEXP5]&&
                 thing->health==0&&(thing->flags&MF_NOBLOOD);
             Image &baseImage = charred ? charredImage(sourceImage,spriteKey,spriteKey) :
@@ -1347,7 +1349,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             const bool flipImage=!residue&&flipped(seen);
             float u0 = flipImage ? image.width : 0, u1 = flipImage ? 0 : image.width;
             unsigned m = mode | ((mode & MODE_RELIT) && flipImage ? MODE_FLIPPED : 0);
-            if(settings.opticalGlow&&settings.emissive&&settings.opticalGlowIntensity>0.f&&camera.effects[2]==0&&
+            if(!bloodyArt&&settings.opticalGlow&&settings.emissive&&settings.opticalGlowIntensity>0.f&&camera.effects[2]==0&&
                !charred&&!reactive&&!residue&&!putrid&&!death.ragdoll&&!acidCorpse&&!contactAcid&&!oilRupture) {
                 const bool treeFire=fire.ember>0.f&& &image==&treeImage&&burningWoodEmbers(spriteKey);
                 const bool rocket=death.sprite==SPR_MISL&&(death.frame&FF_FRAMEMASK)==0;

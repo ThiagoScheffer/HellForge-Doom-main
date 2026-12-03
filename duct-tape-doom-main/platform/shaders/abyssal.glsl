@@ -2,7 +2,7 @@
 // This is an artwork heuristic: a neutral skull is dark, only warm texels emit.
 bool abyssalSprite(uint mode) {
     return (mode&(MODE_SPRITE|MODE_SOFT|MODE_SCREEN|MODE_WOUND))==MODE_SPRITE &&
-           (mode&(MODE_ABYSSAL_SOUL|MODE_ABYSSAL_GHOUL|MODE_ABYSSAL_PORTAL|MODE_ABYSSAL_CRIMSON))!=0u;
+           (mode&(MODE_ABYSSAL_SOUL|MODE_ABYSSAL_GHOUL|MODE_ABYSSAL_PORTAL|MODE_ABYSSAL_CRIMSON|MODE_ABYSSAL_BLOODY|MODE_ABYSSAL_BLOOD_SHOT))!=0u;
 }
 float abyssalFlame(vec3 art) {
     float warmth=(art.r-art.b)/max(art.r,.001);
@@ -31,11 +31,23 @@ vec3 ghoulEmissionColor(vec3 art,uint mode) {
     if((mode&MODE_ABYSSAL_PORTAL)!=0u)return mix(vec3(.095,.012,.24),vec3(.62,.32,1.),value*value);
     return mix(vec3(.30,.012,.038),vec3(1.,.24,.13),value*value);
 }
+float corruptedEnergy(vec3 art,uint mode) {
+    float value=max(art.r,max(art.g,art.b));
+    if((mode&MODE_ABYSSAL_BLOOD_SHOT)!=0u)return smoothstep(.09,.85,value);
+    // Dark eye texels never emit. Prefer saturated red/warm paint over bone.
+    return smoothstep(.18,.78,value)*(.22+.78*abyssalFlame(art));
+}
+vec3 corruptedColor(vec3 art){float v=max(art.r,max(art.g,art.b));return mix(vec3(.15,.004,.018),vec3(.83,.055,.085),v*v);}
 vec3 abyssalRadiance(vec3 art,uint mode) {
+    if((mode&(MODE_ABYSSAL_BLOODY|MODE_ABYSSAL_BLOOD_SHOT))!=0u)return corruptedColor(art)*corruptedEnergy(art,mode);
     if((mode&MODE_ABYSSAL_SOUL)!=0u)return abyssalRadiance(art);
     return ghoulEmissionColor(art,mode)*ghoulEnergy(art,mode);
 }
 vec3 abyssalPaint(vec3 art,uint mode) {
+    if((mode&(MODE_ABYSSAL_BLOODY|MODE_ABYSSAL_BLOOD_SHOT))!=0u){
+        float l=dot(art,vec3(.299,.587,.114));
+        return mix(vec3(.32,.055,.075)*l,corruptedColor(art),corruptedEnergy(art,mode));
+    }
     if((mode&MODE_ABYSSAL_SOUL)!=0u)return abyssalPaint(art);
     float l=dot(art,vec3(.299,.587,.114));
     vec3 base=(mode&MODE_ABYSSAL_PORTAL)!=0u?vec3(.20,.08,.38)*l:vec3(.39,.25,.29)*l;

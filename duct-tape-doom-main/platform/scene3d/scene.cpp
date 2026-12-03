@@ -15,6 +15,7 @@ extern "C" int Menu_BrandOpen(void);
 /* The scene's public state, its lifecycle and the per-frame entry points
    (prepareFrame), plus the backend-independent I_Render3D calls. */
 #include "internal.h"
+#include "../abyssal_environment.h"
 #include "../../linuxdoom-1.10/p_inventory.h"
 #include "../sky_polish_rules.h"
 #include "../atmospheric_light.h"
@@ -376,6 +377,7 @@ static void kineticContact(const mobj_t *target,const mobj_t *source,int lost,in
     if(kineticViewAllowed()&&source==players[consoleplayer].mo)confirmedKineticImpact(target,source,lost,region,punch);
 }
 static doom_visor::Film visorFilm;
+static unsigned lastCorruptionSerial=0;
 static bool visorAllowed() {
     return settings.accelerated&&settings.immersiveVisor&&Game_WadKind()==DOOM_WAD_DOOM&&
         gamestate==GS_LEVEL&&terrorPlayer()&&!terrorDetachedView()&&!automapactive&&!menuactive&&
@@ -394,8 +396,14 @@ static void visorImpact(const mobj_t *source,const mobj_t *target,uint64_t disch
     visorFilm.impact(discharge,leveltime,distance,lateral,monsterBloodTint(target));
 }
 static void tickVisor() {
+    const auto *playerActor=players[consoleplayer].mo;
+    const unsigned corruption=P_AbyssalCorruptionSerial(playerActor);
+    const bool newCorruption=corruption&&corruption!=lastCorruptionSerial;
+    lastCorruptionSerial=corruption;
     if(!settings.immersiveVisor||!terrorPlayer()){visorFilm={};return;}
     if(!visorAllowed()||paused)return;
+    if(newCorruption&&settings.abyssalVisuals&&settings.bloodySoulVisor&&settings.visorBlood)
+        visorFilm.impact((uint64_t(1)<<63)|uint64_t(corruption),leveltime,0.f,0.f,5);
     const auto *mo=players[consoleplayer].mo;
     float rain=0,redRain=0;
     if(mo&&mo->subsector&&mo->subsector->sector&&settings.visorRain) {
@@ -419,8 +427,36 @@ static void beforeTic() {
     if(!paused)tickBloodFootsteps();
     if(gamestate==GS_LEVEL&&!paused)tickHellfire();
     if(gamestate!=GS_LEVEL||!players[displayplayer].mo||paused) {tickTime=0;return;}
+    unsigned restoredMillis=0;
+    if(P_AbyssalRestoredClock(&restoredMillis)&&settings.atmosphericClock==1)
+        gameplayClock.phase=gameplayClock.previous=restoredMillis/1000.0;
     if(settings.atmosphericClock==1&&atmosphericSessionAllowed()&&!menuactive&&!r_photoactive)
         gameplayClock.tick(settings.atmosphericCycleMinutes,TICRATE);
+    if(P_AbyssalNightRequired()) {
+        static unsigned nightLevel=~0u;static int nightTexture=-1;
+        static doom_cycle::Environment env=doom_cycle::Environment::Unknown;
+        if(nightLevel!=r_levelserial||nightTexture!=skytexture){
+            nightLevel=r_levelserial;nightTexture=skytexture;env=atmosphericEnvironmentForTexture(skytexture);
+        }
+        const int mode=resolvedSkyMode(settings.immersiveSky,gamemode==commercial,gameepisode,gamemap);
+        double phase=gameplayClock.phase;bool valid=true;
+        if(settings.atmosphericClock==2){
+            // Real-time mode is sampled on simulation ticks, not render frames.
+            const std::time_t raw=std::time(nullptr);std::tm local{};
+            if(raw==std::time_t(-1))valid=false;
+            else {
+#ifdef _WIN32
+                valid=localtime_s(&local,&raw)==0;
+#else
+                valid=localtime_r(&raw,&local)!=nullptr;
+#endif
+                if(valid)phase=local.tm_hour*3600+local.tm_min*60+local.tm_sec;
+            }
+        }
+        const bool night=M_CheckParm((char*)"-abyssalnight")||doom_abyssal::night(atmosphericSessionAllowed(),settings.sun!=0,
+            settings.atmosphericClock,settings.moonlight!=0,settings.hellBloodEclipse!=0,mode,env,phase,valid);
+        P_AbyssalEnvironment(night,unsigned(doom_cycle::wrap(phase)*1000.0),settings.atmosphericClock);
+    }
     renderViewPlace(players[displayplayer]);
     mobj_t *mo=players[displayplayer].mo;
     snapshotWeaponPositions();
@@ -549,6 +585,11 @@ void applySettings() {
         int(std::lround(settings.ghoulHealthMultiplier*100.f)),(settings.ghoulRaise?ABYSSAL_MASS_RESURRECTION:0)|
         (settings.ghoulSummon?ABYSSAL_PORTAL_SUMMONING:0)|ABYSSAL_PITCH_TRAIL,
         int(std::lround(settings.ghoulRaiseSeconds)),int(std::lround(settings.ghoulSummonSeconds)));
+    P_AbyssalBloodyConfigure(settings.bloodySoulEnabled&&settings.accelerated,
+        M_CheckParm((char*)"-forcebloodysoul")?100:int(std::lround(settings.bloodySoulChance)),settings.bloodySoulLimit,
+        int(std::lround(settings.bloodySoulSpeed*100.f)),(settings.bloodySoulShot?ABYSSAL_CORRUPTED_SHOT:0)|
+        (settings.bloodySoulBurn?ABYSSAL_CORRUPTED_BURN:0));
+    if(!settings.accelerated)P_AbyssalNight(0);
     refreshBloodArtwork();
     R_ConfirmedImpact=settings.accelerated&&settings.kineticFeedback?kineticContact:nullptr;
     R_VisorImpact=settings.accelerated&&settings.immersiveVisor&&settings.visorBlood?visorImpact:nullptr;
@@ -559,7 +600,7 @@ void applySettings() {
     if(!settings.accelerated||!settings.greenImpactFire)resetGreenImpactFire();
     if(!settings.accelerated||!settings.fireballWallMelt||settings.fireballWallMeltIntensity<=0.f)clearThermalWallMelts();
     R_BeforeLevelReset=+[]{
-        visorFilm={};P_InventoryClearInput();
+        visorFilm={};lastCorruptionSerial=0;P_InventoryClearInput();
         clearMistTopology();resetTerror();stopRelight();resetReactiveDecorations();resetHellfire();resetRainWeather();wearShutdown();glassShutdown();
         resetVileEffects();resetRevenantSouls();resetWallAmbience();clearPendingFatalHeadshots();
         sprayShutdown();resetFootprints();
@@ -1819,6 +1860,8 @@ static void equipmentHud(unsigned *out) {
     if(abyssal&&target.abyssalId==ABYSSAL_GHOUL&&!ammo) {
         const bool raise=target.abyssalAbilities&ABYSSAL_MASS_RESURRECTION,summon=target.abyssalAbilities&ABYSSAL_PORTAL_SUMMONING;
         if(raise||summon)panel(raise?(summon?"RAISE 3 / SUMMON":"RAISE 3"):"SUMMON",SCREENWIDTH/2,std::min(bottom-12,viewwindowy+40),1.f,0xffe3b2c9u);
+    } else if(abyssal&&target.abyssalId==ABYSSAL_BLOODY_LOST_SOUL&&!ammo) {
+        panel((target.abyssalAbilities&ABYSSAL_CORRUPTED_SHOT)?"NIGHT / CORRUPTED BLOOD":"NOCTURNAL ENTITY",SCREENWIDTH/2,std::min(bottom-12,viewwindowy+40),1.f,0xffe3b2c9u);
     } else if(abyssal&&(target.abyssalAbilities&(ABYSSAL_EXPLOSIVE_IMMUNITY|ABYSSAL_CONTACT_FIRE))) {
         const bool immune=target.abyssalAbilities&ABYSSAL_EXPLOSIVE_IMMUNITY,fire=target.abyssalAbilities&ABYSSAL_CONTACT_FIRE;
         if(!ammo)panel(immune?(fire?"BLAST IMMUNE / FIRE":"BLAST IMMUNE"):"ABYSSAL FIRE",SCREENWIDTH/2,std::min(bottom-12,viewwindowy+40),1.f,0xffe3b2c9u);
@@ -1826,8 +1869,9 @@ static void equipmentHud(unsigned *out) {
 }
 static void abyssalStatusHud(unsigned *out) {
     if(!worldPending||!settings.abyssalVisuals||displayplayer!=consoleplayer)return;
-    const int t=P_AbyssalBurning(players[consoleplayer].mo);if(!t)return;
-    char text[32];std::snprintf(text,sizeof(text),"ABYSSAL FIRE %d",(t+TICRATE-1)/TICRATE);
+    const int corrupt=P_AbyssalCorrupted(players[consoleplayer].mo);
+    const int t=corrupt?corrupt:P_AbyssalBurning(players[consoleplayer].mo);if(!t)return;
+    char text[32];std::snprintf(text,sizeof(text),corrupt?"CORRUPTED BLOOD %d":"ABYSSAL FIRE %d",(t+TICRATE-1)/TICRATE);
     const int left=std::max(4,viewwindowx+4),top=std::max(4,viewwindowy+6);
     auto pixel=[&](int x,int y,unsigned c){if(x>=0&&x<SCREENWIDTH&&y>=0&&y<SCREENHEIGHT)out[y*SCREENWIDTH+x]=c;};
     for(int y=top-2;y<top+7;++y)for(int x=left-2;x<left+int(std::strlen(text))*4+2;++x)pixel(x,y,0xd020142bu);

@@ -11,6 +11,7 @@
 #include "m_argv.h"
 #include "p_local.h"
 #include "p_fluid.h"
+#include "p_abyssal.h"
 #include "z_zone.h"
 void A_Chase(mobj_t*);
 void A_VileChase(mobj_t*);
@@ -66,7 +67,7 @@ void P_FluidReset(void){
     for(int i=0;i<1024;++i){walk_t *entry=walks[i];while(entry){walk_t *next=entry->next;Z_Free(entry);entry=next;}walks[i]=NULL;}
     stepping=NULL;divisor=1;
 }
-fixed_t P_FluidMoveSpeed(mobj_t *actor){return P_WeakpointWalkSpeed(actor,(fixed_t)((int64_t)actor->info->speed*FRACUNIT/(stepping==actor?divisor:1)));}
+fixed_t P_FluidMoveSpeed(mobj_t *actor){return P_WeakpointWalkSpeed(actor,(fixed_t)((int64_t)actor->info->speed*FRACUNIT*P_AbyssalMovePercent(actor)/100/(stepping==actor?divisor:1)));}
 fixed_t P_FluidFloatSpeed(mobj_t *actor){return FLOATSPEED/(stepping==actor?divisor:1);}
 #ifdef DOOM_MONSTER_PROFILING
 int P_FluidChase_mp_body(mobj_t* actor,actionf_p1 action);

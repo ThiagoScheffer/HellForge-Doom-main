@@ -21,8 +21,8 @@ static int ghDecoration(const mobj_t *a){return ghPresent(a)&&(a->type==MT_MISC7
 static int ghId(const mobj_t *a){return abPolicy.enabled&&a&&gh.actor==a?ABYSSAL_GHOUL:0;}
 static int ghAbilities(const mobj_t *a){return ghId(a)?(int)ghPolicy.abilities:0;}
 int P_AbyssalSummoned(const mobj_t *a){unsigned i;if(!abPolicy.enabled||!a)return 0;for(i=0;i<GH_SUMMONS;++i)if(gh.summoned[i]==a)return 1;return 0;}
-int P_AbyssalMaxHealth(const mobj_t *a){if(ghId(a))return gh.maxHealth;if(abFind(a))return abyssalDefs[0].health;return a&&a->info?a->info->spawnhealth:0;}
-int P_AbyssalVisualProfile(const mobj_t *a){if(!a||!abPolicy.enabled)return 0;if(ghId(a)||gh.fire==a)return 2;if(gh.portal==a)return 3;return abFind(a)?1:0;}
+int P_AbyssalMaxHealth(const mobj_t *a){if(ghId(a))return gh.maxHealth;if(abFind(a))return abyssalDefs[0].health;if(blId(a))return abyssalDefs[2].health;return a&&a->info?a->info->spawnhealth:0;}
+int P_AbyssalVisualProfile(const mobj_t *a){if(!a||!abPolicy.enabled)return 0;if(ghId(a)||gh.fire==a)return 2;if(gh.portal==a)return 3;return abFind(a)?1:blId(a)?4:P_AbyssalBloodProjectile(a)?5:0;}
 void P_AbyssalGhoulFire(mobj_t *a,mobj_t *fire){if(ghId(a)&&fire&&fire->type==MT_FIRE)gh.fire=fire;}
 void P_AbyssalGhoulConfigure(int enabled,int chanceTenths,int healthPercent,int abilities,int raiseSeconds,int summonSeconds){
     ghRequested.enabled=!!enabled;ghRequested.chance=abClamp(chanceTenths,1000);
@@ -156,7 +156,7 @@ static void ghTick(void){mobj_t *a=gh.actor;if(!ghEnabled())return;
 /* AB02 wraps the intact AB01 block, then a fixed-width little-endian Ghoul
  * payload. Old AB01 saves load with Ghoul disabled for that saved map. */
 enum { GH_WORDS=47, GH_BYTES=GH_WORDS*4+8, AB02_BYTES=AB_BYTES+GH_BYTES };
-size_t P_AbyssalSave(unsigned char *out){unsigned i;unsigned char *p;uint32_t words[GH_WORDS]={0};if(!abPolicy.enabled)return 0;if(!out)return AB02_BYTES;
+static size_t abSave02(unsigned char *out){unsigned i;unsigned char *p;uint32_t words[GH_WORDS]={0};if(!abPolicy.enabled)return 0;if(!out)return AB02_BYTES;
     abSaveLegacy(out);p=out+AB_BYTES;
     words[0]=2;words[1]=ghPolicy.enabled;words[2]=ghPolicy.chance;words[3]=ghPolicy.health;words[4]=ghPolicy.abilities;words[5]=ghPolicy.raiseDelay;words[6]=ghPolicy.summonDelay;words[7]=ghRandom;
     words[8]=abActorIndex(gh.decoration);words[9]=abActorIndex(gh.actor);words[10]=abActorIndex(gh.portal);words[11]=abActorIndex(gh.fire);
@@ -166,7 +166,7 @@ size_t P_AbyssalSave(unsigned char *out){unsigned i;unsigned char *p;uint32_t wo
     words[42]=abActorIndex(gh.summoned[0]);words[43]=abActorIndex(gh.summoned[1]);words[44]=abActorIndex(gh.summoned[2]);words[45]=gh.search;words[46]=gh.wantsCast;
     for(i=0;i<GH_WORDS;++i)abPut(&p,words[i]);abPut(&p,AB02_BYTES);memcpy(p,"AB02",4);return AB02_BYTES;
 }
-size_t P_AbyssalLoad(const unsigned char *data,size_t length){const unsigned char *p;uint32_t w[GH_WORDS];unsigned i,j;gh_state_t next={0};gh_config_t cfg;
+static size_t abLoad02(const unsigned char *data,size_t length){const unsigned char *p;uint32_t w[GH_WORDS];unsigned i,j;gh_state_t next={0};gh_config_t cfg;
     if(!data||length<8||memcmp(data+length-4,"AB02",4)){size_t n=abLoadLegacy(data,length);ghPolicy.enabled=0;gh.decided=1;return n;}
     P_AbyssalReset();p=data+length-8;if(abGet(&p)!=AB02_BYTES||length<AB02_BYTES)return 0;
     if(abLoadLegacy(data,length-GH_BYTES)!=AB_BYTES||!abLoadedValid||!abPolicy.enabled){ghPolicy.enabled=0;return AB02_BYTES;}

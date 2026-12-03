@@ -183,6 +183,9 @@ struct Settings {
     int abyssalPredation=1, abyssalFire=1, abyssalImmunity=1, abyssalVisuals=1, abyssalScanner=1;
     int ghoulEnabled=1, ghoulRaise=1, ghoulSummon=1, ghoulAura=1, ghoulPitchBlood=1, ghoulTrail=1, ghoulLighting=1;
     float ghoulChance=1.f, ghoulHealthMultiplier=2.f, ghoulRaiseSeconds=12.f, ghoulSummonSeconds=25.f;
+    int bloodySoulEnabled=1, bloodySoulLimit=4, bloodySoulShot=1, bloodySoulBurn=1;
+    int bloodySoulVisor=1, bloodySoulLighting=1, bloodySoulLiquid=1;
+    float bloodySoulChance=20.f,bloodySoulSpeed=1.5f;
     int kineticFeedback=1, kineticCamera=1;
     int kineticShotgun=1, kineticSuperShotgun=1, kineticRocket=1, kineticBFG=1;
     float kineticCameraStrength=1.f;

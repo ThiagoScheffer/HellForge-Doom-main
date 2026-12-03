@@ -38,6 +38,7 @@ mobj_t *P_SpawnMobj(fixed_t x,fixed_t y,fixed_t z,mobjtype_t type){
     a->thinker.prev=thinkercap.prev;a->thinker.next=&thinkercap;thinkercap.prev->next=&a->thinker;thinkercap.prev=&a->thinker;
     a->bnext=cells[0];cells[0]=a;return a;
 }
+mobj_t *P_SpawnMissile(mobj_t *a,mobj_t *v,mobjtype_t type){(void)v;mobj_t *shot=P_SpawnMobj(a->x,a->y,a->z,type);shot->target=a;assert(P_AbyssalRegisterBloodShot(a,shot));return shot;}
 void P_RemoveMobj(mobj_t *a){P_AbyssalForget(a);a->thinker.function.acv=(actionf_v)-1;}
 void P_DamageMobj(mobj_t *a,mobj_t *inf,mobj_t *source,int damage){(void)inf;(void)source;a->health-=damage;if(a->health<=0){P_AbyssalDied(a);a->flags=(a->flags&~MF_SHOOTABLE)|MF_CORPSE;}}
 void P_DamageMobjAbyssal(mobj_t *a,mobj_t *s,int damage){++damageCalls;P_DamageMobj(a,s,s,damage);}
@@ -52,7 +53,7 @@ static void tick(unsigned n){while(n--)P_AbyssalTick();}
 static void reset(int on){used=blocked=damageCalls=0;visible=1;acidCorpse=NULL;memset(players,0,sizeof(players));sector.floorheight=0;sector.ceilingheight=128*FRACUNIT;memset(cells,0,sizeof(cells));thinkercap.next=thinkercap.prev=&thinkercap;sub.sector=&sector;
     mobjinfo[MT_SKULL].flags=MF_SOLID|MF_SHOOTABLE|MF_FLOAT|MF_NOGRAVITY;mobjinfo[MT_SKULL].height=56*FRACUNIT;mobjinfo[MT_SKULL].radius=16*FRACUNIT;mobjinfo[MT_SKULL].spawnhealth=100;mobjinfo[MT_SKULL].spawnstate=S_SKULL_STND;mobjinfo[MT_SKULL].seestate=S_SKULL_RUN1;
     mobjinfo[MT_UNDEAD]=mobjinfo[MT_SKULL];mobjinfo[MT_UNDEAD].flags=MF_SOLID|MF_SHOOTABLE|MF_COUNTKILL;
-    P_AbyssalGhoulConfigure(0,10,200,56,12,25);P_AbyssalConfigure(on,5,2,7);P_AbyssalReset();}
+    P_AbyssalBloodyConfigure(0,20,4,150,192);P_AbyssalGhoulConfigure(0,10,200,56,12,25);P_AbyssalConfigure(on,5,2,7);P_AbyssalReset();}
 static void forceRoll(void){for(uint32_t i=1;;++i){abRandom=i;if(abRoll()%100<5){abRandom=i;return;}}}
 static mobj_t *corpse(void){mobj_t *a=P_SpawnMobj(0,0,0,MT_UNDEAD);a->health=0;forceRoll();P_AbyssalDied(a);a->flags=MF_CORPSE;return a;}
 static mobj_t *soul(void){mobj_t *c=corpse();assert(P_AbyssalEmerging(c)==58);tick(57);assert(P_AbyssalEmerging(c)==1);tick(1);assert(P_AbyssalEmerging(c)==0);mobj_t *a=&actors[used-1];assert(P_AbyssalId(a)==1&&a->health==125);return a;}
@@ -150,4 +151,28 @@ static void ghoulTests(void){
     ghFixture(0);a=ghAwaken();assert(!P_AbyssalAbilities(a));gh.raiseCooldown=gh.summonCooldown=0;ghCorpse(64);ghAttempt();assert(!gh.cast);P_AbyssalGhoulConfigure(0,1000,200,56,12,25);assert(ghPolicy.enabled);netgame=true;P_AbyssalReset();assert(!ghEnabled());netgame=false;
     puts("PASS: Ghoul map latch and four decorations, clearance, cancel/remove, effective health, independent policy, triple raise, ritual limits, interrupted/revalidated casting, portal caps, summon identity, pitch trail, AB01 migration and AB02 round trips/corruption");
 }
-int main(void){darkSoulTests();ghoulTests();return 0;}
+static void blFixture(unsigned abilities){
+    reset(1);P_AbyssalBloodyConfigure(1,100,4,150,abilities);P_AbyssalReset();
+    mobjinfo[MT_FATSO]=mobjinfo[MT_UNDEAD];mobjinfo[MT_FATSO].spawnhealth=600;
+    mobjinfo[MT_PLAYER]=mobjinfo[MT_UNDEAD];mobjinfo[MT_PLAYER].flags=MF_SOLID|MF_SHOOTABLE;
+    mobjinfo[MT_HEADSHOT].flags=MF_MISSILE|MF_NOGRAVITY|MF_NOBLOCKMAP;mobjinfo[MT_HEADSHOT].height=8*FRACUNIT;mobjinfo[MT_HEADSHOT].radius=6*FRACUNIT;mobjinfo[MT_HEADSHOT].spawnstate=S_RBALL1;mobjinfo[MT_HEADSHOT].deathstate=S_RBALLX1;
+    players[0].mo=P_SpawnMobj(128*FRACUNIT,0,0,MT_PLAYER);players[0].mo->player=&players[0];
+}
+static mobj_t *blCorpse(void){mobj_t *a=P_SpawnMobj(0,0,0,MT_FATSO);a->health=0;P_AbyssalDied(a);a->flags=MF_CORPSE;return a;}
+static mobj_t *blSoul(void){P_AbyssalNight(1);blCorpse();tick(BL_DELAY);mobj_t *a=&actors[used-1];assert(P_AbyssalId(a)==3&&a->health==100);return a;}
+static void blTests(void){
+    const abyssal_definition_t *d=P_AbyssalDefinition(3);assert(d&&d->rarity==ABYSSAL_COMMON&&d->health==100);
+    blFixture(192);blCorpse();assert(!blReservations);P_AbyssalNight(1);mobj_t *c=blCorpse();assert(blReservations==1&&blRelease[0].pending==70);tick(69);P_AbyssalNight(0);tick(1);assert(!blReservations);
+    P_AbyssalNight(1);c=blCorpse();c->health=600;tick(1);assert(!blReservations);c=blCorpse();blocked=1;tick(70);assert(!blReservations);blocked=0;
+    mobj_t *a=blSoul();P_AbyssalNight(0);tick(100);assert(P_AbyssalId(a)==3&&P_AbyssalMovePercent(a)==150&&!P_AbyssalImmune(a,1));mobj_t *ordinary=P_SpawnMobj(0,0,0,MT_SKULL);assert(P_AbyssalMovePercent(ordinary)==100);
+    a->target=players[0].mo;assert(P_AbyssalBloodAttack(a));mobj_t *shot=&actors[used-1];assert(P_AbyssalBloodProjectile(shot)&&!P_AbyssalBloodAttack(a));
+    unsigned char save[AB03_BYTES];assert(P_AbyssalSave(save)==sizeof save);assert(P_AbyssalLoad(save,sizeof save)==sizeof save);assert(P_AbyssalBloodProjectile(shot)&&P_AbyssalId(a)==3);
+    P_RemoveMobj(a);assert(P_AbyssalBloodProjectile(shot)&&!shot->target);mobj_t *v=players[0].mo;int hp=v->health;assert(P_AbyssalBloodHit(shot,v));int hit=hp-v->health;assert(hit>=8&&hit<=16&&P_AbyssalCorrupted(v)==105&&P_AbyssalCorruptionSerial(v));assert(P_AbyssalBloodHit(shot,v)&&v->health==hp-hit);
+    tick(35);assert(v->health==hp-hit-2&&P_AbyssalCorrupted(v)==70);assert(P_AbyssalSave(save)==sizeof save);assert(P_AbyssalLoad(save,sizeof save)==sizeof save&&P_AbyssalCorrupted(v)==70);tick(70);assert(v->health==hp-hit-6&&!P_AbyssalCorrupted(v));
+    P_AbyssalBloodImpact(shot);P_AbyssalBloodImpact(shot);assert(blDepositNext==1);tick(BL_DEPOSIT_LIFE);assert(!blDeposits[0].used);
+    blFixture(192);P_AbyssalEnvironment(1,75600000,1);for(int i=0;i<5;++i)blCorpse();assert(blReservations==4);tick(20);assert(P_AbyssalSave(save)==sizeof save&&P_AbyssalLoad(save,sizeof save)==sizeof save);unsigned clock=0;assert(P_AbyssalRestoredClock(&clock)&&clock==75600000&&!P_AbyssalRestoredClock(&clock));tick(50);assert(blActive()==4);for(int i=0;i<4;++i)P_RemoveMobj(blRelease[i].actor);for(int i=0;i<5;++i)blCorpse();tick(70);assert(blReservations==8&&blActive()==4);save[AB02_BYTES]=99;assert(P_AbyssalLoad(save,sizeof save)==sizeof save&&!blPolicy.enabled);
+    blFixture(ABYSSAL_CORRUPTED_SHOT);a=blSoul();tick(44);a->target=players[0].mo;assert(P_AbyssalBloodAttack(a));shot=&actors[used-1];assert(P_AbyssalBloodHit(shot,players[0].mo)&&!P_AbyssalCorrupted(players[0].mo)&&P_AbyssalCorruptionSerial(players[0].mo));
+    unsigned char legacy[AB02_BYTES];assert(abSave02(legacy)==sizeof legacy&&P_AbyssalLoad(legacy,sizeof legacy)==sizeof legacy&&!blPolicy.enabled);
+    puts("PASS: BloodyLostSoul day/night, dawn cancellation, resurrection/clearance, sunrise survival, movement isolation, projectile ownership and deduplication, status damage, floor deposits, AB03/clock roundtrip, population caps, ability gating and AB02 migration");
+}
+int main(void){darkSoulTests();ghoulTests();blTests();return 0;}

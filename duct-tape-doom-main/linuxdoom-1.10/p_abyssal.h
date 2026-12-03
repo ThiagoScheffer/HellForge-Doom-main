@@ -7,13 +7,27 @@ extern "C" {
 #endif
 struct mobj_s;
 /* Stable serialized IDs: never renumber. Rarity is encounter policy, not a stat multiplier. */
-enum { ABYSSAL_NONE=0, ABYSSAL_DARK_LOST_SOUL=1, ABYSSAL_GHOUL=2 };
+enum { ABYSSAL_NONE=0, ABYSSAL_DARK_LOST_SOUL=1, ABYSSAL_GHOUL=2, ABYSSAL_BLOODY_LOST_SOUL=3 };
 enum { ABYSSAL_COMMON=0, ABYSSAL_RARE, ABYSSAL_UNIQUE, ABYSSAL_LEGENDARY };
-enum { ABYSSAL_PREDATION=1, ABYSSAL_CONTACT_FIRE=2, ABYSSAL_EXPLOSIVE_IMMUNITY=4, ABYSSAL_MASS_RESURRECTION=8, ABYSSAL_PORTAL_SUMMONING=16, ABYSSAL_PITCH_TRAIL=32 };
+enum { ABYSSAL_PREDATION=1, ABYSSAL_CONTACT_FIRE=2, ABYSSAL_EXPLOSIVE_IMMUNITY=4, ABYSSAL_MASS_RESURRECTION=8, ABYSSAL_PORTAL_SUMMONING=16, ABYSSAL_PITCH_TRAIL=32, ABYSSAL_CORRUPTED_SHOT=64, ABYSSAL_CORRUPTED_BURN=128 };
 typedef struct { int id, rarity, baseType, health, chance, activeLimit, mapLimit, abilities; const char *name; } abyssal_definition_t;
 const abyssal_definition_t *P_AbyssalDefinition(int id);
 void P_AbyssalConfigure(int enabled,int chance,int activeLimit,int abilities);
 void P_AbyssalReset(void);
+void P_AbyssalBloodyConfigure(int enabled,int chance,int limit,int speedPercent,int abilities);
+void P_AbyssalNight(int night);
+int P_AbyssalNightRequired(void);
+void P_AbyssalEnvironment(int night,unsigned millis,int mode);
+int P_AbyssalRestoredClock(unsigned *millis);
+int P_AbyssalMovePercent(const struct mobj_s *actor);
+int P_AbyssalBloodAttack(struct mobj_s *actor);
+int P_AbyssalRegisterBloodShot(struct mobj_s *actor,struct mobj_s *shot);
+int P_AbyssalBloodProjectile(const struct mobj_s *shot);
+int P_AbyssalBloodHit(struct mobj_s *shot,struct mobj_s *victim);
+void P_AbyssalBloodImpact(struct mobj_s *shot);
+int P_AbyssalCorrupted(const struct mobj_s *actor);
+unsigned P_AbyssalCorruptionSerial(const struct mobj_s *actor);
+
 void P_AbyssalGhoulConfigure(int enabled,int chanceTenths,int healthPercent,int abilities,int raiseSeconds,int summonSeconds);
 void P_AbyssalMapReady(void);
 int P_AbyssalSummoned(const struct mobj_s *actor);
@@ -25,6 +39,7 @@ int P_AbyssalVisualProfile(const struct mobj_s *actor);
 void P_AbyssalGhoulFire(struct mobj_s *actor,struct mobj_s *fire);
 typedef void (*abyssal_pitch_visit_t)(int32_t x,int32_t y,int32_t z,int age,unsigned angle,void *data);
 void P_AbyssalVisitPitch(abyssal_pitch_visit_t visit,void *data);
+void P_AbyssalVisitCorruption(abyssal_pitch_visit_t visit,void *data);
 int P_AbyssalId(const struct mobj_s *actor);
 int P_AbyssalAbilities(const struct mobj_s *actor);
 int P_AbyssalBurning(const struct mobj_s *actor);
@@ -39,7 +54,7 @@ void P_AbyssalIgnite(struct mobj_s *actor,struct mobj_s *victim);
 void P_AbyssalTick(void);
 void P_DamageMobjAbyssal(struct mobj_s *victim,struct mobj_s *source,int damage);
 int P_AbyssalDeflect(struct mobj_s *actor,int explosive);
-enum { AB_VIS_SOUL=1, AB_VIS_EMERGENCE=2, AB_VIS_BURN=3, AB_VIS_DEFLECT=4, AB_VIS_GHOUL=5, AB_VIS_GHOUL_WAKE=6, AB_VIS_RITUAL=7, AB_VIS_PORTAL=8, AB_VIS_CRIMSON_FIRE=9 };
+enum { AB_VIS_SOUL=1, AB_VIS_EMERGENCE=2, AB_VIS_BURN=3, AB_VIS_DEFLECT=4, AB_VIS_GHOUL=5, AB_VIS_GHOUL_WAKE=6, AB_VIS_RITUAL=7, AB_VIS_PORTAL=8, AB_VIS_CRIMSON_FIRE=9, AB_VIS_BLOODY=10, AB_VIS_BLOODY_WAKE=11, AB_VIS_BLOOD_SHOT=12, AB_VIS_CORRUPTED=13 };
 typedef void (*abyssal_visual_visit_t)(const struct mobj_s *,int kind,int ticks,void *);
 int P_AbyssalHasVisuals(void);
 void P_AbyssalVisitVisuals(abyssal_visual_visit_t visit,void *data);
