@@ -685,6 +685,12 @@ rare
 unique
 Legendary
 
+DROPITENS
+common - can drop ammos types or Berserk pack.
+rare - drop  soul sphere (supercharge).
+unique - can drop soul sphere (supercharge) and invisiblity
+Legendary - drop megasphere or invulnerability
+
 
 To introduce a deep horror Monsters:
 
@@ -702,6 +708,7 @@ ABYSSAL FIRE 3
 
 
 first experiental one:
+
 DarkLostSoul: A variant of the lost soul but its a dark purple fire visual, it spawn from dead revenants
 it eats other normal Lostsouls and can put fire on contact with player or other monsters.
 its a rare type, immune to explosives.
@@ -720,9 +727,11 @@ Very dangerous type: can revive 3 dead monsters at same time and spawn baron of 
 Lostsoul from mancubus - FATTA1 - common type - a change after it dies, will emmerge from its dead body a lostsoul.
 
 Hellrevenants - SKELA1D1 - Legendary type - obscure - darkgray body color and envolved with a red purple fire flames.
-it can rise dead monster same as archvile,but it can also cause monsters near it to get frenzy and attacking everything.
+it can rise dead monster same as archvile,but it can also cause monsters near it to get frenzy and attacking everything. it fire mancubus like fire projectiles in place of the rockets.
 
 
+
+DemonMarine: Rare type : using the already existing PLAYA1 sprites - with combine with shotgunguy AI/moviments - to incorporate a new monster - its a deadly lost marine turned into a demon soldier, armed with a dangerous plasmarifle it shoots same as arachnotron plasma.
 
 
 
