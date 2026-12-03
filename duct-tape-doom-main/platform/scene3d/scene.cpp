@@ -267,11 +267,12 @@ float atmosphericTwilight(const Image &sky) {
     if(automaticCloudSky(sky))return doom_cycle::duskStyle(cycleFrame)*(1.f-liveStormCoverage());
     return brownSkyVariantFor(sky)==2?1.f:0.f;
 }
-std::array<float,3> marsSkyOptics(const Image &sky) {
+std::array<float,3> marsSkyOptics(const Image &sky,bool deimosHD) {
     const auto e=atmosphericEnvironment(sky);
     if(!settings.marsSky||!settings.sun||!settings.sunDisc||(settings.moonlight&&!cycleReference)||
        activeCelestial!=CelestialSource::Sun||e!=atmosphericEnvironment(wallImage(skytexture)))return {};
-    const float radius=doom_cycle::marsAngularRadius(e);
+    // Artistic Deimos HD hero disc (71 degree diameter); leave all other optics untouched.
+    const float radius=deimosHD?.62f:doom_cycle::marsAngularRadius(e);
     if(radius<=0.f)return {};
     const float visible=1.f-doom_cycle::smooth((liveStormCoverage()-.35f)/.55f);
     return {radius,visible,cycleFrame.active?cycleFrame.day:.85f};

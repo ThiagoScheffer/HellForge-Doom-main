@@ -1,13 +1,11 @@
 OpenGL: 4.5 (Core Profile) Mesa 25.0.7-2 renderer: llvmpipe (LLVM 19.1.7, 256 bits)
 fullscreen PASS 
 SURFACE PASS 
-wrap 0 6.283185307179586 mean 1.6110632e-06 max 0.0043164194
-wrap -3.141592653589793 3.141592653589793 mean 1.6704925e-06 max 0.0040281713
-Phobos HD depth, emission, power, motion, day/night, haze, wrapping PASS
+wrap 0 6.283185307179586 mean 1.6216211e-06 max 0.0029543638
+wrap -3.141592653589793 3.141592653589793 mean 1.162608e-06 max 0.004174918
+Deimos HD depth, emission, power, motion, day/night, haze, Mars, wrapping PASS
 Fallback/other profile 2 unchanged
 Fallback/other profile 3 unchanged
 Fallback/other profile 4 unchanged
 Fallback/other profile 5 unchanged
 Fallback/other profile 6 unchanged
-Fallback/other profile 7 unchanged
-36 baseline regression outputs bit-identical

@@ -1,0 +1,4 @@
+OpenGL: 4.5 (Core Profile) Mesa 25.0.7-2 renderer: llvmpipe (LLVM 19.1.7, 256 bits)
+fullscreen PASS 
+SURFACE PASS 
+36 final source comparison outputs bit-identical (320x180 viewport subset)

@@ -1,0 +1,173 @@
+{
+  "source": [
+    2172,
+    724
+  ],
+  "source_sha256": "e11a031e034008b33ad751b805e51b97e4d56208303bb967f37e5217b8373a00",
+  "width": 2208,
+  "height": 1856,
+  "levels": 5,
+  "payload_bytes": 43669824,
+  "plates": [
+    {
+      "id": 1,
+      "name": "Far geological horizon",
+      "radius": 144000,
+      "scale": 0.5,
+      "src": [
+        0,
+        200,
+        2172,
+        128
+      ],
+      "tw": 1086,
+      "th": 64,
+      "aw": 1120,
+      "ah": 96,
+      "visible_pixels": 27081,
+      "hidden_pixels": 86561,
+      "atlas": [
+        16,
+        16,
+        1086,
+        64
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Distant research plateaus and settlements",
+      "radius": 72000,
+      "scale": 0.65,
+      "src": [
+        0,
+        180,
+        2172,
+        320
+      ],
+      "tw": 1412,
+      "th": 208,
+      "aw": 1456,
+      "ah": 240,
+      "visible_pixels": 115074,
+      "hidden_pixels": 168994,
+      "atlas": [
+        16,
+        112,
+        1412,
+        208
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Intermediate basin and remote observatory",
+      "radius": 36000,
+      "scale": 0.75,
+      "src": [
+        0,
+        229,
+        2172,
+        495
+      ],
+      "tw": 1629,
+      "th": 371,
+      "aw": 1664,
+      "ah": 416,
+      "visible_pixels": 227519,
+      "hidden_pixels": 567773,
+      "atlas": [
+        16,
+        352,
+        1629,
+        371
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Main radar, transit and quarantine facilities",
+      "radius": 24000,
+      "scale": 1,
+      "src": [
+        0,
+        74,
+        1778,
+        523
+      ],
+      "tw": 1778,
+      "th": 523,
+      "aw": 1824,
+      "ah": 560,
+      "visible_pixels": 352780,
+      "hidden_pixels": 63796,
+      "atlas": [
+        16,
+        768,
+        1778,
+        523
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Near service buildings, pipe corridor and retaining wall",
+      "radius": 8000,
+      "scale": 1,
+      "src": [
+        0,
+        474,
+        1263,
+        248
+      ],
+      "tw": 1263,
+      "th": 248,
+      "aw": 1296,
+      "ah": 288,
+      "visible_pixels": 141919,
+      "hidden_pixels": 88089,
+      "atlas": [
+        16,
+        1328,
+        1263,
+        248
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Near ground and volcanic regolith",
+      "radius": 3600,
+      "scale": 1,
+      "src": [
+        0,
+        500,
+        2172,
+        224
+      ],
+      "tw": 2172,
+      "th": 224,
+      "aw": 2208,
+      "ah": 256,
+      "visible_pixels": 238961,
+      "hidden_pixels": 0,
+      "atlas": [
+        16,
+        1616,
+        2172,
+        224
+      ]
+    }
+  ],
+  "hashes": {
+    "color": {
+      "compressed_sha256": "e31eaeff735a48e3d32719809fa6f8179a9bc5a75e3e6a9ec0938ddb0283bd2c",
+      "decoded_sha256": "87a3597bdb7989425870cf5dfa3c2622f8c93f637ede84c6823f0715aff77ed3",
+      "decoded_bytes": 21834912,
+      "compressed_bytes": 4847192
+    },
+    "emission": {
+      "compressed_sha256": "118efda06638102548d6672497b8d2281a7e399a9e0cd3a4f6c7d570f20150be",
+      "decoded_sha256": "d83c8763ac158afc9adab5dcf2e815b26e6fd211a2de7d407479695e7dbbcaae",
+      "decoded_bytes": 21834912,
+      "compressed_bytes": 1664582
+    }
+  },
+  "depth_convention": "white near, black sky; normalized inverse radius",
+  "mask_channels": "RGB warm, teal, red fractional radiance; A surface response; premultiplied"
+}

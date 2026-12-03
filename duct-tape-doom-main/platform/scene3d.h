@@ -446,7 +446,7 @@ float atmosphericNightStars(const Image &sky);
 float atmosphericTwilight(const Image &sky);
 float atmosphericMoonShare();
 float atmosphericSkyStorm();
-std::array<float,3> marsSkyOptics(const Image &sky); // radius, visibility, phase
+std::array<float,3> marsSkyOptics(const Image &sky,bool deimosHD=false); // radius, visibility, phase
 bool automaticCloudSky(const Image &sky);
 extern SDL_Window *gameWindow;
 extern FlashSet flashes;
@@ -548,8 +548,10 @@ void buildCloudTexture();
 void prepareDystopianArtwork();
 void prepareInfernoArtwork();
 void preparePhobosArtwork();
+void prepareDeimosArtwork();
 extern std::array<GpuTextureRef,2> infernoArtwork;
 extern std::array<GpuTextureRef,2> phobosArtwork;
+extern std::array<GpuTextureRef,2> deimosArtwork;
 void prepareMarsArtwork();
 extern GpuTextureRef marsArtwork;
 extern std::array<GpuTextureRef,2> dystopianArtwork;

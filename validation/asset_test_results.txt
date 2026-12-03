@@ -1,0 +1,2 @@
+PASS: seven unique layer IDs; 16-bit inverse depth, original source SHA-256, zero sky emission; atlas allocation bounds and nonoverlapping 16px aligned padded rectangles.
+PASS: 351719 main facility, 141919 near service, 238961 near ground opaque native-resolution visible pixels exactly match original RGB.
