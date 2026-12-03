@@ -30,7 +30,7 @@ layout(std140,set=1,binding=1)
 uniform Voxel {vec4 origin;vec4 pivotLight;vec4 rotation;vec4 baked;vec4 localEye;uvec4 shading;} voxel;
 void main() {
     vec3 position=inPosition;
-    bool localMesh=(inMode&0x80000000u)!=0u;
+    bool localMesh=inMode==MODE_LOCAL_VOXEL_VERTEX;
     if(localMesh){
         vec3 p=inPosition-voxel.pivotLight.xyz;p.y=-p.y;p.z=-p.z;
         position=voxel.origin.xyz+vec3(voxel.rotation.x*p.x-voxel.rotation.y*p.y,voxel.rotation.y*p.x+voxel.rotation.x*p.y,p.z);

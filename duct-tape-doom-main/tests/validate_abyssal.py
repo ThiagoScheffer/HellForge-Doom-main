@@ -12,7 +12,8 @@ def run(cmd):subprocess.run(cmd,cwd=root,check=True)
 files=['p_mobj','p_inter','p_map','p_enemy','p_tick','p_setup','g_game','p_fluid']
 for f in files:run(cc+['-std=gnu11','-fsyntax-only']+inc+['linuxdoom-1.10/'+f+'.c'])
 run(cxx+['-std=c++17','-fsyntax-only']+inc+['linuxdoom-1.10/p_weakpoints.cpp'])
-print(f'PASS: {len(files)} native C units and one C++ unit syntax',flush=True)
+run(cxx+['-std=c++17','-fsyntax-only']+inc+['linuxdoom-1.10/p_encounter.cpp'])
+print(f'PASS: {len(files)} native C units and two C++ units syntax',flush=True)
 with tempfile.TemporaryDirectory() as td:
     exe=str(Path(td)/('abyssal.exe' if os.name=='nt' else 'abyssal'))
     sanit=['-fsanitize=undefined','-fno-sanitize-recover=all'] if opt.ubsan else []

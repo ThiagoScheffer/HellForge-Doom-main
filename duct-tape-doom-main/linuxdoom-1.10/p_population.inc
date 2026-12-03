@@ -47,7 +47,9 @@ static double originalExtent(int type){
  }
  return result=extent+doom_sprite_frustum::shadowReach()+8;
 }
+static std::array<unsigned,NUMMOBJTYPES> deferredTypes{};
 static void clearOriginals(){
+ deferredTypes.fill(0);
  originals.clear();populationTree.clear();originalLeaf.clear();originalActors.clear();liveOriginalActors.clear();eagerSectors.clear();originalQueue={};
  streaming=populationRequested=originalsResolved=draining=deathCredit=progressCredit=progressPack=false;originalRandom=-1;packNext=packCredits=drainCursor=0;
  eagerOriginals=urgentOriginals=blockedOriginals=routineOriginals=filteredOriginals=requestedInitial=initialLive=initialDeferred=initialOverrun=legacyProxyEager=0;
@@ -78,7 +80,7 @@ static int deferOriginal(const mapthing_t& map,int type){
  // Reserve vanilla initialization rolls in filtered THINGS order. Tick-driven
  // materialization never advances gameplay RNG, including initial selection.
  o.look=P_Random()%MAXPLAYERS;o.ticRoll=states[mobjinfo[type].spawnstate].tics>0?P_Random():0;
- originals.push_back(o);++counts[type];++initialCount;++captured;points.push_back({map,type,sector});if(mobjinfo[type].flags&MF_COUNTKILL)++totalkills;return 1;
+ originals.push_back(o);++deferredTypes[type];++counts[type];++initialCount;++captured;points.push_back({map,type,sector});if(mobjinfo[type].flags&MF_COUNTKILL)++totalkills;return 1;
 }
 static int buildPopulationTree(std::vector<int>& ids,int begin,int end,int parent){
  int node=int(populationTree.size());populationTree.emplace_back();
@@ -107,7 +109,7 @@ static void resolveOriginals(){
  if(originalsResolved)return;originalsResolved=true;
  for(auto& o:originals)if(enabled()&&config.monsters&&counts[o.type]>1&&!protectedMonster(o.type)&&roll(100)<config.strength){
   int selected=selectMonster(o.type,false);mobj_t test;probe(test,selected,fixed_t(o.map.x)*FRACUNIT,fixed_t(o.map.y)*FRACUNIT);
-  if(fits(test))o.resolved=selected;
+  if(fits(test)){--deferredTypes[o.resolved];o.resolved=selected;++deferredTypes[o.resolved];}
   o.extent=std::max(o.extent,originalExtent(o.resolved));
  }
  finishOriginalIndex();
@@ -118,12 +120,12 @@ static bool materializeOriginal(int index,bool urgent,bool initial=false){
  if(initial){
   // Native map initialization permits authored overlaps. Runtime activation
   // never does. A replacement that no longer fits falls back to its original.
-  if(o.resolved!=o.type&&!fits(test)){o.resolved=o.type;probe(test,o.type,test.x,test.y);}
+  if(o.resolved!=o.type&&!fits(test)){--deferredTypes[o.resolved];o.resolved=o.type;++deferredTypes[o.resolved];probe(test,o.type,test.x,test.y);}
  }else if(!fits(test)){o.retry=leveltime+TICRATE/4;++blockedOriginals;return false;}
  auto start=std::chrono::steady_clock::now();originalRandom=o.look;
  auto* m=P_SpawnMobj(test.x,test.y,(mobjinfo[o.resolved].flags&MF_SPAWNCEILING)?ONCEILINGZ:ONFLOORZ,(mobjtype_t)o.resolved);originalRandom=-1;
  m->spawnpoint=o.map;m->angle=ANG45*(o.map.angle/45);if(o.map.options&MTF_AMBUSH)m->flags|=MF_AMBUSH;if(m->tics>0)m->tics=1+o.ticRoll%m->tics;
- o.actor=m;o.state=1;o.queued=false;originalActors.emplace(m,index);liveOriginalActors.insert(m);
+ --deferredTypes[o.resolved];o.actor=m;o.state=1;o.queued=false;originalActors.emplace(m,index);liveOriginalActors.insert(m);
  for(int node=originalLeaf[index];node>=0;node=populationTree[node].parent)--populationTree[node].remaining;
  if(urgent)++urgentOriginals;else if(!initial)++routineOriginals;
  activationMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();return true;
@@ -271,7 +273,7 @@ static void loadOriginals(const unsigned char* p,const std::vector<mobj_t*>& act
  if(!validateOriginalActorIds(p,actors,version)){std::fprintf(stderr,"ED Population: invalid serialized original actor ownership; streaming suspended.\n");return;}
  streaming=populationRequested=supported();originalsResolved=true;streamPolicy=get(p+4);packNext=leveltime+get(p+8);eagerOriginals=get(p+12);originalExtents.fill(-1);
  for(uint32_t i=0;i<get(p);++i){auto* r=p+20+i*32;auto& point=points[get(r+4)];Original o;o.id=get(r);o.point=get(r+4);o.map=point.map;o.type=point.type;o.resolved=get(r+8);o.look=get(r+12);o.ticRoll=get(r+16);o.state=get(r+20);o.retry=leveltime+get(r+28);o.sector=point.sector;o.extent=std::max({originalExtent(o.type),originalExtent(o.resolved),double(mobjinfo[o.type].radius)/FRACUNIT+8});
-  uint32_t id=get(r+24);if(o.state==1){o.actor=actors[id-1];originalActors.emplace(o.actor,int(originals.size()));reviveOriginal(o.actor);}originals.push_back(o);
+  uint32_t id=get(r+24);if(o.state==1){o.actor=actors[id-1];originalActors.emplace(o.actor,int(originals.size()));reviveOriginal(o.actor);}originals.push_back(o);if(!o.state)++deferredTypes[o.resolved];
  }finishOriginalIndex();preparePopulationRegions();
  for(uint32_t i=0;i<get(p+16);++i){auto* r=p+20+get(p)*32+i*12;int id=int(get(r));originalQueue.push({populationDouble(r+4),id});if(!originals[id].state)originals[id].queued=true;}
  if(version==2){

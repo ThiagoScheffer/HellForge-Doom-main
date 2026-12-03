@@ -49,7 +49,7 @@ visor=expand(root/'visor.glsl')
 tint=re.search(r'vec3 bcontTint\(int tint\)\s*\{[^}]*\}',visor).group()
 cs='''#version 450
 layout(local_size_x=1) in;
-layout(std430,binding=0) buffer Output {vec4 values[15];};
+layout(std430,binding=0) buffer Output {vec4 values[25];};
 '''+profile+'\n'+tint+'''
 void main(){
  vec3 warm=vec3(1.,.6,.08),neutral=vec3(.3);
@@ -68,12 +68,23 @@ void main(){
  values[12]=vec4(abyssalRadiance(warm,MODE_ABYSSAL_BLOOD_SHOT),1);
  values[13]=vec4(bcontTint(5),1);
  values[14]=vec4(abyssalSprite(MODE_SPRITE|MODE_ABYSSAL_BLOODY)?1.:0.);
+ uint h=MODE_ABYSSAL_INDEXED|(1u<<MODE_ABYSSAL_PROFILE_SHIFT),m=MODE_ABYSSAL_INDEXED|(2u<<MODE_ABYSSAL_PROFILE_SHIFT);
+ values[15]=vec4(abyssalPaint(neutral,h),1);
+ values[16]=vec4(abyssalRadiance(warm,h),1);
+ values[17]=vec4(abyssalPaint(neutral,m),1);
+ values[18]=vec4(abyssalRadiance(warm,MODE_ABYSSAL_INDEXED|(3u<<MODE_ABYSSAL_PROFILE_SHIFT)),1);
+ values[19]=vec4(abyssalRadiance(warm,MODE_ABYSSAL_INDEXED|(4u<<MODE_ABYSSAL_PROFILE_SHIFT)),1);
+ values[20]=vec4(abyssalRadiance(warm,MODE_ABYSSAL_INDEXED|(5u<<MODE_ABYSSAL_PROFILE_SHIFT)),1);
+ values[21]=vec4(abyssalSprite(MODE_SPRITE|h)?1.:0.);
+ values[22]=vec4(abyssalSprite(MODE_SPRITE|MODE_SOFT|h)?1.:0.);
+ values[23]=vec4(abyssalRadiance(vec3(0),h),1);
+ values[24]=vec4(abyssalRadiance(neutral,m),1);
 }
 '''
 shader=new(0x91B9); b=B(cs.encode()); source(shader,1,c.byref(b),None);compile_(shader);ok=I();getiv(shader,0x8B81,c.byref(ok));length=I();getiv(shader,0x8B84,c.byref(length));buf=c.create_string_buffer(max(length.value,1));log(shader,len(buf),None,buf);assert ok.value,buf.value.decode()
 program=f(gl,'glCreateProgram',U)();f(gl,'glAttachShader',None,U,U)(program,shader);f(gl,'glLinkProgram',None,U)(program);f(gl,'glGetProgramiv',None,U,U,c.POINTER(I))(program,0x8B82,c.byref(ok));assert ok.value
-f(gl,'glUseProgram',None,U)(program);buffer=U();f(gl,'glGenBuffers',None,I,c.POINTER(U))(1,c.byref(buffer));f(gl,'glBindBuffer',None,U,U)(0x90D2,buffer);f(gl,'glBufferData',None,U,c.c_ssize_t,P,U)(0x90D2,240,None,0x88E8);f(gl,'glBindBufferBase',None,U,U,U)(0x90D2,0,buffer);f(gl,'glDispatchCompute',None,U,U,U)(1,1,1);f(gl,'glMemoryBarrier',None,U)(0x2200);out=(c.c_float*60)();f(gl,'glGetBufferSubData',None,U,c.c_ssize_t,c.c_ssize_t,P)(0x90D2,0,240,out)
-v=[list(out[i:i+4]) for i in range(0,60,4)]
+f(gl,'glUseProgram',None,U)(program);buffer=U();f(gl,'glGenBuffers',None,I,c.POINTER(U))(1,c.byref(buffer));f(gl,'glBindBuffer',None,U,U)(0x90D2,buffer);f(gl,'glBufferData',None,U,c.c_ssize_t,P,U)(0x90D2,400,None,0x88E8);f(gl,'glBindBufferBase',None,U,U,U)(0x90D2,0,buffer);f(gl,'glDispatchCompute',None,U,U,U)(1,1,1);f(gl,'glMemoryBarrier',None,U)(0x2200);out=(c.c_float*100)();f(gl,'glGetBufferSubData',None,U,c.c_ssize_t,c.c_ssize_t,P)(0x90D2,0,400,out)
+v=[list(out[i:i+4]) for i in range(0,100,4)]
 assert v[0][2]>v[0][0]>v[0][1] and v[0]==v[9],v
 assert v[1][0]>v[1][1]>v[1][2] and v[1][0]>.8,v
 assert v[2][2]>v[2][0]>v[2][1] and v[2][2]>.8,v
@@ -87,3 +98,10 @@ assert max(v[11][:3])==0,v
 assert v[12][0]>.5 and v[12][0]>v[12][2],v
 assert v[13][0]>v[13][2]>v[13][1] and v[14][0]==1,v
 print('PASS: actual corrupted skull/projectile emission, dark texel rejection, visor tint and sprite mode')
+
+assert max(v[15][:3])<.15 and max(v[17][:3])<.15,v
+assert v[16][0]>v[16][2]>v[16][1] and v[16][0]>.1,v
+assert v[18][0]>v[18][2]>v[18][1] and v[19][1]>v[19][2]>v[19][0],v
+assert v[20][0]>v[20][2]>v[20][1] and v[21][0]==1 and v[22][0]==0,v
+assert max(v[23][:3])==max(v[24][:3])==0,v
+print('PASS: indexed HellRevenant/Marine armor, crimson-violet fire, green plasma, portal, hard-sprite guards and non-emissive neutral/dark texels')

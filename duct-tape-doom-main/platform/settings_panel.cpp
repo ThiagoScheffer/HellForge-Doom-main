@@ -956,7 +956,20 @@ namespace doom3d
             check("abyssal_bloody_burn","Corrupted-blood burning",&s.bloodySoulBurn,"Three-second non-stacking thermal status. Applies next map."),
             check("abyssal_bloody_visor","Corrupted visor contamination",&s.bloodySoulVisor,"BCONT contamination from confirmed damage to the player.",[](const Settings &d){return d.accelerated!=0;}),
             check("abyssal_bloody_lighting","Corrupted crimson artwork and lights",&s.bloodySoulLighting,"Dark-red liquid coating, eye-mask treatment and local emission.",[](const Settings &d){return d.accelerated!=0;}),
-            check("abyssal_bloody_liquid","Corrupted liquid droplets and deposits",&s.bloodySoulLiquid,"Cosmetic particles and floor splats; no damaging floor hazards.",[](const Settings &d){return d.accelerated!=0;})
+            check("abyssal_bloody_liquid","Corrupted liquid droplets and deposits",&s.bloodySoulLiquid,"Cosmetic particles and floor splats; no damaging floor hazards.",[](const Settings &d){return d.accelerated!=0;}),
+            check("abyssal_hellrevenant_enabled","HellRevenant (Legendary)",&s.hellRevenantEnabled,"Night portal after all effective Revenants are defeated. Applies next map."),
+            slider("abyssal_hellrevenant_chance","HellRevenant encounter chance (%)",&s.hellRevenantChance,0,10,.5,"One roll after population completion; -forcehellrevenant bypasses probability."),
+            slider("abyssal_hellrevenant_health","HellRevenant health multiplier",&s.hellRevenantHealth,1,3,.25,"Multiplies effective Revenant health."),
+            check("abyssal_hellrevenant_fury","Nightmare frenzy aura",&s.hellRevenantFury,"Localized player-directed fury; no global difficulty changes."),
+            slider("abyssal_hellrevenant_radius","Frenzy radius",&s.hellRevenantRadius,128,640,32,"Native world units."),
+            slider("abyssal_hellrevenant_speed","Frenzy movement multiplier",&s.hellRevenantFurySpeed,1,1.75,.05,"Individual movement only."),
+            check("abyssal_hellrevenant_lighting","Smoldering flames and aura lighting",&s.hellRevenantLighting,"Crimson-violet fire and portal presentation."),
+            check("abyssal_marine_enabled","DemonMarine (Rare)",&s.demonMarineEnabled,"Rain-only original Shotgun Guy replacements. Applies next map."),
+            slider("abyssal_marine_chance","DemonMarine encounter chance (%)",&s.demonMarineChance,0,25,1,"One roll after sustained rain; -forcedemonmarine bypasses probability."),
+            choice("abyssal_marine_limit","Maximum DemonMarine replacements",&s.demonMarineLimit,{"1","2"},{1,2},"Preserves original monster population."),
+            slider("abyssal_marine_health","DemonMarine health",&s.demonMarineHealth,60,200,10,"Native hit points."),
+            slider("abyssal_marine_rain","Minimum rainfall (%)",&s.demonMarineRain,5,60,5,"Three consecutive seconds of qualifying rainfall."),
+            check("abyssal_marine_lighting","Corrupted armor and plasma lighting",&s.demonMarineLighting,"Dark armor and green plasma illumination.")
         }}}});
         tabs.push_back({"Visor",{{"Immersive Visor",{
             check("visor_enabled","Immersive HUD visor",&s.immersiveVisor,"Optional protective glass optics. Does not change gameplay.",[](const Settings &d){return d.accelerated!=0;}),

@@ -487,6 +487,7 @@ static void beforeTic() {
     if(const mobj_t *local=players[consoleplayer].mo)tickWallAmbience(*local);
     watchGlass();
     watchWeather();
+    if(P_AbyssalRainRequired())P_AbyssalRain(M_CheckParm((char*)"-abyssalrain")?100:abyssalRainPercent());
     watchWear();
     tickCorpseBloodPools();
     tickRainBloodWashout();
@@ -589,7 +590,13 @@ void applySettings() {
         M_CheckParm((char*)"-forcebloodysoul")?100:int(std::lround(settings.bloodySoulChance)),settings.bloodySoulLimit,
         int(std::lround(settings.bloodySoulSpeed*100.f)),(settings.bloodySoulShot?ABYSSAL_CORRUPTED_SHOT:0)|
         (settings.bloodySoulBurn?ABYSSAL_CORRUPTED_BURN:0));
-    if(!settings.accelerated)P_AbyssalNight(0);
+    P_AbyssalHellConfigure(settings.hellRevenantEnabled&&settings.accelerated,
+        M_CheckParm((char*)"-forcehellrevenant")?1000:int(std::lround(settings.hellRevenantChance*10.f)),int(std::lround(settings.hellRevenantHealth*100.f)),
+        settings.hellRevenantFury,int(std::lround(settings.hellRevenantRadius)),int(std::lround(settings.hellRevenantFurySpeed*100.f)));
+    P_AbyssalMarineConfigure(settings.demonMarineEnabled&&settings.accelerated,
+        M_CheckParm((char*)"-forcedemonmarine")?100:int(std::lround(settings.demonMarineChance)),settings.demonMarineLimit,
+        int(std::lround(settings.demonMarineHealth)),int(std::lround(settings.demonMarineRain)));
+    if(!settings.accelerated){P_AbyssalNight(0);P_AbyssalRain(0);}
     refreshBloodArtwork();
     R_ConfirmedImpact=settings.accelerated&&settings.kineticFeedback?kineticContact:nullptr;
     R_VisorImpact=settings.accelerated&&settings.immersiveVisor&&settings.visorBlood?visorImpact:nullptr;
@@ -1862,6 +1869,10 @@ static void equipmentHud(unsigned *out) {
         if(raise||summon)panel(raise?(summon?"RAISE 3 / SUMMON":"RAISE 3"):"SUMMON",SCREENWIDTH/2,std::min(bottom-12,viewwindowy+40),1.f,0xffe3b2c9u);
     } else if(abyssal&&target.abyssalId==ABYSSAL_BLOODY_LOST_SOUL&&!ammo) {
         panel((target.abyssalAbilities&ABYSSAL_CORRUPTED_SHOT)?"NIGHT / CORRUPTED BLOOD":"NOCTURNAL ENTITY",SCREENWIDTH/2,std::min(bottom-12,viewwindowy+40),1.f,0xffe3b2c9u);
+    } else if(abyssal&&target.abyssalId==ABYSSAL_HELL_REVENANT&&!ammo) {
+        panel((target.abyssalAbilities&ABYSSAL_FURY)?"NIGHTMARE FURY / INFERNAL FIRE":"NOCTURNAL / INFERNAL FIRE",SCREENWIDTH/2,std::min(bottom-12,viewwindowy+40),1.f,0xffe3b2c9u);
+    } else if(abyssal&&target.abyssalId==ABYSSAL_DEMON_MARINE&&!ammo) {
+        panel("RAIN ENTITY / PLASMA RIFLE",SCREENWIDTH/2,std::min(bottom-12,viewwindowy+40),1.f,0xffb3e5c1u);
     } else if(abyssal&&(target.abyssalAbilities&(ABYSSAL_EXPLOSIVE_IMMUNITY|ABYSSAL_CONTACT_FIRE))) {
         const bool immune=target.abyssalAbilities&ABYSSAL_EXPLOSIVE_IMMUNITY,fire=target.abyssalAbilities&ABYSSAL_CONTACT_FIRE;
         if(!ammo)panel(immune?(fire?"BLAST IMMUNE / FIRE":"BLAST IMMUNE"):"ABYSSAL FIRE",SCREENWIDTH/2,std::min(bottom-12,viewwindowy+40),1.f,0xffe3b2c9u);

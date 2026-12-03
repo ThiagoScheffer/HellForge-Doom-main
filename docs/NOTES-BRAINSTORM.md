@@ -728,11 +728,13 @@ BloodyLostSoul from mancubus - FATTA1 - common type - a chance to spawn after FA
 
 
 Hellrevenants - SKELA1D1 - Legendary type - obscure - revenants like darkgray body color and envolved with a red purple smoldering fire flames.
-it also cause monsters near it to get frenzy and attacking the player with angry like nightmare mode. it fire mancubus like fire projectiles in place of the rockets.
+it also cause monsters near it to get frenzy and attacking the player with angry like nightmare mode. it fire mancubus like fire projectiles in place of the rockets. have twice the life from revenants.
+Only spawn at night from demonic portals that may appear after player kills all revenants from the map.
 
 
 
-DemonMarine: Rare type : using the already existing PLAYA1 sprites - with combine with shotgunguy AI/moviments - to incorporate a new monster - its a deadly lost marine turned into a demon soldier, armed with a dangerous plasmarifle it shoots same as arachnotron plasma.
+DemonMarine: Rare type : using the already existing PLAYA1 sprites - with combine with shotgunguy AI/moviments - to incorporate a new monster - its a deadly lost marine turned into a demon soldier, armed with a dangerous plasmarifle it shoots same as arachnotron plasma. its spawn at rain time, it replace one or two shotgunguy from maps
+
 
 
 
@@ -771,6 +773,10 @@ BOS2A1C1 and BOSSA1 - both monster have some kind of fire on hands, make it ligh
 
 Colossal Thunderstorm - Supercell Ambience
 
+
+
+
+TLP2A0 - not breaking
 
 https://doom.fandom.com/wiki/Thing_types
 https://www.doomwiki.org/wiki/DeHackEd#Code_pointers

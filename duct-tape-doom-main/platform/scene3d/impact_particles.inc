@@ -6,7 +6,7 @@ struct ImpactParticle {
     std::array<float,3> color;
 };
 static std::vector<ImpactParticle> impactParticles;
-constexpr int thermalFlameParticle=7,thermalEmberParticle=8,thermalSmokeParticle=9,abyssalFlameParticle=10,ghoulFlameParticle=11,ghoulAuraParticle=12,bloodyDropParticle=13,bloodyBurnParticle=14;
+constexpr int thermalFlameParticle=7,thermalEmberParticle=8,thermalSmokeParticle=9,abyssalFlameParticle=10,ghoulFlameParticle=11,ghoulAuraParticle=12,bloodyDropParticle=13,bloodyBurnParticle=14,hellSmolderParticle=15;
 constexpr int thermalParticleLimit=128; // Bound the extra mask geometry within the shared 512-particle limit.
 
 struct GunPuff {float x,y,z;int tic;};
@@ -90,7 +90,7 @@ void tickImpactParticles() {
         moveImpactParticle(p,dt);
     }
     const bool thermalVisible=p_fluid_plasma_pixels&&p_wp_elemental&&P_FluidPlasmaEnabled();
-    impactParticles.erase(std::remove_if(impactParticles.begin(),impactParticles.end(),[thermalVisible](const auto &p){return p.age>=p.life||(p.kind==4&&!settings.rocketChunks)||(p.kind>=thermalFlameParticle&&p.kind<=thermalSmokeParticle&&!thermalVisible)||(p.kind>=abyssalFlameParticle&&!settings.abyssalVisuals)||(p.kind==ghoulFlameParticle&&!settings.ghoulLighting)||(p.kind==ghoulAuraParticle&&!settings.ghoulAura)||(p.kind==bloodyDropParticle&&!settings.bloodySoulLiquid)||(p.kind==bloodyBurnParticle&&!settings.bloodySoulLighting);}),impactParticles.end());
+    impactParticles.erase(std::remove_if(impactParticles.begin(),impactParticles.end(),[thermalVisible](const auto &p){return p.age>=p.life||(p.kind==4&&!settings.rocketChunks)||(p.kind>=thermalFlameParticle&&p.kind<=thermalSmokeParticle&&!thermalVisible)||(p.kind>=abyssalFlameParticle&&!settings.abyssalVisuals)||(p.kind==ghoulFlameParticle&&!settings.ghoulLighting)||(p.kind==ghoulAuraParticle&&!settings.ghoulAura)||(p.kind==bloodyDropParticle&&!settings.bloodySoulLiquid)||(p.kind==bloodyBurnParticle&&!settings.bloodySoulLighting)||(p.kind==hellSmolderParticle&&!settings.hellRevenantLighting);}),impactParticles.end());
 
     if(settings.abyssalVisuals&&P_AbyssalHasVisuals()&&leveltime%3==0) {
         struct AbyssalParticleBudget {int count,emitted;};
@@ -99,6 +99,16 @@ void tickImpactParticles() {
             auto &b=*static_cast<AbyssalParticleBudget*>(opaque);
             if(kind==AB_VIS_EMERGENCE||actor->player||!actor->subsector||b.count>=64||b.emitted>=12||impactParticles.size()>=512)return;
             auto *viewer=players[displayplayer].mo;if(!viewer||std::hypot(units(actor->x)-units(viewer->x),units(actor->y)-units(viewer->y))>900.f)return;
+            if(kind>=AB_VIS_HELL){
+                if(!settings.hellRevenantLighting||kind==AB_VIS_MARINE||kind==AB_VIS_MARINE_SHOT)return;
+                const int count=kind==AB_VIS_HELL?3:kind==AB_VIS_FURY?1:2;
+                for(int j=0;j<count&&b.count<64&&b.emitted<12&&impactParticles.size()<512;++j){
+                    const float angle=randomRange(0.f,2.f*doomPi),radius=units(actor->radius)*.85f;
+                    impactParticle(units(actor->x)+std::cos(angle)*radius,units(actor->y)+std::sin(angle)*radius,
+                        units(actor->z)+units(actor->height)*randomRange(.15f,.90f),std::cos(angle)*5.f,std::sin(angle)*5.f,
+                        randomRange(10.f,27.f),.65f,kind==AB_VIS_HELL?10.f:6.f,hellSmolderParticle,{.70f,.06f,.36f});++b.count;++b.emitted;
+                }return;
+            }
             if(kind>=AB_VIS_BLOODY){
                 const bool burning=kind==AB_VIS_CORRUPTED||kind==AB_VIS_BLOODY_WAKE;
                 if(burning?!settings.bloodySoulLighting:!settings.bloodySoulLiquid)return;
@@ -188,7 +198,7 @@ static void drawImpactParticles(const Uniforms &camera) {
             // Upright, camera-facing pixel masks; no texture filtering or new assets.
             const bool abyssal=p.kind>=abyssalFlameParticle;
             const bool crimson=p.kind==ghoulFlameParticle||p.kind==bloodyBurnParticle,shroud=p.kind==ghoulAuraParticle;
-            if(abyssal?(!settings.abyssalVisuals||(p.kind==ghoulFlameParticle&&!settings.ghoulLighting)||(shroud&&!settings.ghoulAura)||(p.kind==bloodyDropParticle&&!settings.bloodySoulLiquid)||(p.kind==bloodyBurnParticle&&!settings.bloodySoulLighting)):(!p_fluid_plasma_pixels||!p_wp_elemental))continue;
+            if(abyssal?(!settings.abyssalVisuals||(p.kind==ghoulFlameParticle&&!settings.ghoulLighting)||(shroud&&!settings.ghoulAura)||(p.kind==bloodyDropParticle&&!settings.bloodySoulLiquid)||(p.kind==bloodyBurnParticle&&!settings.bloodySoulLighting)||(p.kind==hellSmolderParticle&&!settings.hellRevenantLighting)):(!p_fluid_plasma_pixels||!p_wp_elemental))continue;
             const float life=std::clamp(t/p.life,0.f,1.f);
             const float fade=doom_pixel_fx::smooth((1.f-life)/.32f);
             const float size=p.size*((p.kind==thermalSmokeParticle||shroud)?(.75f+.55f*life):(.85f+.15f*doom_pixel_fx::smooth(life/.25f)));
@@ -203,12 +213,13 @@ static void drawImpactParticles(const Uniforms &camera) {
             }else if(p.kind==thermalFlameParticle||(abyssal&&!shroud)){
                 static constexpr std::array<float,3> colors[]={{0,0,0},{.67f,.12f,.025f},{1.f,.29f,.035f},{1.f,.65f,.09f},{1.f,.94f,.50f}};
                 static constexpr std::array<float,3> violet[]={{0,0,0},{.18f,.025f,.32f},{.38f,.07f,.68f},{.66f,.20f,.98f},{.88f,.63f,1.f}};
+                static constexpr std::array<float,3> smolderColors[]={{0,0,0},{.13f,.018f,.18f},{.37f,.035f,.28f},{.70f,.09f,.35f},{.91f,.26f,.48f}};
                 static constexpr std::array<float,3> crimsonColors[]={{0,0,0},{.20f,.008f,.032f},{.42f,.018f,.065f},{.76f,.045f,.11f},{1.f,.31f,.18f}};
                 const unsigned phase=unsigned(p.spin*10000.f);
                 const unsigned frame=(unsigned(t*12.f)+phase)%6u;
                 doom_pixel_fx::thermalFlameRuns(frame,(phase&1u)!=0,[&](int a,int b,int row,unsigned color){
                     constexpr float h=1.f/doom_pixel_fx::thermalFlameHeight;
-                    run((a-4.5f)*h,(b-4.5f)*h,1.f-(row+1)*h,1.f-row*h,crimson?crimsonColors[color]:abyssal?violet[color]:colors[color],.94f*fade);
+                    run((a-4.5f)*h,(b-4.5f)*h,1.f-(row+1)*h,1.f-row*h,p.kind==hellSmolderParticle?smolderColors[color]:crimson?crimsonColors[color]:abyssal?violet[color]:colors[color],.94f*fade);
                 });
             }else if(p.kind==thermalEmberParticle){
                 run(-.5f,.5f,0.f,1.f,p.color,fade);

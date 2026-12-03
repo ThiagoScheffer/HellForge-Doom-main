@@ -34,6 +34,9 @@ typedef struct {unsigned deferred,queued,materialized,active,eager,stasis;unsign
 encounter_population_t ED_Population(void);
 const char* ED_PopulationReasonName(int);
 void ED_Tick(void);
+unsigned ED_DeferredType(int type);
+int ED_IsAdditional(const struct mobj_s *actor);
+int ED_IsOriginal(const struct mobj_s *actor);
 void ED_Forget(struct mobj_s*);
 void ED_Died(struct mobj_s*);
 void ED_Respawn(struct mobj_s*,struct mobj_s*);

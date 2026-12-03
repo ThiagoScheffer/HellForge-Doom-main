@@ -45,6 +45,9 @@
 #define MODE_ABYSSAL_CRIMSON (1u<<28) // hard FIRE sprite only
 #define MODE_ABYSSAL_BLOODY (1u<<29) // registered hard SKUL sprite
 #define MODE_ABYSSAL_BLOOD_SHOT (1u<<30) // registered hard projectile sprite
+#define MODE_ABYSSAL_INDEXED (1u<<31) // hard sprite only, indexed profile in bits 25..30
+#define MODE_ABYSSAL_PROFILE_SHIFT 25
+#define MODE_LOCAL_VOXEL_VERTEX (1u<<31) // entire input mode on local voxel meshes, tested by equality
 #define SPECTRAL_CORRUPTED_TAG 0xfcffffffu
 #define MODE_WEAPON_EMISSION (1u<<23) // screen sprites only: painted weapon lights
 

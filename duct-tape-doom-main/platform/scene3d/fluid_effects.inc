@@ -305,6 +305,7 @@ static void rocketRoomSmoke(mobj_t *mo){
 }
 void fluidProjectileImpact(mobj_t *mo) {
     if(P_AbyssalBloodProjectile(mo))return;
+    const int variant=P_AbyssalVisualProfile(mo);if(settings.abyssalVisuals&&((variant==8&&settings.hellRevenantLighting)||(variant==9&&settings.demonMarineLighting)))return;
     monsterProjectileWallMelt(mo);
     tryGreenImpactFire(mo);
     // Suppress every enhanced impact path (including liquid splashes) for
@@ -367,6 +368,7 @@ void fluidProjectileImpact(mobj_t *mo) {
 }
 void fluidProjectileFlight(const mobj_t &mo) {
     if(P_AbyssalBloodProjectile(&mo))return;
+    const int variant=P_AbyssalVisualProfile(&mo);if(settings.abyssalVisuals&&((variant==8&&settings.hellRevenantLighting)||(variant==9&&settings.demonMarineLighting)))return;
     if(monsterProjectileTrail(mo))return;
     if(!settings.fluidWeapons||!(mo.flags&MF_MISSILE)||!mo.target||!mo.target->player)return;
     int type=mo.type;if(type!=MT_ROCKET&&type!=MT_PLASMA&&type!=MT_BFG)return;

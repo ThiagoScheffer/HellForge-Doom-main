@@ -91,9 +91,10 @@ P_SetMobjState
 
 	st = &states[state];
 	mobj->state = st;
-	mobj->tics = P_AggressiveStateTics(mobj,state,st->tics);
+	mobj->tics = P_AbyssalStateTics(mobj,state,P_AggressiveStateTics(mobj,state,st->tics));
 	mobj->sprite = st->sprite;
 	mobj->frame = st->frame;
+	P_AbyssalMarineArt(mobj,state);
 
 	// Modified handling.
 	// Call action functions when the state is set
@@ -1119,6 +1120,7 @@ P_SpawnMissileCore
 
     th->target = source;	// where it came from
     const int bloodShot=P_AbyssalRegisterBloodShot(source,th);
+    P_AbyssalRegisterVariantShot(source,th);
     const fixed_t shotSpeed=bloodShot?18*FRACUNIT:th->info->speed;
     an = directed?yaw:R_PointToAngle2 (source->x, source->y, dest->x, dest->y);
 

@@ -1093,6 +1093,7 @@ float paneSoak(int pane);
 void rainHeading(float &x,float &y);
 void bakeWetness();
 void watchWeather();
+int abyssalRainPercent();
 float paneRainInput(int pane);
 bool paneAtmosphereOpen(int pane);
 float paneDripReserve(int pane);

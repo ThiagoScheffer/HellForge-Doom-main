@@ -27,7 +27,7 @@ static boolean eqScanTraverse(intercept_t *in) {
     }else{
         mobj_t *mo=in->d.thing;
         if(mo==eqScan.viewer||!(mo->flags&(MF_SOLID|MF_SHOOTABLE))||z<mo->z||(int64_t)z>(int64_t)mo->z+mo->height)return true;
-        if(!mo->player&&mo->health>0&&((mo->flags&MF_COUNTKILL)||mo->type==MT_SKULL)&&!(mo->flags&MF_SHADOW)&&mo->info){
+        if(!mo->player&&mo->health>0&&((mo->flags&MF_COUNTKILL)||mo->type==MT_SKULL||P_AbyssalId(mo))&&!(mo->flags&MF_SHADOW)&&mo->info){
             eqScan.result.type=mo->type;eqScan.result.health=mo->health;eqScan.result.maxHealth=mo->info->spawnhealth;
             eqScan.result.abyssalId=P_AbyssalId(mo);
             eqScan.result.abyssalAbilities=P_AbyssalAbilities(mo);

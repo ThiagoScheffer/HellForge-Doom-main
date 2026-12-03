@@ -186,6 +186,10 @@ struct Settings {
     int bloodySoulEnabled=1, bloodySoulLimit=4, bloodySoulShot=1, bloodySoulBurn=1;
     int bloodySoulVisor=1, bloodySoulLighting=1, bloodySoulLiquid=1;
     float bloodySoulChance=20.f,bloodySoulSpeed=1.5f;
+    int hellRevenantEnabled=1,hellRevenantFury=1,hellRevenantLighting=1;
+    float hellRevenantChance=3.f,hellRevenantHealth=2.f,hellRevenantRadius=384.f,hellRevenantFurySpeed=1.25f;
+    int demonMarineEnabled=1,demonMarineLimit=2,demonMarineLighting=1;
+    float demonMarineChance=8.f,demonMarineHealth=120.f,demonMarineRain=15.f;
     int kineticFeedback=1, kineticCamera=1;
     int kineticShotgun=1, kineticSuperShotgun=1, kineticRocket=1, kineticBFG=1;
     float kineticCameraStrength=1.f;

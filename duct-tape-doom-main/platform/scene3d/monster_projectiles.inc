@@ -173,8 +173,12 @@ void drawHellfireGlow(const Uniforms &camera,lab::Vec at,float width,float heigh
                       float roll,const std::array<float,3> &color,float alpha,bool additive,bool floorAligned) {
     projectileQuad(camera,at,width,height,roll,color,alpha,additive,false,floorAligned);
 }
+static bool abyssalVariantProjectileArt(const mobj_t *mo){
+    const int profile=P_AbyssalVisualProfile(mo);
+    return settings.abyssalVisuals&&((profile==8&&settings.hellRevenantLighting)||(profile==9&&settings.demonMarineLighting));
+}
 bool monsterProjectileVisual(const mobj_t &mo,const Uniforms &camera,float fraction){
-    if(P_AbyssalBloodProjectile(&mo))return false;
+    if(P_AbyssalBloodProjectile(&mo)||abyssalVariantProjectileArt(&mo))return false;
     const auto *p=monsterProjectileProfile(mo.type);
     if(!p||!mo.info||!(mo.info->flags&MF_MISSILE)||camera.effects[2]!=0||voxelMonster(mo))return false;
     // Impact is rendered by the confirmed explosion hook, not by a second sprite.
@@ -188,7 +192,7 @@ bool monsterProjectileVisual(const mobj_t &mo,const Uniforms &camera,float fract
     return true;
 }
 bool monsterProjectileLight(const mobj_t &mo,std::array<float,3> &color,float &radius,float &strength){
-    if(P_AbyssalBloodProjectile(&mo))return false;
+    if(P_AbyssalBloodProjectile(&mo)||abyssalVariantProjectileArt(&mo))return false;
     const auto *p=monsterProjectileProfile(mo.type);if(!p||!monsterProjectileFxAllowed(mo,p))return false;
     color=projectileColor(p->palette[2]);radius=p->lightRadius;strength=p->lightStrength;return true;
 }
@@ -200,6 +204,7 @@ static void monsterMote(lab::Vec at,lab::Vec velocity,const std::array<float,3> 
     ++monsterEmissionCount;
 }
 bool monsterProjectileTrail(const mobj_t &mo){
+    if(abyssalVariantProjectileArt(&mo))return false;
     const auto *p=monsterProjectileProfile(mo.type);
     if(!p||!(mo.flags&MF_MISSILE)||!monsterProjectileFxAllowed(mo,p))return false;
     resetMonsterProjectileEffects();

@@ -24,6 +24,12 @@ static mobj_t *cells[64];mobj_t **blocklinks=cells;
 state_t states[NUMSTATES];mobjinfo_t mobjinfo[NUMMOBJTYPES];
 #include "../linuxdoom-1.10/p_abyssal.inc"
 player_t players[MAXPLAYERS];int consoleplayer;
+static spritedef_t fixtureSprites[NUMSPRITES];spritedef_t *sprites=fixtureSprites;int numsprites=NUMSPRITES;
+static unsigned deferredRevenants;
+unsigned ED_DeferredType(int type){return type==MT_UNDEAD?deferredRevenants:0;}
+int ED_IsAdditional(const mobj_t *actor){(void)actor;return 0;}
+int ED_IsOriginal(const mobj_t *actor){(void)actor;return 0;}
+boolean P_Unseen(mobj_t *actor){(void)actor;return false;}
 fixed_t tmfloorz,tmceilingz;
 void (*R_GoreForget)(const mobj_t*,int);
 static mobj_t actors[128];static int used,blocked,visible=1,damageCalls;
@@ -38,7 +44,7 @@ mobj_t *P_SpawnMobj(fixed_t x,fixed_t y,fixed_t z,mobjtype_t type){
     a->thinker.prev=thinkercap.prev;a->thinker.next=&thinkercap;thinkercap.prev->next=&a->thinker;thinkercap.prev=&a->thinker;
     a->bnext=cells[0];cells[0]=a;return a;
 }
-mobj_t *P_SpawnMissile(mobj_t *a,mobj_t *v,mobjtype_t type){(void)v;mobj_t *shot=P_SpawnMobj(a->x,a->y,a->z,type);shot->target=a;assert(P_AbyssalRegisterBloodShot(a,shot));return shot;}
+mobj_t *P_SpawnMissile(mobj_t *a,mobj_t *v,mobjtype_t type){(void)v;mobj_t *shot=P_SpawnMobj(a->x,a->y,a->z,type);shot->target=a;if(type==MT_HEADSHOT)assert(P_AbyssalRegisterBloodShot(a,shot));else P_AbyssalRegisterVariantShot(a,shot);return shot;}
 void P_RemoveMobj(mobj_t *a){P_AbyssalForget(a);a->thinker.function.acv=(actionf_v)-1;}
 void P_DamageMobj(mobj_t *a,mobj_t *inf,mobj_t *source,int damage){(void)inf;(void)source;a->health-=damage;if(a->health<=0){P_AbyssalDied(a);a->flags=(a->flags&~MF_SHOOTABLE)|MF_CORPSE;}}
 void P_DamageMobjAbyssal(mobj_t *a,mobj_t *s,int damage){++damageCalls;P_DamageMobj(a,s,s,damage);}
@@ -53,7 +59,7 @@ static void tick(unsigned n){while(n--)P_AbyssalTick();}
 static void reset(int on){used=blocked=damageCalls=0;visible=1;acidCorpse=NULL;memset(players,0,sizeof(players));sector.floorheight=0;sector.ceilingheight=128*FRACUNIT;memset(cells,0,sizeof(cells));thinkercap.next=thinkercap.prev=&thinkercap;sub.sector=&sector;
     mobjinfo[MT_SKULL].flags=MF_SOLID|MF_SHOOTABLE|MF_FLOAT|MF_NOGRAVITY;mobjinfo[MT_SKULL].height=56*FRACUNIT;mobjinfo[MT_SKULL].radius=16*FRACUNIT;mobjinfo[MT_SKULL].spawnhealth=100;mobjinfo[MT_SKULL].spawnstate=S_SKULL_STND;mobjinfo[MT_SKULL].seestate=S_SKULL_RUN1;
     mobjinfo[MT_UNDEAD]=mobjinfo[MT_SKULL];mobjinfo[MT_UNDEAD].flags=MF_SOLID|MF_SHOOTABLE|MF_COUNTKILL;
-    P_AbyssalBloodyConfigure(0,20,4,150,192);P_AbyssalGhoulConfigure(0,10,200,56,12,25);P_AbyssalConfigure(on,5,2,7);P_AbyssalReset();}
+    deferredRevenants=0;fixtureSprites[SPR_PLAY].numframes=23;P_AbyssalHellConfigure(0,30,200,1,384,125);P_AbyssalMarineConfigure(0,8,2,120,15);P_AbyssalBloodyConfigure(0,20,4,150,192);P_AbyssalGhoulConfigure(0,10,200,56,12,25);P_AbyssalConfigure(on,5,2,7);P_AbyssalReset();}
 static void forceRoll(void){for(uint32_t i=1;;++i){abRandom=i;if(abRoll()%100<5){abRandom=i;return;}}}
 static mobj_t *corpse(void){mobj_t *a=P_SpawnMobj(0,0,0,MT_UNDEAD);a->health=0;forceRoll();P_AbyssalDied(a);a->flags=MF_CORPSE;return a;}
 static mobj_t *soul(void){mobj_t *c=corpse();assert(P_AbyssalEmerging(c)==58);tick(57);assert(P_AbyssalEmerging(c)==1);tick(1);assert(P_AbyssalEmerging(c)==0);mobj_t *a=&actors[used-1];assert(P_AbyssalId(a)==1&&a->health==125);return a;}
@@ -175,4 +181,30 @@ static void blTests(void){
     unsigned char legacy[AB02_BYTES];assert(abSave02(legacy)==sizeof legacy&&P_AbyssalLoad(legacy,sizeof legacy)==sizeof legacy&&!blPolicy.enabled);
     puts("PASS: BloodyLostSoul day/night, dawn cancellation, resurrection/clearance, sunrise survival, movement isolation, projectile ownership and deduplication, status damage, floor deposits, AB03/clock roundtrip, population caps, ability gating and AB02 migration");
 }
-int main(void){darkSoulTests();ghoulTests();blTests();return 0;}
+static void hxFixture(int hell,int marine){
+    reset(1);P_AbyssalConfigure(1,0,2,7);P_AbyssalHellConfigure(hell,1000,200,1,384,125);P_AbyssalMarineConfigure(marine,100,2,120,15);P_AbyssalReset();
+    mobjinfo[MT_UNDEAD].spawnhealth=300;mobjinfo[MT_UNDEAD].doomednum=66;mobjinfo[MT_UNDEAD].spawnstate=S_SKEL_STND;mobjinfo[MT_UNDEAD].seestate=S_SKEL_RUN1;mobjinfo[MT_UNDEAD].height=56*FRACUNIT;
+    mobjinfo[MT_SHOTGUY]=mobjinfo[MT_UNDEAD];mobjinfo[MT_SHOTGUY].spawnhealth=30;mobjinfo[MT_SHOTGUY].doomednum=9;mobjinfo[MT_SHOTGUY].spawnstate=S_SPOS_STND;mobjinfo[MT_SHOTGUY].seestate=S_SPOS_RUN1;
+    mobjinfo[MT_TROOP]=mobjinfo[MT_UNDEAD];mobjinfo[MT_TROOP].spawnhealth=60;mobjinfo[MT_TROOP].missilestate=S_TROO_ATK1;mobjinfo[MT_TROOP].spawnstate=S_TROO_STND;mobjinfo[MT_TROOP].seestate=S_TROO_RUN1;
+    states[S_TROO_ATK1].nextstate=S_TROO_ATK2;states[S_TROO_ATK2].nextstate=S_TROO_ATK3;states[S_TROO_ATK3].nextstate=S_TROO_RUN1;
+    mobjinfo[MT_PLAYER]=mobjinfo[MT_UNDEAD];mobjinfo[MT_PLAYER].flags=MF_SOLID|MF_SHOOTABLE;players[0].mo=P_SpawnMobj(128*FRACUNIT,0,0,MT_PLAYER);players[0].mo->player=&players[0];
+}
+static mobj_t *hxOriginalActor(int type,int x){mobj_t *a=P_SpawnMobj(x*FRACUNIT,0,0,(mobjtype_t)type);a->spawnpoint.type=mobjinfo[type].doomednum;return a;}
+static void hxKill(mobj_t *a){P_DamageMobj(a,NULL,players[0].mo,a->health);}
+static void hxRoundTrip(void){unsigned char save[AB03_BYTES+HX_BYTES];size_t n=P_AbyssalSave(NULL);assert(n==AB02_BYTES+HX_BYTES||n==AB03_BYTES+HX_BYTES);assert(P_AbyssalSave(save)==n);assert(P_AbyssalLoad(save,n)==n);assert(hxHell.enabled||hxMarine.enabled);}
+static void hxTests(void){
+    assert(P_AbyssalDefinition(4)->rarity==ABYSSAL_LEGENDARY&&P_AbyssalDefinition(5)->rarity==ABYSSAL_RARE);
+    hxFixture(1,0);P_AbyssalMapReady();P_AbyssalNight(1);tick(200);assert(!hx.eligible&&!hx.remaining&&!hx.actor);
+    hxFixture(1,0);mobj_t *r=hxOriginalActor(MT_UNDEAD,0),*r2=hxOriginalActor(MT_UNDEAD,10);P_AbyssalMapReady();hxKill(r);P_AbyssalNight(1);tick(40);assert(!hx.remaining);deferredRevenants=1;hxKill(r2);tick(40);assert(!hx.remaining);deferredRevenants=0;P_AbyssalNight(0);tick(40);assert(hx.decision==1&&!hx.remaining);P_AbyssalNight(1);tick(35);assert(hx.remaining&&hx.portal&&P_AbyssalVisualProfile(hx.portal)==10);P_AbyssalNight(0);tick(1);assert(!hx.remaining&&!hx.portal);P_AbyssalNight(1);tick(35);assert(hx.remaining);r2->health=300;r2->flags=MF_COUNTKILL|MF_SHOOTABLE;tick(1);assert(!hx.remaining);hxKill(r2);tick(1);assert(hx.remaining);unsigned remain=hx.remaining;hxRoundTrip();assert(hx.remaining==remain&&hx.portal);tick(remain);mobj_t *a=hx.actor;assert(a&&P_AbyssalId(a)==4&&a->health==600&&hx.spent&&a->target==players[0].mo&&!P_AbyssalReplacement(a));
+    P_AbyssalNight(0);mobj_t *b=P_SpawnMobj(30*FRACUNIT,0,0,MT_TROOP),*far=P_SpawnMobj(900*FRACUNIT,0,0,MT_TROOP);tick(1);assert(P_AbyssalFurious(b)&&b->target==players[0].mo&&!P_AbyssalFurious(far)&&P_AbyssalMovePercent(b)==125);assert(P_AbyssalStateTics(b,S_TROO_ATK1,20)==15&&P_AbyssalStateTics(b,S_TROO_ATK2,20)==13&&P_AbyssalStateTics(b,S_TROO_RUN1,20)==20);
+    assert(P_AbyssalHellAttack(a));mobj_t *shot=&actors[used-1];assert(shot->type==MT_FATSHOT&&P_AbyssalVisualProfile(shot)==8);hxRoundTrip();assert(P_AbyssalFurious(b)&&P_AbyssalId(a)==4&&P_AbyssalVisualProfile(shot)==8);abPolicy.chance=20;hxKill(a);assert(!abReservations);P_RemoveMobj(a);assert(P_AbyssalVisualProfile(shot)==8&&!shot->target);tick(HX_FURY_TICS);assert(!P_AbyssalFurious(b)&&P_AbyssalMovePercent(b)==100&&!hx.actor);hxRoundTrip();assert(P_AbyssalVisualProfile(shot)==8);
+    hxFixture(1,0);r=hxOriginalActor(MT_UNDEAD,0);P_AbyssalMapReady();P_AbyssalNight(1);hxKill(r);blocked=1;tick(2);assert(hx.spent&&!hx.actor&&!hx.remaining);
+    hxFixture(1,0);r=hxOriginalActor(MT_UNDEAD,0);P_AbyssalMapReady();P_AbyssalNight(1);hxKill(r);tick(1);assert(hx.remaining);blocked=1;tick(HX_PORTAL_TICS);assert(hx.spent&&!hx.actor);
+    hxFixture(0,1);mobj_t *m1=hxOriginalActor(MT_SHOTGUY,5),*m2=hxOriginalActor(MT_SHOTGUY,10),*engaged=hxOriginalActor(MT_SHOTGUY,15);engaged->target=players[0].mo;mobj_t *notOriginal=P_SpawnMobj(0,0,0,MT_SHOTGUY);P_AbyssalMapReady();visible=0;P_AbyssalRain(14);tick(200);assert(!hxMarineUsed);P_AbyssalRain(15);tick(104);assert(!hxMarineUsed);P_AbyssalRain(0);tick(1);P_AbyssalRain(15);tick(104);assert(!hxMarineUsed);tick(1);assert(hxMarineUsed==1);hxRoundTrip();tick(35);assert(hxMarineUsed==2&&P_AbyssalReplacement(m1)&&P_AbyssalReplacement(m2)&&!P_AbyssalReplacement(engaged)&&!P_AbyssalReplacement(notOriginal));assert(m1->health==120&&m2->health==120&&P_AbyssalMovePercent(m1)==110&&m1->sprite==SPR_PLAY&&m1->flags&MF_COUNTKILL);
+    P_AbyssalRain(0);tick(100);assert(P_AbyssalId(m1)==5&&P_AbyssalMaxHealth(m1)==120);P_AbyssalMarineArt(m1,S_SPOS_RUN8);assert(m1->frame==3);P_AbyssalMarineArt(m1,S_SPOS_DIE5);assert(m1->frame==13);P_AbyssalMarineArt(m1,S_SPOS_XDIE9);assert(m1->frame==22);
+    visible=1;m1->target=players[0].mo;m1->state=&states[S_SPOS_ATK2];int start=used;assert(P_AbyssalMarineAttack(m1)&&used==start+1&&!P_AbyssalMarineCanAttack(m1));tick(4);assert(used==start+2);hxRoundTrip();tick(4);assert(used==start+3);for(int i=start;i<used;++i)assert(actors[i].type==MT_ARACHPLAZ&&P_AbyssalVisualProfile(&actors[i])==9);tick(45);assert(P_AbyssalMarineCanAttack(m1));assert(P_AbyssalMarineAttack(m1));hxKill(m1);tick(10);assert(!hxMarineFor(m1)->burst&&P_AbyssalReplacement(m1));hxRoundTrip();assert(P_AbyssalReplacement(m1));
+    unsigned char save[AB03_BYTES+HX_BYTES];size_t n=P_AbyssalSave(save);save[n-HX_BYTES]=99;assert(P_AbyssalLoad(save,n)==n&&!hxMarine.enabled&&!hxHell.enabled);
+    hxFixture(1,1);P_AbyssalBloodyConfigure(1,100,4,150,192);P_AbyssalReset();P_AbyssalEnvironment(1,75600000,1);hxRoundTrip();unsigned clock=0;assert(P_AbyssalRestoredClock(&clock)&&clock==75600000&&blPolicy.enabled&&hxHell.enabled&&hxMarine.enabled);netgame=true;P_AbyssalReset();assert(!hxEnabled());netgame=false;
+    puts("PASS: HellRevenant completion/deferred gating, night/dawn/revival, portal clearance, fury/timing/expiration, variant shots, rain qualification/reset, replacement ownership and burst, AB04/AB03 round trips and malformed suffix");
+}
+int main(void){darkSoulTests();ghoulTests();blTests();hxTests();return 0;}

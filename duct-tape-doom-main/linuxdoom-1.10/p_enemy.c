@@ -935,6 +935,11 @@ static void P_LookAction (mobj_t* actor)
         if(actor->info->seestate&&actor->state!=&states[actor->info->seestate])P_SetMobjState(actor,(statenum_t)actor->info->seestate);
         return;
     }
+    if(P_AbyssalFurious(actor)){
+        P_AbyssalFuryTarget(actor);
+        if(actor->target&&actor->info->seestate)P_SetMobjState(actor,(statenum_t)actor->info->seestate);
+        return;
+    }
     if(P_WeakpointEyeRage(actor)){
         P_WeakpointFrenzyTarget(actor);
         if(actor->target&&actor->info->seestate&&actor->state!=&states[actor->info->seestate])P_SetMobjState(actor,(statenum_t)actor->info->seestate);
@@ -1109,6 +1114,7 @@ void MP_BODY(A_Chase) (mobj_t*	actor)
         actor->angle=(angle_t)actor->movedir*ANG45;return;
     }
     P_WeakpointFrenzyTarget(actor);
+    P_AbyssalFuryTarget(actor);
     if(P_WeakpointEyeRage(actor)&&!actor->target)return;
     if(P_WeakpointFeedingChase(actor))return;
     int		delta;
@@ -1160,7 +1166,7 @@ void MP_BODY(A_Chase) (mobj_t*	actor)
     if(hazardEscape(actor))return;
     /* Only the optional large-map policy can hold normal ranged chase.
        Keep target and native state; no thinkers, physics or sound wakes skipped. */
-    if(smartLimiter&&!P_WeakpointFrenzied(actor)&&!P_WeakpointEyeRage(actor)&&smartGroupWait(actor)){
+    if(smartLimiter&&!P_AbyssalFurious(actor)&&!P_WeakpointFrenzied(actor)&&!P_WeakpointEyeRage(actor)&&smartGroupWait(actor)){
         actor->movedir=DI_NODIR;return;
     }
     if(P_TacticsMove(actor))return;
@@ -1168,7 +1174,7 @@ void MP_BODY(A_Chase) (mobj_t*	actor)
     int woundedAttack=P_WeakpointBleedOpportunity(actor);
 
     // do not attack twice in a row
-    if ((actor->flags & MF_JUSTATTACKED) && !P_AggressiveEnabled() && !P_TacticsCanFire(actor) && !woundedAttack)
+    if ((actor->flags & MF_JUSTATTACKED) && !P_AggressiveEnabled() && !P_TacticsCanFire(actor) && !woundedAttack && !P_AbyssalFurious(actor))
     {
 	actor->flags &= ~MF_JUSTATTACKED;
 	if (gameskill != sk_nightmare && !fastparm)
@@ -1188,10 +1194,10 @@ void MP_BODY(A_Chase) (mobj_t*	actor)
     }
     
     // check for missile attack
-    if (actor->info->missilestate)
+    if (actor->info->missilestate && P_AbyssalMarineCanAttack(actor))
     {
 	if (!P_AggressiveEnabled() && !P_TacticsCanFire(actor) && gameskill < sk_nightmare
-	    && !fastparm && actor->movecount && !woundedAttack)
+	    && !fastparm && actor->movecount && !woundedAttack && !P_AbyssalFurious(actor))
 	{
 	    goto nomissile;
 	}
@@ -1202,7 +1208,7 @@ void MP_BODY(A_Chase) (mobj_t*	actor)
         if (P_ImpFireballBlocked(actor))
             goto nomissile;
 	
-        if(smartLimiter&&!P_WeakpointFrenzied(actor)&&!P_WeakpointEyeRage(actor)&&!smartGroupStart(actor))goto nomissile;
+        if(smartLimiter&&!P_AbyssalFurious(actor)&&!P_WeakpointFrenzied(actor)&&!P_WeakpointEyeRage(actor)&&!smartGroupStart(actor))goto nomissile;
 	P_AggressiveStartAttack(actor);
 	P_SetMobjState (actor, actor->info->missilestate);
 	actor->flags |= MF_JUSTATTACKED;
@@ -1294,6 +1300,7 @@ void A_PosAttack (mobj_t* actor)
 
 void A_SPosAttack (mobj_t* actor)
 {
+    if(P_AbyssalId(actor)==ABYSSAL_DEMON_MARINE){if(actor->target)A_FaceTarget(actor);P_AbyssalMarineAttack(actor);return;}
     int		i;
     int		angle;
     int		bangle;
@@ -1511,7 +1518,8 @@ void A_BruisAttack (mobj_t* actor)
 // A_SkelMissile
 //
 void A_SkelMissile (mobj_t* actor)
-{	
+{
+    if(P_AbyssalId(actor)==ABYSSAL_HELL_REVENANT){if(actor->target)A_FaceTarget(actor);P_AbyssalHellAttack(actor);return;}	
     mobj_t*	mo;
 	
     if (!actor->target)

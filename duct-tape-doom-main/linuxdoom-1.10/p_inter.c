@@ -915,7 +915,7 @@ P_KillMobj
     mobj_t*	mo;
 
     P_AbyssalDied(target);
-    if (R_RevenantDeath && target->type == MT_UNDEAD && !(target->flags & MF_CORPSE))
+    if (R_RevenantDeath && target->type == MT_UNDEAD && !P_AbyssalId(target) && !(target->flags & MF_CORPSE))
         R_RevenantDeath(target);
 	
     P_SmartAIForget(target);
@@ -936,13 +936,13 @@ P_KillMobj
     if (source && source->player)
     {
 	// count for intermission
-	if ((target->flags & MF_COUNTKILL)&&!P_AbyssalId(target)&&!P_AbyssalSummoned(target))
+	if ((target->flags & MF_COUNTKILL)&&(!P_AbyssalId(target)||P_AbyssalReplacement(target))&&!P_AbyssalSummoned(target))
 	    source->player->killcount++;	
 
 	if (target->player)
 	    source->player->frags[target->player-players]++;
     }
-    else if (!netgame && (target->flags & MF_COUNTKILL) && !P_AbyssalId(target) && !P_AbyssalSummoned(target))
+    else if (!netgame && (target->flags & MF_COUNTKILL) && (!P_AbyssalId(target)||P_AbyssalReplacement(target)) && !P_AbyssalSummoned(target))
     {
 	// count all monster deaths,
 	// even those caused by other monsters
@@ -989,6 +989,7 @@ P_KillMobj
     // Drop stuff.
     // This determines the kind of object spawned
     // during the death frame of a thing.
+    if(P_AbyssalReplacement(target)){mo=P_SpawnMobj(target->x,target->y,ONFLOORZ,MT_MISC20);mo->flags|=MF_DROPPED;return;}
     const monster_death_drop_t drop = P_MonsterDeathDrop(target->type);
     if (drop.type == NUMMOBJTYPES)
         return;

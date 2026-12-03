@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="61bcbbde1d30c5a70013623926d6bbeb37239ac925dd1343cd4f09f5faf28ebf">
+<settings source="platform/settings_panel.cpp" source_sha256="dbd0048857943e11e96384679a6465e209b9c32047a1d3f9cc539ed6241fb432">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -450,6 +450,19 @@
   <option key="abyssal_bloody_visor" title="Corrupted visor contamination" category="Abyssal" kind="check" choices="0=Off|1=On" />
   <option key="abyssal_bloody_lighting" title="Corrupted crimson artwork and lights" category="Abyssal" kind="check" choices="0=Off|1=On" />
   <option key="abyssal_bloody_liquid" title="Corrupted liquid droplets and deposits" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_hellrevenant_enabled" title="HellRevenant (Legendary)" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_hellrevenant_chance" title="HellRevenant encounter chance (%)" category="Abyssal" kind="slider" min="0" max="10" step=".5" />
+  <option key="abyssal_hellrevenant_health" title="HellRevenant health multiplier" category="Abyssal" kind="slider" min="1" max="3" step=".25" />
+  <option key="abyssal_hellrevenant_fury" title="Nightmare frenzy aura" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_hellrevenant_radius" title="Frenzy radius" category="Abyssal" kind="slider" min="128" max="640" step="32" />
+  <option key="abyssal_hellrevenant_speed" title="Frenzy movement multiplier" category="Abyssal" kind="slider" min="1" max="1.75" step=".05" />
+  <option key="abyssal_hellrevenant_lighting" title="Smoldering flames and aura lighting" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_marine_enabled" title="DemonMarine (Rare)" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_marine_chance" title="DemonMarine encounter chance (%)" category="Abyssal" kind="slider" min="0" max="25" step="1" />
+  <option key="abyssal_marine_limit" title="Maximum DemonMarine replacements" category="Abyssal" kind="choice" choices="1=1|2=2" />
+  <option key="abyssal_marine_health" title="DemonMarine health" category="Abyssal" kind="slider" min="60" max="200" step="10" />
+  <option key="abyssal_marine_rain" title="Minimum rainfall (%)" category="Abyssal" kind="slider" min="5" max="60" step="5" />
+  <option key="abyssal_marine_lighting" title="Corrupted armor and plasma lighting" category="Abyssal" kind="check" choices="0=Off|1=On" />
   <option key="visor_enabled" title="Immersive HUD visor" category="Visor" kind="check" choices="0=Off|1=On" />
   <option key="visor_curve" title="Curved visor" category="Visor" kind="check" choices="0=Off|1=On" />
   <option key="visor_curvature" title="Curvature intensity" category="Visor" kind="slider" min="0" max="1" step=".05" />

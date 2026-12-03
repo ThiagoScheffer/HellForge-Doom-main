@@ -32,14 +32,14 @@ static void blReset(void){
     blNight=blSerial=blDepositNext=blReservations=0;blClockMillis=blClockMode=blRestoreClock=0;memset(blPlayerImpact,0,sizeof blPlayerImpact);blLaunching=NULL;
     blRandom=abRandom^0x8ac39f47u;if(!blRandom)blRandom=1;
 }
-void P_AbyssalNight(int night){blNight=blEnabled()&&!!night;}
-int P_AbyssalNightRequired(void){return blEnabled();}
+void P_AbyssalNight(int night){blNight=(blEnabled()||hxNightRequired())&&!!night;}
+int P_AbyssalNightRequired(void){return blEnabled()||hxNightRequired();}
 void P_AbyssalEnvironment(int night,unsigned millis,int mode){P_AbyssalNight(night);blClockMillis=millis<86400000u?millis:0;blClockMode=mode==1?1u:0u;}
 int P_AbyssalRestoredClock(unsigned *millis){if(!blRestoreClock||!millis)return 0;blRestoreClock=0;*millis=blClockMillis;return 1;}
 static bl_release_t *blFind(const mobj_t *a){unsigned i;if(!a||!blPolicy.enabled)return NULL;for(i=0;i<BL_RELEASES;++i)if(blRelease[i].actor==a)return &blRelease[i];return NULL;}
 static int blId(const mobj_t *a){return blFind(a)?ABYSSAL_BLOODY_LOST_SOUL:0;}
 static int blAbilities(const mobj_t *a){return blFind(a)?(int)blPolicy.abilities:0;}
-int P_AbyssalMovePercent(const mobj_t *a){return blEnabled()&&blFind(a)?(int)blPolicy.speed:100;}
+int P_AbyssalMovePercent(const mobj_t *a){return blEnabled()&&blFind(a)?(int)blPolicy.speed:hxMove(a);}
 static unsigned blActive(void){unsigned n=0,i;for(i=0;i<BL_RELEASES;++i)if(blRelease[i].pending||abLive(blRelease[i].actor))++n;return n;}
 static void blCancel(bl_release_t *r){if(r->used){memset(r,0,sizeof *r);--blReservations;}}
 static bl_shot_t *blShot(const mobj_t *a){unsigned i;if(!a||!blPolicy.enabled)return NULL;for(i=0;i<BL_SHOTS;++i)if(blShots[i].actor==a)return &blShots[i];return NULL;}
@@ -112,7 +112,7 @@ static void blTick(void){unsigned i;if(!blEnabled())return;
 /* AB03: 12 header words, 5 per release, 5 per projectile and 5 per status.
    Cosmetic deposits are not serialized, like the existing Ghoul pitch trails. */
 enum { BL_WORDS=12+5*BL_RELEASES+5*BL_SHOTS+5*BL_STATUS, BL_BYTES=4*BL_WORDS+8, AB03_BYTES=AB02_BYTES+BL_BYTES };
-size_t P_AbyssalSave(unsigned char *out){unsigned i;unsigned char *p;if(!abPolicy.enabled)return 0;if(!blPolicy.enabled)return abSave02(out);if(!out)return AB03_BYTES;
+static size_t abSave03(unsigned char *out){unsigned i;unsigned char *p;if(!abPolicy.enabled)return 0;if(!blPolicy.enabled)return abSave02(out);if(!out)return AB03_BYTES;
     abSave02(out);p=out+AB02_BYTES;abPut(&p,3);abPut(&p,blPolicy.enabled);abPut(&p,blPolicy.chance);abPut(&p,blPolicy.limit);abPut(&p,blPolicy.speed);abPut(&p,blPolicy.abilities);abPut(&p,blRandom);abPut(&p,blNight);abPut(&p,blSerial);abPut(&p,blReservations);abPut(&p,blClockMillis);abPut(&p,blClockMode);
     for(i=0;i<BL_RELEASES;++i){bl_release_t *r=&blRelease[i];abPut(&p,r->used);abPut(&p,abActorIndex(r->corpse));abPut(&p,abActorIndex(r->actor));abPut(&p,r->pending);abPut(&p,r->cooldown);}
     for(i=0;i<BL_SHOTS;++i){bl_shot_t *s=&blShots[i];abPut(&p,abActorIndex(s->actor));abPut(&p,abActorIndex(s->source));abPut(&p,s->age);abPut(&p,s->hit);abPut(&p,s->impact);}
@@ -120,7 +120,7 @@ size_t P_AbyssalSave(unsigned char *out){unsigned i;unsigned char *p;if(!abPolic
     abPut(&p,AB03_BYTES);memcpy(p,"AB03",4);return AB03_BYTES;
 }
 static int blSavedSource(const mobj_t *a,const bl_release_t *r){unsigned j;if(!a)return 1;for(j=0;j<BL_RELEASES;++j)if(r[j].actor==a)return 1;return 0;}
-size_t P_AbyssalLoad(const unsigned char *data,size_t length){const unsigned char *p;uint32_t version,rng,night,serial,count,clockMillis,clockMode;bl_config_t cfg;unsigned i,j,n=0,active=0;
+static size_t abLoad03(const unsigned char *data,size_t length){const unsigned char *p;uint32_t version,rng,night,serial,count,clockMillis,clockMode;bl_config_t cfg;unsigned i,j,n=0,active=0;
     bl_release_t r[BL_RELEASES]={0};bl_shot_t shots[BL_SHOTS]={0};bl_status_t status[BL_STATUS]={0};
     if(!data||length<8||memcmp(data+length-4,"AB03",4)){size_t bytes=abLoad02(data,length);blPolicy.enabled=0;return bytes;}
     P_AbyssalReset();p=data+length-8;if(abGet(&p)!=AB03_BYTES||length<AB03_BYTES)return 0;

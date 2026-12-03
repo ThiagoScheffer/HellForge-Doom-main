@@ -285,6 +285,9 @@ void ED_Capture(mobj_t* m){
  if(monster){++initialCount;points.push_back({m->spawnpoint,int(m->type),int(m->subsector->sector-sectors)});}
  if(!loading){pending.emplace(m,placements.size());placements.push_back({m,int(m->type)});}
 }
+unsigned ED_DeferredType(int type){return type>=0&&type<NUMMOBJTYPES?deferredTypes[type]:0;}
+int ED_IsAdditional(const mobj_t* m){return additional.find(const_cast<mobj_t*>(m))!=additional.end();}
+int ED_IsOriginal(const mobj_t* m){return originalActors.find(const_cast<mobj_t*>(m))!=originalActors.end();}
 void ED_MapReady(){ready=true;if(populationRequested){finalize();planInitialOriginals();}}
 void ED_Tick(){
  if(!supported()||loading)return;finalize();tickOriginals();reportOriginals();if(!enabled()||!config.reinforcements)return;

@@ -13,6 +13,7 @@
 #include "internal.h"
 #include "rain_rules.h"
 #include "../atmospheric_light.h"
+#include "../abyssal_environment.h"
 #include <type_traits>
 #include <cstdlib>
 #include "storm_audio.h"
@@ -56,6 +57,7 @@ unsigned weatherLevelSerial=~0u,soakPaneSerial=~0u;
 uint32_t weatherSeed=0;
 doom_storm::State stormState;
 doom_cycle::Front livingFront;
+doom_abyssal::RainTimeline abyssalRainTimeline;
 bool livingFrontActive=false;
 // Only coordinates survive an event: never retain a mobj_t* across tics.
 struct TreeStrike {
@@ -221,10 +223,11 @@ void newLevel() {
     episodeLightningProfileNow=static_cast<int>(episodeLightningProfile(atmosphereProfile));
     storm_audio::muteQueued();
     windSpeed=90+50*hashUnit(3,4,weatherSeed);
-    livingFrontActive=dynamicWeatherAllowed();dynamicCloudNow=0.f;livingFront={};
+    livingFrontActive=dynamicWeatherAllowed();dynamicCloudNow=0.f;livingFront={};abyssalRainTimeline={};
     if(livingFrontActive) {
         // Cosmetic entropy only; new map entries vary between playthroughs.
-        livingFront.reset(weatherSeed^uint32_t(SDL_GetTicksNS())^r_levelserial,true);
+        if(P_AbyssalRainRequired())livingFront=abyssalRainTimeline.at(weatherSeed^0x3d193da7u,leveltime,TICRATE);
+        else livingFront.reset(weatherSeed^uint32_t(SDL_GetTicksNS())^r_levelserial,true);
         const auto front=livingFront.sample();dynamicCloudNow=front.cloud;rainNow=front.rain;
     } else rainNow=rainy()?downpour(0):0;
     wetNow=rainNow>.05f?rainfx::initialRainyMoisture:0.f;glassWetNow=rainNow;
@@ -556,6 +559,10 @@ void tickHellfire() {
 // straight in, the wet spreading out from the sill as it does; four minutes
 // to dry. Only a window facing the rain lets it in. One already broken when
 // the level starts has been letting it in all along.
+int abyssalRainPercent() {
+    return doom_abyssal::waterRainPercent(weatherLevelSerial==r_levelserial&&weatherTic==leveltime&&atmosphericSessionAllowed(),
+        settings.accelerated!=0,settings.weather!=0,episodeAtmosphereNow==int(doom_episode::Profile::BloodHell),rainNow);
+}
 void watchWeather() {
     if(gamestate!=GS_LEVEL||levelSerial!=r_levelserial) return;
     if(weatherLevelSerial!=r_levelserial) newLevel();
@@ -573,7 +580,8 @@ void watchWeather() {
         livingFrontActive=dynamic;livingFront={};
         if(dynamic)livingFront.reset(weatherSeed^uint32_t(SDL_GetTicksNS())^r_levelserial,false);
     }
-    if(dynamic)livingFront.tick(1./TICRATE);
+    if(dynamic&&P_AbyssalRainRequired())livingFront=abyssalRainTimeline.at(weatherSeed^0x3d193da7u,leveltime,TICRATE);
+    else if(dynamic)livingFront.tick(1./TICRATE);
     const auto front=dynamic?livingFront.sample():doom_cycle::Weather{};
     dynamicCloudNow=front.cloud;
     const bool rainEnabled=rainy();
