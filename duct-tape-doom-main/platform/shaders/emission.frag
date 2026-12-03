@@ -12,21 +12,71 @@ layout(set=2,binding=2) uniform sampler2D nextImage;
 // uniform blocks in SDL_gpu's Metal layout.
 layout(set=2,binding=3) uniform sampler2D shore;
 layout(set=2,binding=4) uniform sampler2D causticPattern;
+#ifdef OPTICAL_GLOW
+layout(set=2,binding=5) uniform sampler2D opticalMask;
+layout(set=2,binding=6) uniform sampler2D nextOpticalMask;
+#endif
 #ifdef METAL
 #define SECTOR_BINDING 2
+#elif defined(OPTICAL_GLOW)
+#define SECTOR_BINDING 7
 #else
 #define SECTOR_BINDING 5
 #endif
 layout(std430,set=2,binding=SECTOR_BINDING) readonly buffer Sectors { vec4 sectorInfo[]; };
-layout(std140,set=3,binding=0) uniform Blend { float blend; float poolBloom; float signalLED; float materialBloom; };
+layout(std140,set=3,binding=0) uniform Blend {
+    float blend; float poolBloom; float signalLED; float materialBloom;
+#ifdef OPTICAL_GLOW
+    vec4 optical; // Current and next mask overrides, next signal LED, additive weapon.
+#endif
+};
 layout(std140,set=3,binding=1) uniform Camera CAMERA_BLOCK c;
 layout(location=0) out vec4 outColor;
 #include "indexed.glsl"
 #include "world/shore.glsl"
+#ifdef OPTICAL_GLOW
+float wallMask(sampler2D art,sampler2D eligible,float filtered,float signal) {
+    if(filtered<=0.0)
+        return signal>0.0?signalMaskAt(art,vUV,true,c.fog.w):maskAt(art,vUV,true);
+    float weight=textureLod(eligible,vUV/vec2(textureSize(art,0)),0.0).r;
+    int index=int(round(texelFetch(art,wrapTexel(ivec2(floor(vUV)),textureSize(art,0)),0).r*255.0));
+    return weight*(signal>0.0&&index>=176&&index<=191?signalGlow(c.fog.w):1.0);
+}
+
+vec3 spriteOpticalEmission(vec4 color) {
+    if((vMode&(MODE_FUZZ|MODE_WOUND))!=0u)return vec3(0.0);
+    float e=0.0;
+    if((vMode&MODE_OPTICAL_GLOW_SOURCE)!=0u&&eyeGlow(image,vUV)<=0.0) {
+        ivec2 size=textureSize(opticalMask,0);
+        e=texelFetch(opticalMask,clamp(ivec2(floor(vUV)),ivec2(0),size-1),0).r;
+    }
+    e=max(e,weaponEmission(image,vUV,vMode));
+    return color.rgb*e*((vMode&MODE_PICKUP)!=0u?0.45:0.75);
+}
+#endif
 void main() {
     bool sprite=(vMode&MODE_SPRITE)!=0u;
     vec4 color=indexed(image,palette,vUV,false,!sprite);
     if(blend>0.0) color=mix(color,indexed(nextImage,palette,vUV,false,true),blend);
+#ifdef OPTICAL_GLOW
+    if(sprite) {
+        bool screen=(vMode&MODE_SCREEN)!=0u;
+        if(screen&&vSun.x==-2.0)color.a*=clamp(vSun.y,0.0,1.0);
+        if(color.a<(optical.w>0.0?0.01:0.45))discard;
+        if(!screen&&(vMode&MODE_SOFT)!=0u&&(vMode&MODE_WOUND)==0u) {
+            vec4 info=sectorInfo[(vMode>>MODE_SECTOR_SHIFT)-1u];
+            float room=min(vWorld.z-info.y,info.w>0.0?1e4:info.z-vWorld.z);
+            if(saturate(room/12.0)<bayer4(ivec2(floor(gl_FragCoord.xy/max(c.fx2.x*0.5,1.0)))))discard;
+        }
+        // Keep true geometric depth for soft sprites to avoid halos from
+        // projectiles pushed in front of a wall by the main shading pass.
+        outColor=vec4(spriteOpticalEmission(color),color.a);
+        return;
+    }
+    if(color.a<0.45)discard;
+    float e=wallMask(image,opticalMask,optical.x,signalLED);
+    if(blend>0.0)e=mix(e,wallMask(nextImage,nextOpticalMask,optical.y,optical.z),blend);
+#else
     if(color.a<0.45) discard;
     // Glowing eyes bloom; a spectre's stay hidden.
     float eyes=(vMode&(MODE_GLOWING_EYES|MODE_FUZZ))==MODE_GLOWING_EYES?eyeGlow(image,vUV)*0.6:0.0;
@@ -34,6 +84,7 @@ void main() {
     if(sprite&&c.materials.x>0.0&&c.effects.z==0.0)e=max(e,weaponEmission(image,vUV,vMode));
     if(!sprite&&signalLED>0.0&&e>0.0)e=signalMaskAt(image,vUV,true,c.fog.w);
     if(!sprite&&blend>0.0)e=mix(e,maskAt(nextImage,vUV,true),blend);
+#endif
     if(!sprite&&(vMode&(MODE_DEAD_GLOW|MODE_LAMP_OFF))!=0u) e=0.0; // A shot-out lamp or screen.
     if(!sprite&&(vMode&MODE_STAINED_GLASS)!=0u) e=0.0; // Stained glass: no bloom, so its shards' glints show.
     if(!sprite) e*=unpackUnorm4x8(vLampTint).a; // A fading sector's lamps (lampGlow).
@@ -43,13 +94,21 @@ void main() {
     if(!sprite&&poolBloom>0.0)e*=poolHalo;
     // Large luminous faces already have full-bright texels in the world pass.
     // A restrained halo leaves the palette detail visible in the final image.
+#ifdef OPTICAL_GLOW
+    const bool selective=true;
+#else
     bool selective=c.materials.y<1.5;
+#endif
     float bloomStrength=sprite||poolBloom>0.0?2.5:0.85;
     if(selective) {
         bloomStrength=sprite?((vMode&MODE_PICKUP)!=0u?0.45:0.75):
             poolBloom>0.0?0.25:clamp(materialBloom,0.0,0.95);
     }
-    if(!sprite&&(vMode>>MODE_SECTOR_SHIFT)>0u&&(uint(c.flashlightTint.w)&FEATURE_GLOW_EDGES)!=0u) {
+    if(!sprite&&
+#ifdef OPTICAL_GLOW
+       (vMode&(MODE_DEAD_GLOW|MODE_LAMP_OFF|MODE_STAINED_GLASS))==0u&&
+#endif
+       (vMode>>MODE_SECTOR_SHIFT)>0u&&(uint(c.flashlightTint.w)&FEATURE_GLOW_EDGES)!=0u) {
         vec3 normal=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
         if(dot(normal,c.eye.xyz-vWorld)<0.0) normal=-normal;
         vec3 paint;float glow;

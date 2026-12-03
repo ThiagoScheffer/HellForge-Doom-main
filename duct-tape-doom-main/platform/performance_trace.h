@@ -13,7 +13,7 @@ constexpr unsigned maxTraceLights = 63;
 constexpr unsigned maxMaskJobs = 8192;
 enum Pass : unsigned {
     LiquidReflection = 1, GlassReflection = 2, GlassProbes = 4,
-    MistDepth = 8, MainView = 16, Bloom = 32, Mist = 64
+    MistDepth = 8, MainView = 16, Bloom = 32, Mist = 64, OpticalGlow = 128
 };
 enum State : unsigned {
     Panel = 1, Menu = 2, Paused = 4, Unfocused = 8, NoWorld = 16,

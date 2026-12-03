@@ -451,6 +451,9 @@ void sparkFlash(float x,float y,float z,float radius,float strength,const std::a
 void appendLight(float x,float y,float z,float radius,float strength,const std::array<float,3> &color,const mobj_t *source,float directionality,bool occluded=true,float baked=0,
                  const std::array<float,4> &spot={});
 bool decorationLight(const mobj_t &thing);
+bool opticalSpriteSource(const mobj_t &thing,int sprite,int frame);
+bool prepareOpticalSpriteMask(Image &image,const byte *voxelTexels=nullptr,bool rocket=false);
+void resetOpticalMasks();
 int flickerGroup(const mobj_t &thing);
 float groupFlicker(int group);
 // Flicker groups 1..lampGroupCount belong to switching lamps (bake_lights.cpp).

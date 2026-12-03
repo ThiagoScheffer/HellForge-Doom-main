@@ -20,6 +20,7 @@ extern "C" {
 #include "lighting_model.h"
 #include "celestial_lighting.h"
 #include "material_light_policy.h"
+#include "optical_glow.h"
 #include "i_render3d.h"
 
 struct SDL_Window;
@@ -94,6 +95,8 @@ struct Settings {
     int adaptiveEmissive=0; // Optional custom fixtures; latched at map preparation.
     int opticalBloom=1; // 0 off, 1 selective, 2 legacy; independent of emissive lighting.
     float opticalBloomIntensity=.65f;
+    int opticalGlow=0;
+    float opticalGlowIntensity=kDefaultOpticalGlowIntensity;
     int celestialGlare=1; // Restrained optical halo in the visible sky.
     int fogLightBudget=4;
     int voxelModels=1,voxelEyes=1;
@@ -376,7 +379,12 @@ struct WallAmbienceRegion {
     int bloodTint=0;
     bool chainedBaron=false;
 };
-struct Image { bool opaque=true; SkyArtwork skyArtwork=SkyArtwork::Unknown; uint64_t skyPalette=0,skyFingerprint=0; unsigned livingProfile=0,livingVariant=0; std::array<int,4> livingBounds{}; std::vector<byte> pixels; GpuTextureRef texture,glassFrame,relief; int width=0,height=0,left=0,top=0; std::array<float,3> glow={1,1,1}; float glowWeight=0,glowHeight=0.85f; std::array<float,3> emissionColor={}; float emissionWeight=0,emissionCoverage=0,emissionU=0,emissionV=0; std::vector<byte> emission,screens,eyeDamageMask; std::vector<WallAmbienceRegion> wallAmbience; bool wallEyes=false; std::array<float,3> average={},brightest={}; bool averaged=false,brightened=false; bool leaded=false,liquidEmitter=false,switchIndicator=false;
+struct Image {
+    // R8 optical-only sprite mask, or a wall mask with eye texels removed.
+    GpuTextureRef opticalMask;
+    bool opticalMaskAttempted=false, opticalWallFiltered=false;
+    std::vector<byte> opticalWallMask;
+    bool opaque=true; SkyArtwork skyArtwork=SkyArtwork::Unknown; uint64_t skyPalette=0,skyFingerprint=0; unsigned livingProfile=0,livingVariant=0; std::array<int,4> livingBounds{}; std::vector<byte> pixels; GpuTextureRef texture,glassFrame,relief; int width=0,height=0,left=0,top=0; std::array<float,3> glow={1,1,1}; float glowWeight=0,glowHeight=0.85f; std::array<float,3> emissionColor={}; float emissionWeight=0,emissionCoverage=0,emissionU=0,emissionV=0; std::vector<byte> emission,screens,eyeDamageMask; std::vector<WallAmbienceRegion> wallAmbience; bool wallEyes=false; std::array<float,3> average={},brightest={}; bool averaged=false,brightened=false; bool leaded=false,liquidEmitter=false,switchIndicator=false;
     doom_material_light::Kind lightMaterial=doom_material_light::Kind::None;
     uint64_t explicitEmissionHash=0;
     doom_adaptive_kind adaptiveEmission=DOOM_ADAPTIVE_NONE;
@@ -474,6 +482,7 @@ extern float pitch;
 struct FrameView {
     Uniforms camera;
     float uiX,uiY,uiWidth,uiHeight,worldX,worldY,worldW,worldH;
+    OpticalPassPolicy optical;
     float chromaticDisplacement;
     float overlayRects[3][4]; // Two speedrun panels and the crosshair, in render-target pixels.
 };
@@ -483,7 +492,8 @@ struct FrameView {
 // frameMean's alpha packs material bits 0-3, worn-plate bit 4 and optional
 // Living Surface profile above bit 4 (surfaceBinding in scene3d/scene.cpp).
 // For a profiled nonliquid, frameMean.rgb and cycleMean.r hold the patch rectangle; cycleMean.g holds its variant.
-struct SurfaceBinding { const Image *image,*next; float blend; std::array<float,4> frameMean{},cycleMean{}; bool poolBloom=false; std::array<float,4> wallEyeViewer{}; };
+void prepareOpticalWallMask(Image &image);
+struct SurfaceBinding { Image *image,*next; float blend; std::array<float,4> frameMean{},cycleMean{}; bool poolBloom=false; std::array<float,4> wallEyeViewer{}; };
 struct SpriteDraw { const Image *image; std::vector<Vertex> vertices; bool additive=false; };
 
 // Lifecycle: init reads options and graphics.cfg, the backend may override

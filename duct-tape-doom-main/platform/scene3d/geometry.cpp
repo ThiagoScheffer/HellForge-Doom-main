@@ -1331,6 +1331,14 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             const bool flipImage=!residue&&flipped(seen);
             float u0 = flipImage ? image.width : 0, u1 = flipImage ? 0 : image.width;
             unsigned m = mode | ((mode & MODE_RELIT) && flipImage ? MODE_FLIPPED : 0);
+            if(settings.opticalGlow&&settings.emissive&&settings.opticalGlowIntensity>0.f&&camera.effects[2]==0&&
+               !charred&&!reactive&&!residue&&!putrid&&!death.ragdoll&&!acidCorpse&&!contactAcid&&!oilRupture) {
+                const bool treeFire=fire.ember>0.f&& &image==&treeImage&&burningWoodEmbers(spriteKey);
+                const bool rocket=death.sprite==SPR_MISL&&(death.frame&FF_FRAMEMASK)==0;
+                if((treeFire||opticalSpriteSource(*thing,death.sprite,death.frame))&&
+                   prepareOpticalSpriteMask(image,nullptr,rocket))
+                    m|=MODE_OPTICAL_GLOW_SOURCE;
+            }
             if (!putrid && collar && !self && !acidCorpse && !ragdoll)
                 woundView(thing, players[displayplayer].mo, baseImage, flipped(seen), x, y, fittedFeet - sink, top, bottom, rx, ry, posed ? &pose : nullptr, (int)seen);
             // Wound holes (wounds.cpp): texels shot through, and their rims.

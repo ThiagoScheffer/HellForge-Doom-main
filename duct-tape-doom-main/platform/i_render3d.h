@@ -44,7 +44,7 @@ enum {
 };
 #define I_RENDER3D_SKIP_LIGHTS 0xffu
 #define I_RENDER3D_SKIP_REFLECTIONS (1u << 8)
-#define I_RENDER3D_SKIP_BLOOM (1u << 9)
+#define I_RENDER3D_SKIP_BLOOM (1u << 9) /* Skip both Bloom and Optical Glow. */
 #define I_RENDER3D_SKIP_FOG (1u << 10)
 #define I_RENDER3D_SKIP_MIST (1u << 11)
 #define I_RENDER3D_SKIP_FOG_LIGHTS (1u << 12)

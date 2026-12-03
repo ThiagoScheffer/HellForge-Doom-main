@@ -534,6 +534,10 @@ for monster decays corpseDecomposition: after a time a body becomes coreless and
 
 can we remove infinte tall code from doom? so we can pass over monsters ?
 
+can we fix outside sky hight? on some open space if player shoots to sky it hit the celing 
+Sky projectile visual simulation	Safe, efficient and compatible	Requires renderer integration
+
+
 Can we adapt custom level - lights textures to auto emissive lightning? based on the texture? example: a custom wad have a light on a window that game dont know, but it recognize it by name or some stable way so it can lit on and light the ambient.
 
 
@@ -556,6 +560,8 @@ from TLP2A0 to  TLP2D0
 missing deadbodies:
 
 
+fix: remove haze effect on:
+CANDA0 and CBRAA0
 
 Monster texture immersion:
 we can rework on some monster to create immersive fear and design
@@ -640,6 +646,12 @@ Legendary type:
 Can appears from dead decorations POL3A0 HDB1A0 POL1A0 POL2A0
 
 
+
+immersion improvement:
+Shooting weapon give a small kick back feeling on screen
+Hiting monsters also produces a deep tissue like effect, player can hear the impact and punch.
+immersive HUD: blood can spill on screen
+ 
 
 
 https://doom.fandom.com/wiki/Thing_types

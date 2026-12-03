@@ -15,6 +15,7 @@
 #define MODE_GLASS_CRACK     2u    // glass pass only: a fracture edge reached by the spreading crack
 #define MODE_GLASS_HELD      8u    // glass pass only: a fragment still attached to the pane
 #define MODE_GLASS_DARK      16u   // glass pass only: the shadow beside a fracture edge
+#define MODE_OPTICAL_GLOW_SOURCE 32u // sprites only: verified luminous artwork with an optical mask
 #define MODE_MIRROR_FLOOR    32u   // a liquid floor sampling the reflection pass
 #define MODE_PICKUP          64u   // pickups: a soft pulse and some bloom
 #define MODE_EXCAVATED_FLAT  128u  // non-sprite: crater retains its parent floor/ceiling bake

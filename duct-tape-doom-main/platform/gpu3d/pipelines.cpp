@@ -11,6 +11,9 @@ SDL_GPUGraphicsPipeline *opaquePipeline,*skyPipeline,*skySurfacePipeline,*reflec
     *reflectOpaquePipeline,*reflectSkyPipeline,*reflectWorldPipeline,*emissionPipeline,*rubbleEmissionPipeline,*blurPipeline,*presentPipeline,*depthPipeline,*prepassPipeline,*coveragePipeline,*cutoutPipeline,
     *settingsPipeline,*glassPipeline,*reflectPrepassPipeline;
 SDL_GPUGraphicsPipeline *skyBloomPipeline,*skyBloomSurfacePipeline;
+SDL_GPUGraphicsPipeline *opticalGlowPipeline,*opticalGlowAddPipeline,*presentGlowPipeline;
+SDL_GPUTexture *opticalGlowTexture;
+static bool opticalTargetAttempted;
 SDL_GPUTexture *multisampleTexture,*colorTexture,*depthTexture,*sceneDepth,*emissionTexture,*emissionDepth,*bloomScratch,*bloomTexture;
 int width,height;
 struct ShaderCode { const unsigned char *spirv; size_t spirvSize; const unsigned char *msl; size_t mslSize; };
@@ -109,6 +112,8 @@ bool createPipelines() {
     SDL_GPUShader *heat=FRAGMENT_SHADER(heat_frag,0,0,0),*glass=FRAGMENT_SHADER(glass_frag,4,1,4);
     SDL_GPUShader *emission=FRAGMENT_SHADER(emission_frag,5,1,2),*blur=FRAGMENT_SHADER(blur_frag,1,0,1);
     SDL_GPUShader *mist=FRAGMENT_SHADER(mist_frag,2,0,1),*present=FRAGMENT_SHADER(present_frag,5,0,3),*depth=FRAGMENT_SHADER(depth_frag,1,0,0);
+    SDL_GPUShader *glowEmission=FRAGMENT_SHADER(optical_glow_frag,7,1,2);
+    SDL_GPUShader *glowPresent=FRAGMENT_SHADER(present_glow_frag,6,0,3);
     const auto color=SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,glow=SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
     const auto one=SDL_GPU_SAMPLECOUNT_1,msaa=sampleCount;
     SDL_GPUShader *wv=worldVertexShader,*rv=reflectVertexShader,*sv=screenVertexShader,*kv=skyVertexShader;
@@ -145,6 +150,9 @@ bool createPipelines() {
     reflectSkySurfacePipeline=pipeline(rv,skySurface,opaqueBlend,depthWrite,one,color);
     reflectWorldPipeline=pipeline(rv,world,mirrorBlend,depthWrite,one,color);
     emissionPipeline=pipeline(wv,emission,opaqueBlend,depthWrite,one,glow);
+    opticalGlowPipeline=pipeline(wv,glowEmission,opaqueBlend,depthWrite,one,glow);
+    opticalGlowAddPipeline=pipeline(wv,glowEmission,addBlend,depthTest,one,glow);
+    presentGlowPipeline=pipeline(sv,glowPresent,opaqueBlend,noDepth,one,swapchainFormat);
     skyBloomPipeline=pipeline(kv,sky,opaqueBlend,depthTest,one,glow);
     skyBloomSurfacePipeline=pipeline(wv,skySurface,opaqueBlend,depthWrite,one,glow);
     rubbleEmissionPipeline=pipeline(wv,particle,addBlend,depthTest,one,glow);
@@ -152,7 +160,7 @@ bool createPipelines() {
     presentPipeline=pipeline(sv,present,opaqueBlend,noDepth,one,swapchainFormat);
     settingsPipeline=pipeline(wv,hud,alphaBlend,noDepth,one,swapchainFormat);
     depthPipeline=pipeline(wv,depth,opaqueBlend,depthOnly,one,color);
-    for(SDL_GPUShader *s:{world,opaque,cutout,coverage,sky,skySurface,shadow,decal,particle,heat,glass,solid,hud,emission,blur,mist,present,depth})
+    for(SDL_GPUShader *s:{world,opaque,cutout,coverage,sky,skySurface,shadow,decal,particle,heat,glass,solid,hud,emission,glowEmission,glowPresent,blur,mist,present,depth})
         if(s)SDL_ReleaseGPUShader(device,s);
     for(SDL_GPUShader **s:{&worldVertexShader,&reflectVertexShader,&screenVertexShader,&skyVertexShader})
         if(*s) {SDL_ReleaseGPUShader(device,*s);*s=nullptr;}
@@ -166,13 +174,38 @@ void releasePipelines() {
     for(SDL_GPUGraphicsPipeline **p:{&translucentPipeline,&reflectTranslucentPipeline,&opaquePipeline,&skyPipeline,&skySurfacePipeline,&reflectSkySurfacePipeline,&worldPipeline,&shadowPipeline,&decalPipeline,&effectAddPipeline,&particlePipeline,&crestPipeline,&heatPipeline,
             &weaponPipeline,&hudPipeline,&solidPipeline,&mistPipeline,&shaftPipeline,&overlayWeaponPipeline,&overlayHudPipeline,&overlaySolidPipeline,
             &reflectOpaquePipeline,&reflectSkyPipeline,&reflectWorldPipeline,&emissionPipeline,&skyBloomPipeline,&skyBloomSurfacePipeline,&rubbleEmissionPipeline,&blurPipeline,&presentPipeline,&depthPipeline,&prepassPipeline,&coveragePipeline,&cutoutPipeline,
-            &settingsPipeline,&glassPipeline,&reflectPrepassPipeline})
+            &settingsPipeline,&glassPipeline,&reflectPrepassPipeline,&opticalGlowPipeline,&opticalGlowAddPipeline,&presentGlowPipeline})
         release(*p);
 }
 void releaseTargets() {
-    for(SDL_GPUTexture **t:{&multisampleTexture,&colorTexture,&depthTexture,&sceneDepth,&emissionTexture,&emissionDepth,&bloomScratch,&bloomTexture})
+    for(SDL_GPUTexture **t:{&multisampleTexture,&colorTexture,&depthTexture,&sceneDepth,&emissionTexture,&emissionDepth,&bloomScratch,&bloomTexture,&opticalGlowTexture})
         release(*t);
+    opticalTargetAttempted=false;
 }
+
+static SDL_GPUTexture *createOpticalMipTarget(int w,int h) {
+    SDL_GPUTextureCreateInfo info={};
+    info.type=SDL_GPU_TEXTURETYPE_2D;
+    info.format=SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+    info.usage=SDL_GPU_TEXTUREUSAGE_COLOR_TARGET|SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    info.width=Uint32(w);info.height=Uint32(h);
+    info.layer_count_or_depth=1;info.sample_count=SDL_GPU_SAMPLECOUNT_1;
+    info.num_levels=1;
+    for(int side=std::max(w,h);side>1;side/=2)++info.num_levels;
+    return SDL_CreateGPUTexture(device,&info);
+}
+
+SDL_GPUTexture *opticalGlowOutput(bool bloomActive) {
+    if(!opticalGlowPipeline||!opticalGlowAddPipeline||!presentGlowPipeline||!dystopianSampler)return nullptr;
+    if(!bloomActive)return bloomTexture;
+    if(!opticalTargetAttempted) {
+        opticalTargetAttempted=true;
+        opticalGlowTexture=createOpticalMipTarget(std::max(1,width/2),std::max(1,height/2));
+        if(!opticalGlowTexture)fprintf(stderr,"Optical Glow: output texture unavailable: %s\n",SDL_GetError());
+    }
+    return opticalGlowTexture;
+}
+
 void allocateTargets(int w,int h) {
     releaseTargets();
     const auto color=SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,glow=SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
@@ -188,12 +221,8 @@ void allocateTargets(int w,int h) {
     int bw=std::max(1,w/2),bh=std::max(1,h/2);
     emissionTexture=createTexture(glow,bw,bh,target);
     bloomScratch=createTexture(glow,bw,bh,target);
-     // The bloom with its mip levels down to one texel: how much the whole view glows (present.frag).
-    SDL_GPUTextureCreateInfo bloomInfo={};
-    bloomInfo.type=SDL_GPU_TEXTURETYPE_2D;bloomInfo.format=glow;bloomInfo.usage=target;
-    bloomInfo.width=(Uint32)bw;bloomInfo.height=(Uint32)bh;bloomInfo.layer_count_or_depth=1;bloomInfo.sample_count=SDL_GPU_SAMPLECOUNT_1;
-    bloomInfo.num_levels=1;for(int side=std::max(bw,bh);side>1;side/=2)++bloomInfo.num_levels;
-    bloomTexture=SDL_CreateGPUTexture(device,&bloomInfo);
+    // The final mip is the optical signal's whole-view average.
+    bloomTexture=createOpticalMipTarget(bw,bh);
     emissionDepth=createTexture(depthFormat,bw,bh,SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
     if(!emissionTexture||!bloomScratch||!bloomTexture||!emissionDepth) I_Error((char*)"Could not allocate bloom targets");
 }

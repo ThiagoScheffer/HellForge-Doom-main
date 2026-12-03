@@ -38,16 +38,17 @@ static void present(SDL_GPUCommandBuffer *command,SDL_GPUTexture *target,const F
     SDL_GPUColorTargetInfo info={};
     info.texture=target;info.load_op=SDL_GPU_LOADOP_DONT_CARE;info.store_op=SDL_GPU_STOREOP_STORE;
     SDL_GPURenderPass *pass=SDL_BeginGPURenderPass(command,&info,1,nullptr);
-    SDL_BindGPUGraphicsPipeline(pass,presentPipeline);
+    const bool glowActive=view.optical.glowActive();
+    SDL_BindGPUGraphicsPipeline(pass,glowActive?presentGlowPipeline:presentPipeline);
     float hudRect[8]={view.uiX/width,view.uiY/height,view.uiWidth/width,view.uiHeight/height,settings.hudLayout==1?0.f:1.f,0,0,0};
     SDL_PushGPUFragmentUniformData(command,0,hudRect,sizeof(hudRect));
     SDL_PushGPUFragmentUniformData(command,1,&view.camera,sizeof(view.camera));
     PresentUniforms uniforms={
         {(float)r_photoactive,(float)r_photodof,r_photofocus,(float)r_photostyle},
-        {I_PhotoFlash(),std::clamp(settings.opticalBloomIntensity,0.f,1.5f),0,0},
+        {I_PhotoFlash(),view.optical.bloomIntensity,view.optical.glowIntensity,0},
         {view.chromaticDisplacement,std::clamp(settings.chromaticAberrationCoverage/100.f,0.f,1.f),1.f,0.f},{},{}
     };
-    if(view.chromaticDisplacement>0.f) {
+    if(view.chromaticDisplacement>0.f||glowActive) {
         // Intersect the viewport's covered pixel centers with setView's integer scissor.
         uniforms.sceneRect[0]=std::max((float)(int)view.worldX,std::ceil(view.worldX-0.5f));
         uniforms.sceneRect[1]=std::max((float)(int)view.worldY,std::ceil(view.worldY-0.5f));
@@ -57,8 +58,14 @@ static void present(SDL_GPUCommandBuffer *command,SDL_GPUTexture *target,const F
             std::copy_n(view.overlayRects[i],4,uniforms.overlayRects[i]);
     }
     SDL_PushGPUFragmentUniformData(command,2,&uniforms,sizeof(uniforms));
-    SDL_GPUTextureSamplerBinding samplers[]={{colorTexture,linearClamp},{bloomTexture,linearClamp},{hudTexture,linearClamp},{paletteLUT,nearestClamp},{sampleCount!=SDL_GPU_SAMPLECOUNT_1?sceneDepth:depthTexture,nearestClamp}};
-    SDL_BindGPUFragmentSamplers(pass,0,samplers,5);
+    SDL_GPUTextureSamplerBinding samplers[]={
+        {colorTexture,linearClamp},{bloomTexture,glowActive?dystopianSampler:linearClamp},
+        {hudTexture,linearClamp},{paletteLUT,nearestClamp},
+        {sampleCount!=SDL_GPU_SAMPLECOUNT_1?sceneDepth:depthTexture,nearestClamp},
+        {view.optical.bloomActive()?opticalGlowTexture:bloomTexture,
+         glowActive?dystopianSampler:linearClamp}
+    };
+    SDL_BindGPUFragmentSamplers(pass,0,samplers,glowActive?6:5);
     SDL_DrawGPUPrimitives(pass,3,1,0,0);
     if(!toastyQuad.empty() && toastyTexture) {
         SDL_BindGPUGraphicsPipeline(pass,settingsPipeline);
@@ -363,8 +370,11 @@ static void drawMainView(SDL_GPUCommandBuffer *render,const FrameView &view,cons
     drawOverlays(render,pass,view,weapons,hud,cross,!drawMist);
     SDL_EndGPURenderPass(pass);
 }
-// Bloom: emissive texels drawn at half resolution, then blurred.
-static void drawBloom(SDL_GPUCommandBuffer *render,const FrameView &view,const Uniforms &camera,const std::vector<SpriteDraw> &weapons) {
+// Each signal is depth tested at half resolution, then filtered through the same scratch targets.
+static void drawOptical(SDL_GPUCommandBuffer *render,const FrameView &view,const std::vector<SpriteDraw> &weapons,
+                        SDL_GPUTexture *output,bool broadGlow) {
+    const Uniforms &camera=view.camera;
+    auto *extraction=broadGlow?opticalGlowPipeline:emissionPipeline;
     int bw=std::max(1,width/2),bh=std::max(1,height/2);
     float sx=(float)bw/width,sy=(float)bh/height;
     SDL_GPUColorTargetInfo glow={};
@@ -375,28 +385,29 @@ static void drawBloom(SDL_GPUCommandBuffer *render,const FrameView &view,const U
     SDL_GPURenderPass *glowPass=SDL_BeginGPURenderPass(render,&glow,1,&glowDepth);
     SDL_Rect area={0,0,bw,bh};
     setView(glowPass,view.worldX*sx,view.worldY*sy,view.worldW*sx,view.worldH*sy,&area);
-    SDL_BindGPUGraphicsPipeline(glowPass,emissionPipeline);
+    SDL_BindGPUGraphicsPipeline(glowPass,extraction);
     SDL_PushGPUVertexUniformData(render,0,&camera,sizeof(camera));
     SDL_GPUTextureSamplerBinding palette={paletteTexture,nearestClamp};
     SDL_BindGPUFragmentSamplers(glowPass,1,&palette,1);
     bindEmissionEdges(render,glowPass,camera);
-    for(const auto &batch:batches) if(!batch.second.empty()) {bindSurface(render,glowPass,batch.first,0,false);drawVertices(glowPass,batch.second);}
-    drawVoxels(render,glowPass,voxelDraws,false,false,true);
+    for(const auto &batch:batches) if(!batch.second.empty()) {bindSurface(render,glowPass,batch.first,0,false,broadGlow);drawVertices(glowPass,batch.second);}
+    drawVoxels(render,glowPass,voxelDraws,false,false,true,broadGlow);
     // The sky hides glow behind it: a covered texel with no emission.
     SDL_GPUTextureSamplerBinding solid={solidTexel,nearestClamp};
     SDL_BindGPUFragmentSamplers(glowPass,0,&solid,1);SDL_BindGPUFragmentSamplers(glowPass,2,&solid,1);
-    float noBlend[4]={};SDL_PushGPUFragmentUniformData(render,0,noBlend,sizeof(noBlend));
-    if(drawDystopianBloom(render,glowPass,camera)) {
+    float noBlend[8]={};SDL_PushGPUFragmentUniformData(render,0,noBlend,(broadGlow?8:4)*sizeof(float));
+    if(broadGlow)bindOpticalMasks(glowPass,nullptr,nullptr);
+    if(!broadGlow&&drawDystopianBloom(render,glowPass,camera)) {
         SDL_BindGPUGraphicsPipeline(glowPass,emissionPipeline);
         SDL_BindGPUFragmentSamplers(glowPass,1,&palette,1);
         bindEmissionEdges(render,glowPass,camera);
-        SDL_PushGPUFragmentUniformData(render,0,noBlend,sizeof(noBlend));
+        SDL_PushGPUFragmentUniformData(render,0,noBlend,4*sizeof(float));
     } else {
         drawVertices(glowPass,skyVertices);for(const auto &sky:transferredSkies)drawVertices(glowPass,sky.second);
     }
     // Use the completed world depth to keep rubble emission behind intact
     // walls. Reuse the existing HDR blur, with no extra full-screen pass.
-    if(!rubbleEmissionVertices.empty()){
+    if(!broadGlow&&!rubbleEmissionVertices.empty()){
         SDL_BindGPUGraphicsPipeline(glowPass,rubbleEmissionPipeline);
         drawVertices(glowPass,rubbleEmissionVertices);
         SDL_BindGPUGraphicsPipeline(glowPass,emissionPipeline);
@@ -407,6 +418,15 @@ static void drawBloom(SDL_GPUCommandBuffer *render,const FrameView &view,const U
     if(!weapons.empty()) {
         setView(glowPass,0,view.uiY*sy,width*sx,view.uiHeight*sy,&area);
         for(const auto &draw:weapons) {
+            if(broadGlow) {
+                if(draw.vertices.empty())continue;
+                const bool emissive=draw.vertices.front().mode&(MODE_OPTICAL_GLOW_SOURCE|MODE_WEAPON_EMISSION);
+                if(draw.additive&&!emissive)continue;
+                SDL_BindGPUGraphicsPipeline(glowPass,draw.additive?opticalGlowAddPipeline:extraction);
+                noBlend[7]=draw.additive;
+                SDL_PushGPUFragmentUniformData(render,0,noBlend,sizeof(noBlend));
+                bindOpticalMasks(glowPass,draw.image,nullptr);
+            }
             SDL_GPUTextureSamplerBinding image[]={{gpu(draw.image->texture),nearestClamp},{paletteTexture,nearestClamp},{gpu(draw.image->texture),nearestClamp}};
             SDL_BindGPUFragmentSamplers(glowPass,0,image,3);drawVertices(glowPass,draw.vertices);
         }
@@ -414,14 +434,14 @@ static void drawBloom(SDL_GPUCommandBuffer *render,const FrameView &view,const U
     SDL_EndGPURenderPass(glowPass);
     // Fine emissive creases need a continuous prefilter before the wide halo.
     // Only pay for it while rubble heat is visible.
-    const int blurPasses=rubbleEmissionVertices.empty()?2:6;
+    const int blurPasses=broadGlow||rubbleEmissionVertices.empty()?2:6;
     for(int pass=0;pass<blurPasses;++pass) {
         int axis=pass&1;
         SDL_GPUColorTargetInfo blur={};
-        blur.texture=axis?bloomTexture:bloomScratch;blur.load_op=SDL_GPU_LOADOP_DONT_CARE;blur.store_op=SDL_GPU_STOREOP_STORE;
+        blur.texture=axis?output:bloomScratch;blur.load_op=SDL_GPU_LOADOP_DONT_CARE;blur.store_op=SDL_GPU_STOREOP_STORE;
         SDL_GPURenderPass *blurPass=SDL_BeginGPURenderPass(render,&blur,1,nullptr);
         SDL_BindGPUGraphicsPipeline(blurPass,blurPipeline);
-        SDL_GPUTextureSamplerBinding source={axis?bloomScratch:(pass?bloomTexture:emissionTexture),linearClamp};
+        SDL_GPUTextureSamplerBinding source={axis?bloomScratch:(pass?output:emissionTexture),linearClamp};
         SDL_BindGPUFragmentSamplers(blurPass,0,&source,1);
         // Pair adjacent texels with linear sampling. Scale the weights with
         // resolution while keeping the taps contiguous to avoid repeated edges.
@@ -437,7 +457,7 @@ static void drawBloom(SDL_GPUCommandBuffer *render,const FrameView &view,const U
         SDL_DrawGPUPrimitives(blurPass,3,1,0,0);
         SDL_EndGPURenderPass(blurPass);
     }
-    SDL_GenerateMipmapsForGPUTexture(render,bloomTexture);
+    SDL_GenerateMipmapsForGPUTexture(render,output);
 }
 // Profiling: submits the scene's own command buffer and times it.
 static void submitProfiled(SDL_GPUCommandBuffer *render,uint64_t frameStart) {
@@ -526,6 +546,8 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
     if(!paletteLUT||((settings.palette||(settings.reflections&&settings.retroReflections))&&worldPending))updatePaletteLUT(palette);
     std::vector<unsigned> overlay=hudPixels(pixels);
     FrameView view=prepareFrame(w,h,sample?&*sample:nullptr);Uniforms &camera=view.camera;
+    SDL_GPUTexture *glowOutput=view.optical.glowActive()?opticalGlowOutput(view.optical.bloomActive()):nullptr;
+    if(!glowOutput)view.optical.glowIntensity=0.f;
     stage(1);
     const bool drawMist=(!mistVertices.empty()||!shaftVertices.empty())&&
         !(profile.enabled&&(profile.skip&I_RENDER3D_SKIP_MIST_DRAW));
@@ -645,7 +667,8 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
     glassReflected=drawGlassReflection(render,view,camera);
     if((drawMist||r_photoactive)&&msaa)drawMistDepth(render,view,camera);
     drawMainView(render,view,camera,drawMist,msaa,weapons,hud,cross);
-    if(camera.materials[1]>0)drawBloom(render,view,camera,weapons);
+    if(view.optical.bloomActive())drawOptical(render,view,weapons,bloomTexture,false);
+    if(glowOutput)drawOptical(render,view,weapons,glowOutput,true);
     }
     if(sample) {
         if(worldPending&&reflectionActive)sample->passes|=performance::LiquidReflection;
@@ -657,7 +680,8 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
         if((drawMist||r_photoactive)&&msaa)sample->passes|=performance::MistDepth;
         if(drawMist)sample->passes|=performance::Mist;
         if(worldPending)sample->passes|=performance::MainView;
-        if(camera.materials[1]>0)sample->passes|=performance::Bloom;
+        if(view.optical.bloomActive())sample->passes|=performance::Bloom;
+        if(glowOutput)sample->passes|=performance::OpticalGlow;
     }
     stage(3);
     { MP_AUTO(MP_GPU_SUBMIT);

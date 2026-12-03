@@ -720,6 +720,15 @@ static Rect visibleCrawlerBounds(Rect bounds,int part,int width,const std::vecto
     return best;
 }
 
+static void removeOpticalEye(Image &image,size_t i) {
+    if(image.emission.empty()||!image.emission[i])return;
+    if(!image.opticalWallFiltered) {
+        image.opticalWallMask=image.emission;
+        image.opticalWallFiltered=true;
+    }
+    image.opticalWallMask[i]=0;
+}
+
 static void setWallImmersion(Image &image,const std::vector<ImmersivePatch> &patches,
         const std::vector<short> &owners,std::vector<byte> &frame,int &frameWidth,int &frameHeight) {
     const int w=image.width,h=image.height;
@@ -773,6 +782,8 @@ static void setWallImmersion(Image &image,const std::vector<ImmersivePatch> &pat
         }
     }
     if(eyes.empty())return;
+    for(size_t i=0;i<eyes.size()/4;++i)
+        if(eyes[4*i]||eyes[4*i+1])removeOpticalEye(image,i);
     // The existing frame sampler can hold both data planes. Real CRT data
     // stays at the original coordinates, with eye data next to or below it.
     if(frame.empty()) {
@@ -1062,6 +1073,16 @@ Image &wallImage(int index) {
     int frameWidth=w,frameHeight=h;
     setLivingWallProfile(image,index,name,patches);
     setWallImmersion(image,patches,owners,frame,frameWidth,frameHeight);
+    for(const auto &patch:patches) {
+        if(patch.art->effect!=Effect::FixedSkullSwitch||image.emission.empty())continue;
+        const int row=std::strcmp(patch.art->name,"SW2_8")==0?22:16;
+        const auto bounds=clippedArtwork(patch,{0,row,patch.art->width,row+3},w,h);
+        for(int y=bounds[1];y<bounds[3];++y)for(int x=bounds[0];x<bounds[2];++x) {
+            const size_t i=size_t(y)*w+x;
+            if(owners[i]==patch.part&&paintedRedSkullEye(y-patch.placement[1],row,pixels[2*i]))
+                removeOpticalEye(image,i);
+        }
+    }
     image.switchIndicator=doom_switch_texture(name);
     classifyEmission(image,name,false,explicitHash,patchEmission);
     // Promote only single-category artwork in the legacy summary. Explicit
@@ -1182,6 +1203,49 @@ Image &lumpImage(int lump,bool flat) {
     image.glowHeight=doom_sprite_glow_height(pixels.data(),w,h,palette,image.glow.data());
     return images.emplace(key,std::move(image)).first->second;
 }
+namespace {
+constexpr size_t maxOpticalMaskBytes=16u*1024u*1024u;
+size_t opticalMaskBytes=0;
+
+void uploadOpticalMask(Image &image,const std::vector<byte> &mask) {
+    if(mask.size()>maxOpticalMaskBytes-opticalMaskBytes||
+       std::none_of(mask.begin(),mask.end(),[](byte weight){return weight!=0;}))return;
+    image.opticalMask=gpuCreateTexture(GpuFormat::R8,image.width,image.height,mask.data(),image.width);
+    if(image.opticalMask)opticalMaskBytes+=mask.size();
+}
+}
+
+void resetOpticalMasks() {opticalMaskBytes=0;}
+
+void prepareOpticalWallMask(Image &image) {
+    if(!image.opticalWallFiltered||image.opticalMaskAttempted)return;
+    image.opticalMaskAttempted=true;
+    uploadOpticalMask(image,image.opticalWallMask);
+}
+
+bool prepareOpticalSpriteMask(Image &image,const byte *voxelTexels,bool rocket) {
+    if(image.opticalMaskAttempted)return bool(image.opticalMask);
+    image.opticalMaskAttempted=true;
+    const size_t count=size_t(image.width)*image.height;
+    if(count==0||count>maxOpticalMaskBytes-opticalMaskBytes||image.pixels.size()!=count*2)return false;
+    const auto *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
+    std::array<float,256> weights{};
+    for(int n=0;n<256;++n) {
+        const byte *rgb=palette+3*n;
+        // The stock rocket uses red/orange artwork for the exhaust. Do
+        // not include the bright neutral hull in the flight-frame mask.
+        if(rocket&&!(rgb[0]>rgb[1]&&rgb[1]>=rgb[2]&&rgb[0]>rgb[2]+55))continue;
+        weights[n]=opticalGlowPixelWeight(rgb[0]/255.f,rgb[1]/255.f,rgb[2]/255.f,1.f,true,false);
+    }
+    std::vector<byte> mask(count);
+    for(size_t i=0;i<count;++i) {
+        if(voxelTexels&&voxelTexels[2*i+1])continue; // Authored KVX eye face.
+        mask[i]=(byte)std::lround(weights[image.pixels[2*i]]*image.pixels[2*i+1]);
+    }
+    uploadOpticalMask(image,mask);
+    return bool(image.opticalMask);
+}
+
 int allocateGeneratedImageKey() {
     static int nextKey=-1900000000;
     while(images.count(nextKey))++nextKey;
@@ -1502,6 +1566,8 @@ int translucentWallImage(int index) {
     Image result=upload(source.width,source.height,pixels.data(),0,0,
         source.emission.empty()?nullptr:source.emission.data(),nullptr,nullptr,true);
     result.signalLED=source.signalLED;
+    result.opticalWallFiltered=source.opticalWallFiltered;
+    result.opticalWallMask=source.opticalWallMask;
     images.emplace(key,std::move(result));return key;
 }
 namespace {
@@ -1782,6 +1848,7 @@ Image *putridCorpseImage(int type,bool green,int &key) {
 void imagesShutdown() {
     monsterSkinReset();corpseDecayImageReset();monsterEyeInjuryReset();images.clear();
     artworkEmission.clear();artworkBytes=0;
+    resetOpticalMasks();
     treeArtwork={};burningWoodBytes=0;
     skyDepthCache={};skyAtmosphereCache.clear();cloudTexture=nullptr;
     dystopianArtwork={};dystopianArtworkAttempted=false;

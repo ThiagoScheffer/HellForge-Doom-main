@@ -290,6 +290,34 @@ bool nominalDecorationLight(const mobj_t &thing) {
 bool decorationLight(const mobj_t &thing) {
     return nominalDecorationLight(thing)&&!reactiveLampDestroyed(thing);
 }
+bool opticalSpriteSource(const mobj_t &thing,int sprite,int frame) {
+    if(thing.player||(thing.flags&(MF_COUNTKILL|MF_SHADOW)))return false;
+    if(thing.flags&MF_SPECIAL)return glowingPickup(sprite);
+    if(Game_BlastFrame(&thing)>=0)return true;
+    if(frame&FF_FULLBRIGHT) {
+        // Known luminous flight and impact artwork. The rocket hull is
+        // handled separately in the mask so its painted metal stays dark.
+        switch(sprite) {
+        case SPR_MISL: case SPR_PLSS: case SPR_PLSE:
+        case SPR_BFS1: case SPR_BFE1: case SPR_BFE2:
+        case SPR_BAL1: case SPR_BAL2: case SPR_BAL7:
+        case SPR_APLS: case SPR_APBX: case SPR_FATB: case SPR_MANF:
+        case SPR_FIRE:
+            return true;
+        }
+    }
+    if(!decorationLight(thing))return false;
+    if(Game_DecorationLight(sprite))return true;
+    switch(sprite) {
+    case SPR_COLU: case SPR_TLMP: case SPR_TLP2:
+    case SPR_TBLU: case SPR_TGRN: case SPR_TRED:
+    case SPR_SMBT: case SPR_SMGT: case SPR_SMRT:
+    case SPR_CAND: case SPR_CBRA: case SPR_FCAN:
+        return true;
+    default:
+        return false;
+    }
+}
 // The flicker hashes finish with MurmurHash2's mixing step (Austin Appleby, public domain).
 static float decorationFlicker(const mobj_t &thing) {
     const state_t &spawn=states[thing.info->spawnstate];

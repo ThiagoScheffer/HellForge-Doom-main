@@ -367,7 +367,7 @@ void writeReport(const Report &r,const fs::path &folder) {
            <<"\nGPU execution time: unavailable. CPU encoding is not GPU execution.\n"
              "Outside renderer can include simulation, audio, event processing and waits.\n"
              "Light categories 0-7: flashlight, weapon, barrel, decoration, projectile, door, surface, fog.\n"
-             "Pass bits 1/2/4/8/16/32/64: liquid mirror, glass mirror, probes, mist depth, main, bloom, mist.\n"
+             "Pass bits 1/2/4/8/16/32/64/128: liquid mirror, glass mirror, probes, mist depth, main, bloom, mist, optical glow.\n"
              "State bits 1/2/4/8/16/32/64/128/256: panel, menu, pause, unfocused, no world, loading, targets, screenshot, no swapchain.\n"
              "GPU pressure and presentation waits cannot be separated by these CPU samples.\n";
     if(!r.incidents.empty()) {

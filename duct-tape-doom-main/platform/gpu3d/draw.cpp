@@ -121,10 +121,10 @@ static void uploadVoxels(SDL_GPUCommandBuffer *command) {
  }
  if(M_CheckParm((char*)"-profilevoxels"))fprintf(stderr,"Voxel GPU: %zu instances, %zu resident meshes, %zu bytes resident, %zu bytes uploaded\n",voxelDraws.size(),voxelBuffers.size(),voxelBufferBytes,uploaded);
 }
-void drawVoxels(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const std::vector<VoxelInstance>&list,bool reflected,bool depth,bool emission){
+void drawVoxels(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const std::vector<VoxelInstance>&list,bool reflected,bool depth,bool emission,bool opticalGlow){
  for(const auto &v:list){
   auto i=voxelBuffers.find(v.meshKey);if(i==voxelBuffers.end())continue;
-  if(depth)bindImage(pass,images.at(v.imageKey).texture,nearestClamp);else bindSurface(command,pass,v.imageKey,emission?0:3,!emission);
+  if(depth)bindImage(pass,images.at(v.imageKey).texture,nearestClamp);else bindSurface(command,pass,v.imageKey,emission?0:3,!emission,opticalGlow);
   static_assert(sizeof(VoxelInstance)==104,"Voxel uniform layout");
   SDL_PushGPUVertexUniformData(command,reflected?2:1,v.origin,96);
   SDL_GPUBufferBinding binding={i->second.buffer,0};SDL_BindGPUVertexBuffers(pass,0,&binding,1);
@@ -277,12 +277,23 @@ void bindEmissionEdges(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,con
 void bindLightBlockers(SDL_GPURenderPass *pass) {SDL_BindGPUFragmentStorageBuffers(pass,0,&blockerArena.buffer,1);}
 // Binds a batch texture with its next animation frame and crossfade amount;
 // world passes also take its screen glass frame and bump relief.
-void bindSurface(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,int key,Uint32 blendSlot,bool world) {
+void bindOpticalMasks(SDL_GPURenderPass *pass,const Image *image,const Image *next) {
+    SDL_GPUTextureSamplerBinding masks[]={
+        {image&&image->opticalMask?gpu(image->opticalMask):dummyBake,linearRepeat},
+        {next&&next->opticalMask?gpu(next->opticalMask):dummyBake,linearRepeat}
+    };
+    SDL_BindGPUFragmentSamplers(pass,5,masks,2);
+}
+void bindSurface(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,int key,Uint32 blendSlot,bool world,bool opticalGlow) {
     SurfaceBinding binding=surfaceBinding(key);
     SDL_GPUTextureSamplerBinding image={gpu(binding.image->texture),linearRepeat},next={gpu(binding.next->texture),linearRepeat};
     SDL_BindGPUFragmentSamplers(pass,0,&image,1);
     SDL_BindGPUFragmentSamplers(pass,2,&next,1);
     if(world) {
+        if(settings.opticalGlow&&settings.emissive&&settings.opticalGlowIntensity>0.f) {
+            prepareOpticalWallMask(*binding.image);
+            if(binding.next!=binding.image)prepareOpticalWallMask(*binding.next);
+        }
         SDL_GPUTextureSamplerBinding frame={binding.image->glassFrame?gpu(binding.image->glassFrame):dummyBake,nearestClamp};
         SDL_BindGPUFragmentSamplers(pass,13,&frame,1);
         SDL_GPUTextureSamplerBinding relief={binding.image->relief?gpu(binding.image->relief):dummyRelief,nearestClamp};
@@ -298,6 +309,14 @@ void bindSurface(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,int key,U
         blend[3]=current+(nextHalo-current)*std::clamp(binding.blend,0.f,1.f);
     }
     blend[2]=binding.image->signalLED?1.f:0.f;
+    if(opticalGlow) {
+        bindOpticalMasks(pass,binding.image,binding.next);
+        blend[4]=binding.image->opticalWallFiltered;
+        blend[5]=binding.next->opticalWallFiltered;
+        blend[6]=binding.next->signalLED;
+        SDL_PushGPUFragmentUniformData(command,blendSlot,blend,8*sizeof(float));
+        return;
+    }
     // World surfaces can use the weapon-only slot for the gameplay eye.
     std::copy(binding.wallEyeViewer.begin(),binding.wallEyeViewer.end(),blend+4);
     std::copy(binding.frameMean.begin(),binding.frameMean.end(),blend+28);

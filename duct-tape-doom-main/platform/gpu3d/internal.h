@@ -54,6 +54,8 @@ extern SDL_GPUGraphicsPipeline *opaquePipeline,*skyPipeline,*skySurfacePipeline,
     *reflectOpaquePipeline,*reflectSkyPipeline,*reflectWorldPipeline,*emissionPipeline,*rubbleEmissionPipeline,*blurPipeline,*presentPipeline,*depthPipeline,*prepassPipeline,*coveragePipeline,*cutoutPipeline,
     *settingsPipeline,*glassPipeline,*reflectPrepassPipeline;
 extern SDL_GPUGraphicsPipeline *skyBloomPipeline,*skyBloomSurfacePipeline;
+extern SDL_GPUGraphicsPipeline *opticalGlowPipeline,*opticalGlowAddPipeline,*presentGlowPipeline;
+extern SDL_GPUTexture *opticalGlowTexture;
 // Render targets at the render resolution (width x height); bloom at half.
 extern SDL_GPUTexture *multisampleTexture,*colorTexture,*depthTexture,*sceneDepth,*emissionTexture,*emissionDepth,*bloomScratch,*bloomTexture;
 extern int width,height;
@@ -61,6 +63,7 @@ bool createPipelines();
 void releasePipelines();
 void releaseTargets();
 void allocateTargets(int w,int h);
+SDL_GPUTexture *opticalGlowOutput(bool bloomActive);
 void applySampleCount();
 
 // draw.cpp
@@ -68,7 +71,7 @@ void uploadFrame(SDL_GPUCommandBuffer *command,const std::vector<const std::vect
                  const std::vector<std::array<float,4>> &sectors,const unsigned *palette,const std::vector<unsigned> &hud,
                  const std::vector<unsigned> &panel);
 void releaseFrameUploads();
-void drawVoxels(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const std::vector<VoxelInstance>&,bool reflected=false,bool depth=false,bool emission=false);
+void drawVoxels(SDL_GPUCommandBuffer*,SDL_GPURenderPass*,const std::vector<VoxelInstance>&,bool reflected=false,bool depth=false,bool emission=false,bool opticalGlow=false);
 void drawVertices(SDL_GPURenderPass *pass,const std::vector<Vertex> &vertices);
 void setView(SDL_GPURenderPass *pass,float x,float y,float w,float h,const SDL_Rect *scissor=nullptr);
 void bindWorld(SDL_GPURenderPass *pass,SDL_GPUTexture *reflection);
@@ -76,7 +79,8 @@ void bindEmissionEdges(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,con
 bool drawDystopianBloom(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const Uniforms &camera);
 // Just the lights' blocker buffer, for passes that only light highlights (glass.frag).
 void bindLightBlockers(SDL_GPURenderPass *pass);
-void bindSurface(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,int key,Uint32 blendSlot,bool world=true);
+void bindSurface(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,int key,Uint32 blendSlot,bool world=true,bool opticalGlow=false);
+void bindOpticalMasks(SDL_GPURenderPass *pass,const Image *image,const Image *next);
 void bindImage(SDL_GPURenderPass *pass,const GpuTextureRef &texture,SDL_GPUSampler *filter);
 void pushWorldUniforms(SDL_GPUCommandBuffer *command,const Uniforms &view);
 bool opaqueBatch(const std::pair<const int,std::vector<Vertex>> &batch);

@@ -8,9 +8,12 @@ layout(set=2,binding=3) uniform sampler3D paletteLUT;
 layout(std140,set=3,binding=0) uniform HudRect { vec4 hudRect; vec4 hudDock; };
 layout(std140,set=3,binding=1) uniform Camera CAMERA_BLOCK c;
 layout(set=2,binding=4) uniform sampler2D photoDepth;
+#ifdef OPTICAL_GLOW
+layout(set=2,binding=5) uniform sampler2D opticalGlow;
+#endif
 layout(std140,set=3,binding=2) uniform Photo {
     vec4 photo;
-    vec4 shutter; // Photo flash, optical bloom intensity, reserved, reserved.
+    vec4 shutter; // Photo flash, Bloom intensity, Glow intensity, reserved.
     vec4 chromatic; // Displacement at 1080p, coverage (0-1), outer radius, reserved.
     vec4 sceneRect; // Active viewport bounds in image pixels.
     vec4 overlayRects[3];
@@ -106,9 +109,30 @@ void main() {
         }
     }
     bool bloomActive=c.materials.y>0.0;
+#ifdef OPTICAL_GLOW
+    float coverage=hudCoverage(vUV);
+#else
     float coverage=bloomActive?hudCoverage(vUV):-1.0;
+#endif
     if(chromatic.x>0.0001&&photo.x<=0.5)
         color.rgb=applyChromaticAberration(vUV,sceneUV,color.rgb,coverage);
+#ifdef OPTICAL_GLOW
+    vec3 optical=vec3(0.0),mean=vec3(0.0);
+    if(bloomActive) {
+        optical=textureLod(bloom,vUV,0.0).rgb*(0.8*shutter.y)*(1.0-coverage);
+        mean=textureLod(bloom,vec2(0.5),float(textureQueryLevels(bloom)-1)).rgb;
+    }
+    if(!coversOverlay(vUV*vec2(textureSize(image,0)))) {
+        float last=float(max(textureQueryLevels(opticalGlow)-1,0));
+        vec3 nearGlow=textureLod(opticalGlow,vUV,min(2.0,last)).rgb;
+        vec3 farGlow=textureLod(opticalGlow,vUV,min(3.0,last)).rgb;
+        optical+=max(nearGlow*0.65+farGlow*0.35,vec3(0.0))*shutter.z*(1.0-coverage);
+    }
+    mean+=textureLod(opticalGlow,vec2(0.5),float(textureQueryLevels(opticalGlow)-1)).rgb*shutter.z;
+    float most=max(mean.r,max(mean.g,mean.b));
+    if(most>0.08)optical*=pow(0.08/most,0.75);
+    color.rgb=1.0-(1.0-color.rgb)*exp(-optical);
+#else
     if(bloomActive) {
         // Screen-like additive glow retains detail without clipping to white.
         vec3 glow=textureLod(bloom,vUV,0.0).rgb*(1.0-coverage)*(0.8*shutter.y);
@@ -120,6 +144,7 @@ void main() {
         if(most>0.08) glow*=pow(0.08/most,0.75);
         color.rgb=1.0-(1.0-color.rgb)*exp(-glow);
     }
+#endif
     if(c.materials.w>0.0) color.rgb=texelFetch(paletteLUT,ivec3(round(saturate(color.rgb)*31.0)),0).rgb;
     if(photo.x>0.5){
         float l=dot(color.rgb,vec3(.2126,.7152,.0722));

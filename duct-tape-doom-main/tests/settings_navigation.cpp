@@ -9,6 +9,7 @@ extern "C" {
 #include <map>
 #include <set>
 static int applied=0,checks=0;
+static bool opticalOnly=false;
 namespace doom3d {Settings settings;void settingsChanged(){++applied;}bool voxelDetected(){return false;}}
 int gpuMaxSamples(){return 8;}
 extern "C" {
@@ -71,6 +72,42 @@ static void run(){
   }
  }
  check(seen.size()==registry.size(),"all settings reachable exactly once");
+ Settings optics;
+ check(!optics.opticalGlow&&optics.opticalGlowIntensity==.35f&&optics.opticalBloom==1&&
+       optics.opticalBloomIntensity==.65f,"old profiles keep independent optical defaults");
+ const auto &glowToggle=registry.at("optical_glow"),&glowIntensity=registry.at("optical_glow_intensity");
+ optics.accelerated=optics.emissive=1;
+ check(glowToggle.isEnabled(optics)&&!glowIntensity.isEnabled(optics),"Glow dependent controls");
+ readOption(optics,"optical_bloom",0);
+ readOption(optics,"optical_glow",1);
+ readOption(optics,"optical_glow_intensity",4);
+ check(glowIntensity.isEnabled(optics)&&optics.opticalGlowIntensity==1.5f,"Glow intensity clamps with Bloom off");
+ FILE *opticalFile=tmpfile();
+ check(opticalFile!=nullptr,"isolated optical settings");
+ writeOptions(opticalFile,optics);
+ rewind(opticalFile);
+ Settings opticalReload;
+ char opticalLine[512],opticalKey[128];double opticalValue;
+ while(fgets(opticalLine,sizeof(opticalLine),opticalFile))
+   if(sscanf(opticalLine,"%127s %lf",opticalKey,&opticalValue)==2)readOption(opticalReload,opticalKey,opticalValue);
+ fclose(opticalFile);
+ finishReading(opticalReload);
+ check(opticalReload.opticalGlow==1&&opticalReload.opticalBloom==0&&
+       opticalReload.opticalGlowIntensity==1.5f,"independent optical settings round-trip");
+ if(opticalOnly) {
+  panel.draft.accelerated=panel.draft.emissive=panel.draft.opticalGlow=1;
+  panel.draft.opticalGlowIntensity=1.5f;
+  choose("optical_glow_intensity");
+  check(!strcmp(panel.tabs[panel.tab].title,"Lighting")&&
+        !strcmp(currentPage().title,"Optical effects"),"Glow is in the optical group");
+  I_Render3DSettingsKey(SDL_SCANCODE_R,0);
+  check(panel.draft.opticalGlowIntensity==.35f,"F4 resets intensity to its default");
+  choose("optical_glow");
+  I_Render3DSettingsKey(SDL_SCANCODE_R,0);
+  check(!panel.draft.opticalGlow,"F4 resets Glow to Off");
+  printf("PASS Optical Glow F4 settings\n");
+  std::exit(0);
+ }
  Settings ammunition;
  check(!ammunition.fluidAmmunition&&ammunition.fluidAmmoHud&&ammunition.fluidAmmoNotices&&
        ammunition.fluidAmmoArtwork&&ammunition.fluidAmmoSound&&ammunition.fluidSlugChance==5,
@@ -253,4 +290,4 @@ static void run(){
  check(!registry.count("gore_limbs")&&!written.count("gore_limbs"),"Unsupported limb control is hidden");
  printf("PASS F4 rework: %d checks, %zu settings, %zu categories\n",checks,registry.size(),panel.tabs.size());fflush(stdout);std::exit(0);
 }
-int main(int argc,char**argv){bool dystopian=argc==3&&!strcmp(argv[2],"--dystopian");if(argc!=2&&!dystopian)return 2;char app[]="settings-navigation",iwad[]="-iwad",warp[]="-warp",one[]="1",checkmap[]="-checkbigmap",nomusic[]="-nomusic",nosound[]="-nosound",cfg[]="-config",path[]="navigation-doom.cfg";char*args[]={app,iwad,argv[1],warp,one,checkmap,nomusic,nosound,cfg,path};myargc=10;myargv=args;R_BeforeTic=dystopian?runDystopian:run;D_DoomMain();return 0;}
+int main(int argc,char**argv){bool dystopian=argc==3&&!strcmp(argv[2],"--dystopian");opticalOnly=argc==3&&!strcmp(argv[2],"--optical-glow");if(argc!=2&&!dystopian&&!opticalOnly)return 2;char app[]="settings-navigation",iwad[]="-iwad",warp[]="-warp",one[]="1",checkmap[]="-checkbigmap",nomusic[]="-nomusic",nosound[]="-nosound",cfg[]="-config",path[]="navigation-doom.cfg";char*args[]={app,iwad,argv[1],warp,one,checkmap,nomusic,nosound,cfg,path};myargc=10;myargv=args;R_BeforeTic=dystopian?runDystopian:run;D_DoomMain();return 0;}

@@ -109,6 +109,10 @@ bool drawVoxel(std::map<int,std::vector<Vertex>> &out,const mobj_t &thing,int sp
   bool full=frame&FF_FULLBRIGHT;if(!full)mode|=MODE_RELIT;
   bool eyes=settings.glowingEyes&&settings.voxelEyes&&(thing.flags&MF_COUNTKILL)&&thing.health>0;
   if(eyes)mode|=MODE_GLOWING_EYES;
+  const bool rocket=sprite==SPR_MISL&&(frame&FF_FRAMEMASK)==0;
+  if(settings.opticalGlow&&settings.emissive&&settings.opticalGlowIntensity>0.f&&camera.effects[2]==0&&
+     opticalSpriteSource(thing,sprite,frame)&&prepareOpticalSpriteMask(images.at(imageKey),m.texels.data(),rocket))
+      mode|=MODE_OPTICAL_GLOW_SOURCE;
   float dx=camera.eye[0]-x,dy=camera.eye[1]-y;
   const float localEye[3]={cs*dx+sn*dy+m.pivot[0],sn*dx-cs*dy+m.pivot[1],m.pivot[2]-(camera.eye[2]-z)};
   if(!M_CheckParm((char*)"-cpuvoxels")){

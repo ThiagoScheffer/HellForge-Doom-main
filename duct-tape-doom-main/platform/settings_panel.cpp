@@ -479,10 +479,12 @@ namespace doom3d
                                                                 { return d.livingSurfaces != 0; }),
                                                           check("texture_chained_baron", "Chained Baron", &s.textureChainedBaron, "The restrained Baron in selected hell walls reacts to nearby players with subtle movement, irregular breathing and green blood dripping.", [](const Settings &d)
                                                                 { return d.livingSurfaces != 0; })}},
-                          {"Glow", {check("emissive", "Emissive textures", &s.emissive, "Lamp strips, computer displays, lava and nukage emit colored light. Optical bloom is controlled separately."),
+                          {"Glow", {check("emissive", "Emissive textures", &s.emissive, "Lamp strips, computer displays, lava and nukage emit colored light. Bloom and Optical Glow are separate optical effects."),
                                     check("adaptive_emissive", "Adaptive Emissive Materials", &s.adaptiveEmissive, "Recognize unsupported named light textures with a conservative sector-aware cast-light budget. Applies on the next map or restart; existing masks and recognized materials take priority.", [](const Settings &d){return d.accelerated&&d.emissive;}),
                                     choice("optical_bloom", "Bloom mode", &s.opticalBloom, {"Off", "Selective", "Legacy"}, {0,1,2}, "Selective limits soft halos to suitable luminous materials. Off leaves emissive textures and their actual lighting intact.", [](const Settings &d){return d.emissive!=0;}),
                                     slider("optical_bloom_intensity", "Bloom intensity", &s.opticalBloomIntensity, 0, 1.5, .05, "Optical halo intensity only. Default 0.65; 1 restores nominal strength.", [](const Settings &d){return d.emissive&&d.opticalBloom;}),
+                                    check("optical_glow", "Optical Glow", &s.opticalGlow, "Adds broad, soft halos around visible emissive textures, light fixtures and luminous artwork. Independent of Bloom and environmental illumination.", [](const Settings &d){return d.accelerated&&d.emissive;}),
+                                    slider("optical_glow_intensity", "Glow intensity", &s.opticalGlowIntensity, 0, kMaximumOpticalIntensity, .05, "Controls broad halo strength. Default 0.35. Zero disables the effect.", [](const Settings &d){return d.accelerated&&d.emissive&&d.opticalGlow;}),
                                     check("celestial_glare", "Celestial optical glare", &s.celestialGlare, "Subtle view-dependent warm halo on visible dusk sky; terrain and clouds still mask it."), check("glossy_screens", "Glossy monitor screens", &s.glossyScreens, "Screens found in computer textures get curved CRT glass: the picture bends and shifts behind it as you move, "
                                                                                                                                                                                                                                                                            "and it catches sharp highlights from lamps, shots and the flashlight."),
                                     check("live_readouts", "Live readouts", &s.liveReadouts, "The blocks of glowing cells painted into computer panels (the green grids beside DOOM's consoles) "
@@ -987,6 +989,7 @@ namespace doom3d
     }
     void finishReading(Settings &s)
     {
+        s.opticalGlowIntensity=opticalGlowStrength(s.opticalGlowIntensity);
         ED_ValidateConfig(&s.encounter);
         if (s.plasmaProfileKey == s.peekLeft || s.plasmaProfileKey == s.peekRight)
             s.plasmaProfileKey = 0;

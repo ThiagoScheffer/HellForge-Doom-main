@@ -764,6 +764,7 @@ static void startLevel() {
     monsterEyeInjuryReset();
     bakeMap={};
     images.clear();
+    resetOpticalMasks();
     latchAdaptiveEmissive();
     oldThings.clear();oldHeights.clear();tickTime=0;
     resetWeaponPositions();
@@ -852,7 +853,7 @@ static bool poolWallGlow(int texture) {
 // The engine switches frames before leveltime++, so the phase uses leveltime-1.
 SurfaceBinding surfaceBinding(int key) {
     Image &image=images.at(key);
-    const Image *next=&image;float blend=0;
+    Image *next=&image;float blend=0;
     bool translucent=key>=0x20000000&&key<0x20000000+numtextures;
     int sourceKey=translucent?key-0x20000000:key;
     int pic=sourceKey>=0?sourceKey:-1-sourceKey-firstflat,nextPic=0;
@@ -860,7 +861,7 @@ SurfaceBinding surfaceBinding(int key) {
     int speed=key>=0||flat?P_PicAnimationNext(key>=0,pic,&nextPic):0;
     if((key>=0||flat)&&leveltime>0) {
         if(speed>0) {
-            const Image &candidate=key>=0?wallImage(translucent?translucentWallImage(nextPic):nextPic):lumpImage(firstflat+nextPic,true);
+            Image &candidate=key>=0?wallImage(translucent?translucentWallImage(nextPic):nextPic):lumpImage(firstflat+nextPic,true);
             if(candidate.width==image.width&&candidate.height==image.height) {
                 next=&candidate;blend=((leveltime-1)%speed+renderFraction)/speed;
             }
@@ -902,7 +903,7 @@ SurfaceBinding surfaceBinding(int key) {
     if(floor>0&&floor<1) {
         // The frames' average at the crossfade, and the average over the
         // whole cycle, which stays put as the frames change.
-        const auto &a=averageColor(image),&b=averageColor(const_cast<Image&>(*next));
+        const auto &a=averageColor(image),&b=averageColor(*next);
         auto found=means.find(pic);
         if(found==means.end()) {
             std::array<float,3> cycle={};std::vector<int> frames;
@@ -1003,10 +1004,12 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
     camera.map[3]=(float)mapFlags;
     camera.materials[2]=settings.fog&&worldPending;
     camera.materials[3]=settings.palette&&worldPending;
-    // No bloom while the in-game settings panel covers the view: it would glow
-    // through the dimmed backdrop and soften the panel's text.
-    camera.materials[1]=settings.emissive&&settings.opticalBloomIntensity>0.f&&worldPending&&
-        camera.effects[2]==0&&!I_Render3DSettingsOpen()?float(std::clamp(settings.opticalBloom,0,2)):0.f;
+    const bool opticalAllowed=settings.accelerated&&settings.emissive&&worldPending&&
+        camera.effects[2]==0&&!I_Render3DSettingsOpen()&&
+        !(profile.enabled&&(profile.skip&I_RENDER3D_SKIP_BLOOM));
+    view.optical=makeOpticalPassPolicy(opticalAllowed,settings.opticalBloom,settings.opticalBloomIntensity,
+        settings.opticalGlow&&!menuactive&&!automapactive,settings.opticalGlowIntensity);
+    camera.materials[1]=float(view.optical.bloomMode);
     camera.fx[0]=1;
     camera.eye[3]=Game_WaterClarity();
     // The episode's mood: a dark outdoors dims its sky, a little less than the ground.
@@ -1370,7 +1373,6 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         if(skip&I_RENDER3D_SKIP_FOG)camera.materials[2]=0;
         if(skip&(I_RENDER3D_SKIP_FOG|I_RENDER3D_SKIP_FOG_LIGHTS))fogLights={};
         if(skip&(I_RENDER3D_SKIP_FOG|I_RENDER3D_SKIP_EPISODE_HAZE))camera.haze[3]=0;
-        if(profile.skip&I_RENDER3D_SKIP_BLOOM) camera.materials[1]=0;
     }
     if(!worldPending) {translucentWorld.clear();transferredSkies.clear();mistVertices.clear();shaftVertices.clear();heatVertices.clear();skyVertices.clear();}
     uint64_t masksStart=profileStart();

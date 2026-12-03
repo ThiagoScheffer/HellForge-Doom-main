@@ -533,6 +533,13 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
         screenQuad(weapon,x/160-1,1-y/100,image.width/160.0f,image.height/100.0f,u0,0,u1,image.height,light,
             MODE_SCREEN|MODE_SPRITE|(invisible?MODE_FUZZ:0u)|(relit?MODE_RELIT|(flipped?MODE_FLIPPED:0u):0u)|
             (image.emission.empty()?0u:MODE_WEAPON_EMISSION));
+        // In the stock renderer only the actual flash layer is eligible.
+        // The mod's bright additive layers are authored flash/charge art;
+        // reflected muzzle highlights and the generated soft quad stay out.
+        const bool opticalFlash=modded?(fluid[i].bright&&fluid[i].additive):(i==ps_flash&&bright);
+        if(!invisible&&opticalFlash&&settings.opticalGlow&&settings.emissive&&
+           settings.opticalGlowIntensity>0.f&&camera.effects[2]==0&&prepareOpticalSpriteMask(image))
+            for(auto &v:weapon)v.mode|=MODE_OPTICAL_GLOW_SOURCE;
         if(modded) {
             const auto&source=fluidTextures->image(fluid[i].sprite);
             auto transform=fluid[i].transform;
