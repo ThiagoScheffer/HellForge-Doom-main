@@ -34,8 +34,8 @@ for metal in [(),('METAL',)]:
 # Test that the weather uniform changes the real presentation shader and
 # that the two optical controls still independently respect the off state.
 def optical_render(air,mode,bi,gi,variant):
-    cam=[0.]*108;cam[25]=mode;cam[101]=air;ubo(1,cam)
-    photo=[0.]*28;photo[5]=bi;photo[6]=gi;photo[12:16]=[0.,0.,W,H];ubo(2,photo)
+    cam=[0.]*112;cam[25]=mode;cam[101]=air;ubo(1,cam)
+    photo=[0.]*36;photo[5]=bi;photo[6]=gi;photo[12:16]=[0.,0.,W,H];ubo(2,photo)
     use(progs[variant]);draw(4,0,3);arr=(F*(W*H*4))();read(0,0,W,H,0x1908,0x1406,arr);return arr
 cold=optical_render(0,1,.65,0,0);humid=optical_render(1.6,1,.65,0,0)
 assert max(humid[i]-cold[i] for i in range(0,len(cold),4))>.02
@@ -67,7 +67,7 @@ frag=shader_of(0x8B30,fragment);prog=createProgram();attach(prog,vs);attach(prog
 import struct
 ssbo=U();genBuffers(1,c.byref(ssbo));bindBuffer(0x90D2,ssbo);bindBase(0x90D2,0,ssbo)
 def fog_render(air,wall,quality=1,power=1,fog_on=True):
-    cam=[0.]*108;cam[2]=32.;cam[26]=float(fog_on);cam[32:36]=[.0001575,.012,32.,0.];cam[100]=air;cam[103]=quality;ubo(0,cam)
+    cam=[0.]*112;cam[2]=32.;cam[26]=float(fog_on);cam[32:36]=[.0001575,.012,32.,0.];cam[100]=air;cam[103]=quality;ubo(0,cam)
     words=bytearray(4048);struct.pack_into('4I',words,0,1,0,0,0)
     struct.pack_into('5f2If8f',words,16,80.,48.,32.,128.,power,0,1,0.,.3,.6,1.,.35,0.,0.,-1.,0.)
     data=c.create_string_buffer(bytes(words));bindBuffer(0x8A11,buffers[1]);bufferData(0x8A11,len(words),data,0x88E8);bindBase(0x8A11,1,buffers[1])

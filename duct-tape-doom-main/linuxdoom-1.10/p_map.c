@@ -41,6 +41,8 @@ static const char
 #include "p_local.h"
 #include "p_gameplay_effects.h"
 #include "p_solid.h"
+#include "p_inventory.h"
+#include <math.h>
 #include "p_digwall.h"
 #include "p_incendiary.h"
 
@@ -1924,3 +1926,5 @@ P_ChangeSector(sector_t *sector,
 
     return nofit;
 }
+
+#include "p_inventory_scan.inc"

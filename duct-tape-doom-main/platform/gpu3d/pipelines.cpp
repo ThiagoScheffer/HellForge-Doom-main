@@ -9,7 +9,7 @@ static SDL_GPUShader *worldVertexShader,*reflectVertexShader,*screenVertexShader
 SDL_GPUGraphicsPipeline *opaquePipeline,*skyPipeline,*skySurfacePipeline,*reflectSkySurfacePipeline,*worldPipeline,*translucentPipeline,*reflectTranslucentPipeline,*shadowPipeline,*decalPipeline,*effectAddPipeline,*particlePipeline,*crestPipeline,*heatPipeline,
     *weaponPipeline,*weaponAddPipeline,*hudPipeline,*solidPipeline,*mistPipeline,*shaftPipeline,*overlayWeaponPipeline,*overlayWeaponAddPipeline,*overlayHudPipeline,*overlaySolidPipeline,
     *reflectOpaquePipeline,*reflectSkyPipeline,*reflectWorldPipeline,*emissionPipeline,*rubbleEmissionPipeline,*blurPipeline,*presentPipeline,*depthPipeline,*prepassPipeline,*coveragePipeline,*cutoutPipeline,
-    *settingsPipeline,*glassPipeline,*reflectPrepassPipeline;
+    *settingsPipeline,*glassPipeline,*reflectPrepassPipeline,*presentCrossPipeline;
 SDL_GPUGraphicsPipeline *skyBloomPipeline,*skyBloomSurfacePipeline;
 SDL_GPUGraphicsPipeline *opticalGlowPipeline,*opticalGlowAddPipeline,*presentGlowPipeline;
 SDL_GPUTexture *opticalGlowTexture;
@@ -159,6 +159,7 @@ bool createPipelines() {
     blurPipeline=pipeline(sv,blur,opaqueBlend,noDepth,one,glow);
     presentPipeline=pipeline(sv,present,opaqueBlend,noDepth,one,swapchainFormat);
     settingsPipeline=pipeline(wv,hud,alphaBlend,noDepth,one,swapchainFormat);
+    presentCrossPipeline=pipeline(wv,particle,alphaBlend,noDepth,one,swapchainFormat);
     depthPipeline=pipeline(wv,depth,opaqueBlend,depthOnly,one,color);
     for(SDL_GPUShader *s:{world,opaque,cutout,coverage,sky,skySurface,shadow,decal,particle,heat,glass,solid,hud,emission,glowEmission,glowPresent,blur,mist,present,depth})
         if(s)SDL_ReleaseGPUShader(device,s);
@@ -166,7 +167,7 @@ bool createPipelines() {
         if(*s) {SDL_ReleaseGPUShader(device,*s);*s=nullptr;}
     for(auto *p:{translucentPipeline,reflectTranslucentPipeline,opaquePipeline,skyPipeline,skySurfacePipeline,reflectSkySurfacePipeline,worldPipeline,shadowPipeline,decalPipeline,effectAddPipeline,particlePipeline,crestPipeline,heatPipeline,weaponPipeline,weaponAddPipeline,overlayWeaponAddPipeline,hudPipeline,
                  solidPipeline,mistPipeline,shaftPipeline,overlayWeaponPipeline,overlayHudPipeline,overlaySolidPipeline,reflectOpaquePipeline,
-                 reflectSkyPipeline,reflectWorldPipeline,emissionPipeline,skyBloomPipeline,skyBloomSurfacePipeline,rubbleEmissionPipeline,blurPipeline,presentPipeline,depthPipeline,prepassPipeline,coveragePipeline,cutoutPipeline,settingsPipeline,glassPipeline,reflectPrepassPipeline})
+                 reflectSkyPipeline,reflectWorldPipeline,emissionPipeline,skyBloomPipeline,skyBloomSurfacePipeline,rubbleEmissionPipeline,blurPipeline,presentPipeline,depthPipeline,prepassPipeline,coveragePipeline,cutoutPipeline,settingsPipeline,glassPipeline,reflectPrepassPipeline,presentCrossPipeline})
         if(!p)return false;
     return true;
 }
@@ -174,7 +175,7 @@ void releasePipelines() {
     for(SDL_GPUGraphicsPipeline **p:{&translucentPipeline,&reflectTranslucentPipeline,&opaquePipeline,&skyPipeline,&skySurfacePipeline,&reflectSkySurfacePipeline,&worldPipeline,&shadowPipeline,&decalPipeline,&effectAddPipeline,&particlePipeline,&crestPipeline,&heatPipeline,
             &weaponPipeline,&hudPipeline,&solidPipeline,&mistPipeline,&shaftPipeline,&overlayWeaponPipeline,&overlayHudPipeline,&overlaySolidPipeline,
             &reflectOpaquePipeline,&reflectSkyPipeline,&reflectWorldPipeline,&emissionPipeline,&skyBloomPipeline,&skyBloomSurfacePipeline,&rubbleEmissionPipeline,&blurPipeline,&presentPipeline,&depthPipeline,&prepassPipeline,&coveragePipeline,&cutoutPipeline,
-            &settingsPipeline,&glassPipeline,&reflectPrepassPipeline,&opticalGlowPipeline,&opticalGlowAddPipeline,&presentGlowPipeline})
+            &settingsPipeline,&glassPipeline,&reflectPrepassPipeline,&presentCrossPipeline,&opticalGlowPipeline,&opticalGlowAddPipeline,&presentGlowPipeline})
         release(*p);
 }
 void releaseTargets() {

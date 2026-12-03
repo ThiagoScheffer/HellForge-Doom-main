@@ -30,6 +30,8 @@ inline int thunderOptionOrder(const char *key) {
 // dependency predicate, valid values, help and persistence key.
 inline std::pair<const char*,const char*> settingLocation(const Option &o,const char *tab,const char *section) {
     const char *k=o.key?o.key:"";
+    if(!strncmp(k,"visor_",6))return {"HUD","Immersive Visor"};
+    if(!strncmp(k,"equipment_",10))return {"Mods","Equipment"};
     if(!strncmp(k,"kinetic_",8))return {"Combat","Feedback"};
     if(!strcmp(tab,"Game"))return {"Game","Maps"};
     if(!strcmp(tab,"Multiplayer"))return {"Multiplayer","LAN"};
@@ -120,7 +122,7 @@ inline std::vector<OptionTab> settingsLayout(std::vector<OptionTab> source) {
         {"Multiplayer",{},{{"LAN",{}}}},
         {"Display",{},{{"Video",{}},{"View",{}},{"Filters",{}}}},
         {"Controls",{},{{"Aiming",{}},{"Peeking",{}}}},
-        {"HUD",{},{{"Layout",{}},{"Portrait",{}},{"Feedback",{}},{"Speedrun",{}},{"Run stats",{}}}},
+        {"HUD",{},{{"Layout",{}},{"Portrait",{}},{"Feedback",{}},{"Immersive Visor",{}},{"Speedrun",{}},{"Run stats",{}}}},
         {"Gameplay",{},{{"Weapons",{}},{"Balance",{}},{"Arenas",{}}}},
         {"Combat",{},{{"Hits",{}},{"Injuries",{}},{"Blood",{}},{"Gore",{}},{"Deaths",{}},{"Feedback",{}},{"Barrels",{}}}},
         {"Monsters",{},{{"Appearance",{}},{"Demons Immersion",{}},{"AI",{}},{"Survival",{}}}},
@@ -130,7 +132,7 @@ inline std::vector<OptionTab> settingsLayout(std::vector<OptionTab> source) {
         {"Lighting",{},{{"Global illumination",{}},{"Natural light",{}},{"Live",{}},{"Flashlight",{}},{"Optical effects",{}}}},
         {"Atmosphere",{},{{"Day & night / sky",{}},{"Dystopian Ambient",{}},{"Weather",{}},{"Air & particles",{}},{"Thunder & Lightning",{}},{"Decorations",{}},{"Footprints",{}}}},
         {"Audio",{},{{"Output",{}},{"Ambience",{}},{"Weapons",{}},{"World",{}},{"Rooms",{}}}},
-        {"Mods",{},{{"Enable",{}},{"Voxels",{}},{"Smoke",{}},{"Weapons",{}},{"Gloves",{}}}},
+        {"Mods",{},{{"Enable",{}},{"Voxels",{}},{"Smoke",{}},{"Weapons",{}},{"Gloves",{}},{"Equipment",{}}}},
         {"Performance",{},{{"Lights",{}},{"Monsters",{}},{"Visibility",{}},{"Diagnostics",{}}}}
     };
     for(auto &tab:source)for(auto &section:tab.sections)for(auto &option:section.options) {

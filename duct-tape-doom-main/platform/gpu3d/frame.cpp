@@ -31,10 +31,12 @@ struct alignas(16) PresentUniforms {
     float chromatic[4];
     float sceneRect[4];
     float overlayRects[3][4];
+    float visor[4],visorFilm[4];
 };
-static_assert(sizeof(PresentUniforms)==112,"Present uniform layout mismatch");
+static_assert(sizeof(PresentUniforms)==144,"Present uniform layout mismatch");
 
-static void present(SDL_GPUCommandBuffer *command,SDL_GPUTexture *target,const FrameView &view) {
+static void present(SDL_GPUCommandBuffer *command,SDL_GPUTexture *target,const FrameView &view,
+                    int targetW,int targetH,const std::vector<Vertex>&hud,const std::vector<Vertex>&cross) {
     SDL_GPUColorTargetInfo info={};
     info.texture=target;info.load_op=SDL_GPU_LOADOP_DONT_CARE;info.store_op=SDL_GPU_STOREOP_STORE;
     SDL_GPURenderPass *pass=SDL_BeginGPURenderPass(command,&info,1,nullptr);
@@ -48,7 +50,9 @@ static void present(SDL_GPUCommandBuffer *command,SDL_GPUTexture *target,const F
         {I_PhotoFlash(),view.optical.bloomIntensity,view.optical.glowIntensity,0},
         {view.chromaticDisplacement,std::clamp(settings.chromaticAberrationCoverage/100.f,0.f,1.f),1.f,0.f},{},{}
     };
-    if(view.chromaticDisplacement>0.f||glowActive) {
+    std::copy_n(view.visor,4,uniforms.visor);std::copy_n(view.visorFilm,4,uniforms.visorFilm);
+    if(view.visorActive&&settings.visorChromatic)uniforms.chromatic[1]=std::min(uniforms.chromatic[1],.35f);
+    if(view.chromaticDisplacement>0.f||glowActive||view.visorActive) {
         // Intersect the viewport's covered pixel centers with setView's integer scissor.
         uniforms.sceneRect[0]=std::max((float)(int)view.worldX,std::ceil(view.worldX-0.5f));
         uniforms.sceneRect[1]=std::max((float)(int)view.worldY,std::ceil(view.worldY-0.5f));
@@ -69,6 +73,21 @@ static void present(SDL_GPUCommandBuffer *command,SDL_GPUTexture *target,const F
     };
     SDL_BindGPUFragmentSamplers(pass,0,samplers,glowActive?6:5);
     SDL_DrawGPUPrimitives(pass,3,1,0,0);
+    if(view.visorActive){
+        const float sx=float(targetW)/width,sy=float(targetH)/height;
+        SDL_Rect full{0,0,targetW,targetH};float noVoxel[24]={};
+        SDL_PushGPUVertexUniformData(command,0,&view.camera,sizeof(view.camera));
+        SDL_PushGPUVertexUniformData(command,1,noVoxel,sizeof(noVoxel));
+        setView(pass,0,view.uiY*sy,float(targetW),view.uiHeight*sy,&full);
+        SDL_BindGPUGraphicsPipeline(pass,settingsPipeline);
+        SDL_GPUTextureSamplerBinding atlas={hudTexture,nearestClamp};
+        SDL_BindGPUFragmentSamplers(pass,0,&atlas,1);drawVertices(pass,hud);
+        if(!cross.empty()){
+            setView(pass,view.worldX*sx,view.worldY*sy,view.worldW*sx,view.worldH*sy,&full);
+            SDL_BindGPUGraphicsPipeline(pass,presentCrossPipeline);drawVertices(pass,cross);
+        }
+        setView(pass,0,0,float(targetW),float(targetH),&full);
+    }
     if(!toastyQuad.empty() && toastyTexture) {
         SDL_BindGPUGraphicsPipeline(pass,settingsPipeline);
         SDL_GPUTextureSamplerBinding portrait={gpu(toastyTexture),linearClamp};
@@ -98,7 +117,8 @@ static void present(SDL_GPUCommandBuffer *command,SDL_GPUTexture *target,const F
     }
     SDL_EndGPURenderPass(pass);
 }
-static void capture(SDL_GPUCommandBuffer *command,const FrameView &view,int w,int h) {
+static void capture(SDL_GPUCommandBuffer *command,const FrameView &view,int w,int h,
+                    const std::vector<Vertex>&hud,const std::vector<Vertex>&cross) {
     SDL_GPUTexture *image=createTexture(swapchainFormat,w,h,SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
     SDL_GPUTransferBufferCreateInfo info={SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,(Uint32)(w*h*4),0};
     SDL_GPUTransferBuffer *download=image?SDL_CreateGPUTransferBuffer(device,&info):nullptr;
@@ -106,7 +126,7 @@ static void capture(SDL_GPUCommandBuffer *command,const FrameView &view,int w,in
         release(image);SDL_SubmitGPUCommandBuffer(command);
         saveScreenshot(nullptr,0,0,0);return;
     }
-    present(command,image,view);
+    present(command,image,view,w,h,hud,cross);
     SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(command);
     SDL_GPUTextureRegion source={};source.texture=image;source.w=(Uint32)w;source.h=(Uint32)h;source.d=1;
     SDL_GPUTextureTransferInfo target={download,0,(Uint32)w,(Uint32)h};
@@ -369,7 +389,8 @@ static void drawMainView(SDL_GPUCommandBuffer *render,const FrameView &view,cons
         drawMistPass(render,pass,camera,msaa);
         pushWorldUniforms(render,camera);
     }
-    drawOverlays(render,pass,view,weapons,hud,cross,!drawMist);
+    static const std::vector<Vertex> emptyOverlay;
+    drawOverlays(render,pass,view,weapons,view.visorActive?emptyOverlay:hud,view.visorActive?emptyOverlay:cross,!drawMist);
     SDL_EndGPURenderPass(pass);
 }
 // Each signal is depth tested at half resolution, then filtered through the same scratch targets.
@@ -692,11 +713,11 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
     stage(3);
     { MP_AUTO(MP_GPU_SUBMIT);
     if(render!=command)submitProfiled(render,frameStart);
-    if(swapchain)present(command,swapchain,view);
+    if(swapchain)present(command,swapchain,view,(int)drawableWidth,(int)drawableHeight,hud,cross);
     const uint64_t submitStart=hotspot?SDL_GetTicksNS():0;
     flushUploads();
     const bool captureFrame=screenshotPending||renderCheckDue();
-    if(captureFrame) {screenshotPending=false;capture(command,view,(int)drawableWidth,(int)drawableHeight);}
+    if(captureFrame) {screenshotPending=false;capture(command,view,(int)drawableWidth,(int)drawableHeight,hud,cross);}
     else if(!SDL_SubmitGPUCommandBuffer(command)) I_Error((char*)"GPU rendering failed: %s",SDL_GetError());
     if(sample) {
         sample->encode=float((submitStart-encodeStart)/1e6);

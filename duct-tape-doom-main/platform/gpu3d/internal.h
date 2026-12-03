@@ -52,7 +52,7 @@ extern SDL_GPUSampleCount sampleCount;
 extern SDL_GPUGraphicsPipeline *opaquePipeline,*skyPipeline,*skySurfacePipeline,*reflectSkySurfacePipeline,*worldPipeline,*translucentPipeline,*reflectTranslucentPipeline,*shadowPipeline,*decalPipeline,*effectAddPipeline,*particlePipeline,*crestPipeline,*heatPipeline,
     *weaponPipeline,*weaponAddPipeline,*hudPipeline,*solidPipeline,*mistPipeline,*shaftPipeline,*overlayWeaponPipeline,*overlayWeaponAddPipeline,*overlayHudPipeline,*overlaySolidPipeline,
     *reflectOpaquePipeline,*reflectSkyPipeline,*reflectWorldPipeline,*emissionPipeline,*rubbleEmissionPipeline,*blurPipeline,*presentPipeline,*depthPipeline,*prepassPipeline,*coveragePipeline,*cutoutPipeline,
-    *settingsPipeline,*glassPipeline,*reflectPrepassPipeline;
+    *settingsPipeline,*glassPipeline,*reflectPrepassPipeline,*presentCrossPipeline;
 extern SDL_GPUGraphicsPipeline *skyBloomPipeline,*skyBloomSurfacePipeline;
 extern SDL_GPUGraphicsPipeline *opticalGlowPipeline,*opticalGlowAddPipeline,*presentGlowPipeline;
 extern SDL_GPUTexture *opticalGlowTexture;

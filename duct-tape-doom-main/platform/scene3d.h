@@ -61,8 +61,8 @@ struct Vertex { float x,y,z,u,v,light; unsigned mode; float red=0,green=0,blue=0
 // fx: exposure, sky light tint; fx2: render-target pixels per Doom pixel,
 // sky light level (0: off); texFilter: sharp bilinear edge softness in texels, palette mipmaps (0: off);
 // flicker: the current light of the baked flicker groups, group 0 steady.
-struct Uniforms { float eye[4],right[4],forward[4],up[4],projection[4],effects[4],materials[4],flashlightTint[4],fog[4],map[4],water[4],sun[4],bake[4],fx[4],fx2[4],texFilter[4],outdoor[4],haze[4],mood[4],weather[4],style[4],flicker[4][4],atmosphericLight[4],eclipseLight[4]; };
-static_assert(sizeof(Vertex)==64&&sizeof(Uniforms)==432,"Shader buffer layout");
+struct Uniforms { float eye[4],right[4],forward[4],up[4],projection[4],effects[4],materials[4],flashlightTint[4],fog[4],map[4],water[4],sun[4],bake[4],fx[4],fx2[4],texFilter[4],outdoor[4],haze[4],mood[4],weather[4],style[4],flicker[4][4],atmosphericLight[4],eclipseLight[4],equipmentVision[4]; };
+static_assert(sizeof(Vertex)==64&&sizeof(Uniforms)==448,"Shader buffer layout");
 using Flash=doom_flash_t;
 // 63 lights keep the FlashSet uniform block under 4 KB and fit the 64-bit light masks.
 constexpr unsigned maxLights=63;
@@ -78,6 +78,11 @@ struct Settings {
     int enhancedAutomap=0;
     int fullscreen=0;
     int hudStyle=0,hudFace=1,hudLayout=0;
+    int immersiveVisor=0,visorCurve=1,visorChromatic=1,visorGlass=1,visorBlood=1,visorRain=1;
+    float visorCurvature=.25f,visorGlassStrength=.35f,visorBloodStrength=.6f,visorRainStrength=.6f,visorDrySeconds=4.f;
+    int equipmentInventory=0,equipmentMode=0,equipmentSpectral=1,equipmentScanner=1,equipmentScannerPosition=0;
+    int equipmentKey=25,equipmentModeKey=5; // SDL scancodes V and B; validated by settings.
+
     float hudScale=100,hudBackgroundOpacity=75,speedrunBackgroundOpacity=80;
     int accelerated=1, widescreen=1, crosshair=1, look=1, retro=0, fps=1, scale=100;
     int invertLook=0; // Mouse look: moving the mouse forward tilts the view down.
@@ -497,6 +502,8 @@ struct FrameView {
     float uiX,uiY,uiWidth,uiHeight,worldX,worldY,worldW,worldH;
     OpticalPassPolicy optical;
     float chromaticDisplacement;
+    float visor[4],visorFilm[4]; // curve, edge, water, blood; time, blood age, seed, enabled + crimson film
+    bool visorActive;
     float overlayRects[3][4]; // Two speedrun panels and the crosshair, in render-target pixels.
 };
 // frameMean and cycleMean (liquid flats only): the shown frames' average color

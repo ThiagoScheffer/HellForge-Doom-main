@@ -45,6 +45,12 @@ namespace doom3d
             return *SDL_GetScancodeName((SDL_Scancode)code) != 0;
         }
     }
+    bool validEquipmentBinding(int code) {
+        // Only unreserved letter keys: avoid movement, weapons, use, menus and modifiers.
+        return code>=SDL_SCANCODE_A&&code<=SDL_SCANCODE_Z&&validPeekBinding(code)&&
+            code!=SDL_SCANCODE_W&&code!=SDL_SCANCODE_A&&code!=SDL_SCANCODE_S&&code!=SDL_SCANCODE_D&&
+            code!=SDL_SCANCODE_E&&code!=SDL_SCANCODE_R;
+    }
     namespace
     {
         bool fluidAmmoOptionAvailable(const Settings &s)
@@ -74,6 +80,13 @@ namespace doom3d
             option.enabled = [](const Settings &d)
             { return fluidPlasmaOptions(d) && d.fluidPlasmaProfile == 2; };
             return option;
+        }
+        Option equipmentBinding(Settings &s,bool mode) {
+            Option o{};o.kind=OptionKind::Key;o.key=mode?"equipment_mode_key":"equipment_key";
+            o.title=mode?"Switch amplifier mode":"Activate stored equipment";
+            o.flag=mode?&s.equipmentModeKey:&s.equipmentKey;
+            o.tip="Press Enter and an unused key. Delete clears.";
+            o.enabled=[](const Settings &d){return d.accelerated&&d.immersiveVisor&&d.equipmentInventory;};return o;
         }
         const char *solidMapText(const char *mapped, const char *legacy)
         {
@@ -907,6 +920,29 @@ namespace doom3d
             { return d.accelerated && d.cornerPeek; };
             return option;
         };
+        const auto visorAvailable=[](const Settings &d){return d.accelerated&&d.immersiveVisor;};
+        const auto equipAvailable=[](const Settings &d){return d.accelerated&&d.immersiveVisor&&d.equipmentInventory;};
+        tabs.push_back({"Visor",{{"Immersive Visor",{
+            check("visor_enabled","Immersive HUD visor",&s.immersiveVisor,"Optional protective glass optics. Does not change gameplay.",[](const Settings &d){return d.accelerated!=0;}),
+            check("visor_curve","Curved visor",&s.visorCurve,"Subtle peripheral refraction.",visorAvailable),
+            slider("visor_curvature","Curvature intensity",&s.visorCurvature,0,1,.05,"Preserves the central aiming area.",visorAvailable),
+            check("visor_chromatic","Reuse chromatic aberration",&s.visorChromatic,"Use the existing enabled chromatic effect on the glass perimeter.",visorAvailable),
+            check("visor_glass","Glass edges",&s.visorGlass,"Peripheral shading and glass sheen.",visorAvailable),
+            slider("visor_glass_strength","Glass intensity",&s.visorGlassStrength,0,1,.05,"Controls glass shading.",visorAvailable),
+            check("visor_blood","Close-range impact contamination",&s.visorBlood,"Temporary cosmetic contamination from eligible fatal shotgun contacts.",visorAvailable),
+            slider("visor_blood_strength","Contamination intensity",&s.visorBloodStrength,0,1,.05,"Controls peripheral overlay opacity.",visorAvailable),
+            check("visor_rain","Rain streaks",&s.visorRain,"Exposed rain wets the glass; shelter dries it.",visorAvailable),
+            slider("visor_rain_strength","Rain streak intensity",&s.visorRainStrength,0,1,.05,"Controls glass runoff visibility.",visorAvailable),
+            slider("visor_drying","Drying time (seconds)",&s.visorDrySeconds,1,10,1,"Time to dry a fully wet visor in shelter.",visorAvailable)
+        }}}});
+        tabs.push_back({"Equipment",{{"Stored equipment",{
+            check("equipment_inventory","Stored Night Amplifier",&s.equipmentInventory,"Optional gameplay change: collect and activate PVISA0 devices. Single-player Doom only.",visorAvailable),
+            choice("equipment_mode","Amplifier rendering",&s.equipmentMode,{"Auto","Adaptive","Classic"},{0,1,2},"Auto uses adaptive vision with Enhanced illumination; otherwise the original power colormap.",equipAvailable),
+            check("equipment_spectral","MK-II spectral vision",&s.equipmentSpectral,"Highlights visible biological material and monsters.",equipAvailable),
+            check("equipment_scanner","MK-II health scanner",&s.equipmentScanner,"Shows the currently acquired visible monster's health.",equipAvailable),
+            choice("equipment_scanner_position","Scanner position",&s.equipmentScannerPosition,{"Top center","Above ammo"},{0,1},"Position of the target readout.",equipAvailable),
+            equipmentBinding(s,false),equipmentBinding(s,true)
+        }}}});
         tabs.push_back({"Controls", {{"Corner peeking", {check("corner_peek", "Corner peeking", &s.cornerPeek, "Hold the left/right peek keys to lean around a corner with a gentle 12-degree view tilt; release to return. Walls stop the camera. Shots originate from the collision-checked leaning view, keeping the crosshair centered. Disabled in demos and multiplayer.", [](const Settings &d)
                                                                { return d.accelerated != 0; }),
                                                          key("peek_left", "Peek left", &s.peekLeft), key("peek_right", "Peek right", &s.peekRight)}}}});
@@ -1021,6 +1057,9 @@ namespace doom3d
         ED_ValidateConfig(&s.encounter);
         if (s.plasmaProfileKey == s.peekLeft || s.plasmaProfileKey == s.peekRight)
             s.plasmaProfileKey = 0;
+        auto conflict=[&](int key){return !validEquipmentBinding(key)||key==s.peekLeft||key==s.peekRight||key==s.plasmaProfileKey;};
+        if(conflict(s.equipmentKey))s.equipmentKey=0;
+        if(conflict(s.equipmentModeKey)||s.equipmentModeKey==s.equipmentKey)s.equipmentModeKey=0;
         if (readOld[0] && !readNew[0])
             s.deaths = !oldDeath[0] ? 0 : oldDeath[2] ? (oldDeath[3] ? 4 : 3)
                                       : oldDeath[1]   ? 2

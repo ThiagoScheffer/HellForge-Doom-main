@@ -34,7 +34,7 @@ ubo(1,[0.]*1012);ubo(2,[0.]*8)
 # Look directly at the canonical Inferno eclipse. 1.0 projection gives 90° FOV.
 center=(.874620,0.,.484810);up=(-.484810,0.,.874620)
 def camera(mode=1,mood=.4,transmission=1.,power=1.,animate=1.,time=0.,scatter=1.,ridge=False):
-    cam=[0.]*108;cam[4:7]=[0.,1.,0.];cam[8:11]=center;cam[12:15]=up
+    cam=[0.]*112;cam[4:7]=[0.,1.,0.];cam[8:11]=center;cam[12:15]=up
     if ridge:cam[4:7]=[.788011,.615661,0.];cam[8:11]=[.566719,-.725368,.390731];cam[12:15]=[-.240558,.307900,.920505]
     cam[16:18]=[1.,1.];cam[35]=time;cam[52]=1.;cam[72:76]=[mood,1.,1.,1.]
     cam[104:108]=[mode,scatter,power,animate];return cam
@@ -97,7 +97,7 @@ texture(5,64,64,reduce_rgba(broad,W,H,4),True);texture(2,1,3,[0.,0.,0.,0.]*3);te
 out=texture(7,128,128,None);attachFB(0x8D40,0x8CE0,0x0DE1,out,0);assert checkFB(0x8D40)==0x8CD5
 f(gl,'glViewport',None,I,I,I,I)(0,0,128,128)
 ubo(0,[0.,0.,1.,1.,0.,0.,0.,0.]);cam=camera();cam[25]=1.;cam[101]=1.8;ubo(1,cam)
-photo=[0.]*28;photo[5]=.85;photo[6]=.55;photo[12:16]=[0.,0.,128.,128.];ubo(2,photo)
+photo=[0.]*36;photo[5]=.85;photo[6]=.55;photo[12:16]=[0.,0.,128.,128.];ubo(2,photo)
 use(progs[1]);draw(4,0,3);result=(F*(128*128*4))();read(0,0,128,128,0x1908,0x1406,result)
 core=max(result[(64*128+64)*4+k] for k in range(3));print('Synthetic low-resolution post-composite center:',core,flush=True)
 assert core<.22,core

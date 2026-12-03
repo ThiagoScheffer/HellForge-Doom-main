@@ -717,7 +717,7 @@ void bloodHit(mobj_t *target,mobj_t *shooter,fixed_t fx,fixed_t fy,fixed_t fz,fi
 // polygons: size across, stretched along angle.
 static void emitFloorDecal(const Image &image,std::vector<Vertex> &out,int sectorIndex,
                            float cx,float cy,float size,float angle,float stretch,bool flip,bool ceiling,
-                           float wet,float dark,float wash,const Uniforms &camera) {
+                           float wet,float dark,float wash,const Uniforms &camera,bool biological=true) {
     if(sectorIndex<0||sectorIndex>=numsectors||size_t(sectorIndex)>=sectorFloors.size())return;
     const sector_t &sector=sectors[sectorIndex];
     float h=size*0.5f,w=h*stretch*image.width/std::max(1,image.height),c=std::cos(angle),s=std::sin(angle),reach=std::hypot(w,h);
@@ -736,20 +736,22 @@ static void emitFloorDecal(const Image &image,std::vector<Vertex> &out,int secto
         }
         auto vertex=[&](Point p) {
             float u=((p.x-cx)*across.x+(p.y-cy)*across.y+w)/(2*w),v=(h-((p.x-cx)*up.x+(p.y-cy)*up.y))/size;
-            return Vertex{p.x,p.y,z,(flip?1-u:u)*image.width,v*image.height,light,mode,wet,dark,wash};
+            Vertex vtx{p.x,p.y,z,(flip?1-u:u)*image.width,v*image.height,light,mode,wet,dark,wash};
+            if(biological)vtx.lampTint=SPECTRAL_BLOOD_TAG;
+            return vtx;
         };
         for(size_t n=1;n+1<polygon.size();++n)
             for(Point p:{polygon[0],polygon[n],polygon[n+1]})out.push_back(vertex(p));
     }
 }
 static void flatBlood(int variant,int sectorIndex,float cx,float cy,float size,float angle,float stretch,bool flip,bool ceiling,
-                      float wet,float dark,float wash,const Uniforms &camera) {
+                      float wet,float dark,float wash,const Uniforms &camera,bool biological=true) {
     if(sectorIndex<0||sectorIndex>=numsectors)return;
     const sector_t &sector=sectors[sectorIndex];
     if((ceiling?sector.ceilingpic:sector.floorpic)==skyflatnum)return;
     const Image &image=bloodImage(variant);
     emitFloorDecal(image,batches[bloodKeyBase+variant],sectorIndex,cx,cy,size,angle,stretch,
-                   flip,ceiling,wet,dark,wash,camera);
+                   flip,ceiling,wet,dark,wash,camera,biological);
 }
 // Wet blood steps from glossy to matte, darkening as it dries; values move
 // in quarters and eighths at tic-rate ages, never smoothly.
@@ -1189,7 +1191,7 @@ static void buildFootprints(const Uniforms &camera,float now,bool showBlood) {
             if(settings.bloodShine)shine=std::max(0.f,1.f-age/3.f);
         }
         emitFloorDecal(*image,batches[key],p.sector,p.x,p.y,footprintLength,p.angle,1,
-                       p.flip,false,shine,dark,wash,camera);
+                       p.flip,false,shine,dark,wash,camera,p.source.material==Material::Blood);
     }
 }
 
@@ -1249,7 +1251,7 @@ void buildBlood(const Uniforms &camera) {
         float wet,dark;bloodAge(now-d.born,0,3,wet,dark);
         float spread,wash=rainWash(d.rainExposure,dark,spread);
         if(wash<0)continue;
-        flatBlood(d.variant,d.sector,d.x,d.y,d.size*spread,d.angle,d.stretch,d.flip,d.ceiling,d.ceiling?0:wet,dark,wash,camera);
+        flatBlood(d.variant,d.sector,d.x,d.y,d.size*spread,d.angle,d.stretch,d.flip,d.ceiling,d.ceiling?0:wet,dark,wash,camera,marks!=&acidFloors);
     }
     buildFootprints(camera,now,showBlood);
     // Wall splats stay matte; thin spray doesn't glint believably.
@@ -1296,6 +1298,7 @@ void buildBlood(const Uniforms &camera) {
         unsigned mode=MODE_BLOOD|sectorMode(front);
         auto vertex=[&](float u,float z,float s,float t) {
             Vertex v={span.a.x+tx*u+nx,span.a.y+ty*u+ny,z,s,t,light,mode,wallWet,dark,wash};
+            if(wallMarks!=&acidWalls)v.lampTint=SPECTRAL_BLOOD_TAG;
             bakeWallCoordinates(line,d.side,u,v);
             return v;
         };

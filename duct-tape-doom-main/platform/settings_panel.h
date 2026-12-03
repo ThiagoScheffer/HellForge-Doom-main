@@ -16,6 +16,7 @@ extern "C" int arcade_active;
 namespace doom3d {
 enum class OptionKind { Check, Choice, Slider, Action, Key };
 bool validPeekBinding(int scancode);
+bool validEquipmentBinding(int scancode);
 // Whether an option has an effect with the other settings as they are.
 using OptionCondition=bool(*)(const Settings&);
 struct Option {

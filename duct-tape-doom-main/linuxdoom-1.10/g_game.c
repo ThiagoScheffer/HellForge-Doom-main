@@ -40,6 +40,7 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 #include "i_lan.h"
 #include "doomstat.h"
 #include "p_ammunition.h"
+#include "p_inventory.h"
 #include "p_fluid_plasma.h"
 
 #include "z_zone.h"
@@ -874,6 +875,7 @@ void G_PlayerReborn (int player)
     int		itemcount;
     int		secretcount;
 
+    P_InventoryReborn(player);
     P_FluidAmmoReborn(player);
     memcpy (frags,players[player].frags,sizeof(frags));
     killcount = players[player].killcount;
@@ -1351,6 +1353,9 @@ void G_DoLoadGame (void)
     P_UnArchiveWorld ();
     P_UnArchiveThinkers ();
     P_UnArchiveSpecials ();
+    if (length > save_p-savebuffer)
+        length-=(int)P_InventoryLoad(save_p+1,(size_t)(length-(save_p+1-savebuffer)));
+    else P_InventoryReset();
     if (length > save_p - savebuffer)
         length -= (int)P_FluidPlasmaLoad(save_p + 1, (size_t)(length - (save_p + 1 - savebuffer)));
     if (length > save_p - savebuffer)
@@ -1418,7 +1423,7 @@ void G_DoSaveGame (void)
 	sprintf (name,SAVEGAMENAME"%d.dsg",savegameslot);
     description = savedescription;
 
-    size_t capacity = P_FluidPlasmaSave(NULL)+P_FluidAmmoSave(NULL)+ED_Save(NULL)+P_BoomSave(NULL)+P_IncendiarySave(NULL)+P_AcidSave(NULL)+P_WeakpointSave(NULL)+P_ArenaSave(NULL)+P_SaveGameBufferSize()+NOTICE_SAVE_BYTES+8+numsectors+P_GlobalDigSaveSize()+SV_SaveSize();
+    size_t capacity = P_InventorySave(NULL)+P_FluidPlasmaSave(NULL)+P_FluidAmmoSave(NULL)+ED_Save(NULL)+P_BoomSave(NULL)+P_IncendiarySave(NULL)+P_AcidSave(NULL)+P_WeakpointSave(NULL)+P_ArenaSave(NULL)+P_SaveGameBufferSize()+NOTICE_SAVE_BYTES+8+numsectors+P_GlobalDigSaveSize()+SV_SaveSize();
     save_p = savebuffer = calloc(1, capacity);
     if (!savebuffer) I_Error("Could not allocate savegame buffer");
 
@@ -1457,6 +1462,7 @@ void G_DoSaveGame (void)
     save_p += ED_Save(save_p);
     save_p += P_FluidAmmoSave(save_p);
     save_p += P_FluidPlasmaSave(save_p);
+    save_p += P_InventorySave(save_p);
     length = save_p - savebuffer;
     if ((size_t)length > capacity)
 	I_Error ("Savegame buffer overrun");
@@ -1571,6 +1577,7 @@ G_InitNew
     P_AcidClear();
     P_IncendiaryClear();
     Arcade_NewGame();
+    P_InventoryReset();
     P_FluidAmmoReset();
     P_FluidPlasmaReset();
     P_NoticeNewGame();

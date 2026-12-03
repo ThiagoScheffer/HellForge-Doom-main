@@ -17,8 +17,11 @@ layout(std140,set=3,binding=2) uniform Photo {
     vec4 chromatic; // Displacement at 1080p, coverage (0-1), outer radius, reserved.
     vec4 sceneRect; // Active viewport bounds in image pixels.
     vec4 overlayRects[3];
+    vec4 visor;
+    vec4 visorFilm;
 };
 layout(location=0) out vec4 outColor;
+#include "visor.glsl"
 float photoZ(vec2 uv){float d=textureLod(photoDepth,uv,0).r;return c.projection.z*c.projection.w/(c.projection.w-d*(c.projection.w-c.projection.z));}
 float hudCoverage(vec2 screenUV) {
     // hudTexture is a 320x600 atlas: base HUD = top third, docked
@@ -72,10 +75,10 @@ vec3 applyChromaticAberration(vec2 screenUV,vec2 sceneUV,vec3 original,float cov
     vec2 blue=clamp(scenePixel-offset,low,high);
 
     // Overlays share the scene image. Guard the destination and shifted taps.
-    if(coversOverlay(screenPixel)||coversOverlay(red)||coversOverlay(blue))
+    if(visorFilm.w<=0.5&&(coversOverlay(screenPixel)||coversOverlay(red)||coversOverlay(blue)))
         return original;
-    if((coverage<0.0&&hudCoverage(screenUV)>0.0)||
-       hudCoverage(red/size)>0.0||hudCoverage(blue/size)>0.0)
+    if(visorFilm.w<=0.5&&((coverage<0.0&&hudCoverage(screenUV)>0.0)||
+       hudCoverage(red/size)>0.0||hudCoverage(blue/size)>0.0))
         return original;
     return vec3(textureLod(image,red/size,0.0).r,original.g,textureLod(image,blue/size,0.0).b);
 }
@@ -89,30 +92,45 @@ float opticalSuppression(sampler2D signal,float last,float limit) {
     float most=max(mean.r,max(mean.g,mean.b));
     return most>limit?pow(limit/most,0.75):1.0;
 }
-vec3 bloomSignal() {
+vec3 bloomSignal(vec2 uv) {
     float last=opticalLastMip(bloom);
-    vec3 local=textureLod(bloom,vUV,0.0).rgb;
+    vec3 local=textureLod(bloom,uv,0.0).rgb;
     // Legacy retains its original blur and gain. Selective gets a second,
     // softer scale from the mip chain already generated for metering.
     float air=clamp(c.atmosphericLight.y,0.0,1.8);
     if(c.materials.y>=1.5)
         return max(local,vec3(0.0))*(0.8*shutter.y)*opticalSuppression(bloom,last,0.08);
-    vec3 shoulder=textureLod(bloom,vUV,min(1.5+air*0.48,last)).rgb;
+    vec3 shoulder=textureLod(bloom,uv,min(1.5+air*0.48,last)).rgb;
     return max(mix(local,shoulder,0.30+air*0.12),vec3(0.0))*(1.20*shutter.y*(1.0+0.30*air))*
            opticalSuppression(bloom,last,0.10);
 }
 #ifdef OPTICAL_GLOW
-vec3 broadGlowSignal() {
+vec3 broadGlowSignal(vec2 uv) {
     float last=opticalLastMip(opticalGlow);
     float air=clamp(c.atmosphericLight.y,0.0,1.8);
-    vec3 nearGlow=textureLod(opticalGlow,vUV,min(2.0+air*0.55,last)).rgb;
-    vec3 farGlow=textureLod(opticalGlow,vUV,min(3.0+air*0.65,last)).rgb;
+    vec3 nearGlow=textureLod(opticalGlow,uv,min(2.0+air*0.55,last)).rgb;
+    vec3 farGlow=textureLod(opticalGlow,uv,min(3.0+air*0.65,last)).rgb;
     return max(nearGlow*0.65+farGlow*0.35,vec3(0.0))*(1.35*shutter.z*(1.0+air))*
            opticalSuppression(opticalGlow,last,0.06);
 }
 #endif
 void main() {
     vec2 sceneUV=vUV;
+    vec2 size=vec2(textureSize(image,0));
+    vec2 extent=sceneRect.zw-sceneRect.xy,halfExtent=extent*.5;
+    vec2 pixel=vUV*size,center=sceneRect.xy+halfExtent;
+    bool glass=visorFilm.w>.5&&photo.x<=.5&&all(greaterThan(extent,vec2(1.0)))&&
+        all(greaterThanEqual(pixel,sceneRect.xy))&&all(lessThan(pixel,sceneRect.zw));
+    vec2 q=vec2(0),rain=vec2(0);float radius2=0.0;
+    if(glass) {
+        q=visorCoords(pixel,center,halfExtent);radius2=visorRadius2(q,halfExtent);
+        float t=clamp((radius2-.16)/.84,0.0,1.0);
+        vec2 samplePixel=center+(pixel-center)*(1.0-visor.x*t*t);
+        rain=visorRain(q,halfExtent,visor.z,visorFilm.x);
+        float aimSafe=smoothstep(.12,.30,radius2);
+        samplePixel.x+=rain.y*2.5*extent.y/1080.0*aimSafe;
+        if(visor.x>0.0||visor.z>0.0)sceneUV=clamp(samplePixel,sceneRect.xy+.5,sceneRect.zw-.5)/size;
+    }
     vec4 color=textureLod(image,sceneUV,0.0);
     if(photo.x>0.5&&photo.y>0.0){
         float z=photoZ(vUV),coc=clamp(abs(z-photo.z)/max(z,1.0)*photo.y*5.0,0.0,12.0);
@@ -129,10 +147,11 @@ void main() {
     float heat=1.0-color.a;
     if(heat>0.01&&c.fx2.x>0.0) {
         vec2 size=vec2(textureSize(image,0));
-        float row=floor(vUV.y*size.y/c.fx2.x),tic=floor(c.fog.w*35.0);
+        float row=floor(sceneUV.y*size.y/c.fx2.x),tic=floor(c.fog.w*35.0);
         float shift=round(heat*(1.4*sin(row*0.83+tic*0.61)+0.7*sin(row*0.29-tic*0.37)));
         if(shift!=0.0) {
-            vec2 candidateUV=vUV+vec2(shift*c.fx2.x/size.x,0.0);
+            vec2 candidateUV=sceneUV+vec2(shift*c.fx2.x/size.x,0.0);
+            if(glass)candidateUV=clamp(candidateUV*size,sceneRect.xy+.5,sceneRect.zw-.5)/size;
             vec4 moved=textureLod(image,candidateUV,0.0);
             if(moved.a<0.999) {
                 color.rgb=moved.rgb;
@@ -142,18 +161,18 @@ void main() {
     }
     bool bloomActive=c.materials.y>0.0;
 #ifdef OPTICAL_GLOW
-    float coverage=hudCoverage(vUV);
+    float coverage=visorFilm.w>.5?0.0:hudCoverage(vUV);
 #else
-    float coverage=bloomActive?hudCoverage(vUV):-1.0;
+    float coverage=visorFilm.w>.5?0.0:(bloomActive?hudCoverage(vUV):-1.0);
 #endif
     if(chromatic.x>0.0001&&photo.x<=0.5)
         color.rgb=applyChromaticAberration(vUV,sceneUV,color.rgb,coverage);
     vec3 optical=vec3(0.0);
-    if(bloomActive)optical=bloomSignal();
+    if(bloomActive)optical=bloomSignal(glass?sceneUV:vUV);
 #ifdef OPTICAL_GLOW
     // Glow-only aliases the bloom allocation, so never read an inactive channel.
-    if(shutter.z>0.0&&!coversOverlay(vUV*vec2(textureSize(image,0))))
-        optical+=broadGlowSignal();
+    if(shutter.z>0.0&&(visorFilm.w>.5||!coversOverlay(vUV*vec2(textureSize(image,0)))))
+        optical+=broadGlowSignal(glass?sceneUV:vUV);
 #endif
     if(bloomActive||shutter.z>0.0) {
         // Screen-like additive diffusion leaves the original artwork intact.
@@ -161,6 +180,17 @@ void main() {
         color.rgb=1.0-(1.0-color.rgb)*exp(-optical);
     }
     if(c.materials.w>0.0) color.rgb=texelFetch(paletteLUT,ivec3(round(saturate(color.rgb)*31.0)),0).rgb;
+    if(glass) {
+        float edge=smoothstep(.48,1.0,radius2);
+        color.rgb*=1.0-visor.y*edge*.70;
+        float rim=smoothstep(.87,.93,radius2)*(1.0-smoothstep(.94,.99,radius2));
+        color.rgb+=vec3(.18,.28,.32)*rim*visor.y;
+        // The wet track catches existing scene radiance; not a new light.
+        float luma=max(color.r,max(color.g,color.b));
+        color.rgb=mix(color.rgb,color.rgb*.84+mix(vec3(.12,.18,.21),vec3(.22,.045,.065),clamp(visorFilm.w-1.0,0.0,1.0))*(.25+.75*luma),rain.x*.60);
+        float stain=visorContamination(q,visor.w,visorFilm.y,visorFilm.z);
+        color.rgb=mix(color.rgb,color.rgb*vec3(.36,.045,.06)+vec3(.10,.009,.014),stain);
+    }
     if(photo.x>0.5){
         float l=dot(color.rgb,vec3(.2126,.7152,.0722));
         if(photo.w==1.0)color.rgb=vec3(l);

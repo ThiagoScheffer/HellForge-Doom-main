@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="58b0879ee13607a822e489c7c0cd71698218391b9ac8716d85e3737a64bb184c">
+<settings source="platform/settings_panel.cpp" source_sha256="7dd0b186f668ca081ba0b8fd2ec5b705499e04e6f09e00020d64202d288a334d">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -415,6 +415,22 @@
   <option key="encounter_max_local_threat" title="Maximum Local Encounter Threat" category="ED Advanced" kind="slider" min="1" max="512" step="1" />
   <option key="encounter_max_spawn_attempts" title="Maximum Attempts per Event" category="ED Advanced" kind="slider" min="1" max="64" step="1" />
   <option key="encounter_debug" title="Display Director Debug Information" category="ED Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="visor_enabled" title="Immersive HUD visor" category="Visor" kind="check" choices="0=Off|1=On" />
+  <option key="visor_curve" title="Curved visor" category="Visor" kind="check" choices="0=Off|1=On" />
+  <option key="visor_curvature" title="Curvature intensity" category="Visor" kind="slider" min="0" max="1" step=".05" />
+  <option key="visor_chromatic" title="Reuse chromatic aberration" category="Visor" kind="check" choices="0=Off|1=On" />
+  <option key="visor_glass" title="Glass edges" category="Visor" kind="check" choices="0=Off|1=On" />
+  <option key="visor_glass_strength" title="Glass intensity" category="Visor" kind="slider" min="0" max="1" step=".05" />
+  <option key="visor_blood" title="Close-range impact contamination" category="Visor" kind="check" choices="0=Off|1=On" />
+  <option key="visor_blood_strength" title="Contamination intensity" category="Visor" kind="slider" min="0" max="1" step=".05" />
+  <option key="visor_rain" title="Rain streaks" category="Visor" kind="check" choices="0=Off|1=On" />
+  <option key="visor_rain_strength" title="Rain streak intensity" category="Visor" kind="slider" min="0" max="1" step=".05" />
+  <option key="visor_drying" title="Drying time (seconds)" category="Visor" kind="slider" min="1" max="10" step="1" />
+  <option key="equipment_inventory" title="Stored Night Amplifier" category="Equipment" kind="check" choices="0=Off|1=On" />
+  <option key="equipment_mode" title="Amplifier rendering" category="Equipment" kind="choice" choices="0=Auto|1=Adaptive|2=Classic" />
+  <option key="equipment_spectral" title="MK-II spectral vision" category="Equipment" kind="check" choices="0=Off|1=On" />
+  <option key="equipment_scanner" title="MK-II health scanner" category="Equipment" kind="check" choices="0=Off|1=On" />
+  <option key="equipment_scanner_position" title="Scanner position" category="Equipment" kind="choice" choices="0=Top center|1=Above ammo" />
   <option key="corner_peek" title="Corner peeking" category="Controls" kind="check" choices="0=Off|1=On" />
   <option key="peek_left" title="Peek left" category="Controls" kind="key" />
   <option key="peek_right" title="Peek right" category="Controls" kind="key" />

@@ -3,6 +3,7 @@ extern int r_photoactive;
 #include <stdlib.h>
 #include <string.h>
 #include "doomdef.h"
+#include "p_inventory.h"
 #include "doomstat.h"
 #include "d_main.h"
 #include "d_event.h"
@@ -22,6 +23,7 @@ static SDL_Renderer *renderer;
 static SDL_Texture *texture;
 static uint32_t palette[256], pixels[SCREENWIDTH * SCREENHEIGHT];
 static int buttons, keys[SDL_SCANCODE_COUNT];
+extern int key_right,key_left,key_up,key_down,key_strafeleft,key_straferight,key_fire,key_use,key_strafe,key_speed;
 static boolean captured;
 extern boolean menuactive;
 extern boolean paused;
@@ -261,6 +263,13 @@ void I_StartTic(void)
             }
 #endif
 #ifdef DOOM_RENDER3D
+            if (accel && event.type == SDL_EVENT_KEY_DOWN) {
+                int equipment = I_Render3DEquipmentKey(scan);
+                int native=translate(scan);
+                if(equipment && native!=key_right && native!=key_left && native!=key_up && native!=key_down &&
+                   native!=key_strafeleft && native!=key_straferight && native!=key_fire && native!=key_use &&
+                   native!=key_strafe && native!=key_speed) { post(ev_equipment,equipment,0,0); continue; }
+            }
             if (accel && event.type == SDL_EVENT_KEY_DOWN && I_Render3DPlasmaProfileKey(scan))
                 post(ev_plasma_profile,0,0,0);
 #endif
@@ -273,6 +282,7 @@ void I_StartTic(void)
         }
         else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
         {
+            P_InventoryFocus(0);
 #ifdef DOOM_RENDER3D
             if(accel)I_Render3DWheelKey(-1);
             if(accel)I_Render3DPeekReset();
@@ -286,6 +296,7 @@ void I_StartTic(void)
         }
         else if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED)
         {
+            P_InventoryFocus(1);
             post(ev_ammo_input_block,SDL_GetMouseState(NULL,NULL)&SDL_BUTTON_RMASK,0,0);
         }
         else if (event.type == SDL_EVENT_MOUSE_MOTION && captured)

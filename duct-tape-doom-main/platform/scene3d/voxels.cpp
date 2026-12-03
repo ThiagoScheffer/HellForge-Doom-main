@@ -106,6 +106,7 @@ bool drawVoxel(std::map<int,std::vector<Vertex>> &out,const mobj_t &thing,int sp
   }
   float cs=std::cos(angle),sn=std::sin(angle);auto &vertices=out[imageKey];
   unsigned mode=MODE_SPRITE|MODE_VOXEL|(thing.flags&MF_SHADOW?MODE_FUZZ:0);
+  if(thing.health>0&&(thing.flags&MF_COUNTKILL)&&!(thing.flags&MF_SHADOW))mode|=MODE_SPECTRAL_MONSTER;
   bool full=frame&FF_FULLBRIGHT;if(!full)mode|=MODE_RELIT;
   bool eyes=settings.glowingEyes&&settings.voxelEyes&&(thing.flags&MF_COUNTKILL)&&thing.health>0;
   if(eyes)mode|=MODE_GLOWING_EYES;

@@ -1141,6 +1141,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         bool soft = settings.softSprites && ((thing->flags & MF_MISSILE) || ((thing->flags & MF_NOBLOCKMAP) && (thing->flags & MF_NOGRAVITY)));
         if (soft)
             mode |= MODE_SOFT | sectorMode(&sectors[i]);
+        else if (!self && thing->health>0 && (thing->flags&MF_COUNTKILL) && !(thing->flags&MF_SHADOW))
+            mode |= MODE_SPECTRAL_MONSTER;
         if (thing->flags & MF_SPECIAL)
         {
             // Keep supplies readable; reserve bloom for light-emitting pickups.

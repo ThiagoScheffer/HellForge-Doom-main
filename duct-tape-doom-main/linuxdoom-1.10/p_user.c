@@ -39,6 +39,7 @@ rcsid[] = "$Id: p_user.c,v 1.3 1997/01/28 22:08:29 b1 Exp $";
 #include "doomstat.h"
 #include "p_ammunition.h"
 #include "p_fluid_plasma.h"
+#include "p_inventory.inc"
 
 #include <math.h>
 
@@ -369,6 +370,7 @@ void P_DeathThink (player_t* player)
 //
 void P_PlayerThink (player_t* player)
 {
+    P_InventoryTick(player);
     P_NoticeTick(player);
     P_UpdateChaingunAmmo(player);
     ticcmd_t*		cmd;
@@ -528,6 +530,8 @@ void P_PlayerThink (player_t* player)
 	else
 	    player->fixedcolormap = 0;
     }
+    else if (P_InventoryClassic(player))
+        player->fixedcolormap = 1;
     else if (player->powers[pw_infrared])	
     {
 	if (player->powers[pw_infrared] > 4*32

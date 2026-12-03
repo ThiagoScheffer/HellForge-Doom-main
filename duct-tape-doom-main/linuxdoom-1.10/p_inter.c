@@ -39,6 +39,8 @@ rcsid[] = "$Id: p_inter.c,v 1.4 1997/02/03 22:45:11 b1 Exp $";
 
 #include "doomstat.h"
 #include "p_ammunition.h"
+#include "p_inventory.h"
+#include "p_gameplay_effects.h"
 #include "p_weakpoints.h"
 
 #include "m_random.h"
@@ -735,6 +737,13 @@ P_TouchSpecialThing
 	break;
 	
       case SPR_PVIS:
+        if (P_InventoryEnabled()) {
+            equipment_state_t before=P_InventoryState(player,EQUIPMENT_NIGHT_AMPLIFIER);
+            if (!P_InventoryGive(player,EQUIPMENT_NIGHT_AMPLIFIER)) return;
+            player->message=before.level==0?"NIGHT AMPLIFIER MK-I ACQUIRED":before.level==1?"SPECTRAL AMPLIFIER MK-II ACQUIRED":"AMPLIFIER RECHARGED";
+            sound=sfx_getpow;
+            break;
+        }
 	if (!P_GivePower (player, pw_infrared))
 	    return;
 	player->message = DEH_String (GOTVISOR);
@@ -1156,6 +1165,12 @@ damageMobj
             anatomicalHit->kind == WP_OTHER;
         R_ConfirmedImpact(target, source, lost, region, punch);
     }
+    if (R_VisorImpact && anatomicalHit && !acid && !oilFire && !p_wp_bleed_damage && !p_wp_dot_damage &&
+        source && source->player && healthBefore>0 && target->health<=0 &&
+        (target->flags&MF_COUNTKILL) && P_BiologicalEffectsAllowed(target) &&
+        (anatomicalHit->weapon==wp_shotgun || anatomicalHit->weapon==wp_supershotgun) &&
+        (anatomicalHit->kind==WP_SHOTGUN_PELLET || anatomicalHit->kind==WP_SHOTGUN_SLUG))
+        R_VisorImpact(source, target, anatomicalHit->dischargeId);
     if (!acid && target->type==MT_BARREL && damage>0)
         P_AcidBarrelDamaged(target,source,healthBefore,target->health);
     if(!acid)P_WeakpointRecordHealthLoss(target,source,healthBefore,target->health);

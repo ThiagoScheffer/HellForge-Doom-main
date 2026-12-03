@@ -550,6 +550,19 @@ void main() {
                 open*c.haze.w*0.6*(1.0-exp(-max(vDistance-256.0,0.0)/1400.0)));
         }
     }
+    if(c.equipmentVision.x>0.0&&(vMode&(MODE_SCREEN|MODE_FUZZ))==0u&&!wetPrint) {
+        if(c.equipmentVision.y>0.0&&c.effects.z==0.0){
+            float l=dot(max(color.rgb,vec3(0)),vec3(.2126,.7152,.0722));
+            float gain=(1.0-smoothstep(.15,.72,l))*.60;
+            color.rgb=max(color.rgb,albedo*gain);
+        }
+        if(c.equipmentVision.x>1.5) {
+            bool biological=(blood&&vLampTint==SPECTRAL_BLOOD_TAG)||wound;
+            bool monster=sprite&&(vMode&(MODE_SOFT|MODE_WOUND))==0u&&(vMode&MODE_SPECTRAL_MONSTER)!=0u;
+            if(biological)color.rgb=mix(color.rgb,vec3(.63,.25,.88)*(.45+.55*max(albedo.r,max(albedo.g,albedo.b))),.80);
+            else if(monster){float l=dot(max(albedo,vec3(0)),vec3(.2126,.7152,.0722));color.rgb=max(color.rgb,vec3(.36,.56,.67)*(.25+.75*l));}
+        }
+    }
     if((vMode&MODE_SCREEN)==0u) {
         vec4 fog=fogAlong(vWorld);
         color.rgb=color.rgb*fog.a+fog.rgb;

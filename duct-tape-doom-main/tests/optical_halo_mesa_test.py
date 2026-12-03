@@ -79,7 +79,7 @@ ubo(0,[0.,0.,1.,1.,0.,0.,0.,0.]);
 vao=U();f(gl,'glGenVertexArrays',None,I,c.POINTER(U))(1,c.byref(vao));f(gl,'glBindVertexArray',None,U)(vao)
 f(gl,'glViewport',None,I,I,I,I)(0,0,W,H);draw=f(gl,'glDrawArrays',None,U,I,I);read=f(gl,'glReadPixels',None,I,I,I,I,U,U,P)
 def render(mode,bi,gi,variant):
-    cam=[0.]*108;cam[25]=float(mode);ubo(1,cam);photo=[0.]*28;photo[5]=bi;photo[6]=gi;photo[12:16]=[0.,0.,W,H];ubo(2,photo);use(progs[variant]);draw(4,0,3);arr=(F*(W*H*4))();read(0,0,W,H,0x1908,0x1406,arr);return arr
+    cam=[0.]*112;cam[25]=float(mode);ubo(1,cam);photo=[0.]*36;photo[5]=bi;photo[6]=gi;photo[12:16]=[0.,0.,W,H];ubo(2,photo);use(progs[variant]);draw(4,0,3);arr=(F*(W*H*4))();read(0,0,W,H,0x1908,0x1406,arr);return arr
 import math
 base=render(0,0,0,0);legacy=render(2,.65,0,0);selective=render(1,.65,0,0);bloom_variant=render(1,.65,0,1);glow=render(0,0,1.,1);both=render(1,.65,1.,1)
 assert max(abs(base[i]-.2) for i in range(0,len(base),4))<1e-6
