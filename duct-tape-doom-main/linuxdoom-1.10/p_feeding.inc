@@ -12,7 +12,16 @@ mobj_t* foodDanger(mobj_t* actor,double radius=-1){
     auto it=runtime.find(actor);if(it!=runtime.end())test(it->second.feedDanger);return nearest;
 }
 bool foodThreat(mobj_t* actor){return foodDanger(actor)!=nullptr;}
+bool decorationFood(mobj_t *actor,mobj_t *food) {
+    return actor&&food&&actor!=food&&p_wp_feeding&&
+        (actor->type==MT_HEAD||actor->type==MT_SERGEANT)&&!P_WeakpointBlind(actor)&&
+        P_WeakpointDecorationFood&&P_WeakpointDecorationFood(food);
+}
+bool foodCorpse(mobj_t *actor,mobj_t *food) {
+    return food&&(food->health<=0||decorationFood(actor,food));
+}
 bool foodFor(mobj_t* actor,mobj_t* food){
+    if(decorationFood(actor,food))return true;
     if(actor->type!=MT_VILE)return P_WeakpointFoodEligible(food,food&&food->health<=0)!=0;
     if(!food||food==actor||food->player||food->health<=0||!(food->flags&MF_SHOOTABLE)||!food->info||!(food->info->flags&MF_COUNTKILL)||(food->flags&MF_NOBLOOD)||(P_WeakpointTargetAllowed&&!P_WeakpointTargetAllowed(food)))return false;
     switch(food->type){case MT_POSSESSED:case MT_SHOTGUY:case MT_CHAINGUY:case MT_WOLFSS:case MT_TROOP:case MT_SERGEANT:case MT_SHADOWS:case MT_HEAD:case MT_UNDEAD:case MT_KNIGHT:case MT_FATSO:case MT_PAIN:return true;default:return false;}
@@ -26,7 +35,7 @@ bool foodTouch(mobj_t *actor,mobj_t *food) {
     if(!foodValid(actor,food))return false;
     double reach=actor->type==MT_VILE?p_wp_balance.feedVileReach:std::max(24.,((double)actor->radius+food->radius)/FRACUNIT+12.);
     if(foodDistance(actor,food)>reach||!P_WeakpointFoodPath||!P_WeakpointFoodPath(actor,food))return false;
-    if(food->health<=0)return std::abs((int64_t)actor->z-food->floorz)<=24LL*FRACUNIT;
+    if(foodCorpse(actor,food))return std::abs((int64_t)actor->z-food->floorz)<=24LL*FRACUNIT;
     return actor->z<food->z+food->height&&actor->z+actor->height>food->z;
 }
 void feedHeal(mobj_t *actor,int amount) {
@@ -50,7 +59,7 @@ mobj_t *findFood(mobj_t *actor) {
         auto *actor=search.actor,*danger=search.danger;
         if(foodValid(actor,other)&&(!danger||foodDistance(other,danger)>p_wp_balance.feedThreat)){
             const double penalty=danger?std::max(0.,foodDistance(actor,danger)-foodDistance(other,danger))*2:0;
-            search.choices.push_back({other,foodDistance(actor,other)+penalty,other->health<=0});
+            search.choices.push_back({other,foodDistance(actor,other)+penalty,foodCorpse(actor,other)});
         }
     },&search,256);
     std::stable_sort(choices.begin(),choices.end(),[](const auto &a,const auto &b){return a.corpse!=b.corpse?a.corpse>b.corpse:a.distance<b.distance;});
@@ -130,10 +139,12 @@ int P_WeakpointFeedingChase(mobj_t *actor) {
     auto &r=runtime[actor];auto *food=r.feedTarget;
     if(r.feedPhase==4){if(P_WeakpointFoodRetreat)P_WeakpointFoodRetreat(actor,foodDanger(actor));return 1;}
     if(r.feedPhase==3) {
-        if(food&&food->health<=0&&foodTouch(actor,food)&&P_WeakpointFoodEligible(food,1)&&P_WeakpointFoodConsume) {
+        const bool decor=decorationFood(actor,food);
+        if(food&&foodCorpse(actor,food)&&foodTouch(actor,food)&&
+           (decor||P_WeakpointFoodEligible(food,1))&&P_WeakpointFoodConsume) {
             runtime[food].noEat=true;int amount=(int)((int64_t)actor->info->spawnhealth*p_wp_balance.feedCorpseHeal/100);
             P_WeakpointFoodConsume(food);feedHeal(actor,std::max(1,amount));
-            if(P_WeakpointBlind(actor)){
+            if(!decor&&P_WeakpointBlind(actor)){
                 // The corpse was actually consumed; searching/touching alone cannot cure.
                 r.blind=false;r.blindFire=0;P_WeakpointStopFeeding(actor);actor->target=nullptr;actor->threshold=0;return 1;
             }
@@ -160,7 +171,7 @@ int P_WeakpointFeedingAttack(mobj_t *actor) {
     auto *food=found->second.feedTarget;
     if(!food||!foodTouch(actor,food)||foodThreat(actor)){found->second.feedPhase=4;found->second.feedTarget=nullptr;actor->target=nullptr;return 1;}
     found->second.feedPhase=3;
-    if(food->health>0) {
+    if(!foodCorpse(actor,food)) {
         int before=food->health;P_DamageMobj(food,actor,actor,actor->type==MT_VILE?p_wp_balance.feedVileDamage:p_wp_balance.feedBite);
         int damaged=std::clamp(before-food->health,0,before);
         if(actor->health<=0)return 1;

@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="5efd937255ba508aabc9c2687b2c3221a0e6e4798a489eee38fbf4fd51b082a3">
+<settings source="platform/settings_panel.cpp" source_sha256="3e2633fdd4759ca5b3414b61258cdf472ae2d6faa95fef89488ffd6ae5f6db76">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -89,6 +89,7 @@
   <option key="visible_eye_injuries" title="Visible Eye Injuries" category="Combat" kind="check" choices="0=Off|1=On" />
   <option key="monster_bleeding" title="Monster Bleeding" category="Combat" kind="check" choices="0=Off|1=On" />
   <option key="monster_feeding" title="Monster Feeding" category="Combat" kind="check" choices="0=Off|1=On" />
+  <option key="organic_decoration_feeding" title="Feed on organic decorations" category="Combat" kind="check" choices="0=Off|1=On" />
   <option key="kinetic_feedback" title="Kinetic Combat Feedback" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="kinetic_camera" title="Camera kickback" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="kinetic_camera_strength" title="Kickback intensity" category="Advanced" kind="slider" min="0" max="2" step=".05" />
@@ -299,6 +300,10 @@
   <option key="dystopian_motion" title="Living infrastructure" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="reactive_decorations" title="Reactive Decorations" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="destructible_organic_decorations" title="Destructible organic decorations" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="organic_impact_motion" title="Organic impact movement" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="organic_impact_blood" title="Organic blood and gore" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="organic_impact_sounds" title="Organic reaction sounds" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="organic_destruction_intensity" title="Organic destruction intensity" category="Advanced" kind="choice" choices="50=Reduced|100=Natural|150=Intense" />
   <option key="destructible_light_fixtures" title="Destructible light fixtures" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="decoration_ambience" title="Decoration immersion" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="decoration_insects" title="Corpse insects" category="Advanced" kind="choice" choices="0=Off|1=Flies|2=Flies and worms" />

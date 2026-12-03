@@ -6,6 +6,7 @@
 #include <cmath>
 #include <climits>
 #include <cstring>
+#include <cstdio>
 #include <unordered_map>
 #include <vector>
 extern "C" {
@@ -30,6 +31,7 @@ int (*P_WeakpointFoodRetreat)(mobj_t*,mobj_t*)=nullptr;
 void (*P_WeakpointFoodAnimate)(mobj_t*)=nullptr;
 void (*P_WeakpointFoodWake)(mobj_t*)=nullptr;
 void (*P_WeakpointFoodConsume)(mobj_t*)=nullptr;
+int (*P_WeakpointDecorationFood)(const mobj_t*)=nullptr;
 void (*P_WeakpointPainVoice)(mobj_t*)=nullptr;
 int (*P_WeakpointThermalVoice)(mobj_t*)=nullptr;
 void (*P_WeakpointImpact)(const wp_damage_event_t*)=nullptr;

@@ -2,6 +2,7 @@
 /* The visible world each frame: leaf visibility, walls, flats and things
    batched per texture. */
 #include "internal.h"
+#include "../reactive_decoration_rules.h"
 #include "../corpse_decomposition.h"
 #include "../performance_trace.h"
 #include "../decoration_ambience_rules.h"
@@ -1039,7 +1040,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         if (death.sprite < 0 || death.sprite >= numsprites)
             return;
         const bool reactiveRemnant=!self&&!directed&&reactiveDecorationDestroyed(thing);
-        if(reactiveRemnant)death.frame=0; // Stock frame A, with ordinary environmental lighting.
+        if(reactiveRemnant)death.frame=reactiveDecorationRenderFrame(*thing); // Preserve native terminal floor frame.
         const auto &sprite = sprites[death.sprite];
         int frame = death.frame & FF_FRAMEMASK;
         if (frame >= sprite.numframes)
@@ -1096,8 +1097,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             putridShadow.half=putrid->width*.5f;
             putridShadow.u1=putrid->width;putridShadow.v1=putrid->height;
         }
-        const auto &shadowImage=putrid?*putrid:image;
-        const int shadowLump=putrid?-1-putridKey:lump;
+        const auto &shadowImage=putrid?*putrid:remnant?*remnant:image;
+        const int shadowLump=putrid?-1-putridKey:remnant?-1-remnantKey:lump;
         const auto *shadowCard=putrid?&putridShadow:nullptr;
         const size_t casterIndex=casters.size();
         // Pickups use a neutral contact patch instead of the enemy's
@@ -1327,7 +1328,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             const auto *rollArt=art?art:(reactionRoll!=0?validatedDecorationArt(*thing,lump,frame):nullptr);
             const float ambientRoll=art?decorationRoll(*thing,*art,fraction,rx,ry,top,ceilZ(&sectors[i]),pivotDown):0.f;
             if(!art&&rollArt)pivotDown=std::max(0.f,top-ceilZ(&sectors[i]));
-            const float roll=std::clamp(ambientRoll+reactionRoll,-.05236f,.05236f);
+            const float maxRoll=reactive?doom_reactive_decor::rollLimit:.05236f;
+            const float roll=std::clamp(ambientRoll+reactionRoll,-maxRoll,maxRoll);
             const float pivot=rollArt?decorationPivot(*rollArt,image,flipped(seen)):0.f;
 
             const bool flipImage=!residue&&flipped(seen);

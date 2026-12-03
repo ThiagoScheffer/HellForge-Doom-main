@@ -113,7 +113,20 @@ extern boolean la_freeaim;
 
 extern void (*R_ReactiveDecorationShot)(const mobj_t *shooter,
     fixed_t x, fixed_t y, fixed_t z, fixed_t dx, fixed_t dy, fixed_t dz,
-    fixed_t endfrac, int damage);
+    fixed_t endfrac, int damage, int organicOnly);
+extern void (*R_ReactiveDecorationProjectile)(const mobj_t *thing, const mobj_t *missile, int damage);
+static inline int P_ReactiveOrganicCandidate(mobjtype_t type)
+{
+    switch(type) {
+    case MT_MISC51: case MT_MISC52: case MT_MISC53: case MT_MISC54: case MT_MISC55:
+    case MT_MISC56: case MT_MISC57: case MT_MISC58: case MT_MISC59: case MT_MISC60:
+    case MT_MISC61: case MT_MISC62: case MT_MISC63: case MT_MISC64: case MT_MISC66:
+    case MT_MISC67: case MT_MISC68: case MT_MISC69: case MT_MISC71:
+    case MT_MISC74: case MT_MISC75: case MT_MISC78: case MT_MISC79: case MT_MISC80:
+    case MT_MISC81: case MT_MISC82: case MT_MISC83: return 1;
+    default: return 0;
+    }
+}
 extern void (*R_ReactiveDecorationBlast)(const mobj_t *thing, const mobj_t *spot, int damage);
 typedef struct { fixed_t fraction; int multiplier; int percent; wp_impact_t impact; } critical_hit_t;
 extern int p_critical_trace;

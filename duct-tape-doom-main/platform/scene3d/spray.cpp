@@ -526,7 +526,8 @@ void emitAcidBurst(fixed_t fx,fixed_t fy,fixed_t fz,fixed_t height) {
     impactRandom=oldRandom;
 }
 
-void decorationBloodDrop(const mobj_t &source,float x,float y,float z,uint32_t seed) {
+void decorationBloodDrop(const mobj_t &source,float x,float y,float z,uint32_t seed,bool reactive) {
+    if(reactive&&!sprayOn())return;
     checkSprayLevel();
     const sector_t *sector=sectorAt(x,y);
     if(z<=floorZ(sector)+.5f||z>=ceilZ(sector)-.5f)return;
@@ -541,7 +542,7 @@ void decorationBloodDrop(const mobj_t &source,float x,float y,float z,uint32_t s
         if(active>=doom_decor::maxDecorationDrops||drops.size()>=maxDrops)return;
     }
     BloodSourceScope tint(&source);
-    throwDrop(x,y,z,0,0,-6,.72f,3.f+2.f*doom_decor::unit(seed^0x129du),BLOOD_SPECK,nullptr,&seed);
+    throwDrop(x,y,z,0,0,-6,.72f,3.f+2.f*doom_decor::unit(seed^0x129du),BLOOD_SPECK,nullptr,reactive?nullptr:&seed);
 }
 // A spray of count drops from (x,y,z) around the heading (dx,dy), spread
 // that far across it, speeds and rises in those ranges; the first big ones
@@ -618,8 +619,28 @@ static uint64_t nextGoreEventId() {
     return (uint64_t(r_levelserial)<<32)|++goreEventOrdinal;
 }
 
+void emitReactiveDecorationBlood(float x,float y,float z,float dx,float dy,int damage,uint32_t seed) {
+    if(!sprayOn()||!settings.organicImpactBlood||damage<=0)return;
+    checkSprayLevel();
+    const float intensity=std::clamp(settings.organicDestructionIntensity,50,150)/100.f;
+    const int count=std::clamp(int((2+std::min(damage,45)/8)*intensity),1,10);
+    const BloodSourceScope blood(0);
+    for(int i=0;i<count;++i) {
+        const uint32_t h=hash32(seed^uint32_t(i)*0x9e3779b9u);
+        const float across=(float(h&255u)/255.f-.5f)*1.1f;
+        const float speed=35.f+float((h>>8)&127u);
+        const float rise=float((h>>16)&63u);
+        const bool big=i==0&&damage>=8;
+        if(drops.size()>=maxDrops)return; // Do not evict active combat drops.
+        int walls=1;
+        throwDrop(x,y,z,(dx-dy*across)*speed,(dy+dx*across)*speed,rise,
+            big?1.4f:.8f,big?12.f:4.f,big?BLOOD_SPLAT:BLOOD_SPECK,&walls);
+    }
+}
+
 void emitReactiveDecorationFragments(float x,float y,float z,float dx,float dy,int count,uint32_t seed) {
     if(!bloodOn()||!settings.goreFragments||!advancedGoreMode(settings)||totalkills>=200)return;
+    checkSprayLevel();
     using namespace hellforge::giblets;
     const float now=gameSeconds();
     const auto used=std::count_if(drops.begin(),drops.end(),[&](const auto &drop){

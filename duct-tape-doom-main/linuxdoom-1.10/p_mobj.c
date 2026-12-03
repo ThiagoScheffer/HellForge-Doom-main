@@ -1,3 +1,4 @@
+#include <limits.h>
 #include "../platform/monster_profile.h"
 #include "../platform/monster_wake_audit.h"
 #include "p_swarm.h"
@@ -245,6 +246,9 @@ void P_XYMovement (mobj_t* mo)
     ymove = mo->momy;
     fixed_t wpOriginX=mo->x,wpOriginY=mo->y,wpStartZ=mo->z;
     double wpTravel=p_wp_vulnerabilities&&(mo->flags&MF_MISSILE)?hypot((double)xmove,(double)ymove):0;
+    const int decorTrace=R_ReactiveDecorationProjectile&&R_ReactiveDecorationShot&&
+        (mo->flags&MF_MISSILE)&&mo->type!=MT_ROCKET&&mo->info->damage>0;
+    const double decorTravel=decorTrace?hypot((double)xmove,(double)ymove):0;
 	
     do
     {
@@ -262,6 +266,7 @@ void P_XYMovement (mobj_t* mo)
 	    xmove = ymove = 0;
 	}
 		
+    const fixed_t decorX=mo->x,decorY=mo->y;
     if((mo->flags&MF_MISSILE)&&wpTravel>0) {
         double a=hypot((double)(mo->x-wpOriginX),(double)(mo->y-wpOriginY))/wpTravel;
         double b=hypot((double)(ptryx-wpOriginX),(double)(ptryy-wpOriginY))/wpTravel;
@@ -295,6 +300,17 @@ void P_XYMovement (mobj_t* mo)
 	    else
 		mo->momx = mo->momy = 0;
 	}
+    else if(decorTrace&&decorTravel>0&&(mo->flags&MF_MISSILE)&&
+            mo->thinker.function.acv!=(actionf_v)(-1)) {
+        // Trace only successfully traversed substeps. Nonblocking decorations
+        // stay nonblocking, and a failed wall move cannot hit flesh behind it.
+        const double a=hypot((double)decorX-wpOriginX,(double)decorY-wpOriginY)/decorTravel;
+        const double b=hypot((double)ptryx-wpOriginX,(double)ptryy-wpOriginY)/decorTravel;
+        const fixed_t z=wpStartZ+(fixed_t)(mo->momz*a)+(mo->height>>1);
+        const int base=mo->info->damage;
+        R_ReactiveDecorationShot(mo,decorX,decorY,z,ptryx-decorX,ptryy-decorY,
+            (fixed_t)(mo->momz*(b-a)),FRACUNIT,base>INT_MAX/4?INT_MAX:base*4,1);
+    }
     } while (xmove || ymove);
     
     // slow down

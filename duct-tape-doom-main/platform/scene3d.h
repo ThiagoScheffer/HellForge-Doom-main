@@ -240,6 +240,9 @@ struct Settings {
     int skyFireSmoke=0;
     int reactiveDecorations=0;
     int destructibleOrganicDecorations=1;
+    int organicImpactMotion=1,organicImpactBlood=1,organicImpactSounds=1;
+    int organicDestructionIntensity=100; // Visual budget scaling only.
+    int organicDecorationFeeding=0;
     int destructibleLightFixtures=1;
     int decorationAmbience=0; // Cosmetic corpse/decor ambience; off by default.
     int decorationInsects=2; // 0 Off, 1 Flies, 2 Flies and worms.

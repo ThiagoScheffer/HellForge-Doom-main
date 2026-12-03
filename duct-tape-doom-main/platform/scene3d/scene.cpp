@@ -432,7 +432,10 @@ static void beforeTic() {
     unsigned dripBudget=doom_decor::maxDripsPerTic;
     const bool decorBlood=levelSerial==r_levelserial&&horrorDecorEnabled()&&bloodOn();
     const float rx=std::sin(oldYaw),ry=-std::cos(oldYaw);
-    for(int i=0;i<numsectors;++i) for(mobj_t *thing=sectors[i].thinglist;thing;thing=thing->snext) {
+    if(settings.accelerated)beginReactiveDecorationTic();
+    for(int i=0;i<numsectors;++i) for(mobj_t *thing=sectors[i].thinglist,*next=nullptr;thing;thing=next) {
+        next=thing->snext;
+        if(tickReactiveDecoration(*thing,rx,ry,dripBudget))continue;
         oldThings.emplace(thing,std::array<float,3>{units(thing->x),units(thing->y),units(thing->z)});
         fluidProjectileFlight(*thing);
         if(decorBlood&&dripBudget)decorationBloodTick(*thing,oldEye[0],oldEye[1],rx,ry,dripBudget);
@@ -562,6 +565,8 @@ void applySettings() {
     fitGame(settings);
     R_ReactiveDecorationShot=settings.accelerated&&settings.reactiveDecorations?reactiveDecorationShot:nullptr;
     R_ReactiveDecorationBlast=settings.accelerated&&settings.reactiveDecorations?reactiveDecorationBlast:nullptr;
+    R_ReactiveDecorationProjectile=settings.accelerated&&settings.reactiveDecorations&&
+        settings.destructibleOrganicDecorations?reactiveDecorationProjectile:nullptr;
     applyFootprintSettings();
 #ifdef DOOM_BOOM_SECTORS
     R_PlayerTeleported=settings.accelerated&&settings.environmentalFootprints?cancelEnvironmentalFootstep:nullptr;
@@ -700,6 +705,8 @@ void applySettings() {
     P_CombatVisual=settings.accelerated?combatElemental:nullptr;
     R_FluidIonArc=settings.accelerated?fluidIonArc:nullptr;
     P_WeakpointConfigureFeeding(settings.accelerated&&settings.monsterFeeding);
+    P_WeakpointDecorationFood=settings.accelerated&&settings.monsterFeeding&&settings.organicDecorationFeeding?
+        +[](const mobj_t *food)->int{return food&&reactiveDecorationFood(*food);}:nullptr;
     P_WeakpointImpact=settings.accelerated?combatImpact:nullptr;
     P_WeakpointBleedVisual=settings.accelerated?combatBleed:nullptr;
     P_WeakpointBulletLocate=settings.accelerated?cosmeticBulletLocate:nullptr;
@@ -821,6 +828,8 @@ void sceneShutdown() {
     cancelRelight();
     R_ReactiveDecorationShot=nullptr;
     R_ReactiveDecorationBlast=nullptr;
+    R_ReactiveDecorationProjectile=nullptr;
+    P_WeakpointDecorationFood=nullptr;
     resetReactiveDecorations();
     P_AcidVisualBurst=nullptr;P_AcidVisualCoat=nullptr;P_AcidVisualForget=nullptr;P_AcidVisualClear=nullptr;
     awarenessBeam={};R_UpdateFlashlightAwareness=nullptr;R_FlashlightIlluminates=nullptr;

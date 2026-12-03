@@ -561,7 +561,41 @@ fix: remove haze effect on:
 CANDA0 and CBRAA0
 blood pool and mud pool - remove Haze effect
 
+
+------------------------
 missing deadbodies:
+idea to validate:
+Destructive organic decorations -
+we need to improve this:
+list of organic materials
+
+POL6B0.png
+GOR1A0.png
+GOR1B0.png
+GOR1C0.png
+GOR2A0.png
+GOR3A0.png
+GOR4A0.png
+GOR5A0.png
+HDB1A0.png
+HDB2A0.png
+HDB3A0.png
+HDB4A0.png
+HDB5A0.png
+HDB6A0.png
+POL1A0.png
+
+
+Not all corpses are being enable to destroy
+We need to also add some gore and blood to these.
+
+Goal: improve immersion of when player hit or explode these decorations.
+
+simple shots can make it spill blood,balance or even make monster noises, or pain scream noises.
+if player hit more or more damage it can explode into pieces of meat gibs, or drop on ground like flesh melted.
+demons can also eat the meat from these decorations if near them when they are injuried.
+--------------------------------
+
 
 
 decoration immersion:
@@ -642,17 +676,40 @@ Sun/Moon in the sky: This setting should be the main Global light source for ski
 We need to make the new Sky enviroment the master for any changes on skies for the project.
 if it Off - all changes will be the Game original art and style for Sky.
 
-
+----------------------------
 Abyssal Creatures:
+This need a new Monster system so we can add features and new ones in future.
+We have  Types to allow see how this can happen or spawn.
+common
+rare
+unique
+Legendary
+
+
 To introduce a deep horror Monsters:
+
+first experiental one:
 DarkLostSoul: A variant of the lost soul but its a dark purple fire visual, it spawn from dead revenants
 it eats other normal Lostsouls and can put fire on contact with player or other monsters.
-its a Rare type
+its a rare type, immune to explosives.
+
+
+
 
 Ghoul:a monstrous humanoid or demon-like creature in folklore and fiction, commonly associated with graveyards, luring travelers, or feeding on corpses and human flesh.
 Legendary type:
 Can appears from dead decorations POL3A0 HDB1A0 POL1A0 POL2A0
 
+Lostsoul from mancubus - FATTA1 - common type - a change after it dies, will emmerge from its dead body a lostsoul.
+
+Hellrevenants - SKELA1D1 - Legendary type - obscure - darkgray body color and envolved with a red purple fire flames.
+it can rise dead monster same as archvile,but it can also cause monsters near it to get frenzy and attacking everything.
+
+
+
+
+
+--------------------------
 
 
 immersion improvement options:
@@ -674,6 +731,15 @@ if user get another one: This will be a upgrade version: it will also improve li
 for this we need to create a Item system - that can be reused later for new features.
 
 
+
+Horror immersion: on Hell/inferno enviroment Lighting bolts can strike dead monster bodies and make it revive again - similar to the Archvile reviving hability.
+
+improve monster injuries feeding
+- when eating to recovery health it can get angry, do more damage.
+
+
+improve lit light effect on monster:
+BOS2A1C1 and BOSSA1 - both monster have some kind of fire on hands, make it light emissive.
 
 
  

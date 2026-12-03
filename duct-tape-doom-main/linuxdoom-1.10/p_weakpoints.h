@@ -133,6 +133,7 @@ extern int (*P_WeakpointFoodRetreat)(mobj_t*,mobj_t*);
 extern void (*P_WeakpointFoodAnimate)(mobj_t*);
 extern void (*P_WeakpointFoodWake)(mobj_t*);
 extern void (*P_WeakpointFoodConsume)(mobj_t*);
+extern int (*P_WeakpointDecorationFood)(const mobj_t*);
 extern void (*P_WeakpointPainVoice)(mobj_t*);
 /* Optional native burning voice. Returns nonzero when playback is enabled. */
 extern int (*P_WeakpointThermalVoice)(mobj_t*);

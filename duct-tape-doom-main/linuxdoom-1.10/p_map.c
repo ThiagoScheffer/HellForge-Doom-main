@@ -1,3 +1,4 @@
+#include <limits.h>
 #include "../platform/monster_profile.h"
 #include "p_swarm.h"
 #include "i_lan.h"
@@ -81,6 +82,7 @@ fixed_t tmdropoffz;
 // so missiles don't explode against sky hack walls
 line_t *ceilingline;
 int p_missile_hit_actor = 0;
+static mobj_t *reactiveProjectileHit;
 
 // keep track of special lines as they are hit,
 // but don't process them until the move is proven valid
@@ -171,6 +173,7 @@ P_TeleportMove(mobj_t *thing,
     newsubsec = R_PointInSubsector(x, y);
     ceilingline = NULL;
     p_missile_hit_actor = 0;
+    reactiveProjectileHit=NULL;
 
     // The base floor/ceiling is from the subsector
     // that contains the point.
@@ -381,6 +384,7 @@ static boolean P_CheckThermalPass(mobj_t *target)
     fixed_t floor = tmfloorz, ceiling = tmceilingz, dropoff = tmdropoffz;
     line_t *ceilingLine = ceilingline;
     int hitActor = p_missile_hit_actor;
+    mobj_t *decorHit = reactiveProjectileHit;
     boolean canFloat = floatok;
     boolean passes;
 
@@ -396,6 +400,7 @@ static boolean P_CheckThermalPass(mobj_t *target)
     tmdropoffz = dropoff;
     ceilingline = ceilingLine;
     p_missile_hit_actor = hitActor;
+    reactiveProjectileHit = decorHit;
     floatok = canFloat;
     numspechit = 0;
     return passes;
@@ -404,6 +409,8 @@ static boolean P_CheckThermalPass(mobj_t *target)
 //
 // PIT_CheckThing
 //
+void (*R_ReactiveDecorationProjectile)(const mobj_t *, const mobj_t *, int);
+
 boolean PIT_CheckThing(mobj_t *thing)
 {
     fixed_t blockdist;
@@ -471,9 +478,14 @@ boolean PIT_CheckThing(mobj_t *thing)
 
         if (!(thing->flags & MF_SHOOTABLE))
         {
-            // didn't do any damage
-            if (thing->flags & MF_SOLID)
+            // Preserve blocking semantics. Rockets already use radius damage.
+            if (thing->flags & MF_SOLID) {
                 p_missile_hit_actor = 1;
+                if(R_ReactiveDecorationProjectile && P_ReactiveOrganicCandidate(thing->type) &&
+                   tmthing->type!=MT_ROCKET && tmthing->info->damage>0) {
+                    reactiveProjectileHit=thing;
+                }
+            }
             return !(thing->flags & MF_SOLID);
         }
 
@@ -723,8 +735,16 @@ MP_BODY(P_TryMove)(mobj_t *thing,
         return false;
     }
     floatok = false;
-    if (!P_CheckPosition(thing, x, y))
+    if (!P_CheckPosition(thing, x, y)) {
+        mobj_t *hit=reactiveProjectileHit;
+        reactiveProjectileHit=NULL;
+        if(hit&&R_ReactiveDecorationProjectile&&(thing->flags&MF_MISSILE)&&
+           thing->info->damage>0&&P_CheckSight(thing,hit)) {
+            const int base=thing->info->damage;
+            R_ReactiveDecorationProjectile(hit,thing,base>INT_MAX/4?INT_MAX:base*4);
+        }
         return false; // solid wall or thing
+    }
 
     if (!(thing->flags & MF_NOCLIP))
     {
@@ -1204,7 +1224,7 @@ static fixed_t la_endfrac;
 static mobj_t *la_hit;
 
 void (*R_ReactiveDecorationShot)(const mobj_t *, fixed_t, fixed_t, fixed_t,
-    fixed_t, fixed_t, fixed_t, fixed_t, int) = NULL;
+    fixed_t, fixed_t, fixed_t, fixed_t, int, int) = NULL;
 static fixed_t reactiveSkyFraction;
 static unsigned reactiveTraceDepth, reactiveTraceSequence;
 
@@ -1645,18 +1665,18 @@ void P_LineAttack(mobj_t *t1,
     la_freeaim = false;
     p_critical_trace = 0;
     if (reactiveTraceDepth == 1 && reactiveSequence == reactiveTraceSequence &&
-        R_ReactiveDecorationShot && criticalBullet && damage > 0 && t1->player &&
-        !sawLineAttack && !netgame && !demoplayback && !demorecording)
+        R_ReactiveDecorationShot && damage > 0 && !netgame && !demoplayback && !demorecording)
     {
+        const int organicOnly = !(criticalBullet && t1->player && !sawLineAttack);
         fixed_t end = la_endfrac < reactiveSkyFraction ? la_endfrac : reactiveSkyFraction;
         // The solid world uses the original origin. BSP traversal can nudge
         // an origin lying exactly on a block boundary.
         if (end == solidFraction && solidFraction < FRACUNIT)
             R_ReactiveDecorationShot(t1, x1, y1, shootz, x2 - x1, y2 - y1,
-                FixedMul(slope, distance), end, damage);
+                FixedMul(slope, distance), end, damage, organicOnly);
         else
             R_ReactiveDecorationShot(t1, trace.x, trace.y, shootz, trace.dx, trace.dy,
-                FixedMul(slope, distance), end, damage);
+                FixedMul(slope, distance), end, damage, organicOnly);
     }
     --reactiveTraceDepth;
     if (P_ShotTraced && damage)
@@ -1758,7 +1778,7 @@ boolean PIT_RadiusAttack(mobj_t *thing)
     if (!(thing->flags & MF_SHOOTABLE))
     {
         if (R_ReactiveDecorationBlast && thing != bombspot &&
-            (thing->type == MT_MISC29 || thing->type == MT_MISC30 || thing->type == MT_MISC31))
+            (thing->type == MT_MISC29 || thing->type == MT_MISC30 || thing->type == MT_MISC31 || P_ReactiveOrganicCandidate(thing->type)))
         {
             int64_t dx = llabs((int64_t)thing->x - bombspot->x);
             int64_t dy = llabs((int64_t)thing->y - bombspot->y);

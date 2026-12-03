@@ -574,8 +574,14 @@ bool reactiveLampDestroyed(const mobj_t &thing);
 float reactiveDecorationRoll(const mobj_t &thing,float fraction);
 Image *reactiveDecorationImage(const mobj_t &thing,int lump,int &key);
 void reactiveDecorationShot(const mobj_t *shooter,fixed_t x,fixed_t y,fixed_t z,
-    fixed_t dx,fixed_t dy,fixed_t dz,fixed_t endfrac,int damage);
+    fixed_t dx,fixed_t dy,fixed_t dz,fixed_t endfrac,int damage,int organicOnly);
 void reactiveDecorationBlast(const mobj_t *thing,const mobj_t *spot,int damage);
+void reactiveDecorationProjectile(const mobj_t *thing,const mobj_t *missile,int damage);
+int reactiveDecorationRenderFrame(const mobj_t &thing);
+bool reactiveDecorationFood(const mobj_t &thing);
+bool tickReactiveDecoration(mobj_t &thing,float rx,float ry,unsigned &dripBudget);
+void beginReactiveDecorationTic();
+void emitReactiveDecorationBlood(float x,float y,float z,float dx,float dy,int damage,uint32_t seed);
 void reactiveDecorationForget(const mobj_t *thing);
 void resetReactiveDecorations();
 float decorationRoll(const mobj_t &thing,const DecorationArt &art,float fraction,float rx,float ry,float top,float ceiling,float &pivotDown);
@@ -586,7 +592,7 @@ void queueDecorationCritter(const mobj_t &thing,const DecorationArt &art,const I
 void drawDecorationCritters(const Uniforms &camera);
 float decorationSpriteTop(const mobj_t &thing,const Image &image);
 void decorationBloodTick(const mobj_t &thing,float eyeX,float eyeY,float rx,float ry,unsigned &budget);
-void decorationBloodDrop(const mobj_t &source,float x,float y,float z,uint32_t seed);
+void decorationBloodDrop(const mobj_t &source,float x,float y,float z,uint32_t seed,bool reactive=false);
 
 // atmosphere.cpp
 void buildShafts(const Uniforms &camera);

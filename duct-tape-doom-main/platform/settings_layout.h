@@ -54,7 +54,7 @@ inline std::pair<const char*,const char*> settingLocation(const Option &o,const 
     if(settingIs(k,{"demons_immersion","cacodemon_saliva","cacodemon_attack_vapor","pain_elemental_embers"}))
         return {"Monsters","Demons Immersion"};
     if(settingIs(k,{"monster_recovery","flashlight_monster_awareness"})||!strcmp(tab,"Monster AI"))return {"Monsters","AI"};
-    if(settingIs(k,{"monster_feeding","headshot_frenzy"}))return {"Monsters","Survival"};
+    if(settingIs(k,{"monster_feeding","headshot_frenzy","organic_decoration_feeding"}))return {"Monsters","Survival"};
     if(!strcmp(k,"glowing_eyes"))return {"Monsters","Appearance"};
     if(!strcmp(tab,"Gameplay"))return {"Gameplay",!strcmp(section,"Balance")?"Balance":settingIs(k,{"key_arena","arena_radius"})?"Arenas":"Weapons"};
     if(!strcmp(tab,"ENCOUNTER DIRECTOR"))return {"ENCOUNTER DIRECTOR","Overview"};
@@ -84,7 +84,7 @@ inline std::pair<const char*,const char*> settingLocation(const Option &o,const 
         return {"Mods",!strcmp(section,"Gloves")?"Gloves":"Smoke"};
     }
     if(!strcmp(k,"weapon_lighting"))return {"Lighting","Flashlight"};
-    if(settingIs(k,{"reactive_decorations","destructible_organic_decorations","destructible_light_fixtures"}))
+    if(settingIs(k,{"reactive_decorations","destructible_organic_decorations","destructible_light_fixtures","organic_impact_motion","organic_impact_blood","organic_impact_sounds","organic_destruction_intensity"}))
         return {"World detail","Decorations"};
     if(!strncmp(k,"dystopian_",10))return {"Atmosphere","Dystopian Ambient"};
     if(settingIs(k,{"atmospheric_clock","atmospheric_cycle_minutes","doom2_sky_variant","moonlight",
