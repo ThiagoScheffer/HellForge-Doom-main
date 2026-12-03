@@ -1,0 +1,34 @@
+FINAL full-size run (timed out after Phobos and Deimos regression):
+OpenGL: 4.5 (Core Profile) Mesa 25.0.7-2 renderer: llvmpipe (LLVM 19.1.7, 256 bits)
+fullscreen PASS 
+SURFACE PASS 
+Megacity shader depth, power, day/night, motion, haze and no-atlas PASS
+wrap 0 6.283185307179586 mean 1.8432669e-06 max 0.004024878
+wrap -3.141592653589793 3.141592653589793 mean 1.9678023e-06 max 0.0031658113
+Existing profile 2 unchanged
+Existing profile 3 unchanged
+
+FINAL reduced viewport complete regression:
+OpenGL: 4.5 (Core Profile) Mesa 25.0.7-2 renderer: llvmpipe (LLVM 19.1.7, 256 bits)
+fullscreen PASS 
+SURFACE PASS 
+Existing profile 2 unchanged
+Existing profile 3 unchanged
+Existing profile 5 unchanged
+Existing profile 6 unchanged
+Existing profile 7 unchanged
+30 baseline regression outputs bit-identical
+
+EARLIER intermediate full-size regression:
+OpenGL: 4.5 (Core Profile) Mesa 25.0.7-2 renderer: llvmpipe (LLVM 19.1.7, 256 bits)
+fullscreen PASS 
+SURFACE PASS 
+Megacity shader depth, power, day/night, motion, haze and no-atlas PASS
+wrap 0 6.283185307179586 mean 1.5876476e-06 max 0.0031020343
+wrap -3.141592653589793 3.141592653589793 mean 1.6508284e-06 max 0.0028891563
+Existing profile 2 unchanged
+Existing profile 3 unchanged
+Existing profile 5 unchanged
+Existing profile 6 unchanged
+Existing profile 7 unchanged
+30 baseline regression outputs bit-identical

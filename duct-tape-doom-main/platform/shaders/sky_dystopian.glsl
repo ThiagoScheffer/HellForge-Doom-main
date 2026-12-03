@@ -38,6 +38,7 @@ DystopianSample dystopianOver(DystopianSample back,DystopianSample front) {
 #include "sky_inferno.glsl"
 #include "sky_phobos_hd.glsl"
 #include "sky_deimos_hd.glsl"
+#include "sky_megacity_hd.glsl"
 
 DystopianSample dystopianLayer(vec2 direction,int layer,int profile,DystopianPalette pal,
     float footprint,vec3 eyeBasis,float haze) {
@@ -259,6 +260,10 @@ DystopianSample dystopianScene(vec3 ray,float angle,float rise,float footprint,v
         return phobosHDScene(angle,rise,footprint,haze,eyeBasis,quality,weatherAir);
     if(atlas&&profile==3&&dystopianPass.w>.5)
         return deimosHDScene(angle,rise,footprint,haze,eyeBasis,quality,weatherAir);
+    if(profile==4) {
+        if(!atlas)return result;
+        return megacityHDScene(angle,rise,footprint,haze,eyeBasis,quality,weatherAir);
+    }
     if(atlas&&profile>=3&&profile<=6) {
         // Weather tint follows the existing sky horizon; Lunar retains vacuum.
         float weather=clamp(c.weather.x,0.0,1.0);

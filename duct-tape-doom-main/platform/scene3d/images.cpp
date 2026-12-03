@@ -15,144 +15,18 @@
 #include "../corpse_decomposition.h"
 #include "../wall_immersion_regions.h"
 #include "../adaptive_uac_art.h"
-#include <miniz.h>
-#include "dystopian_art.generated.h"
-#include "mars_planet.generated.h"
-#include "inferno_art.generated.h"
-#include "phobos_hd_art.generated.h"
-#include "deimos_hd_art.generated.h"
 
 namespace doom3d {
+void resetMegacityArtwork();
+void resetDystopianArtwork();
+void resetPhobosArtwork();
+void resetDeimosArtwork();
+void resetInfernoArtwork();
+void resetMarsArtwork();
 // Keep all lazily loaded textures on the same recognition policy until the
 // next level reset, including textures first seen after changing F4.
 static bool adaptiveEmissiveActive=false;
 void latchAdaptiveEmissive() {adaptiveEmissiveActive=settings.adaptiveEmissive!=0;}
-std::array<GpuTextureRef,2> dystopianArtwork;
-static bool dystopianArtworkAttempted=false;
-
-void prepareDystopianArtwork() {
-    if(dystopianArtworkAttempted)return;
-    dystopianArtworkAttempted=true;
-    using namespace dystopian_art;
-    const auto load=[](const unsigned char *packed,size_t packedBytes) {
-        std::vector<unsigned char> pixels(bytes);
-        mz_ulong decoded=static_cast<mz_ulong>(pixels.size());
-        if(mz_uncompress(pixels.data(),&decoded,packed,static_cast<mz_ulong>(packedBytes))!=MZ_OK||decoded!=pixels.size())
-            return GpuTextureRef{};
-        return gpuCreateTexture(GpuFormat::RGBA8,width,height,pixels.data(),width*4,levels);
-    };
-    try {
-        auto base=load(color,sizeof(color));
-        auto masks=base?load(emission,sizeof(emission)):GpuTextureRef{};
-        if(base&&masks) {
-            dystopianArtwork={std::move(base),std::move(masks)};
-            return;
-        }
-    } catch(const std::bad_alloc &) {
-        // The procedural scenery remains usable under memory pressure.
-    }
-    fprintf(stderr,"Dystopian Ambient: architecture atlas unavailable, using procedural scenery.\n");
-}
-
-// A dedicated Inferno cache uses the same sampler slots, not the approved
-// architecture atlas. Lazily allocated only when a Hell profile is needed.
-std::array<GpuTextureRef,2> infernoArtwork;
-std::array<GpuTextureRef,2> phobosArtwork;
-static bool phobosArtworkAttempted=false;
-void preparePhobosArtwork() {
-    if(phobosArtworkAttempted)return;
-    phobosArtworkAttempted=true;
-    using namespace phobos_hd_art;
-    auto load=[](const Chunk *chunks,size_t count,size_t packedBytes,size_t bytes) {
-        std::vector<unsigned char> packed(packedBytes);
-        size_t offset=0;
-        for(size_t i=0;i<count;++i) {
-            if(chunks[i].size>packedBytes-offset)return GpuTextureRef{};
-            std::memcpy(packed.data()+offset,chunks[i].data,chunks[i].size);
-            offset+=chunks[i].size;
-        }
-        if(offset!=packedBytes)return GpuTextureRef{};
-        std::vector<unsigned char> pixels(bytes);
-        mz_ulong decoded=static_cast<mz_ulong>(pixels.size());
-        if(mz_uncompress(pixels.data(),&decoded,packed.data(),static_cast<mz_ulong>(packedBytes))!=MZ_OK||decoded!=pixels.size())return GpuTextureRef{};
-        return gpuCreateTexture(GpuFormat::RGBA8,width,height,pixels.data(),width*4,levels);
-    };
-    try {
-        auto base=load(color,sizeof(color)/sizeof(color[0]),colorPackedBytes,colorBytes);
-        auto masks=base?load(emission,sizeof(emission)/sizeof(emission[0]),emissionPackedBytes,emissionBytes):GpuTextureRef{};
-        if(base&&masks) {phobosArtwork={std::move(base),std::move(masks)};return;}
-    } catch(const std::bad_alloc &) {}
-    fprintf(stderr,"Phobos Ambient: artwork unavailable, retaining original sky.\n");
-}
-std::array<GpuTextureRef,2> deimosArtwork;
-static bool deimosArtworkAttempted=false;
-void prepareDeimosArtwork() {
-    if(deimosArtworkAttempted)return;
-    deimosArtworkAttempted=true;
-    using namespace deimos_hd_art;
-    auto load=[](const Chunk *chunks,size_t count,size_t packedBytes,size_t bytes) {
-        std::vector<unsigned char> packed(packedBytes);
-        size_t offset=0;
-        for(size_t i=0;i<count;++i) {
-            if(chunks[i].size>packedBytes-offset)return GpuTextureRef{};
-            std::memcpy(packed.data()+offset,chunks[i].data,chunks[i].size);
-            offset+=chunks[i].size;
-        }
-        if(offset!=packedBytes)return GpuTextureRef{};
-        std::vector<unsigned char> pixels(bytes);
-        mz_ulong decoded=static_cast<mz_ulong>(pixels.size());
-        if(mz_uncompress(pixels.data(),&decoded,packed.data(),static_cast<mz_ulong>(packedBytes))!=MZ_OK||decoded!=pixels.size())return GpuTextureRef{};
-        return gpuCreateTexture(GpuFormat::RGBA8,width,height,pixels.data(),width*4,levels);
-    };
-    try {
-        auto base=load(color,sizeof(color)/sizeof(color[0]),colorPackedBytes,colorBytes);
-        auto masks=base?load(emission,sizeof(emission)/sizeof(emission[0]),emissionPackedBytes,emissionBytes):GpuTextureRef{};
-        if(base&&masks) {deimosArtwork={std::move(base),std::move(masks)};return;}
-    } catch(const std::bad_alloc &) {}
-    fprintf(stderr,"Deimos Ambient: HD artwork unavailable, using legacy Deimos scenery.\n");
-}
-static bool infernoArtworkAttempted=false;
-void prepareInfernoArtwork() {
-    if(infernoArtworkAttempted)return;
-    infernoArtworkAttempted=true;
-    using namespace inferno_art;
-    auto load=[](const char *const *chunks,size_t packedBytes,size_t bytes,GpuFormat format,int stride) {
-        std::vector<unsigned char> packed(packedBytes);
-        for(size_t offset=0;offset<packedBytes;offset+=12000)
-            std::memcpy(packed.data()+offset,chunks[offset/12000],std::min(size_t(12000),packedBytes-offset));
-        std::vector<unsigned char> pixels(bytes);
-        mz_ulong decoded=static_cast<mz_ulong>(pixels.size());
-        if(mz_uncompress(pixels.data(),&decoded,packed.data(),static_cast<mz_ulong>(packedBytes))!=MZ_OK||decoded!=pixels.size())return GpuTextureRef{};
-        return gpuCreateTexture(format,width,height,pixels.data(),width*stride,levels);
-    };
-    try {
-        auto base=load(color,colorPackedBytes,colorBytes,GpuFormat::RGBA8,4);
-        auto masks=base?load(emission,emissionPackedBytes,emissionBytes,GpuFormat::R8,1):GpuTextureRef{};
-        if(base&&masks) {infernoArtwork={std::move(base),std::move(masks)};return;}
-    } catch(const std::bad_alloc &) {}
-    fprintf(stderr,"Inferno Ambient: artwork unavailable, retaining original Hell scenery.\n");
-}
-static bool marsArtworkAttempted=false;
-void prepareMarsArtwork() {
-    if(marsArtworkAttempted)return;
-    marsArtworkAttempted=true;
-    using namespace mars_planet_art;
-    try {
-        std::vector<unsigned char> pixels(bytes);
-        mz_ulong decoded=static_cast<mz_ulong>(pixels.size());
-        if(mz_uncompress(pixels.data(),&decoded,packed,static_cast<mz_ulong>(sizeof(packed)))!=MZ_OK||
-           decoded!=pixels.size()) {
-            fprintf(stderr,"Mars artwork: embedded texture could not be decompressed; using procedural fallback.\n");
-            return;
-        }
-        marsArtwork=gpuCreateTexture(GpuFormat::RGBA8,width,height,pixels.data(),width*4,levels);
-        if(!marsArtwork)
-            fprintf(stderr,"Mars artwork: GPU texture unavailable; using procedural fallback.\n");
-    } catch(const std::bad_alloc &) {
-        fprintf(stderr,"Mars artwork: insufficient memory; using procedural fallback.\n");
-    }
-}
-
 std::vector<unsigned> paletteLUTColors(const unsigned *palette) {
     std::vector<unsigned> colors(32*32*32);
     for(int b=0;b<32;++b)for(int g=0;g<32;++g)for(int r=0;r<32;++r) {
@@ -1970,10 +1844,11 @@ void imagesShutdown() {
     resetOpticalMasks();
     treeArtwork={};burningWoodBytes=0;
     skyDepthCache={};skyAtmosphereCache.clear();cloudTexture=nullptr;
-    dystopianArtwork={};dystopianArtworkAttempted=false;
-    infernoArtwork={};infernoArtworkAttempted=false;
-    phobosArtwork={};phobosArtworkAttempted=false;
-    deimosArtwork={};deimosArtworkAttempted=false;
-    marsArtwork=nullptr;marsArtworkAttempted=false;
+    resetDystopianArtwork();
+    resetInfernoArtwork();
+    resetPhobosArtwork();
+    resetDeimosArtwork();
+    resetMegacityArtwork();
+    resetMarsArtwork();
 }
 } // namespace doom3d

@@ -1,0 +1,173 @@
+{
+  "source": [
+    2172,
+    724
+  ],
+  "source_sha256": "38fac52cb19df568f51b7b0d94fcfb61b5c04283ee94e8fc752a3cb5dadcf283",
+  "width": 2400,
+  "height": 1648,
+  "levels": 5,
+  "payload_bytes": 42147600,
+  "plates": [
+    {
+      "id": 1,
+      "name": "Far tower forest",
+      "radius": 144000,
+      "scale": 0.5,
+      "src": [
+        229,
+        304,
+        1943,
+        151
+      ],
+      "tw": 972,
+      "th": 76,
+      "aw": 1008,
+      "ah": 112,
+      "visible_pixels": 15019,
+      "hidden_pixels": 99399,
+      "atlas": [
+        16,
+        16,
+        972,
+        76
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Secondary skyline",
+      "radius": 72000,
+      "scale": 0.65,
+      "src": [
+        242,
+        189,
+        1930,
+        292
+      ],
+      "tw": 1254,
+      "th": 190,
+      "aw": 1296,
+      "ah": 224,
+      "visible_pixels": 84482,
+      "hidden_pixels": 114766,
+      "atlas": [
+        1024,
+        16,
+        1254,
+        190
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Central megatower cluster",
+      "radius": 36000,
+      "scale": 0.9,
+      "src": [
+        929,
+        41,
+        763,
+        444
+      ],
+      "tw": 687,
+      "th": 400,
+      "aw": 720,
+      "ah": 432,
+      "visible_pixels": 108643,
+      "hidden_pixels": 52403,
+      "atlas": [
+        16,
+        128,
+        687,
+        400
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Urban basin and transit connections",
+      "radius": 24000,
+      "scale": 0.75,
+      "src": [
+        0,
+        209,
+        2172,
+        515
+      ],
+      "tw": 1629,
+      "th": 386,
+      "aw": 1664,
+      "ah": 432,
+      "visible_pixels": 310857,
+      "hidden_pixels": 373387,
+      "atlas": [
+        736,
+        240,
+        1629,
+        386
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Near UAC rooftops and connected pipeline district",
+      "radius": 8000,
+      "scale": 1,
+      "src": [
+        0,
+        19,
+        2172,
+        705
+      ],
+      "tw": 2172,
+      "th": 705,
+      "aw": 2208,
+      "ah": 752,
+      "visible_pixels": 286521,
+      "hidden_pixels": 145835,
+      "atlas": [
+        16,
+        672,
+        2172,
+        705
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Foreground wet rooftop, ducts and fans",
+      "radius": 3600,
+      "scale": 1,
+      "src": [
+        0,
+        526,
+        2172,
+        198
+      ],
+      "tw": 2172,
+      "th": 198,
+      "aw": 2208,
+      "ah": 240,
+      "visible_pixels": 165980,
+      "hidden_pixels": 0,
+      "atlas": [
+        16,
+        1424,
+        2172,
+        198
+      ]
+    }
+  ],
+  "hashes": {
+    "color": {
+      "compressed_sha256": "bf7b3e30858c615fb46f91fc838bbd8e016911e6812990ae7a6bc79bfdb27ab3",
+      "decoded_sha256": "ca489d11ae9fe2856c99c099da89c86c6f27b91f4e8f3fa2c393638a4cee262f",
+      "decoded_bytes": 21073800,
+      "compressed_bytes": 4478899
+    },
+    "emission": {
+      "compressed_sha256": "9920928b6b4e8d4361ab10c757bc0d82a1b326299e89c0b6733952f682451580",
+      "decoded_sha256": "76c8776a8e2be0e6e40d40103201ec1090036f66bf0617ede6ea0b10658439d1",
+      "decoded_bytes": 21073800,
+      "compressed_bytes": 1335779
+    }
+  },
+  "depth_convention": "white near, black sky; normalized inverse radius",
+  "mask_channels": "RGB warm, teal, red fractional radiance; A surface response; premultiplied"
+}

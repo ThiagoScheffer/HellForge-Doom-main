@@ -38,6 +38,7 @@ void prepareSkyDystopianArtwork() {
         if(profile==7)prepareInfernoArtwork();
         else if(profile==2)preparePhobosArtwork();
         else if(profile==3) {prepareDeimosArtwork(); if(!deimosArtwork[0]||!deimosArtwork[1])prepareDystopianArtwork();}
+        else if(profile==4)prepareMegacityArtwork();
         else if(profile>0)prepareDystopianArtwork();
     };
     prepare(skytexture);
@@ -48,11 +49,12 @@ static int dystopianProfileFor(const Image &art) {
     // Never suppress the stock Hell background if the new atlas fails.
     if(profile==7&&(!dystopianSampler||!infernoArtwork[0]||!infernoArtwork[1]))return 0;
     if(profile==2&&(!dystopianSampler||!phobosArtwork[0]||!phobosArtwork[1]))return 0;
+    if(profile==4&&(!dystopianSampler||!megacityArtwork[0]||!megacityArtwork[1]))return 0;
     return profile;
 }
 static bool deimosHDReady() {return dystopianSampler&&deimosArtwork[0]&&deimosArtwork[1];}
 static const std::array<GpuTextureRef,2> &skyArtworkFor(int profile) {
-    return profile==7?infernoArtwork:profile==2?phobosArtwork:profile==3&&deimosHDReady()?deimosArtwork:dystopianArtwork;
+    return profile==7?infernoArtwork:profile==2?phobosArtwork:profile==3&&deimosHDReady()?deimosArtwork:profile==4?megacityArtwork:dystopianArtwork;
 }
 static void setDystopian(SkyUniforms &u,const Image &art,bool emission) {
     u.dystopianPass[0]=emission?1.f:0.f;

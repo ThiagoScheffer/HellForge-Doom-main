@@ -1,0 +1,1 @@
+C++17 compiled 1.23 s, RSS 112400 KiB. Both compressed and decoded SHA-256 matched. Master SHA-256 and exact seven-cutout reconstruction PASS.

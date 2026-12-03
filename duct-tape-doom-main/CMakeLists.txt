@@ -413,6 +413,12 @@ if(DOOM_BUILD_SDL)
         platform/scene3d/voxels.cpp
         platform/scene3d/rubble_material.cpp
         platform/scene3d/images.cpp
+        platform/scene3d/megacity_art.cpp
+        platform/scene3d/dystopian_art.cpp
+        platform/scene3d/phobos_art.cpp
+        platform/scene3d/deimos_art.cpp
+        platform/scene3d/inferno_art.cpp
+        platform/scene3d/mars_art.cpp
         platform/scene3d/impacts.cpp
         platform/scene3d/lights.cpp
         platform/scene3d/liquids.cpp
