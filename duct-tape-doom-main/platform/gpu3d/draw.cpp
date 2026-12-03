@@ -31,31 +31,25 @@ static int requestedDystopianProfile(const Image &art) {
     return dystopian::resolve(true,settings.dystopianProfile,atmosphericEnvironment(art));
 }
 void prepareSkyDystopianArtwork() {
-    if(!dystopianSampler||!settings.accelerated||!settings.immersiveSky||!settings.doom2DeepSky||!settings.dystopianProfile)return;
-    // Auto may have transferred sky surfaces from a different profile.
-    auto prepare=[](int texture) {
-        int profile=requestedDystopianProfile(wallImage(texture));
-        if(profile==7)prepareInfernoArtwork();
-        else if(profile==2)preparePhobosArtwork();
-        else if(profile==3) {prepareDeimosArtwork(); if(!deimosArtwork[0]||!deimosArtwork[1])prepareDystopianArtwork();}
-        else if(profile==4)prepareMegacityArtwork();
-        else if(profile>0)prepareDystopianArtwork();
-    };
-    prepare(skytexture);
-    for(const auto &batch:transferredSkies)if(!batch.second.empty())prepare(batch.first);
+    unsigned required=0;
+    if(dystopianSampler&&settings.accelerated&&settings.immersiveSky&&settings.doom2DeepSky&&settings.dystopianProfile) {
+        auto collect=[&](int texture) {
+            const int p=requestedDystopianProfile(wallImage(texture));
+            if(p>=2&&p<=7&&p!=6)required|=1u<<p;
+        };
+        collect(skytexture);
+        for(const auto &batch:transferredSkies)if(!batch.second.empty())collect(batch.first);
+    }
+    retainHDArtwork(required);
 }
 static int dystopianProfileFor(const Image &art) {
     const int profile=requestedDystopianProfile(art);
-    // Never suppress the stock Hell background if the new atlas fails.
-    if(profile==7&&(!dystopianSampler||!infernoArtwork[0]||!infernoArtwork[1]))return 0;
-    if(profile==2&&(!dystopianSampler||!phobosArtwork[0]||!phobosArtwork[1]))return 0;
-    if(profile==4&&(!dystopianSampler||!megacityArtwork[0]||!megacityArtwork[1]))return 0;
-    return profile;
+    const auto &atlas=hdArtworkFor(profile);
+    // Never hide the original scenery if an HD resource is missing or invalid.
+    return dystopianSampler&&atlas[0]&&atlas[1]?profile:0;
 }
-static bool deimosHDReady() {return dystopianSampler&&deimosArtwork[0]&&deimosArtwork[1];}
-static const std::array<GpuTextureRef,2> &skyArtworkFor(int profile) {
-    return profile==7?infernoArtwork:profile==2?phobosArtwork:profile==3&&deimosHDReady()?deimosArtwork:profile==4?megacityArtwork:dystopianArtwork;
-}
+static bool deimosHDReady() {const auto &atlas=hdArtworkFor(3);return dystopianSampler&&atlas[0]&&atlas[1];}
+static const std::array<GpuTextureRef,2> &skyArtworkFor(int profile) {return hdArtworkFor(profile);}
 static void setDystopian(SkyUniforms &u,const Image &art,bool emission) {
     u.dystopianPass[0]=emission?1.f:0.f;
     const int profile=dystopianProfileFor(art);

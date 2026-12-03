@@ -1,0 +1,323 @@
+{
+  "format": "HELLFORGE Industrial HD authoring v1",
+  "source": [
+    2172,
+    724
+  ],
+  "source_sha256": "37c6ec45e7d6f6245b14c70e7f0560cff4096c66cbbda4b3ac61ec2692986665",
+  "width": 2464,
+  "height": 1504,
+  "levels": 5,
+  "padding": 16,
+  "payload_bytes": 39490528,
+  "plates": [
+    {
+      "id": 1,
+      "name": "Far geological horizon",
+      "radius": 144000,
+      "scale": 0.5,
+      "source_rect": [
+        221,
+        302,
+        946,
+        170
+      ],
+      "tw": 473,
+      "th": 85,
+      "aw": 512,
+      "ah": 128,
+      "visible_pixels": 9420,
+      "reconstructed_pixels": 58944,
+      "atlas_rect": [
+        16,
+        16,
+        473,
+        85
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Distant grid and refinery basin",
+      "radius": 72000,
+      "scale": 0.65,
+      "source_rect": [
+        0,
+        147,
+        2172,
+        577
+      ],
+      "tw": 1412,
+      "th": 375,
+      "aw": 1456,
+      "ah": 416,
+      "visible_pixels": 78211,
+      "reconstructed_pixels": 528591,
+      "atlas_rect": [
+        528,
+        16,
+        1412,
+        375
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Cooling towers, reactor, chimneys and connected viaduct",
+      "radius": 24000,
+      "scale": 1.0,
+      "source_rect": [
+        218,
+        110,
+        1954,
+        543
+      ],
+      "tw": 1954,
+      "th": 543,
+      "aw": 2000,
+      "ah": 576,
+      "visible_pixels": 387169,
+      "reconstructed_pixels": 152599,
+      "atlas_rect": [
+        16,
+        736,
+        1954,
+        543
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Near processing blocks and storage tanks",
+      "radius": 12000,
+      "scale": 1.0,
+      "source_rect": [
+        299,
+        444,
+        1873,
+        241
+      ],
+      "tw": 1873,
+      "th": 241,
+      "aw": 1920,
+      "ah": 288,
+      "visible_pixels": 159943,
+      "reconstructed_pixels": 123025,
+      "atlas_rect": [
+        16,
+        432,
+        1873,
+        241
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Near UAC service building and attached pipes",
+      "radius": 8000,
+      "scale": 1.0,
+      "source_rect": [
+        0,
+        0,
+        440,
+        677
+      ],
+      "tw": 440,
+      "th": 677,
+      "aw": 480,
+      "ah": 720,
+      "visible_pixels": 134428,
+      "reconstructed_pixels": 24660,
+      "atlas_rect": [
+        1984,
+        16,
+        440,
+        677
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Foreground wall and pipes",
+      "radius": 3600,
+      "scale": 1.0,
+      "source_rect": [
+        0,
+        558,
+        2172,
+        166
+      ],
+      "tw": 2172,
+      "th": 166,
+      "aw": 2208,
+      "ah": 208,
+      "visible_pixels": 261434,
+      "reconstructed_pixels": 0,
+      "atlas_rect": [
+        16,
+        1312,
+        2172,
+        166
+      ]
+    }
+  ],
+  "visible_cutouts": [
+    {
+      "id": 0,
+      "rect": [
+        16,
+        0,
+        2172,
+        389
+      ]
+    },
+    {
+      "id": 1,
+      "rect": [
+        282,
+        304,
+        1106,
+        411
+      ]
+    },
+    {
+      "id": 2,
+      "rect": [
+        384,
+        148,
+        2172,
+        578
+      ]
+    },
+    {
+      "id": 3,
+      "rect": [
+        299,
+        111,
+        2172,
+        572
+      ]
+    },
+    {
+      "id": 4,
+      "rect": [
+        360,
+        445,
+        2172,
+        624
+      ]
+    },
+    {
+      "id": 5,
+      "rect": [
+        0,
+        0,
+        384,
+        621
+      ]
+    },
+    {
+      "id": 6,
+      "rect": [
+        0,
+        559,
+        2172,
+        724
+      ]
+    }
+  ],
+  "hashes": {
+    "color": {
+      "compressed_sha256": "c17fae885539b0885180c424a8694ff1aa51f6cec4353459bfd08384c2163392",
+      "decoded_sha256": "3c6cf4c62cdd6075f626ba974652de7afe430db5fd592b79d02ed62f8908a9bf",
+      "decoded_bytes": 19745264,
+      "compressed_bytes": 3937784
+    },
+    "material": {
+      "compressed_sha256": "9f47acb1c4798fb4b5787ca51b3d34e7d94f8499e5ff6617d176ca99fa6674de",
+      "decoded_sha256": "b52787d2a309ef68169edeccb05c6e5ee55dbec9119a26dd97a8577abb13283a",
+      "decoded_bytes": 19745264,
+      "compressed_bytes": 1546952
+    }
+  },
+  "depth_convention": "white near, black sky; normalized inverse radius",
+  "mask_channels": "RGB warm, cyan, red; A surface response; premultiplied coverage",
+  "runtime_smoke_sources": [
+    {
+      "name": "Cooling tower west",
+      "type": "steam",
+      "x": 461,
+      "y": 119,
+      "width_px": 235,
+      "height_px": 230,
+      "density": 0.8,
+      "rise_speed": 0.82,
+      "wind_response": 0.8,
+      "turbulence": 0.34,
+      "seed": 11701,
+      "plate_id": 3,
+      "radius": 24000,
+      "flame_enabled": false,
+      "normalized_uv": [
+        0.21224677716390425,
+        0.1643646408839779
+      ]
+    },
+    {
+      "name": "Cooling tower east",
+      "type": "steam",
+      "x": 730,
+      "y": 212,
+      "width_px": 142,
+      "height_px": 245,
+      "density": 0.72,
+      "rise_speed": 0.76,
+      "wind_response": 0.85,
+      "turbulence": 0.3,
+      "seed": 11702,
+      "plate_id": 3,
+      "radius": 24000,
+      "flame_enabled": false,
+      "normalized_uv": [
+        0.3360957642725598,
+        0.292817679558011
+      ]
+    },
+    {
+      "name": "Chimney west",
+      "type": "soot",
+      "x": 1856,
+      "y": 118,
+      "width_px": 32,
+      "height_px": 200,
+      "density": 0.88,
+      "rise_speed": 0.9,
+      "wind_response": 1.0,
+      "turbulence": 0.4,
+      "seed": 11703,
+      "plate_id": 3,
+      "radius": 24000,
+      "flame_enabled": false,
+      "normalized_uv": [
+        0.85451197053407,
+        0.16298342541436464
+      ]
+    },
+    {
+      "name": "Chimney east",
+      "type": "soot",
+      "x": 1930,
+      "y": 139,
+      "width_px": 29,
+      "height_px": 210,
+      "density": 0.82,
+      "rise_speed": 0.87,
+      "wind_response": 1.0,
+      "turbulence": 0.38,
+      "seed": 11704,
+      "plate_id": 3,
+      "radius": 24000,
+      "flame_enabled": false,
+      "normalized_uv": [
+        0.8885819521178637,
+        0.1919889502762431
+      ]
+    }
+  ],
+  "projection_reference": "Use HD profile projection for smoke anchors; never legacy cityRoof mapping."
+}

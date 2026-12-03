@@ -693,6 +693,7 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
     { MP_AUTO(MP_GPU_ENCODE);
     if(worldPending)prepareSkyDystopianArtwork();
     if(worldPending&&settings.marsSky)prepareMarsArtwork();
+    else if(!settings.marsSky)resetMarsArtwork();
     drawReflection(render,view,camera);
     captureGlassProbes(render,camera);
     glassReflected=drawGlassReflection(render,view,camera);

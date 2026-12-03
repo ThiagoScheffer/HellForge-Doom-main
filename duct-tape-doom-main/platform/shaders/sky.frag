@@ -75,6 +75,7 @@ vec3 skyEmissionGain() {
 #include "sky_atmosphere.glsl"
 #include "sky_stars.glsl"
 #include "sky_mars.glsl"
+#include "sky_smoke.glsl"
 #include "sky_dystopian.glsl"
 vec3 skyAir(vec3 color,vec3 low,float amount) {
     float luma=dot(color,vec3(0.299,0.587,0.114));

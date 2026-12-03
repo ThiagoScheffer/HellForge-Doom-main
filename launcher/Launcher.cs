@@ -204,11 +204,30 @@ internal static class Data {
     internal static string Engine() {
         string engine=ExtractResource("doom.exe","engine");
         string directory=Path.GetDirectoryName(engine);
+        string sourceAssets=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","hellforge_hd");
+        string targetAssets=Path.Combine(directory,"assets","hellforge_hd");
+        string[] hdPacks={"phobos.hdart","deimos.hdart","megacity.hdart","industrial.hdart","inferno.hdart","mars.hdart"};
+        foreach(string name in hdPacks) {
+            string source=Path.Combine(sourceAssets,name);
+            if(!File.Exists(source))throw new IOException("Missing bundled HD artwork: "+source);
+        }
+        string sourceManifest=Path.Combine(sourceAssets,"manifest.json");
+        if(!File.Exists(sourceManifest))throw new IOException("Missing bundled HD artwork manifest: "+sourceManifest);
+        string targetManifest=Path.Combine(targetAssets,"manifest.json");
+        if(!HashMatches(targetManifest,FileHash(sourceManifest))) {
+            Directory.CreateDirectory(targetAssets);
+            foreach(string name in hdPacks)File.Copy(Path.Combine(sourceAssets,name),Path.Combine(targetAssets,name),true);
+            File.Copy(sourceManifest,targetManifest,true);
+        }
         string materials=BundledResource("DiggingMaterials.wad");
         string target=Path.Combine(directory,"DiggingMaterials.wad");
         // This small gameplay WAD is refreshed just as in the original launcher.
         File.Copy(materials,target,true);
         return engine;
+    }
+    static string FileHash(string path) {
+        using(var input=File.OpenRead(path))using(var sha=SHA256.Create())
+            return BitConverter.ToString(sha.ComputeHash(input)).Replace("-","");
     }
     internal static List<string> Scan(IEnumerable<string> roots,CancellationToken cancel) {
         var found=new HashSet<string>(StringComparer.OrdinalIgnoreCase);

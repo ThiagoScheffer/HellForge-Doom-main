@@ -17,12 +17,6 @@
 #include "../adaptive_uac_art.h"
 
 namespace doom3d {
-void resetMegacityArtwork();
-void resetDystopianArtwork();
-void resetPhobosArtwork();
-void resetDeimosArtwork();
-void resetInfernoArtwork();
-void resetMarsArtwork();
 // Keep all lazily loaded textures on the same recognition policy until the
 // next level reset, including textures first seen after changing F4.
 static bool adaptiveEmissiveActive=false;
@@ -1844,11 +1838,7 @@ void imagesShutdown() {
     resetOpticalMasks();
     treeArtwork={};burningWoodBytes=0;
     skyDepthCache={};skyAtmosphereCache.clear();cloudTexture=nullptr;
-    resetDystopianArtwork();
-    resetInfernoArtwork();
-    resetPhobosArtwork();
-    resetDeimosArtwork();
-    resetMegacityArtwork();
+    resetHDArtwork();
     resetMarsArtwork();
 }
 } // namespace doom3d

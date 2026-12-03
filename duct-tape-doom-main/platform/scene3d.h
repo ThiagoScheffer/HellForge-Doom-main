@@ -246,7 +246,7 @@ struct Settings {
     float eclipseCoronaIntensity=1.f,eclipseWorldIntensity=1.f,eclipseScatterIntensity=1.f;
     int doom2DeepSky=0;
     // Dystopian Ambient 1.0: presentation only, independent of gameplay RNG.
-    int dystopianProfile=0; // Off, Auto, Phobos, Deimos, Earth, Industrial, Lunar, Inferno.
+    int dystopianProfile=0; // Off, Auto, Phobos, Deimos, Earth, Industrial, retired ID 6, Inferno.
     int dystopianDetail=3, dystopianDensity=0, dystopianPower=1;
     int dystopianLights=1, dystopianHaze=1, dystopianMotion=1;
     int dystopianHazeIntensity=100; // Architectural atmosphere, percent; old on/off remains authoritative.
@@ -545,18 +545,13 @@ void sceneShutdown();
 void applySettings();
 void settingsChanged();
 void buildCloudTexture();
-void prepareDystopianArtwork();
-void prepareInfernoArtwork();
-void preparePhobosArtwork();
-void prepareDeimosArtwork();
-void prepareMegacityArtwork();
-extern std::array<GpuTextureRef,2> infernoArtwork;
-extern std::array<GpuTextureRef,2> phobosArtwork;
-extern std::array<GpuTextureRef,2> deimosArtwork;
-extern std::array<GpuTextureRef,2> megacityArtwork;
+// Binary HD scenery resources; bitmask includes main and transferred skies.
+const std::array<GpuTextureRef,2> &hdArtworkFor(int profile);
+void retainHDArtwork(unsigned required);
+void resetHDArtwork();
 void prepareMarsArtwork();
+void resetMarsArtwork();
 extern GpuTextureRef marsArtwork;
-extern std::array<GpuTextureRef,2> dystopianArtwork;
 Image &wallImage(int index);
 const GpuTextureRef &skyDepthTexture(const Image &sky);
 struct SkyPaintedScenery {

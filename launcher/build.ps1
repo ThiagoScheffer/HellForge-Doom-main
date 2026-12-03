@@ -33,6 +33,12 @@ if (-not $OutputPath) {
 }
 $OutputPath = [IO.Path]::GetFullPath($OutputPath)
 New-Item -ItemType Directory -Force (Split-Path $OutputPath -Parent) | Out-Null
+$hdSourceDirectory = Join-Path $PSScriptRoot 'assets\hellforge_hd'
+$hdAssetNames = @('manifest.json','phobos.hdart','deimos.hdart','megacity.hdart','industrial.hdart','inferno.hdart','mars.hdart')
+foreach ($name in $hdAssetNames) {
+    $assetPath = Join-Path $hdSourceDirectory $name
+    if (!(Test-Path -LiteralPath $assetPath -PathType Leaf)) { throw "Missing bundled HD artwork: $assetPath" }
+}
 New-Item -ItemType Directory -Force "$root\build" | Out-Null
 if (-not $EnginePath) { $EnginePath = "$nativeBuild\Release\doom.exe" }
 $EnginePath = (Resolve-Path -LiteralPath $EnginePath).Path
@@ -40,7 +46,7 @@ $version = (Get-Content "$PSScriptRoot\VERSION" -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw 'launcher/VERSION must contain a four-part numeric version.' }
 $engineHash = (Get-FileHash -LiteralPath $EnginePath -Algorithm SHA256).Hash.Substring(0, 12).ToLowerInvariant()
 $buildId = [DateTime]::UtcNow.ToString('yyyyMMddHHmmss')
-$versionSource = if ($Experimental) { Join-Path (Split-Path $OutputPath -Parent) 'ExperimentalVersion.cs' } else { "$nativeBuild\LauncherVersion.cs" }
+$versionSource = if ($Experimental) { Join-Path (Split-Path $OutputPath -Parent) 'ExperimentalVersion.cs' } else { Join-Path $nativeBuild "LauncherVersion-$buildId.cs" }
 $flavor = if ($Experimental) { ' | Experimental' } else { '' }
 if ($MonsterProfiling) { $flavor += ' | Monster Profiling' }
 @"
@@ -58,7 +64,7 @@ if ($Experimental) {
 }
 # Regenerate even for launcher-only builds; the generator also reads weak-point
 # declarations, so checking only settings_panel.cpp's hash is insufficient.
-$schemaPath = if ($MonsterProfiling) { "$nativeBuild\settings-schema.xml" } else { "$PSScriptRoot\settings-schema.xml" }
+$schemaPath = Join-Path $nativeBuild 'settings-schema.xml'
 $schemaArgs = @("$root\tools\Generate-LauncherSettings.py", '--output', $schemaPath)
 $python = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($python) {
@@ -83,4 +89,10 @@ $compilerArgs = @("/win32icon:$PSScriptRoot\hellforge.ico", "/resource:$PSScript
 if ($Experimental) { $compilerArgs += '/define:HELLFORGE_EXPERIMENTAL' }
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" @compilerArgs
 if ($LASTEXITCODE) { throw 'Launcher build failed' }
+if (!$Experimental) { Remove-Item -LiteralPath $versionSource -Force }
+$hdDestination = Join-Path (Split-Path $OutputPath -Parent) 'assets\hellforge_hd'
+New-Item -ItemType Directory -Force -Path $hdDestination | Out-Null
+foreach ($name in $hdAssetNames) {
+    Copy-Item -LiteralPath (Join-Path $hdSourceDirectory $name) -Destination $hdDestination -Force
+}
 & (Join-Path $root 'tools\Copy-ReleaseLicenses.ps1') -OutputDirectory (Split-Path $OutputPath -Parent)

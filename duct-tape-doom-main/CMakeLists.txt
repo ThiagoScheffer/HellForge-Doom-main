@@ -293,6 +293,7 @@ endif()
   endif()
 
 if(DOOM_BUILD_SDL)
+    include(platform/cmake/HellforgeHDAssets.cmake)
     # enable_language() must run at directory scope, not inside the functions
     # below, and before SDL is added as a subproject.
     if(DOOM_RENDER3D)
@@ -575,6 +576,9 @@ if(DOOM_BUILD_SDL)
     endif()
     set_target_properties(doom PROPERTIES WIN32_EXECUTABLE TRUE)
     doom_add_renderer(doom ${DOOM_RENDER3D})
+    if(DOOM_RENDER3D)
+        hellforge_stage_hd_assets(doom)
+    endif()
     if(APPLE)
         target_sources(doom PRIVATE platform/i_mac_music.c platform/i_wad_launcher.mm)
         set_source_files_properties(platform/i_wad_launcher.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-D_DARWIN_C_SOURCE")
