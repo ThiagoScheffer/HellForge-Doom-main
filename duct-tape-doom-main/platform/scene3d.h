@@ -79,7 +79,9 @@ struct Settings {
     int fullscreen=0;
     int hudStyle=0,hudFace=1,hudLayout=0;
     int immersiveVisor=0,visorCurve=1,visorChromatic=1,visorGlass=1,visorBlood=1,visorRain=1;
-    float visorCurvature=.25f,visorGlassStrength=.35f,visorBloodStrength=.6f,visorRainStrength=.6f,visorDrySeconds=4.f;
+    int visorBcont=1,visorBloodRunoff=1,visorLiquidGlass=1,visorLiquidQuality=1;
+    float visorBloodLifetime=12.f,visorRefraction=.65f;
+    float visorCurvature=.25f,visorGlassStrength=.35f,visorBloodStrength=.85f,visorRainStrength=.6f,visorDrySeconds=4.f;
     int equipmentInventory=0,equipmentMode=0,equipmentSpectral=1,equipmentScanner=1,equipmentScannerPosition=0;
     int equipmentKey=25,equipmentModeKey=5; // SDL scancodes V and B; validated by settings.
 
@@ -149,6 +151,7 @@ struct Settings {
     int deaths=0; // Deaths: 0 the game's frames, 1 varied, 2 procedural falls, 3 ragdolls, 4 ragdolls Hollywood (flying, punch, spins).
     int hitReactions=1; // Hit reactions: death reactions and hit flinches.
     int bloodLevel=2; // Blood: 0 off, 1 splats and pools, 2 full (spray, shine).
+    int bloodBcont=1; // Alternate authored splats, independent of visor.
     int blood=1; // Splats on floors and walls from hitscan hits; pools under corpses.
     int bloodSpray=1; // With blood: hits and kills throw drops that land as splats; wounds drip, sliding bodies smear, bodies thrown into walls splash them.
     int severeBloodspill=0;
@@ -503,6 +506,7 @@ struct FrameView {
     OpticalPassPolicy optical;
     float chromaticDisplacement;
     float visor[4],visorFilm[4]; // curve, edge, water, blood; time, blood age, seed, enabled + crimson film
+    float visorLiquid[4],visorWetState[4],visorStainPos[4][4],visorStainData[4][4];
     bool visorActive;
     float overlayRects[3][4]; // Two speedrun panels and the crosshair, in render-target pixels.
 };

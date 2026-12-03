@@ -381,10 +381,17 @@ static bool visorAllowed() {
         gamestate==GS_LEVEL&&terrorPlayer()&&!terrorDetachedView()&&!automapactive&&!menuactive&&
         !I_Render3DSettingsOpen()&&!demoplayback&&!demorecording&&!wheelActive;
 }
-static void visorImpact(const mobj_t *source,const mobj_t *target,uint64_t discharge) {
+static void visorImpact(const mobj_t *source,const mobj_t *target,uint64_t discharge,
+                        float x,float y,float distance,int hasContact) {
     if(!visorAllowed()||!settings.visorBlood||!target||source!=players[consoleplayer].mo)return;
-    float distance=std::hypot(units(target->x)-units(source->x),units(target->y)-units(source->y));
-    visorFilm.impact(discharge,leveltime,distance);
+    if(!hasContact||!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(distance)||distance<0.f) {
+        x=units(target->x);y=units(target->y);
+        distance=std::hypot(x-units(source->x),y-units(source->y));
+    }
+    const float yaw=float(double(source->angle)*(2.0*doomPi/4294967296.0));
+    const float dx=x-units(source->x),dy=y-units(source->y);
+    const float lateral=(dx*std::sin(yaw)-dy*std::cos(yaw))/std::max(1.f,std::hypot(dx,dy));
+    visorFilm.impact(discharge,leveltime,distance,lateral,monsterBloodTint(target));
 }
 static void tickVisor() {
     if(!settings.immersiveVisor||!terrorPlayer()){visorFilm={};return;}
@@ -396,9 +403,9 @@ static void tickVisor() {
         rain=outdoorRainExposureAt(sector,units(mo->x),units(mo->y));
         if(episodeAtmosphereNow==5)redRain=doom_visor::unit(bloodHellMistNow)*outdoorWetFactor(sector,units(mo->x),units(mo->y));
     }
-    visorFilm.tick(rain,settings.visorDrySeconds,1.f/TICRATE,redRain);
-    if(!settings.visorBlood)visorFilm.blood=0;
-    if(!settings.visorRain)visorFilm.water=visorFilm.crimson=0;
+    visorFilm.tick(rain,settings.visorDrySeconds,1.f/TICRATE,redRain,settings.visorBloodLifetime);
+    if(!settings.visorBlood)visorFilm.clearBlood();
+    if(!settings.visorRain)visorFilm.water=visorFilm.crimson=visorFilm.liquidTime=visorFilm.lastSupply=0;
 }
 static bool equipmentAdaptive() {
     return settings.equipmentMode==1||(settings.equipmentMode==0&&settings.bakedLights&&settings.emissive&&
@@ -531,6 +538,7 @@ static int flashlightIlluminates(const mobj_t *monster) {
 
 void applySettings() {
     resetWeaponKick();resetKineticImpacts();
+    refreshBloodArtwork();
     R_ConfirmedImpact=settings.accelerated&&settings.kineticFeedback?kineticContact:nullptr;
     R_VisorImpact=settings.accelerated&&settings.immersiveVisor&&settings.visorBlood?visorImpact:nullptr;
     P_InventoryConfigure(settings.accelerated&&settings.immersiveVisor&&settings.equipmentInventory&&Game_WadKind()==DOOM_WAD_DOOM,
@@ -1517,7 +1525,30 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         view.visor[2]=settings.visorRain?visorFilm.water*doom_visor::unit(settings.visorRainStrength):0.f;
         view.visor[3]=settings.visorBlood?visorFilm.blood*doom_visor::unit(settings.visorBloodStrength):0.f;
         view.visorFilm[0]=(leveltime+fraction)/TICRATE;
-        view.visorFilm[1]=visorFilm.bloodAge;view.visorFilm[2]=visorFilm.seed;view.visorFilm[3]=1.f+visorFilm.crimson;
+        view.visorFilm[1]=visorFilm.bloodAge;view.visorFilm[2]=visorFilm.seed;
+        view.visorFilm[3]=1.f+(visorFilm.water>0.f?doom_visor::unit(visorFilm.crimson/visorFilm.water):0.f);
+        view.visorLiquid[0]=settings.visorLiquidGlass?float(1+std::clamp(settings.visorLiquidQuality,0,2)):0.f;
+        view.visorLiquid[1]=doom_visor::unit(settings.visorRefraction);
+        view.visorLiquid[2]=settings.visorBcont?1.f:0.f;
+        view.visorLiquid[3]=settings.visorBloodRunoff?1.f:0.f;
+        view.visorWetState[0]=visorFilm.liquidTime;view.visorWetState[1]=visorFilm.lastSupply;
+        // Stable positions on the visor; aspect-corrected by the shader.
+        std::array<doom_visor::Stain,doom_visor::maxStains> layers=visorFilm.stains;
+        // In Performance keep the two most visible layers. Composite old first.
+        if(settings.visorLiquidQuality==0){
+            std::stable_sort(layers.begin(),layers.end(),[](const auto&a,const auto&b){return a.amount>b.amount;});
+            layers[2]={};layers[3]={};
+        }
+        std::stable_sort(layers.begin(),layers.end(),[](const auto&a,const auto&b){return a.age>b.age;});
+        for(int i=0;i<doom_visor::maxStains;++i){
+            const auto &st=layers[i];
+            view.visorStainPos[i][0]=st.x;view.visorStainPos[i][1]=st.y;
+            view.visorStainPos[i][2]=st.flip?-st.halfHeight:st.halfHeight;
+            view.visorStainPos[i][3]=st.halfHeight;
+            view.visorStainData[i][0]=settings.visorBlood?st.amount*doom_visor::unit(settings.visorBloodStrength):0.f;
+            view.visorStainData[i][1]=st.age+fraction/TICRATE;
+            view.visorStainData[i][2]=float(st.variant);view.visorStainData[i][3]=float(st.tint);
+        }
     }
     return view;
 }

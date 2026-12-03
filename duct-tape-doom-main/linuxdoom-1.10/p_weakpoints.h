@@ -29,6 +29,9 @@ typedef struct {
     wp_impact_t impact;
     int baseDamage,finalDamage,regionPercent,resolved,eligible;
     uint64_t eventId,dischargeId;
+    /* Cosmetic trace contact in map units; never used in damage resolution. */
+    float presentationX,presentationY,presentationDistance;
+    int hasPresentationContact;
 } wp_damage_event_t;
 typedef struct {
     wp_impact_t impact;

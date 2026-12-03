@@ -8,8 +8,9 @@ layout(set=2,binding=3) uniform sampler3D paletteLUT;
 layout(std140,set=3,binding=0) uniform HudRect { vec4 hudRect; vec4 hudDock; };
 layout(std140,set=3,binding=1) uniform Camera CAMERA_BLOCK c;
 layout(set=2,binding=4) uniform sampler2D photoDepth;
+layout(set=2,binding=5) uniform sampler2D visorAtlas;
 #ifdef OPTICAL_GLOW
-layout(set=2,binding=5) uniform sampler2D opticalGlow;
+layout(set=2,binding=6) uniform sampler2D opticalGlow;
 #endif
 layout(std140,set=3,binding=2) uniform Photo {
     vec4 photo;
@@ -19,6 +20,10 @@ layout(std140,set=3,binding=2) uniform Photo {
     vec4 overlayRects[3];
     vec4 visor;
     vec4 visorFilm;
+    vec4 visorLiquid; // quality+1 (0=Classic), refraction, BCONT, runoff
+    vec4 visorWetState; // time, last liquid supply, reserved, reserved
+    vec4 visorStainPos[4];
+    vec4 visorStainData[4];
 };
 layout(location=0) out vec4 outColor;
 #include "visor.glsl"
@@ -121,14 +126,19 @@ void main() {
     vec2 pixel=vUV*size,center=sceneRect.xy+halfExtent;
     bool glass=visorFilm.w>.5&&photo.x<=.5&&all(greaterThan(extent,vec2(1.0)))&&
         all(greaterThanEqual(pixel,sceneRect.xy))&&all(lessThan(pixel,sceneRect.zw));
-    vec2 q=vec2(0),rain=vec2(0);float radius2=0.0;
+    vec2 q=vec2(0),rain=vec2(0);vec4 liquid=vec4(0);float radius2=0.0;
     if(glass) {
         q=visorCoords(pixel,center,halfExtent);radius2=visorRadius2(q,halfExtent);
         float t=clamp((radius2-.16)/.84,0.0,1.0);
         vec2 samplePixel=center+(pixel-center)*(1.0-visor.x*t*t);
-        rain=visorRain(q,halfExtent,visor.z,visorFilm.x);
         float aimSafe=smoothstep(.12,.30,radius2);
-        samplePixel.x+=rain.y*2.5*extent.y/1080.0*aimSafe;
+        if(visorLiquid.x>.5) {
+            liquid=visorLiquidRain(q,extent,visor.z,visorWetState.x,visorWetState.y,int(visorLiquid.x+.5));
+            samplePixel+=liquid.xy*(5.0*extent.y/1080.0)*visorLiquid.y*aimSafe;
+        } else {
+            rain=visorRain(q,halfExtent,visor.z,visorFilm.x);
+            samplePixel.x+=rain.y*2.5*extent.y/1080.0*aimSafe*clamp(visorLiquid.y/.65,0.0,1.54);
+        }
         if(visor.x>0.0||visor.z>0.0)sceneUV=clamp(samplePixel,sceneRect.xy+.5,sceneRect.zw-.5)/size;
     }
     vec4 color=textureLod(image,sceneUV,0.0);
@@ -187,9 +197,20 @@ void main() {
         color.rgb+=vec3(.18,.28,.32)*rim*visor.y;
         // The wet track catches existing scene radiance; not a new light.
         float luma=max(color.r,max(color.g,color.b));
-        color.rgb=mix(color.rgb,color.rgb*.84+mix(vec3(.12,.18,.21),vec3(.22,.045,.065),clamp(visorFilm.w-1.0,0.0,1.0))*(.25+.75*luma),rain.x*.60);
-        float stain=visorContamination(q,visor.w,visorFilm.y,visorFilm.z);
-        color.rgb=mix(color.rgb,color.rgb*vec3(.36,.045,.06)+vec3(.10,.009,.014),stain);
+        float red=clamp(visorFilm.w-1.0,0.0,1.0);
+        if(visorLiquid.x>.5) {
+            // Refraction uses the same scene/optical UV. Dark lens edges and
+            // radiance-dependent rims are applied only to actual droplets.
+            color.rgb*=1.0-liquid.w*mix(.58,.70,red);
+            vec3 rimTint=mix(vec3(.72,.88,1.0),vec3(.72,.12,.16),red);
+            color.rgb+=rimTint*liquid.z*(.09+.57*luma);
+            color.rgb=mix(color.rgb,color.rgb*vec3(.68,.22,.26),red*clamp((liquid.z+liquid.w)*.38,0.0,.45));
+        } else color.rgb=mix(color.rgb,color.rgb*.84+mix(vec3(.12,.18,.21),vec3(.22,.045,.065),red)*(.25+.75*luma),rain.x*.60);
+        if(visorLiquid.z>.5)color.rgb=visorBcontComposite(color.rgb,q,halfExtent);
+        else {
+            float stain=visorContamination(q,visor.w,visorFilm.y,visorFilm.z);
+            color.rgb=mix(color.rgb,color.rgb*vec3(.36,.045,.06)+vec3(.10,.009,.014),stain);
+        }
     }
     if(photo.x>0.5){
         float l=dot(color.rgb,vec3(.2126,.7152,.0722));

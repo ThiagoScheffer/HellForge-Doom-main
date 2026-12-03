@@ -93,11 +93,11 @@ def reduce_rgba(a,w,h,factor):
             for y in range(h//factor) for x in range(w//factor) for k in range(4)]
 scene_small=reduce_rgba(enhanced,W,H,2)
 texture(0,128,128,[min(1.,max(0.,v)) for v in scene_small]);texture(1,64,64,reduce_rgba(near,W,H,4),True)
-texture(5,64,64,reduce_rgba(broad,W,H,4),True);texture(2,1,3,[0.,0.,0.,0.]*3);texture(4,1,1,[1.,1.,1.,1.])
+texture(6,64,64,reduce_rgba(broad,W,H,4),True);texture(2,1,3,[0.,0.,0.,0.]*3);texture(4,1,1,[1.,1.,1.,1.])
 out=texture(7,128,128,None);attachFB(0x8D40,0x8CE0,0x0DE1,out,0);assert checkFB(0x8D40)==0x8CD5
 f(gl,'glViewport',None,I,I,I,I)(0,0,128,128)
 ubo(0,[0.,0.,1.,1.,0.,0.,0.,0.]);cam=camera();cam[25]=1.;cam[101]=1.8;ubo(1,cam)
-photo=[0.]*36;photo[5]=.85;photo[6]=.55;photo[12:16]=[0.,0.,128.,128.];ubo(2,photo)
+photo=[0.]*76;photo[5]=.85;photo[6]=.55;photo[12:16]=[0.,0.,128.,128.];ubo(2,photo)
 use(progs[1]);draw(4,0,3);result=(F*(128*128*4))();read(0,0,128,128,0x1908,0x1406,result)
 core=max(result[(64*128+64)*4+k] for k in range(3));print('Synthetic low-resolution post-composite center:',core,flush=True)
 assert core<.22,core

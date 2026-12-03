@@ -1,6 +1,8 @@
 /* Blood splats on floors, walls and ceilings from hits, and pools under corpses. */
 #include "internal.h"
 #include "rain_rules.h"
+#include "blood_contamination.generated.h"
+#include "../liquid_runoff.h"
 #include "footprint_rules.h"
 #include "../material_light_coverage.h"
 #include "../../../map_world.h"
@@ -138,6 +140,16 @@ static void paintFootprintMask(int depletion,PutPixel put) {
         put(x,y,.18f+.30f*hashUnit(x,y,seed^0xc317u));
     }
 }
+// All decal batches keep their existing keys. Invalidate only splat images
+// on a setting transition, before preparing the next frame. Pools/acid stay cached.
+void refreshBloodArtwork() {
+    static bool enhanced=settings.bloodBcont!=0;
+    bool requested=settings.bloodBcont!=0;
+    if(enhanced==requested)return;
+    enhanced=requested;
+    for(int tint=0;tint<3;++tint)for(int i=1;i<=bloodSplats;++i)
+        images.erase(bloodKeyBase+i+32*tint);
+}
 static Image &bloodImage(int variant) {
     int key=bloodKeyBase+variant;
     auto found=images.find(key);if(found!=images.end())return found->second;
@@ -152,7 +164,14 @@ static Image &bloodImage(int variant) {
         size_t i=((size_t)y*width+x)*2;
         pixels[i]=bloodTintIndex(bloodIndex(shade),tint);pixels[i+1]=255;
     };
-    if(variant==bloodDrip) {
+    if(settings.bloodBcont&&tint<LIQUID_TINT_ACID&&variant>=1&&variant<=bloodSplats) {
+        // Same 32x32 physical footprint and palette-index upload as Classic.
+        const uint8_t *mask=doom_bcont::worldMasks[variant-1];
+        for(int y=0;y<32;++y)for(int x=0;x<32;++x) {
+            const int coverage=mask[y*32+x];
+            if(coverage)put(x,y,.16f+.55f*std::pow(coverage/255.f,.7f));
+        }
+    } else if(variant==bloodDrip) {
         // A run one texel wide down to a bead three wide: drawn from the
         // bottom up as it grows, so the bead leads.
         for(int y=0;y<height-4;++y)put(1,y,0.22f+0.12f*valueNoise(0,(float)y,3,seed));
@@ -1312,12 +1331,27 @@ void buildBlood(const Uniforms &camera) {
         for(int n=0;n<d.drips;++n) {
             float age=std::floor((now-d.born-0.3f)*TICRATE/4)*4/TICRATE;
             if(age<=0)continue;
-            float grow=std::min(1.0f,age/3),length=std::round(d.dripLength[n]*(1-(1-grow)*(1-grow))),u=d.along+d.dripU[n];
-            float top=zc-h*0.35f,bottom=std::max(span.bottom,top-length);
+            float length=std::round(d.dripLength[n]*doom_liquid::runoffGrowth(age)),u=d.along+d.dripU[n];
+            float top=zc-h*0.35f;
+            float width=environment?1.2f:float(drip.width);
+            const int shape=d.variant%32;
+            const bool authored=settings.bloodBcont&&d.variant/32<LIQUID_TINT_ACID&&shape>=1&&shape<=bloodSplats;
+            if(authored&&h>0.f&&hu>0.f) {
+                // Locate a precomputed opaque texel near the original drip
+                // column, respecting the decal's actual flip and clipping.
+                const int column=std::clamp(int(texU(u)),0,31);
+                const auto anchor=doom_bcont::worldAnchors[shape-1][column];
+                const float a=(anchor.x+.5f)/32.f;
+                const float center=d.along-hu+2*hu*(d.flip?1.f-a:a);
+                top=zc+h-2*h*(anchor.y+.5f)/32.f;
+                if(center<u0||center>u1||top<z0||top>z1)continue;
+                u=center-width*.5f;
+                if(u<0.f||u+width>len)continue;
+            }
+            float bottom=std::max(span.bottom,top-length);
             if(length<1||top<=bottom||u<0.5f||u>len-1.5f)continue;
             float shown=std::min((float)drip.height,top-bottom);
-            float width=environment?1.2f:float(drip.width);
-            if(environment)u+=.9f;
+            if(environment&&!authored)u+=.9f;
             float texWidth=float(drip.width);
             if(d.thickDeposit) {
                 top=std::min(top,span.top);

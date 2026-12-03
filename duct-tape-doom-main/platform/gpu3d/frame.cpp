@@ -32,8 +32,9 @@ struct alignas(16) PresentUniforms {
     float sceneRect[4];
     float overlayRects[3][4];
     float visor[4],visorFilm[4];
+    float visorLiquid[4],visorWetState[4],visorStainPos[4][4],visorStainData[4][4];
 };
-static_assert(sizeof(PresentUniforms)==144,"Present uniform layout mismatch");
+static_assert(sizeof(PresentUniforms)==304,"Present uniform layout mismatch");
 
 static void present(SDL_GPUCommandBuffer *command,SDL_GPUTexture *target,const FrameView &view,
                     int targetW,int targetH,const std::vector<Vertex>&hud,const std::vector<Vertex>&cross) {
@@ -51,6 +52,10 @@ static void present(SDL_GPUCommandBuffer *command,SDL_GPUTexture *target,const F
         {view.chromaticDisplacement,std::clamp(settings.chromaticAberrationCoverage/100.f,0.f,1.f),1.f,0.f},{},{}
     };
     std::copy_n(view.visor,4,uniforms.visor);std::copy_n(view.visorFilm,4,uniforms.visorFilm);
+    std::copy_n(view.visorLiquid,4,uniforms.visorLiquid);
+    std::copy_n(view.visorWetState,4,uniforms.visorWetState);
+    for(int i=0;i<4;++i){std::copy_n(view.visorStainPos[i],4,uniforms.visorStainPos[i]);std::copy_n(view.visorStainData[i],4,uniforms.visorStainData[i]);}
+    if(!visorAtlas)uniforms.visorLiquid[2]=0.f;
     if(view.visorActive&&settings.visorChromatic)uniforms.chromatic[1]=std::min(uniforms.chromatic[1],.35f);
     if(view.chromaticDisplacement>0.f||glowActive||view.visorActive) {
         // Intersect the viewport's covered pixel centers with setView's integer scissor.
@@ -68,10 +73,11 @@ static void present(SDL_GPUCommandBuffer *command,SDL_GPUTexture *target,const F
         {colorTexture,linearClamp},{bloomTexture,haloSampler},
         {hudTexture,linearClamp},{paletteLUT,nearestClamp},
         {sampleCount!=SDL_GPU_SAMPLECOUNT_1?sceneDepth:depthTexture,nearestClamp},
+        {visorAtlas?visorAtlas:dummyContact,linearClamp},
         {view.optical.bloomActive()?opticalGlowTexture:bloomTexture,
          haloSampler}
     };
-    SDL_BindGPUFragmentSamplers(pass,0,samplers,glowActive?6:5);
+    SDL_BindGPUFragmentSamplers(pass,0,samplers,glowActive?7:6);
     SDL_DrawGPUPrimitives(pass,3,1,0,0);
     if(view.visorActive){
         const float sx=float(targetW)/width,sy=float(targetH)/height;

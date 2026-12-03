@@ -140,7 +140,8 @@ extern void (*R_PlayerTerrorDamage)(player_t *player, int healthLost);
 // Every damage event, before it is applied (renderer only: who hit what, with what).
 extern void (*R_DamageHit)(mobj_t *target, mobj_t *inflictor, mobj_t *source, int damage);
 /* Confirmed cosmetic contact; region is a verified wp_region_t or WP_UNKNOWN. */
-extern void (*R_VisorImpact)(const mobj_t *source,const mobj_t *target,uint64_t discharge);
+extern void (*R_VisorImpact)(const mobj_t *source,const mobj_t *target,uint64_t discharge,
+                       float x,float y,float distance,int hasContact);
 extern void (*R_ConfirmedImpact)(const mobj_t *target, const mobj_t *source, int lost, int region, int punch);
 extern mobj_t *R_PunchPresentationSource;
 extern void (*R_VileHurt)(const mobj_t *vile);

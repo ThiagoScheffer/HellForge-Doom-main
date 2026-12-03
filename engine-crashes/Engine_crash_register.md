@@ -27,3 +27,4 @@ The engine reproduced the access violation when a Thermal plasma impact triggere
 
 - The native regression exited with `0xC0000005` before the fix. After the fix, it confirmed that the target completed its nested move and the Thermal projectile continued with its own collision state. [Regression test](../duct-tape-doom-main/tests/fluid_plasma_rules.cpp)
 - The fixed Windows Release engine built successfully. The original E2M1 gameplay session was unavailable for replay. Broader Fluid Ammunition and Fluid Plasma save/load checks reported separate assertion failures.
+Manually tested - Pass - fixed

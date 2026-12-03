@@ -1170,7 +1170,9 @@ damageMobj
         (target->flags&MF_COUNTKILL) && P_BiologicalEffectsAllowed(target) &&
         (anatomicalHit->weapon==wp_shotgun || anatomicalHit->weapon==wp_supershotgun) &&
         (anatomicalHit->kind==WP_SHOTGUN_PELLET || anatomicalHit->kind==WP_SHOTGUN_SLUG))
-        R_VisorImpact(source, target, anatomicalHit->dischargeId);
+        R_VisorImpact(source, target, anatomicalHit->dischargeId,
+            anatomicalHit->presentationX, anatomicalHit->presentationY,
+            anatomicalHit->presentationDistance, anatomicalHit->hasPresentationContact);
     if (!acid && target->type==MT_BARREL && damage>0)
         P_AcidBarrelDamaged(target,source,healthBefore,target->health);
     if(!acid)P_WeakpointRecordHealthLoss(target,source,healthBefore,target->health);

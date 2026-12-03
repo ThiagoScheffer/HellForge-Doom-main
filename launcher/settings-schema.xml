@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="7dd0b186f668ca081ba0b8fd2ec5b705499e04e6f09e00020d64202d288a334d">
+<settings source="platform/settings_panel.cpp" source_sha256="5efd937255ba508aabc9c2687b2c3221a0e6e4798a489eee38fbf4fd51b082a3">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -108,6 +108,7 @@
   <option key="material_rubble" title="Match rubble to surface" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="gun_impacts" title="Gun impacts" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="blood" title="Blood splats and pools" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="blood_bcont" title="BCONT environmental blood splats" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="blood_spray" title="Blood spray and trails" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="blood_shine" title="Wet blood shine" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="monster_skin_damage" title="Monster skin damage" category="Combat" kind="check" choices="0=Off|1=On" />
@@ -423,6 +424,12 @@
   <option key="visor_glass_strength" title="Glass intensity" category="Visor" kind="slider" min="0" max="1" step=".05" />
   <option key="visor_blood" title="Close-range impact contamination" category="Visor" kind="check" choices="0=Off|1=On" />
   <option key="visor_blood_strength" title="Contamination intensity" category="Visor" kind="slider" min="0" max="1" step=".05" />
+  <option key="visor_artwork" title="Contamination artwork" category="Visor" kind="choice" choices="0=Classic|1=BCONT" />
+  <option key="visor_blood_runoff" title="Dynamic blood runoff" category="Visor" kind="check" choices="0=Off|1=On" />
+  <option key="visor_blood_lifetime" title="Contamination lifetime (seconds)" category="Visor" kind="slider" min="3" max="25" step="1" />
+  <option key="visor_liquid_glass" title="Dynamic droplets and runoff" category="Visor" kind="check" choices="0=Off|1=On" />
+  <option key="visor_liquid_quality" title="Droplet quality" category="Visor" kind="choice" choices="0=Performance|1=Balanced|2=High" />
+  <option key="visor_refraction" title="Water refraction intensity" category="Visor" kind="slider" min="0" max="1" step=".05" />
   <option key="visor_rain" title="Rain streaks" category="Visor" kind="check" choices="0=Off|1=On" />
   <option key="visor_rain_strength" title="Rain streak intensity" category="Visor" kind="slider" min="0" max="1" step=".05" />
   <option key="visor_drying" title="Drying time (seconds)" category="Visor" kind="slider" min="1" max="10" step="1" />

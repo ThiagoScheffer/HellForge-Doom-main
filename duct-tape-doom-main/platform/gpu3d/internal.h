@@ -41,7 +41,7 @@ extern SDL_GPUSampler *linearRepeat,*linearClamp,*nearestClamp,*opticalSampler;
 extern SDL_GPUSampler *dystopianSampler,*marsSampler;
 // Fixed textures: the HUD and settings panel images, the palette and its
 // 32³ lookup, 1x1 stand-ins for missing scene maps, a covered solid texel.
-extern SDL_GPUTexture *settingsTexture,*hudTexture,*paletteTexture,*paletteLUT,*dummySeam,*dummyContact,*dummyBake,*dummyBakeArray,*dummyRelief,*solidTexel;
+extern SDL_GPUTexture *settingsTexture,*hudTexture,*paletteTexture,*paletteLUT,*dummySeam,*dummyContact,*dummyBake,*dummyBakeArray,*dummyRelief,*solidTexel,*visorAtlas;
 SDL_GPUTexture *createTexture(SDL_GPUTextureFormat format,int w,int h,SDL_GPUTextureUsageFlags usage,
                               SDL_GPUSampleCount samples=SDL_GPU_SAMPLECOUNT_1,SDL_GPUTextureType type=SDL_GPU_TEXTURETYPE_2D,int depth=1);
 void flushUploads();

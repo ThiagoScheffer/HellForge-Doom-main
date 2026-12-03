@@ -2,6 +2,7 @@
    texture uploads, and the texture hooks the scene builds with (scene3d.h). */
 #include "internal.h"
 #include "../performance_trace.h"
+#include "../scene3d/blood_contamination.generated.h"
 
 namespace gpu3d {
 SDL_GPUDevice *device;
@@ -11,7 +12,7 @@ SDL_GPUTextureFormat depthFormat,swapchainFormat;
 int maxSamples=1;bool forceSingleSample=false;
 SDL_GPUSampler *linearRepeat,*linearClamp,*nearestClamp,*opticalSampler;
 SDL_GPUSampler *dystopianSampler,*marsSampler;
-SDL_GPUTexture *settingsTexture,*hudTexture,*paletteTexture,*paletteLUT,*dummySeam,*dummyContact,*dummyBake,*dummyBakeArray,*dummyRelief,*solidTexel;
+SDL_GPUTexture *settingsTexture,*hudTexture,*paletteTexture,*paletteLUT,*dummySeam,*dummyContact,*dummyBake,*dummyBakeArray,*dummyRelief,*solidTexel,*visorAtlas;
 static std::array<unsigned,256> paletteKey;
 SDL_GPUTexture *createTexture(SDL_GPUTextureFormat format,int w,int h,SDL_GPUTextureUsageFlags usage,
                               SDL_GPUSampleCount samples,SDL_GPUTextureType type,int depth) {
@@ -289,6 +290,12 @@ int I_Render3DInit(SDL_Window *window) {
        !upload(dummyBake,1,1,1,zero.data(),4,1)||!upload(dummyBakeArray,1,1,1,zero.data(),4,1,0,false)||!upload(dummyRelief,1,1,1,level,4,1)||
        !upload(solidTexel,1,1,1,covered,4,1))
         I_Error((char*)"Could not upload the default GPU textures: %s",SDL_GetError());
+    visorAtlas=createTexture(SDL_GPU_TEXTUREFORMAT_R8_UNORM,doom_bcont::atlasWidth,doom_bcont::atlasHeight,SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    if(visorAtlas) {
+        auto pixels=doom_bcont::atlas();
+        if(!upload(visorAtlas,doom_bcont::atlasWidth,doom_bcont::atlasHeight,1,pixels.data(),Uint32(pixels.size()),doom_bcont::atlasWidth))release(visorAtlas);
+    }
+    if(!visorAtlas)fprintf(stderr,"Visor: BCONT atlas unavailable; using Classic contamination.\n");
     buildCloudTexture();
     flushUploads();
     sceneInit(window);
@@ -305,7 +312,7 @@ void I_Render3DShutdown(void) {
     sceneShutdown();
     flushUploads();
     releaseTargets();releaseReflection();width=height=0;
-    for(SDL_GPUTexture **t:{&settingsTexture,&hudTexture,&paletteTexture,&paletteLUT,&dummySeam,&dummyContact,&dummyBake,&dummyBakeArray,&dummyRelief,&solidTexel})release(*t);
+    for(SDL_GPUTexture **t:{&settingsTexture,&hudTexture,&paletteTexture,&paletteLUT,&dummySeam,&dummyContact,&dummyBake,&dummyBakeArray,&dummyRelief,&solidTexel,&visorAtlas})release(*t);
     releasePipelines();
     for(SDL_GPUSampler **s:{&linearRepeat,&linearClamp,&nearestClamp,&opticalSampler,&dystopianSampler,&marsSampler})release(*s,SDL_ReleaseGPUSampler);
     releaseFrameUploads();releaseLoading();

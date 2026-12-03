@@ -653,6 +653,7 @@ bool addBrokenFlat(std::vector<Vertex> &out,int leaf,int sector,bool ceiling,con
 
 // blood.cpp
 void bloodShutdown();
+void refreshBloodArtwork();
 void tickBloodFootsteps();
 void applyFootprintSettings();
 void resetFootprints();

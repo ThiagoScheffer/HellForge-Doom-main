@@ -655,10 +655,27 @@ Can appears from dead decorations POL3A0 HDB1A0 POL1A0 POL2A0
 
 
 
-immersion improvement:
-Shooting weapon give a small kick back feeling on screen
-Hiting monsters also produces a deep tissue like effect, player can hear the impact and punch.
-immersive HUD: blood can spill on screen
+immersion improvement options:
+Shooting weapons give a small kickback feeling on scree - goal to create a immersion feeding for weapon impact.
+(for shotgun,supershotgun,rocketlauncher and bfg9000)
+Hiting monsters also produces a deep tissue like effect, player can also hear the flesh impact and punch sound.
+
+
+immersive HUD Visor: all options can be changed or disable
+using our chromatic aberration Effect
+a small Curved Visor Distortion
+if a closed shotgun/supershotgun deadly shot - blood can spill on screen.
+streaks on glass effect on visor if player go outside, it dry quickly inside.
+
+item upgrade:PVISA0 night amplicator - can become a stored item that player can activated when needed
+if our Hud visor is enable, and player find a PVISA0 item, it become a special item, use can bind a key to use it.
+- effects: if user find it once and get one item PVISA0 = first level will create same illumination as the setting: Illumination model - Enhanced (if we are using this settings, if not we use default game effect)
+if user get another one: This will be a upgrade version: it will also improve lightin: but it will also create a ultraviolet blood view effect - so player can also see blood and monsters better, also it will display next small information near the ammo counters - or on top? = Demon: health - so player can see the monsters health if lookt at it.
+for this we need to create a Item system - that can be reused later for new features.
+
+
+
+
  
 
 

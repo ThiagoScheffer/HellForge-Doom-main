@@ -79,7 +79,8 @@ void (*R_GoreForget)(const mobj_t *actor,int event);
 void (*R_PlayerTerrorDamage)(player_t *player, int healthLost) = NULL;
 void (*R_DamageHit)(mobj_t *target, mobj_t *inflictor, mobj_t *source, int damage);
 /* Confirmed cosmetic contact; region is a verified wp_region_t or WP_UNKNOWN. */
-void (*R_VisorImpact)(const mobj_t *source,const mobj_t *target,uint64_t discharge);
+void (*R_VisorImpact)(const mobj_t *source,const mobj_t *target,uint64_t discharge,
+                       float x,float y,float distance,int hasContact);
 void (*R_ConfirmedImpact)(const mobj_t *target, const mobj_t *source, int lost, int region, int punch);
 mobj_t *R_PunchPresentationSource;
 void (*R_VileHurt)(const mobj_t *vile);

@@ -1472,6 +1472,17 @@ boolean PTR_ShootTraverse(intercept_t *in)
     y = trace.y + FixedMul(trace.dy, frac);
     z = shootz + FixedMul(aimslope, FixedMul(frac, attackrange));
 
+    /* Presentation uses the real trace fraction, not the deliberately offset puff. */
+    event.presentationX=(float)(trace.x+FixedMul(trace.dx,in->frac))/FRACUNIT;
+    event.presentationY=(float)(trace.y+FixedMul(trace.dy,in->frac))/FRACUNIT;
+    event.presentationDistance=(float)FixedMul(attackrange,in->frac)/FRACUNIT;
+    event.hasPresentationContact=1;
+    if(event.impact.confidence==100) {
+        event.presentationX=event.impact.x;
+        event.presentationY=event.impact.y;
+        event.presentationDistance=event.impact.distance;
+    }
+
     // Bloodless species use the native non-blood impact effect. Preserve
     // the callback for body response and material-specific non-blood gore.
     if (in->d.thing->flags & MF_NOBLOOD)

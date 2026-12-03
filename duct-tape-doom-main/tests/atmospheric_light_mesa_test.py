@@ -35,14 +35,14 @@ for metal in [(),('METAL',)]:
 # that the two optical controls still independently respect the off state.
 def optical_render(air,mode,bi,gi,variant):
     cam=[0.]*112;cam[25]=mode;cam[101]=air;ubo(1,cam)
-    photo=[0.]*36;photo[5]=bi;photo[6]=gi;photo[12:16]=[0.,0.,W,H];ubo(2,photo)
+    photo=[0.]*76;photo[5]=bi;photo[6]=gi;photo[12:16]=[0.,0.,W,H];ubo(2,photo)
     use(progs[variant]);draw(4,0,3);arr=(F*(W*H*4))();read(0,0,W,H,0x1908,0x1406,arr);return arr
 cold=optical_render(0,1,.65,0,0);humid=optical_render(1.6,1,.65,0,0)
 assert max(humid[i]-cold[i] for i in range(0,len(cold),4))>.02
 assert optical_render(1.6,0,0,0,0)[:]==base[:]
 assert optical_render(1.6,2,.65,0,0)[:]==legacy[:]
 # Restore the original LED input into the broad-glow slot to test spread.
-activeTex(0x84C0+5);bindTex(0x0DE1,bloom)
+activeTex(0x84C0+6);bindTex(0x0DE1,bloom)
 a=optical_render(0,0,0,.65,1);b=optical_render(1.6,0,0,.65,1)
 assert max(b[i]-a[i] for i in range(0,len(a),4))>.02
 print('PASS: adaptive selective bloom and broad glow; Legacy and Off unchanged',flush=True)
