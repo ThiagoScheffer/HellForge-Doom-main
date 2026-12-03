@@ -1,0 +1,361 @@
+{
+  "width": 2240,
+  "height": 3120,
+  "levels": 5,
+  "source": [
+    2172,
+    724
+  ],
+  "payload_bytes": 74474400,
+  "channels": [
+    "RGBA8 premultiplied original RGB and coverage",
+    "RGBA8 premultiplied warm, teal, red and daylight response"
+  ],
+  "order": [
+    1,
+    2,
+    3,
+    5,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "plates": [
+    {
+      "id": 1,
+      "name": "far_geological_horizon",
+      "src": [
+        0,
+        174,
+        2125,
+        150
+      ],
+      "aw": 2160,
+      "ah": 192,
+      "radius": 144000,
+      "visible": 17723,
+      "reconstructed": 71794,
+      "atlas": [
+        16,
+        1200,
+        2125,
+        150
+      ]
+    },
+    {
+      "id": 2,
+      "name": "mountain_ridges",
+      "src": [
+        0,
+        176,
+        2172,
+        230
+      ],
+      "aw": 2208,
+      "ah": 272,
+      "radius": 100000,
+      "visible": 148103,
+      "reconstructed": 140573,
+      "atlas": [
+        16,
+        512,
+        2172,
+        230
+      ]
+    },
+    {
+      "id": 3,
+      "name": "distant_settlements",
+      "src": [
+        0,
+        270,
+        2172,
+        240
+      ],
+      "aw": 2208,
+      "ah": 272,
+      "radius": 72000,
+      "visible": 81310,
+      "reconstructed": 172746,
+      "atlas": [
+        16,
+        784,
+        2172,
+        240
+      ]
+    },
+    {
+      "id": 5,
+      "name": "remote_mining_tower",
+      "src": [
+        1774,
+        190,
+        247,
+        221
+      ],
+      "aw": 288,
+      "ah": 256,
+      "radius": 72000,
+      "visible": 16336,
+      "reconstructed": 869,
+      "atlas": [
+        1520,
+        1696,
+        247,
+        221
+      ]
+    },
+    {
+      "id": 4,
+      "name": "excavation_basin",
+      "src": [
+        0,
+        269,
+        2172,
+        455
+      ],
+      "aw": 2208,
+      "ah": 496,
+      "radius": 36000,
+      "visible": 187356,
+      "reconstructed": 594969,
+      "atlas": [
+        16,
+        16,
+        2172,
+        455
+      ]
+    },
+    {
+      "id": 6,
+      "name": "central_mining_tower",
+      "src": [
+        792,
+        105,
+        242,
+        350
+      ],
+      "aw": 288,
+      "ah": 384,
+      "radius": 36000,
+      "visible": 30588,
+      "reconstructed": 10869,
+      "atlas": [
+        1840,
+        1984,
+        242,
+        350
+      ]
+    },
+    {
+      "id": 7,
+      "name": "radar_and_transit",
+      "src": [
+        0,
+        292,
+        890,
+        177
+      ],
+      "aw": 928,
+      "ah": 224,
+      "radius": 24000,
+      "visible": 28618,
+      "reconstructed": 31508,
+      "atlas": [
+        1168,
+        1392,
+        890,
+        177
+      ]
+    },
+    {
+      "id": 8,
+      "name": "cargo_terminal_A3",
+      "src": [
+        1092,
+        192,
+        497,
+        287
+      ],
+      "aw": 544,
+      "ah": 320,
+      "radius": 24000,
+      "visible": 61461,
+      "reconstructed": 18874,
+      "atlas": [
+        640,
+        2368,
+        497,
+        287
+      ]
+    },
+    {
+      "id": 9,
+      "name": "hangar_07",
+      "src": [
+        1492,
+        283,
+        339,
+        162
+      ],
+      "aw": 384,
+      "ah": 208,
+      "radius": 24000,
+      "visible": 32944,
+      "reconstructed": 0,
+      "atlas": [
+        1136,
+        1696,
+        339,
+        162
+      ]
+    },
+    {
+      "id": 10,
+      "name": "service_and_processing_district",
+      "src": [
+        406,
+        379,
+        1081,
+        252
+      ],
+      "aw": 1120,
+      "ah": 288,
+      "radius": 16000,
+      "visible": 90257,
+      "reconstructed": 65110,
+      "atlas": [
+        16,
+        1696,
+        1081,
+        252
+      ]
+    },
+    {
+      "id": 11,
+      "name": "graded_service_road",
+      "src": [
+        0,
+        462,
+        1115,
+        262
+      ],
+      "aw": 1152,
+      "ah": 304,
+      "radius": 8000,
+      "visible": 80320,
+      "reconstructed": 91665,
+      "atlas": [
+        16,
+        1392,
+        1115,
+        262
+      ]
+    },
+    {
+      "id": 12,
+      "name": "operations_tower_A01",
+      "src": [
+        0,
+        0,
+        592,
+        724
+      ],
+      "aw": 624,
+      "ah": 768,
+      "radius": 8000,
+      "visible": 194138,
+      "reconstructed": 51533,
+      "atlas": [
+        16,
+        2368,
+        592,
+        724
+      ]
+    },
+    {
+      "id": 13,
+      "name": "near_logistics_and_pipes",
+      "src": [
+        0,
+        462,
+        690,
+        262
+      ],
+      "aw": 736,
+      "ah": 304,
+      "radius": 8000,
+      "visible": 59096,
+      "reconstructed": 5105,
+      "atlas": [
+        1104,
+        1984,
+        690,
+        262
+      ]
+    },
+    {
+      "id": 14,
+      "name": "utility_outpost_and_pipe_corridor",
+      "src": [
+        1131,
+        384,
+        1041,
+        340
+      ],
+      "aw": 1088,
+      "ah": 384,
+      "radius": 6000,
+      "visible": 60978,
+      "reconstructed": 57775,
+      "atlas": [
+        16,
+        1984,
+        1041,
+        340
+      ]
+    },
+    {
+      "id": 15,
+      "name": "foreground_regolith",
+      "src": [
+        0,
+        612,
+        2172,
+        112
+      ],
+      "aw": 2208,
+      "ah": 144,
+      "radius": 3600,
+      "visible": 86714,
+      "reconstructed": 0,
+      "atlas": [
+        16,
+        1056,
+        2172,
+        112
+      ]
+    }
+  ],
+  "source_sha256": "64c7cb7f28db0f4738c7b59da9d48617b20e614daf7ca0183793596e862567d8",
+  "hashes": {
+    "color": {
+      "compressed_sha256": "fad704df594e9dfafae361a25184b719be1a3ceae3ef7eef55688f75e5810650",
+      "decoded_sha256": "b5976e1c83d59ddc0705fe674c67fa729a42a01ce0fb056e0e455d4d6bafdc6b",
+      "decoded_bytes": 37237200
+    },
+    "emission": {
+      "compressed_sha256": "c5befad6421d85c470621154e6700c86a6e9a42696aa2aad1cf9de380e5b0816",
+      "decoded_sha256": "89afb31eb0b92ed60f5ef9750fdf2761b2890adc6d4366a399133645f7877ffb",
+      "decoded_bytes": 37237200
+    }
+  }
+}

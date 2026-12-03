@@ -1,154 +1,523 @@
 {
+  "source": "phobos_original.png",
   "resolution": [
     2172,
     724
   ],
-  "depth_convention": "16-bit normalized artistic inverse-depth, black=far/sky, white=near; not metric or linear camera Z",
-  "layer_ids": "literal grayscale byte values 0-10, not normalized; sample nearest",
-  "occlusion": "visible surfaces only; hidden pixels behind cutouts are not reconstructed",
+  "source_sha256": "64c7cb7f28db0f4738c7b59da9d48617b20e614daf7ca0183793596e862567d8",
+  "depth_convention": "uint16 inverse relative distance; 0 = sky; 65535 = nearest; terrain gradients are artistic",
+  "runtime_depth": "authored radius per plate, not depth image",
+  "source_coordinates": "top-left pixel origin; all visible masks full frame; edge support/material crops carry XYWH",
+  "order_far_to_near": [
+    1,
+    2,
+    3,
+    5,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "sky_id": 0,
   "layers": [
     {
       "id": 0,
-      "name": "sky_and_clouds",
-      "depth_reference": 0,
-      "suggested_radius_doom_units": null,
-      "ring": "infinite / direction only",
-      "visible_pixels": 431826,
-      "display_rgb": [
-        37,
-        42,
-        64
-      ]
+      "name": "live_sky",
+      "radius_doom_units": null,
+      "visible_rect_xywh": [
+        0,
+        0,
+        2172,
+        232
+      ],
+      "visible_pixels": 396586,
+      "visible_rgba": "layers/00_live_sky.png",
+      "mask": "masks/00_live_sky.png",
+      "runtime": false
     },
     {
       "id": 1,
-      "name": "far_infernal_skyline",
-      "depth_reference": 0.12,
-      "suggested_radius_doom_units": 144000,
-      "ring": "D5",
-      "visible_pixels": 53855,
-      "display_rgb": [
-        99,
-        102,
-        146
-      ]
+      "name": "far_geological_horizon",
+      "radius_doom_units": 144000,
+      "visible_rect_xywh": [
+        0,
+        176,
+        2085,
+        108
+      ],
+      "visible_pixels": 17723,
+      "visible_rgba": "layers/01_far_geological_horizon.png",
+      "mask": "masks/01_far_geological_horizon.png",
+      "runtime": true,
+      "edge_support_file": "layers/01_far_geological_horizon_edge_support.png",
+      "edge_support_rect_xywh": [
+        0,
+        174,
+        2108,
+        134
+      ],
+      "edge_support_pixels": 43187,
+      "material_crop_rect_xywh": [
+        0,
+        174,
+        2108,
+        134
+      ],
+      "emission_file": "materials/01_far_geological_horizon_emission.png",
+      "lighting_file": "materials/01_far_geological_horizon_lighting.png"
     },
     {
       "id": 2,
-      "name": "distant_lava_plains",
-      "depth_reference": 0.21,
-      "suggested_radius_doom_units": 100000,
-      "ring": "D4-D5",
-      "visible_pixels": 47549,
-      "display_rgb": [
-        122,
-        101,
-        83
-      ]
+      "name": "mountain_ridges",
+      "radius_doom_units": 100000,
+      "visible_rect_xywh": [
+        0,
+        178,
+        2172,
+        170
+      ],
+      "visible_pixels": 148103,
+      "visible_rgba": "layers/02_mountain_ridges.png",
+      "mask": "masks/02_mountain_ridges.png",
+      "runtime": true,
+      "edge_support_file": "layers/02_mountain_ridges_edge_support.png",
+      "edge_support_rect_xywh": [
+        0,
+        178,
+        2172,
+        194
+      ],
+      "edge_support_pixels": 61116,
+      "material_crop_rect_xywh": [
+        0,
+        178,
+        2172,
+        194
+      ],
+      "emission_file": "materials/02_mountain_ridges_emission.png",
+      "lighting_file": "materials/02_mountain_ridges_lighting.png"
     },
     {
       "id": 3,
-      "name": "infernal_pyramid",
-      "depth_reference": 0.29,
-      "suggested_radius_doom_units": 72000,
-      "ring": "D4",
-      "visible_pixels": 69842,
-      "display_rgb": [
-        195,
-        110,
-        70
-      ]
+      "name": "distant_settlements",
+      "radius_doom_units": 72000,
+      "visible_rect_xywh": [
+        0,
+        272,
+        2172,
+        172
+      ],
+      "visible_pixels": 81310,
+      "visible_rgba": "layers/03_distant_settlements.png",
+      "mask": "masks/03_distant_settlements.png",
+      "runtime": true,
+      "edge_support_file": "layers/03_distant_settlements_edge_support.png",
+      "edge_support_rect_xywh": [
+        0,
+        272,
+        2172,
+        196
+      ],
+      "edge_support_pixels": 91003,
+      "material_crop_rect_xywh": [
+        0,
+        272,
+        2172,
+        196
+      ],
+      "emission_file": "materials/03_distant_settlements_emission.png",
+      "lighting_file": "materials/03_distant_settlements_lighting.png"
     },
     {
       "id": 4,
-      "name": "monolithic_gate",
-      "depth_reference": 0.53,
-      "suggested_radius_doom_units": 20000,
-      "ring": "D2-D3",
-      "visible_pixels": 113904,
-      "display_rgb": [
-        246,
-        72,
-        68
-      ]
+      "name": "excavation_basin",
+      "radius_doom_units": 36000,
+      "visible_rect_xywh": [
+        0,
+        415,
+        2172,
+        301
+      ],
+      "visible_pixels": 187356,
+      "visible_rgba": "layers/04_excavation_basin.png",
+      "mask": "masks/04_excavation_basin.png",
+      "runtime": true,
+      "edge_support_file": "layers/04_excavation_basin_edge_support.png",
+      "edge_support_rect_xywh": [
+        0,
+        391,
+        2172,
+        333
+      ],
+      "edge_support_pixels": 103716,
+      "material_crop_rect_xywh": [
+        0,
+        391,
+        2172,
+        333
+      ],
+      "emission_file": "materials/04_excavation_basin_emission.png",
+      "lighting_file": "materials/04_excavation_basin_lighting.png"
     },
     {
       "id": 5,
-      "name": "tentacle_bound_tower",
-      "depth_reference": 0.38,
-      "suggested_radius_doom_units": 36000,
-      "ring": "D3",
-      "visible_pixels": 118094,
-      "display_rgb": [
-        151,
-        68,
-        157
-      ]
+      "name": "remote_mining_tower",
+      "radius_doom_units": 72000,
+      "visible_rect_xywh": [
+        1804,
+        192,
+        215,
+        197
+      ],
+      "visible_pixels": 16336,
+      "visible_rgba": "layers/05_remote_mining_tower.png",
+      "mask": "masks/05_remote_mining_tower.png",
+      "runtime": true,
+      "edge_support_file": "layers/05_remote_mining_tower_edge_support.png",
+      "edge_support_rect_xywh": [
+        1780,
+        192,
+        239,
+        213
+      ],
+      "edge_support_pixels": 596,
+      "material_crop_rect_xywh": [
+        1780,
+        192,
+        239,
+        213
+      ],
+      "emission_file": "materials/05_remote_mining_tower_emission.png",
+      "lighting_file": "materials/05_remote_mining_tower_lighting.png"
     },
     {
       "id": 6,
-      "name": "ruins_bridges_lava_terraces",
-      "depth_reference": 0.65,
-      "suggested_radius_doom_units": 12000,
-      "ring": "D2",
-      "visible_pixels": 428912,
-      "display_rgb": [
-        229,
-        171,
-        68
-      ]
+      "name": "central_mining_tower",
+      "radius_doom_units": 36000,
+      "visible_rect_xywh": [
+        842,
+        107,
+        143,
+        298
+      ],
+      "visible_pixels": 30588,
+      "visible_rgba": "layers/06_central_mining_tower.png",
+      "mask": "masks/06_central_mining_tower.png",
+      "runtime": true,
+      "edge_support_file": "layers/06_central_mining_tower_edge_support.png",
+      "edge_support_rect_xywh": [
+        818,
+        107,
+        190,
+        322
+      ],
+      "edge_support_pixels": 4293,
+      "material_crop_rect_xywh": [
+        818,
+        107,
+        190,
+        322
+      ],
+      "emission_file": "materials/06_central_mining_tower_emission.png",
+      "lighting_file": "materials/06_central_mining_tower_lighting.png"
     },
     {
       "id": 7,
-      "name": "near_volcanic_cliffs",
-      "depth_reference": 0.92,
-      "suggested_radius_doom_units": 3600,
-      "ring": "D1",
-      "visible_pixels": 248554,
-      "display_rgb": [
-        62,
-        177,
-        158
-      ]
+      "name": "radar_and_transit",
+      "radius_doom_units": 30000,
+      "visible_rect_xywh": [
+        0,
+        294,
+        853,
+        121
+      ],
+      "visible_pixels": 28618,
+      "visible_rgba": "layers/07_radar_and_transit.png",
+      "mask": "masks/07_radar_and_transit.png",
+      "runtime": true,
+      "edge_support_file": "layers/07_radar_and_transit_edge_support.png",
+      "edge_support_rect_xywh": [
+        0,
+        294,
+        853,
+        145
+      ],
+      "edge_support_pixels": 8987,
+      "material_crop_rect_xywh": [
+        0,
+        294,
+        853,
+        145
+      ],
+      "emission_file": "materials/07_radar_and_transit_emission.png",
+      "lighting_file": "materials/07_radar_and_transit_lighting.png"
     },
     {
       "id": 8,
-      "name": "far_hanging_tentacles",
-      "depth_reference": 0.36,
-      "suggested_radius_doom_units": 36000,
-      "ring": "overhead far",
-      "visible_pixels": 19223,
-      "display_rgb": [
-        115,
-        153,
-        225
-      ]
+      "name": "cargo_terminal_A3",
+      "radius_doom_units": 24000,
+      "visible_rect_xywh": [
+        1094,
+        194,
+        443,
+        233
+      ],
+      "visible_pixels": 61461,
+      "visible_rgba": "layers/08_cargo_terminal_A3.png",
+      "mask": "masks/08_cargo_terminal_A3.png",
+      "runtime": true,
+      "edge_support_file": "layers/08_cargo_terminal_A3_edge_support.png",
+      "edge_support_rect_xywh": [
+        1094,
+        194,
+        443,
+        257
+      ],
+      "edge_support_pixels": 4990,
+      "material_crop_rect_xywh": [
+        1094,
+        194,
+        443,
+        257
+      ],
+      "emission_file": "materials/08_cargo_terminal_A3_emission.png",
+      "lighting_file": "materials/08_cargo_terminal_A3_lighting.png"
     },
     {
       "id": 9,
-      "name": "near_hanging_tentacles",
-      "depth_reference": 0.76,
-      "suggested_radius_doom_units": 8000,
-      "ring": "overhead near",
-      "visible_pixels": 36038,
-      "display_rgb": [
-        225,
-        100,
-        177
-      ]
+      "name": "hangar_07",
+      "radius_doom_units": 24000,
+      "visible_rect_xywh": [
+        1494,
+        285,
+        335,
+        158
+      ],
+      "visible_pixels": 32944,
+      "visible_rgba": "layers/09_hangar_07.png",
+      "mask": "masks/09_hangar_07.png",
+      "runtime": true,
+      "edge_support_file": "layers/09_hangar_07_edge_support.png",
+      "edge_support_rect_xywh": [
+        1494,
+        285,
+        335,
+        158
+      ],
+      "edge_support_pixels": 0,
+      "material_crop_rect_xywh": [
+        1494,
+        285,
+        335,
+        158
+      ],
+      "emission_file": "materials/09_hangar_07_emission.png",
+      "lighting_file": "materials/09_hangar_07_lighting.png"
     },
     {
       "id": 10,
-      "name": "floating_rocks",
-      "depth_reference": 0.44,
-      "suggested_radius_doom_units": 24000,
-      "ring": "overhead middle",
-      "visible_pixels": 4731,
-      "display_rgb": [
-        213,
-        221,
-        122
-      ]
+      "name": "service_and_processing_district",
+      "radius_doom_units": 16000,
+      "visible_rect_xywh": [
+        478,
+        386,
+        1007,
+        173
+      ],
+      "visible_pixels": 90257,
+      "visible_rgba": "layers/10_service_and_processing_district.png",
+      "mask": "masks/10_service_and_processing_district.png",
+      "runtime": true,
+      "edge_support_file": "layers/10_service_and_processing_district_edge_support.png",
+      "edge_support_rect_xywh": [
+        454,
+        386,
+        1031,
+        197
+      ],
+      "edge_support_pixels": 26708,
+      "material_crop_rect_xywh": [
+        454,
+        386,
+        1031,
+        197
+      ],
+      "emission_file": "materials/10_service_and_processing_district_emission.png",
+      "lighting_file": "materials/10_service_and_processing_district_lighting.png"
+    },
+    {
+      "id": 11,
+      "name": "graded_service_road",
+      "radius_doom_units": 12000,
+      "visible_rect_xywh": [
+        0,
+        468,
+        1113,
+        256
+      ],
+      "visible_pixels": 80320,
+      "visible_rgba": "layers/11_graded_service_road.png",
+      "mask": "masks/11_graded_service_road.png",
+      "runtime": true,
+      "edge_support_file": "layers/11_graded_service_road_edge_support.png",
+      "edge_support_rect_xywh": [
+        0,
+        468,
+        1113,
+        256
+      ],
+      "edge_support_pixels": 31071,
+      "material_crop_rect_xywh": [
+        0,
+        468,
+        1113,
+        256
+      ],
+      "emission_file": "materials/11_graded_service_road_emission.png",
+      "lighting_file": "materials/11_graded_service_road_lighting.png"
+    },
+    {
+      "id": 12,
+      "name": "operations_tower_A01",
+      "radius_doom_units": 8000,
+      "visible_rect_xywh": [
+        18,
+        0,
+        481,
+        662
+      ],
+      "visible_pixels": 194138,
+      "visible_rgba": "layers/12_operations_tower_A01.png",
+      "mask": "masks/12_operations_tower_A01.png",
+      "runtime": true,
+      "edge_support_file": "layers/12_operations_tower_A01_edge_support.png",
+      "edge_support_rect_xywh": [
+        0,
+        0,
+        522,
+        686
+      ],
+      "edge_support_pixels": 28189,
+      "material_crop_rect_xywh": [
+        0,
+        0,
+        522,
+        686
+      ],
+      "emission_file": "materials/12_operations_tower_A01_emission.png",
+      "lighting_file": "materials/12_operations_tower_A01_lighting.png"
+    },
+    {
+      "id": 13,
+      "name": "near_logistics_and_pipes",
+      "radius_doom_units": 6000,
+      "visible_rect_xywh": [
+        0,
+        464,
+        687,
+        258
+      ],
+      "visible_pixels": 59096,
+      "visible_rgba": "layers/13_near_logistics_and_pipes.png",
+      "mask": "masks/13_near_logistics_and_pipes.png",
+      "runtime": true,
+      "edge_support_file": "layers/13_near_logistics_and_pipes_edge_support.png",
+      "edge_support_rect_xywh": [
+        0,
+        464,
+        687,
+        260
+      ],
+      "edge_support_pixels": 194,
+      "material_crop_rect_xywh": [
+        0,
+        464,
+        687,
+        260
+      ],
+      "emission_file": "materials/13_near_logistics_and_pipes_emission.png",
+      "lighting_file": "materials/13_near_logistics_and_pipes_lighting.png"
+    },
+    {
+      "id": 14,
+      "name": "utility_outpost_and_pipe_corridor",
+      "radius_doom_units": 6000,
+      "visible_rect_xywh": [
+        1208,
+        386,
+        964,
+        319
+      ],
+      "visible_pixels": 60978,
+      "visible_rgba": "layers/14_utility_outpost_and_pipe_corridor.png",
+      "mask": "masks/14_utility_outpost_and_pipe_corridor.png",
+      "runtime": true,
+      "edge_support_file": "layers/14_utility_outpost_and_pipe_corridor_edge_support.png",
+      "edge_support_rect_xywh": [
+        1187,
+        386,
+        985,
+        338
+      ],
+      "edge_support_pixels": 22182,
+      "material_crop_rect_xywh": [
+        1187,
+        386,
+        985,
+        338
+      ],
+      "emission_file": "materials/14_utility_outpost_and_pipe_corridor_emission.png",
+      "lighting_file": "materials/14_utility_outpost_and_pipe_corridor_lighting.png"
+    },
+    {
+      "id": 15,
+      "name": "foreground_regolith",
+      "radius_doom_units": 3600,
+      "visible_rect_xywh": [
+        0,
+        614,
+        2172,
+        110
+      ],
+      "visible_pixels": 86714,
+      "visible_rgba": "layers/15_foreground_regolith.png",
+      "mask": "masks/15_foreground_regolith.png",
+      "runtime": true,
+      "edge_support_file": "layers/15_foreground_regolith_edge_support.png",
+      "edge_support_rect_xywh": [
+        0,
+        614,
+        2172,
+        110
+      ],
+      "edge_support_pixels": 0,
+      "material_crop_rect_xywh": [
+        0,
+        614,
+        2172,
+        110
+      ],
+      "emission_file": "materials/15_foreground_regolith_emission.png",
+      "lighting_file": "materials/15_foreground_regolith_lighting.png"
     }
-  ]
+  ],
+  "emission_channels": {
+    "R": "warm amber candidate",
+    "G": "teal utility candidate",
+    "B": "red warning candidate"
+  },
+  "lighting_channels": {
+    "R": "daylight response",
+    "G": "warm direct sunlight response",
+    "B": "emissive protection",
+    "A": "geometry coverage"
+  },
+  "status": "authoring draft; approximate visible segmentation, emission candidates and bounded edge support; not complete disocclusion or physical relighting"
 }

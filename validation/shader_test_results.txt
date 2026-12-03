@@ -1,17 +1,13 @@
 OpenGL: 4.5 (Core Profile) Mesa 25.0.7-2 renderer: llvmpipe (LLVM 19.1.7, 256 bits)
 fullscreen PASS 
 SURFACE PASS 
-Rendering Inferno
-wrap 0 6.283185307179586 mean 1.9924034e-06 max 0.004973054
-wrap -3.141592653589793 3.141592653589793 mean 1.4702932e-06 max 0.004609585
-Inferno depth, emission, power, motion, haze, wrapping, fallback PASS
-Existing profile 2 unchanged
-Existing profile 3 unchanged
-Existing profile 4 unchanged
-Existing profile 5 unchanged
-Existing profile 6 unchanged
-30 existing profile regression outputs bit-identical
-C++ syntax check peak memory 757784 KiB
-C++17 header and resolver static assertions: PASS
-removed 20470 added 27623 per layer [(0, -7153), (1, 660), (2, 0), (3, -697), (4, 102), (5, 6355), (6, 2509), (7, 0), (8, -1766), (9, 671), (10, -681)]
-Exact opaque source RGB after refined matte: PASS (generator assertion)
+wrap 0 6.283185307179586 mean 1.6110632e-06 max 0.0043164194
+wrap -3.141592653589793 3.141592653589793 mean 1.6704925e-06 max 0.0040281713
+Phobos HD depth, emission, power, motion, day/night, haze, wrapping PASS
+Fallback/other profile 2 unchanged
+Fallback/other profile 3 unchanged
+Fallback/other profile 4 unchanged
+Fallback/other profile 5 unchanged
+Fallback/other profile 6 unchanged
+Fallback/other profile 7 unchanged
+36 baseline regression outputs bit-identical

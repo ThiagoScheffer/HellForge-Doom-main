@@ -36,6 +36,7 @@ void prepareSkyDystopianArtwork() {
     auto prepare=[](int texture) {
         int profile=requestedDystopianProfile(wallImage(texture));
         if(profile==7)prepareInfernoArtwork();
+        else if(profile==2)preparePhobosArtwork();
         else if(profile>0)prepareDystopianArtwork();
     };
     prepare(skytexture);
@@ -45,13 +46,14 @@ static int dystopianProfileFor(const Image &art) {
     const int profile=requestedDystopianProfile(art);
     // Never suppress the stock Hell background if the new atlas fails.
     if(profile==7&&(!dystopianSampler||!infernoArtwork[0]||!infernoArtwork[1]))return 0;
+    if(profile==2&&(!dystopianSampler||!phobosArtwork[0]||!phobosArtwork[1]))return 0;
     return profile;
 }
 static void setDystopian(SkyUniforms &u,const Image &art,bool emission) {
     u.dystopianPass[0]=emission?1.f:0.f;
     const int profile=dystopianProfileFor(art);
     if(!profile)return;
-    const auto &artwork=profile==7?infernoArtwork:dystopianArtwork;
+    const auto &artwork=profile==7?infernoArtwork:profile==2?phobosArtwork:dystopianArtwork;
     u.dystopianPass[1]=dystopianSampler&&artwork[0]&&artwork[1]?1.f:0.f;
     u.dystopianPass[2]=float(std::clamp(settings.dystopianHazeIntensity,50,200))*.01f;
     u.dystopian={float(profile),float(std::clamp(settings.dystopianDetail,1,3)),
@@ -63,7 +65,7 @@ static void setDystopian(SkyUniforms &u,const Image &art,bool emission) {
 
 static void bindSkyImages(SDL_GPURenderPass *pass,const Image &art,SDL_GPUTexture *depth,bool useArtwork,int profile) {
     const auto atlas=[useArtwork,profile](int index) -> SDL_GPUTextureSamplerBinding {
-        if(useArtwork)return {gpu((profile==7?infernoArtwork:dystopianArtwork)[index]),dystopianSampler};
+        if(useArtwork)return {gpu((profile==7?infernoArtwork:profile==2?phobosArtwork:dystopianArtwork)[index]),dystopianSampler};
         return {dummyContact,nearestClamp};
     };
     const SDL_GPUTextureSamplerBinding images[]={{gpu(art.texture),linearRepeat},{paletteTexture,nearestClamp},

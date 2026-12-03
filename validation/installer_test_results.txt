@@ -1,0 +1,8 @@
+WARNING: Inferno header appears to use OLD byte initializers. Keep/apply your tested Codex fix before compiling.
+Preflight OK: /tmp/phhd/installer_test — 4 edited and 3 new files
+WARNING: Inferno header appears to use OLD byte initializers. Keep/apply your tested Codex fix before compiling.
+Preflight OK: /tmp/phhd/installer_test — 4 edited and 3 new files
+Applied. Backup: /tmp/phhd/phobos_hd_backup_20261203-195409-866384 
+Regenerate shaders and rebuild the full application.
+Existing Inferno header, shader, and simulated local loader change preserved: PASS
+Installer-generated source matches final standalone-tested source: PASS

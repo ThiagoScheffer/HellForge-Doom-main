@@ -36,6 +36,7 @@ DystopianSample dystopianOver(DystopianSample back,DystopianSample front) {
 }
 #include "sky_dystopian_art.glsl"
 #include "sky_inferno.glsl"
+#include "sky_phobos_hd.glsl"
 
 DystopianSample dystopianLayer(vec2 direction,int layer,int profile,DystopianPalette pal,
     float footprint,vec3 eyeBasis,float haze) {
@@ -253,24 +254,8 @@ DystopianSample dystopianScene(vec3 ray,float angle,float rise,float footprint,v
     }
     // Dedicated Phobos depth system. Sky/celestial/weather passes are shared;
     // only architecture/terrain and their own atmosphere are replaced.
-    if(atlas&&profile==2) {
-        pal.air=mix(vec3(.55,.285,.135),weatherAir,.30+.24*clamp(c.weather.x,0.0,1.0));
-        pal.warm=vec3(1.0,.70,.23);
-        haze*=clamp(dystopianPass.z,.0,2.0);
-        // Architecture-owned low dust veil; sky/clouds are not replaced or
-        // recoloured above it. Fog off removes the entire additional veil.
-        float veil=(1.0-smoothstep(.01,.44,rise))*min(.38,haze*.18);
-        result=DystopianSample(dystopianPass.x<.5?pal.air*veil:vec3(0),vec3(0),veil);
-        const float radii[5]=float[](144000.0,72000.0,36000.0,12000.0,3600.0);
-        for(int layer=0;layer<5;++layer) {
-            if(quality==1&&layer!=0&&layer!=3)continue;
-            if(quality==2&&layer!=1&&layer!=3&&layer!=4)continue;
-            float radius=radii[layer];
-            vec2 direction=skyShellDirection(angle,rise,eyeBasis,radius);
-            result=dystopianOver(result,phobosDistrict(direction,ray,eye,radius,layer,pal,footprint,haze));
-        }
-        return result;
-    }
+    if(atlas&&profile==2)
+        return phobosHDScene(angle,rise,footprint,haze,eyeBasis,quality,weatherAir);
     if(atlas&&profile>=3&&profile<=6) {
         // Weather tint follows the existing sky horizon; Lunar retains vacuum.
         float weather=clamp(c.weather.x,0.0,1.0);

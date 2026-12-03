@@ -19,6 +19,7 @@
 #include "dystopian_art.generated.h"
 #include "mars_planet.generated.h"
 #include "inferno_art.generated.h"
+#include "phobos_hd_art.generated.h"
 
 namespace doom3d {
 // Keep all lazily loaded textures on the same recognition policy until the
@@ -55,6 +56,33 @@ void prepareDystopianArtwork() {
 // A dedicated Inferno cache uses the same sampler slots, not the approved
 // architecture atlas. Lazily allocated only when a Hell profile is needed.
 std::array<GpuTextureRef,2> infernoArtwork;
+std::array<GpuTextureRef,2> phobosArtwork;
+static bool phobosArtworkAttempted=false;
+void preparePhobosArtwork() {
+    if(phobosArtworkAttempted)return;
+    phobosArtworkAttempted=true;
+    using namespace phobos_hd_art;
+    auto load=[](const Chunk *chunks,size_t count,size_t packedBytes,size_t bytes) {
+        std::vector<unsigned char> packed(packedBytes);
+        size_t offset=0;
+        for(size_t i=0;i<count;++i) {
+            if(chunks[i].size>packedBytes-offset)return GpuTextureRef{};
+            std::memcpy(packed.data()+offset,chunks[i].data,chunks[i].size);
+            offset+=chunks[i].size;
+        }
+        if(offset!=packedBytes)return GpuTextureRef{};
+        std::vector<unsigned char> pixels(bytes);
+        mz_ulong decoded=static_cast<mz_ulong>(pixels.size());
+        if(mz_uncompress(pixels.data(),&decoded,packed.data(),static_cast<mz_ulong>(packedBytes))!=MZ_OK||decoded!=pixels.size())return GpuTextureRef{};
+        return gpuCreateTexture(GpuFormat::RGBA8,width,height,pixels.data(),width*4,levels);
+    };
+    try {
+        auto base=load(color,sizeof(color)/sizeof(color[0]),colorPackedBytes,colorBytes);
+        auto masks=base?load(emission,sizeof(emission)/sizeof(emission[0]),emissionPackedBytes,emissionBytes):GpuTextureRef{};
+        if(base&&masks) {phobosArtwork={std::move(base),std::move(masks)};return;}
+    } catch(const std::bad_alloc &) {}
+    fprintf(stderr,"Phobos Ambient: artwork unavailable, retaining original sky.\n");
+}
 static bool infernoArtworkAttempted=false;
 void prepareInfernoArtwork() {
     if(infernoArtworkAttempted)return;
@@ -1916,6 +1944,7 @@ void imagesShutdown() {
     skyDepthCache={};skyAtmosphereCache.clear();cloudTexture=nullptr;
     dystopianArtwork={};dystopianArtworkAttempted=false;
     infernoArtwork={};infernoArtworkAttempted=false;
+    phobosArtwork={};phobosArtworkAttempted=false;
     marsArtwork=nullptr;marsArtworkAttempted=false;
 }
 } // namespace doom3d

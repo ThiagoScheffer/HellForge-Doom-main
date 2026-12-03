@@ -1,0 +1,3 @@
+compiler elapsed 1.69 s; peak RSS 174920 KiB
+color C++ emitted bytes, decompressed mips and SHA-256: PASS
+emission C++ emitted bytes, decompressed mips and SHA-256: PASS
