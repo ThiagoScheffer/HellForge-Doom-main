@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<settings source="platform/settings_panel.cpp" source_sha256="3e2633fdd4759ca5b3414b61258cdf472ae2d6faa95fef89488ffd6ae5f6db76">
+<settings source="platform/settings_panel.cpp" source_sha256="95ff2115d3ee444f32bac910bb7be6cb3752c4e33654aaaee925e9eeafdbc218">
   <option key="fullscreen" title="Fullscreen (F11)" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="accelerated" title="Renderer" category="Advanced" kind="choice" choices="1=Accelerated 3D|0=Classic software" />
   <option key="scale" title="Resolution" category="Advanced" kind="choice" choices="100=Native (100%)|75=75%|50=50%" />
@@ -421,6 +421,15 @@
   <option key="encounter_max_local_threat" title="Maximum Local Encounter Threat" category="ED Advanced" kind="slider" min="1" max="512" step="1" />
   <option key="encounter_max_spawn_attempts" title="Maximum Attempts per Event" category="ED Advanced" kind="slider" min="1" max="64" step="1" />
   <option key="encounter_debug" title="Display Director Debug Information" category="ED Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_enabled" title="Enable Abyssal Creatures" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_dark_soul" title="DarkLostSoul (Rare)" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_chance" title="Revenant emergence chance (%)" category="Abyssal" kind="slider" min="0" max="20" step="1" />
+  <option key="abyssal_active_limit" title="Maximum active DarkLostSouls" category="Abyssal" kind="choice" choices="1=1|2=2|3=3" />
+  <option key="abyssal_predation" title="Lost Soul predation" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_contact_fire" title="Abyssal contact fire" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_explosive_immunity" title="Explosive immunity" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_visuals" title="Purple flames and environmental lighting" category="Abyssal" kind="check" choices="0=Off|1=On" />
+  <option key="abyssal_scanner" title="Reveal Abyssal identity in MK-II" category="Abyssal" kind="check" choices="0=Off|1=On" />
   <option key="visor_enabled" title="Immersive HUD visor" category="Visor" kind="check" choices="0=Off|1=On" />
   <option key="visor_curve" title="Curved visor" category="Visor" kind="check" choices="0=Off|1=On" />
   <option key="visor_curvature" title="Curvature intensity" category="Visor" kind="slider" min="0" max="1" step=".05" />

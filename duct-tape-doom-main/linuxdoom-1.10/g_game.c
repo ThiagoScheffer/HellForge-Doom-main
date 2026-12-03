@@ -1,3 +1,4 @@
+#include "p_abyssal.h"
 #include "p_weakpoints.h"
 #include "p_acid.h"
 #include "p_incendiary.h"
@@ -1353,6 +1354,8 @@ void G_DoLoadGame (void)
     P_UnArchiveWorld ();
     P_UnArchiveThinkers ();
     P_UnArchiveSpecials ();
+    if(length>save_p-savebuffer)length-=(int)P_AbyssalLoad(save_p,(size_t)(length-(save_p-savebuffer)));
+    else P_AbyssalReset();
     if (length > save_p-savebuffer)
         length-=(int)P_InventoryLoad(save_p+1,(size_t)(length-(save_p+1-savebuffer)));
     else P_InventoryReset();
@@ -1423,7 +1426,7 @@ void G_DoSaveGame (void)
 	sprintf (name,SAVEGAMENAME"%d.dsg",savegameslot);
     description = savedescription;
 
-    size_t capacity = P_InventorySave(NULL)+P_FluidPlasmaSave(NULL)+P_FluidAmmoSave(NULL)+ED_Save(NULL)+P_BoomSave(NULL)+P_IncendiarySave(NULL)+P_AcidSave(NULL)+P_WeakpointSave(NULL)+P_ArenaSave(NULL)+P_SaveGameBufferSize()+NOTICE_SAVE_BYTES+8+numsectors+P_GlobalDigSaveSize()+SV_SaveSize();
+    size_t capacity = P_AbyssalSave(NULL)+P_InventorySave(NULL)+P_FluidPlasmaSave(NULL)+P_FluidAmmoSave(NULL)+ED_Save(NULL)+P_BoomSave(NULL)+P_IncendiarySave(NULL)+P_AcidSave(NULL)+P_WeakpointSave(NULL)+P_ArenaSave(NULL)+P_SaveGameBufferSize()+NOTICE_SAVE_BYTES+8+numsectors+P_GlobalDigSaveSize()+SV_SaveSize();
     save_p = savebuffer = calloc(1, capacity);
     if (!savebuffer) I_Error("Could not allocate savegame buffer");
 
@@ -1463,6 +1466,7 @@ void G_DoSaveGame (void)
     save_p += P_FluidAmmoSave(save_p);
     save_p += P_FluidPlasmaSave(save_p);
     save_p += P_InventorySave(save_p);
+    save_p += P_AbyssalSave(save_p);
     length = save_p - savebuffer;
     if ((size_t)length > capacity)
 	I_Error ("Savegame buffer overrun");

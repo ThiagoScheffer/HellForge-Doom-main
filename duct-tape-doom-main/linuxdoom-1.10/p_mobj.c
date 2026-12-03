@@ -1,3 +1,4 @@
+#include "p_abyssal.h"
 #include <limits.h>
 #include "../platform/monster_profile.h"
 #include "../platform/monster_wake_audit.h"
@@ -59,6 +60,8 @@ rcsid[] = "$Id: p_mobj.c,v 1.5 1997/02/03 22:45:12 b1 Exp $";
 #include "doomstat.h"
 #include "r_state.h"
 
+
+#include "p_abyssal.inc"
 
 void G_PlayerReborn (int player);
 void P_SpawnMapThing (mapthing_t*	mthing);
@@ -568,7 +571,7 @@ void MP_BODY(P_MobjThinker) (mobj_t* mobj)
     if(mobj->type==MT_ROCKET&&mobj->threshold==ROMERO_STUCK)return;
     P_PatrolTick(mobj);
     const int ionStunned=P_FluidIonStunned(mobj);
-    if (!ionStunned) {
+    if (!ionStunned&&!P_AbyssalHolding(mobj)) {
         P_TacticsTick(mobj);
         P_FluidTick(mobj);
     }
@@ -718,6 +721,7 @@ void P_RemoveMobj (mobj_t* mobj)
 static void P_RemoveMobjWithGoreEvent(mobj_t *mobj, int event)
 {
 	AM_UnregisterKeyMobj(mobj);
+    P_AbyssalForget(mobj);
     ED_Forget(mobj);
     WA_Remove(mobj);
     P_SmartAIForget(mobj);

@@ -541,6 +541,10 @@ static int flashlightIlluminates(const mobj_t *monster) {
 
 void applySettings() {
     resetWeaponKick();resetKineticImpacts();
+    P_AbyssalConfigure(settings.abyssalCreatures&&settings.abyssalDarkSoul&&Game_WadKind()==DOOM_WAD_DOOM,
+        int(std::lround(settings.abyssalSpawnChance)),settings.abyssalActiveLimit,
+        (settings.abyssalPredation?ABYSSAL_PREDATION:0)|(settings.abyssalFire?ABYSSAL_CONTACT_FIRE:0)|
+        (settings.abyssalImmunity?ABYSSAL_EXPLOSIVE_IMMUNITY:0));
     refreshBloodArtwork();
     R_ConfirmedImpact=settings.accelerated&&settings.kineticFeedback?kineticContact:nullptr;
     R_VisorImpact=settings.accelerated&&settings.immersiveVisor&&settings.visorBlood?visorImpact:nullptr;
@@ -1802,10 +1806,25 @@ static void equipmentHud(unsigned *out) {
         P_InventoryScan(&p,yaw,look,&target);
     }
     if(target.health<=0)return;
-    std::snprintf(text,sizeof(text),"%s: %d/%d HP",equipmentMonsterName(target.type),target.health,target.maxHealth);
+    const auto *abyssal=settings.abyssalScanner?P_AbyssalDefinition(target.abyssalId):nullptr;
+    if(abyssal){const char *rarity[]={"COMMON","RARE","UNIQUE","LEGENDARY"};std::snprintf(text,sizeof(text),"%s %s: %d/%d HP",abyssal->name,rarity[std::clamp(abyssal->rarity,0,3)],target.health,target.maxHealth);}
+    else std::snprintf(text,sizeof(text),"%s: %d/%d HP",equipmentMonsterName(target.type),target.health,target.maxHealth);
     const bool ammo=settings.equipmentScannerPosition==1;
     panel(text,ammo?SCREENWIDTH-68:SCREENWIDTH/2,ammo?std::max(viewwindowy+10,bottom-43):std::min(bottom-12,viewwindowy+29),
-          target.health/float(std::max(1,target.maxHealth)),0xffdfc6b8u);
+          target.health/float(std::max(1,target.maxHealth)),abyssal?0xffe3b2c9u:0xffdfc6b8u);
+    if(abyssal&&(target.abyssalAbilities&(ABYSSAL_EXPLOSIVE_IMMUNITY|ABYSSAL_CONTACT_FIRE))) {
+        const bool immune=target.abyssalAbilities&ABYSSAL_EXPLOSIVE_IMMUNITY,fire=target.abyssalAbilities&ABYSSAL_CONTACT_FIRE;
+        if(!ammo)panel(immune?(fire?"BLAST IMMUNE / FIRE":"BLAST IMMUNE"):"ABYSSAL FIRE",SCREENWIDTH/2,std::min(bottom-12,viewwindowy+40),1.f,0xffe3b2c9u);
+    }
+}
+static void abyssalStatusHud(unsigned *out) {
+    if(!worldPending||!settings.abyssalVisuals||displayplayer!=consoleplayer)return;
+    const int t=P_AbyssalBurning(players[consoleplayer].mo);if(!t)return;
+    char text[32];std::snprintf(text,sizeof(text),"ABYSSAL FIRE %d",(t+TICRATE-1)/TICRATE);
+    const int left=std::max(4,viewwindowx+4),top=std::max(4,viewwindowy+6);
+    auto pixel=[&](int x,int y,unsigned c){if(x>=0&&x<SCREENWIDTH&&y>=0&&y<SCREENHEIGHT)out[y*SCREENWIDTH+x]=c;};
+    for(int y=top-2;y<top+7;++y)for(int x=left-2;x<left+int(std::strlen(text))*4+2;++x)pixel(x,y,0xd020142bu);
+    for(int n=0;text[n];++n)if(const char *bits=hudGlyph(text[n]))for(int r=0;r<5;++r)for(int c=0;c<3;++c)if(bits[r*3+c]=='1')pixel(left+n*4+c,top+r,0xffe5b4e5u);
 }
 std::vector<unsigned> hudPixels(const unsigned *pixels) {
     float podiumRect[4];
@@ -1857,6 +1876,7 @@ std::vector<unsigned> hudPixels(const unsigned *pixels) {
             modernHud(overlay.data()+layerSize);
             combatWidgets(overlay.data(),true);
             equipmentHud(overlay.data());
+            abyssalStatusHud(overlay.data());
         }
         classicPlasmaHud(overlay.data());
         combatWidgets(overlay.data()+layerSize*2,false,true);

@@ -1,3 +1,4 @@
+#include "p_abyssal.h"
 #include "p_encounter.h"
 #include "../platform/monster_profile.h"
 #include "../platform/monster_wake_audit.h"
@@ -894,6 +895,7 @@ void A_KeenDie (mobj_t* mo)
 static void P_LookAction(mobj_t* actor);
 static void P_WakeSeenTarget(mobj_t *actor,int soundWake);
 void A_Look(mobj_t *actor) {
+    if(P_AbyssalHolding(actor))return;
     hazardEscape(actor);
     WA_LookBegin(actor);
 #ifdef DOOM_MONSTER_PROFILING
@@ -1096,6 +1098,7 @@ void A_Chase(mobj_t* actor) { if(!mp_enabled){A_Chase_mp_body(actor);return;}MP_
 #endif
 void MP_BODY(A_Chase) (mobj_t*	actor)
 {
+    if(P_AbyssalHolding(actor))return;
     if(P_WeakpointBlind(actor)){
         if(P_WeakpointFeedingChase(actor))return;
         actor->target=NULL;actor->threshold=0;
@@ -1645,7 +1648,7 @@ boolean PIT_VileCheck (mobj_t*	thing)
     if (thing->tics != -1)
 	return true;	// not lying still yet
     
-    if (thing->info->raisestate == S_NULL)
+    if (P_AbyssalId(thing)||thing->info->raisestate == S_NULL)
 	return true;	// monster doesn't have a raise state
     
     maxdist = thing->info->radius + mobjinfo[MT_VILE].radius;
@@ -1990,7 +1993,8 @@ P_PainShootSkullCore
     while (currentthinker != &thinkercap)
     {
 	if (   (currentthinker->function.acp1 == (actionf_p1)P_MobjThinker)
-	    && ((mobj_t *)currentthinker)->type == MT_SKULL)
+	    && ((mobj_t *)currentthinker)->type == MT_SKULL
+            && !P_AbyssalId((mobj_t *)currentthinker))
 	    count++;
 	currentthinker = currentthinker->next;
     }

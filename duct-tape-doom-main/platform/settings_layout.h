@@ -30,6 +30,7 @@ inline int thunderOptionOrder(const char *key) {
 // dependency predicate, valid values, help and persistence key.
 inline std::pair<const char*,const char*> settingLocation(const Option &o,const char *tab,const char *section) {
     const char *k=o.key?o.key:"";
+    if(!strncmp(k,"abyssal_",8))return {"Monsters","Abyssal Creatures"};
     if(!strncmp(k,"visor_",6))return {"HUD","Immersive Visor"};
     if(!strncmp(k,"equipment_",10))return {"Mods","Equipment"};
     if(!strncmp(k,"kinetic_",8))return {"Combat","Feedback"};
@@ -125,7 +126,7 @@ inline std::vector<OptionTab> settingsLayout(std::vector<OptionTab> source) {
         {"HUD",{},{{"Layout",{}},{"Portrait",{}},{"Feedback",{}},{"Immersive Visor",{}},{"Speedrun",{}},{"Run stats",{}}}},
         {"Gameplay",{},{{"Weapons",{}},{"Balance",{}},{"Arenas",{}}}},
         {"Combat",{},{{"Hits",{}},{"Injuries",{}},{"Blood",{}},{"Gore",{}},{"Deaths",{}},{"Feedback",{}},{"Barrels",{}}}},
-        {"Monsters",{},{{"Appearance",{}},{"Demons Immersion",{}},{"AI",{}},{"Survival",{}}}},
+        {"Monsters",{},{{"Appearance",{}},{"Demons Immersion",{}},{"AI",{}},{"Survival",{}},{"Abyssal Creatures",{}}}},
         {"ENCOUNTER DIRECTOR",{},{{"Overview",{}},{"Monsters",{}},{"Reinforcements",{}},{"Items",{}},{"Population",{}},{"Advanced",{}}}},
         {"Destruction",{},{{"Surfaces",{}},{"Doors",{}},{"Collapses",{}},{"Debris",{}},{"Lights",{}},{"Effects",{}}}},
         {"World detail",{},{{"Filtering",{}},{"Surfaces",{}},{"Glass",{}},{"Living",{}},{"Screens",{}},{"Liquids",{}},{"Caustics",{}},{"Decorations",{}}}},

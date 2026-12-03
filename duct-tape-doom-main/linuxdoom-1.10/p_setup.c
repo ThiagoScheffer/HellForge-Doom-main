@@ -1,3 +1,4 @@
+#include "p_abyssal.h"
 #include "../platform/level_lifecycle.h"
 #include "p_swarm.h"
 #include "../platform/monster_profile.h"
@@ -893,6 +894,7 @@ P_SetupLevel
     // UNUSED W_Profile ();
     P_WeakpointClear();P_WeakpointInitFeedingHooks();
     P_InitThinkers ();
+    P_AbyssalReset();
 
     // if working with a devlopment map, reload it
     W_Reload ();			

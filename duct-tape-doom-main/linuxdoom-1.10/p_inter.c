@@ -1,3 +1,4 @@
+#include "p_abyssal.h"
 #include "i_lan.h"
 #include "m_arcade.h"
 #include "p_arena.h"
@@ -913,6 +914,7 @@ P_KillMobj
 {
     mobj_t*	mo;
 
+    P_AbyssalDied(target);
     if (R_RevenantDeath && target->type == MT_UNDEAD && !(target->flags & MF_CORPSE))
         R_RevenantDeath(target);
 	
@@ -1009,6 +1011,7 @@ P_KillMobj
 // Source can be NULL for slime, barrel explosions
 // and other environmental stuff.
 //
+static int abyssalPeriodic;
 static void
 damageMobj
 ( mobj_t*	target,
@@ -1031,6 +1034,7 @@ damageMobj
     if ( !(target->flags & MF_SHOOTABLE) )
 	return;	// shouldn't happen...
 
+    if(!acid&&!oilFire&&inflictor&&P_AbyssalDeflect(target,inflictor->type==MT_ROCKET||inflictor->type==MT_BARREL))return;
     if(target->type==MT_MISC77&&P_IncendiaryDamage(target,inflictor,source,damage))return;
 		
     if(!acid&&R_DamageHit&&!p_wp_bleed_damage&&!p_wp_dot_damage)R_DamageHit(target,inflictor,source,damage);
@@ -1188,14 +1192,14 @@ damageMobj
             if(lava)P_HazardRecordDeath(target,HAZARD_LAVA);
             else if(P_HazardDissolutionEnabled())P_HazardRecordDeath(target,HAZARD_ACID);
         }
-        if(!acid)P_CombatConfirmed(target,source,elementKind,damage,previousBurn);
+        if(!acid&&!abyssalPeriodic)P_CombatConfirmed(target,source,elementKind,damage,previousBurn);
 	return;
     }
 
     if(R_VileHurt&&target->type==MT_VILE&&target->health<healthBefore&&
        !p_wp_bleed_damage&&!p_wp_dot_damage)
         R_VileHurt(target);
-    if(!acid)P_CombatConfirmed(target,source,elementKind,damage,-1);
+    if(!acid&&!abyssalPeriodic)P_CombatConfirmed(target,source,elementKind,damage,-1);
     if(p_wp_bleed_damage||p_wp_dot_damage)return;
     if(damage>0&&!acid){P_WeakpointRetaliationDamage(target,inflictor,source);P_WeakpointFeedingHurtFrom(target,source);}
 
@@ -1253,4 +1257,15 @@ void P_DamageMobjFire(mobj_t *target,mobj_t *inflictor,mobj_t *source,int damage
     if(!inflictor)p_wp_dot_damage=5; /* Periodic oil damage suppresses pain and weakpoint reactions. */
     damageMobj(target,inflictor,source,damage,false,true,false,NULL);
     p_wp_dot_damage=previousDot;
+}
+
+void P_DamageMobjAbyssal(mobj_t *target,mobj_t *source,int damage)
+{
+    int previousDot=p_wp_dot_damage;
+    int previousAbyssal=abyssalPeriodic;
+    abyssalPeriodic=1;
+    p_wp_dot_damage=1;
+    damageMobj(target,NULL,source,damage,false,false,false,NULL);
+    p_wp_dot_damage=previousDot;
+    abyssalPeriodic=previousAbyssal;
 }

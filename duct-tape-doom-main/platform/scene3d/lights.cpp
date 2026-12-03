@@ -471,6 +471,25 @@ void collectFlashes(float fraction,const Uniforms &camera) {
             camera.eye[2]-8,64,strength,plasmaEnergyColor(charge.activeProfile),players[displayplayer].mo,.75f);
     }
     if(settings.emissive)collectHellfireLights(camera);
+    if(settings.emissive&&settings.abyssalVisuals) {
+        struct AbyssalCandidate {const mobj_t *actor;float distance;int kind,ticks;};
+        struct AbyssalLights {const Uniforms *camera;std::array<AbyssalCandidate,4> nearest{};int count=0;} list{&camera};
+        P_AbyssalVisitVisuals(+[](const mobj_t *actor,int kind,int ticks,void *opaque){
+            auto &s=*static_cast<AbyssalLights*>(opaque);if(kind==AB_VIS_DEFLECT)return;
+            const float d=std::hypot(units(actor->x)-s.camera->eye[0],units(actor->y)-s.camera->eye[1]);
+            if(d>800.f)return;int n=s.count;
+            if(n==4){if(d>=s.nearest[3].distance)return;n=3;}else ++s.count;
+            while(n>0&&d<s.nearest[n-1].distance){s.nearest[n]=s.nearest[n-1];--n;}
+            s.nearest[n]={actor,d,kind,ticks};
+        },&list);
+        lightKind=I_RENDER3D_LIGHT_SHOT;
+        for(int n=0;n<list.count;++n){const auto &p=list.nearest[n];float x,y,z;interpolatedPosition(*p.actor,fraction,x,y,z);
+            const float fade=std::clamp((800.f-p.distance)/160.f,0.f,1.f);
+            float strength=p.kind==AB_VIS_BURN?.30f:p.kind==AB_VIS_EMERGENCE?.52f:.64f;
+            if(p.kind==AB_VIS_BURN)strength*=std::clamp(p.ticks/35.f,0.f,1.f);
+            appendLight(x,y,z+units(p.actor->height)*.55f,p.kind==AB_VIS_SOUL?144.f:100.f,strength*fade,{.53f,.10f,1.f},p.actor,.65f,true);
+        }
+    }
     // Live WAD missile objects supply continuous light, including their bright
     // impact frames. Keep the nearest eight so rapid fire has a bounded cost.
     struct Candidate {mobj_t *thing;float distance;};

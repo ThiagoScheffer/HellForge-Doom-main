@@ -13,6 +13,7 @@ layout(depth_less) out float gl_FragDepth;
 
 #endif
 #include "common.glsl"
+#include "abyssal.glsl"
 layout(set=2,binding=0) uniform sampler2D image;
 layout(set=2,binding=1) uniform sampler2D palette;
 layout(set=2,binding=2) uniform sampler2D nextImage;
@@ -221,6 +222,11 @@ void main() {
         color.a=texelFetch(image,pixel,0).g*clamp(-vTint.g,0.0,1.0);
     }
     if(color.a<((overlayOpacity||wetPrint)?0.001:0.45)) discard;
+    vec3 abyssalEmission=vec3(0.0);
+    if(abyssalSprite(vMode)) {
+        abyssalEmission=abyssalRadiance(color.rgb);
+        color.rgb=abyssalPaint(color.rgb);
+    }
     // Blood the rain washes away goes texel by texel.
     float bloodStep=blood?floor(vTint.b*0.5+0.001):0.0,bloodPale=bloodStep*0.25,bloodWash=blood?max(vTint.b-bloodStep*2.0,0.0):0.0;
     if(bloodWash>0.0&&float(tileHash(ivec2(floor(vUV)),0x2f6b9d1eu)&255u)/255.0<bloodWash) discard;
@@ -487,6 +493,7 @@ void main() {
     }
     if(any(greaterThan(wallEyeLight,vec3(0))))color.rgb=max(color.rgb,wallEyeLight);
     color.rgb+=specular;
+    if(c.materials.x>0.0&&c.effects.z==0.0)color.rgb=max(color.rgb,abyssalEmission*.90);
     // The dark overlay receives the same atmospheric veil as its floor.
     if(wetPrint) color.rgb=clamp(specular,vec3(0),vec3(0.22));
     if(mapped&&(bakeFlags&FEATURE_CAUSTICS)!=0u&&(abs(normal.z)<=0.5||(normal.z<-0.5&&(bakeFlags&FEATURE_CEILING_CAUSTICS)!=0u))) color.rgb+=caustics(vWorld,normal,sector,false);

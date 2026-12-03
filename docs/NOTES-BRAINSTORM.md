@@ -688,6 +688,19 @@ Legendary
 
 To introduce a deep horror Monsters:
 
+Common
+Alternative creatures encountered relatively frequently. Minor behavioural or elemental differences.
+Rare
+Unusual creatures with specific spawning conditions, distinctive abilities and resistances.
+Unique
+Individual supernatural entities with special identities and encounter rules. Generally limited to one per eligible map.
+Legendary
+Exceptional, boss-like creatures with specialized behaviour and significant atmospheric presence.
+
+effects:
+ABYSSAL FIRE 3
+
+
 first experiental one:
 DarkLostSoul: A variant of the lost soul but its a dark purple fire visual, it spawn from dead revenants
 it eats other normal Lostsouls and can put fire on contact with player or other monsters.
@@ -698,7 +711,11 @@ its a rare type, immune to explosives.
 
 Ghoul:a monstrous humanoid or demon-like creature in folklore and fiction, commonly associated with graveyards, luring travelers, or feeding on corpses and human flesh.
 Legendary type:
-Can appears from dead decorations POL3A0 HDB1A0 POL1A0 POL2A0
+Can appears from dead decorations POL3A0 HDB1A0 POL1A0 POL2A0 - a darker red ABYSSAL FIRE with a dark black aura on the body as visual - using the Archvile - VILE[8] like monster, a dark pitch oil blood, when walking it leave traces of oil on ground.
+Very dangerous type: can revive 3 dead monsters at same time and spawn baron of hell, a dark purple fire as TFOGA0 effect open a quick portal and spawn demons. have double archiville life.
+
+ 
+
 
 Lostsoul from mancubus - FATTA1 - common type - a change after it dies, will emmerge from its dead body a lostsoul.
 

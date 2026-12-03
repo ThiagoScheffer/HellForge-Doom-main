@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
+#include "abyssal.glsl"
 // A separate depth-tested pass selects emission, so ordinary bright artwork
 // and the HUD never become bloom sources. Dark geometry still occludes it.
 layout(set=2,binding=0) uniform sampler2D image;
@@ -58,6 +59,11 @@ void main() {
     bool sprite=(vMode&MODE_SPRITE)!=0u;
     vec4 color=indexed(image,palette,vUV,false,!sprite);
     if(blend>0.0) color=mix(color,indexed(nextImage,palette,vUV,false,true),blend);
+    if(abyssalSprite(vMode)) {
+        if(color.a<0.45)discard;
+        outColor=vec4(c.materials.x>0.0&&c.effects.z==0.0?abyssalRadiance(color.rgb)*.85:vec3(0.0),color.a);
+        return;
+    }
 #ifdef OPTICAL_GLOW
     if(sprite) {
         bool screen=(vMode&MODE_SCREEN)!=0u;

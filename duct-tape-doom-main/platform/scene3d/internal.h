@@ -29,6 +29,7 @@
 extern "C" {
 #include "doomdef.h"
 #include "../../linuxdoom-1.10/p_gameplay_effects.h"
+#include "../../linuxdoom-1.10/p_abyssal.h"
 #include "../../linuxdoom-1.10/p_weakpoints.h"
 #include "../../linuxdoom-1.10/p_fluid_plasma.h"
 #include "../../linuxdoom-1.10/p_acid.h"

@@ -1,3 +1,4 @@
+#include "p_abyssal.h"
 #include "../platform/monster_profile.h"
 #include "../platform/fluid_charge_rules.h"
 #include "../platform/monster_bench_state.h"
@@ -441,6 +442,7 @@ void P_WeakpointAfterDamage(const wp_damage_event_t *e) {
 }
 void P_WeakpointApply(wp_damage_event_t *e) {
     if(e->resolved>1)return;
+    if(P_AbyssalDeflect(e->target,e->kind==WP_ROCKET_DIRECT||e->kind==WP_ROCKET_SPLASH||(e->inflictor&&e->inflictor->type==MT_ROCKET))){e->finalDamage=0;e->resolved=2;return;}
     P_WeakpointResolve(e);P_WeakpointNotify(e);P_WeakpointDealDamage(e);P_WeakpointAfterDamage(e);
     e->resolved=2;
 }

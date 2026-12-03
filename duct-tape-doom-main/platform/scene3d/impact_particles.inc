@@ -6,7 +6,7 @@ struct ImpactParticle {
     std::array<float,3> color;
 };
 static std::vector<ImpactParticle> impactParticles;
-constexpr int thermalFlameParticle=7,thermalEmberParticle=8,thermalSmokeParticle=9;
+constexpr int thermalFlameParticle=7,thermalEmberParticle=8,thermalSmokeParticle=9,abyssalFlameParticle=10;
 constexpr int thermalParticleLimit=128; // Bound the extra mask geometry within the shared 512-particle limit.
 
 struct GunPuff {float x,y,z;int tic;};
@@ -90,8 +90,25 @@ void tickImpactParticles() {
         moveImpactParticle(p,dt);
     }
     const bool thermalVisible=p_fluid_plasma_pixels&&p_wp_elemental&&P_FluidPlasmaEnabled();
-    impactParticles.erase(std::remove_if(impactParticles.begin(),impactParticles.end(),[thermalVisible](const auto &p){return p.age>=p.life||(p.kind==4&&!settings.rocketChunks)||(p.kind>=thermalFlameParticle&&!thermalVisible);}),impactParticles.end());
+    impactParticles.erase(std::remove_if(impactParticles.begin(),impactParticles.end(),[thermalVisible](const auto &p){return p.age>=p.life||(p.kind==4&&!settings.rocketChunks)||(p.kind>=thermalFlameParticle&&p.kind<=thermalSmokeParticle&&!thermalVisible)||(p.kind==abyssalFlameParticle&&!settings.abyssalVisuals);}),impactParticles.end());
 
+    if(settings.abyssalVisuals&&P_AbyssalHasVisuals()&&leveltime%3==0) {
+        struct AbyssalParticleBudget {int count,emitted;};
+        AbyssalParticleBudget budget{int(std::count_if(impactParticles.begin(),impactParticles.end(),[](const auto &p){return p.kind==abyssalFlameParticle;})),0};
+        P_AbyssalVisitVisuals(+[](const mobj_t *actor,int kind,int ticks,void *opaque){
+            auto &b=*static_cast<AbyssalParticleBudget*>(opaque);
+            if(kind==AB_VIS_EMERGENCE||actor->player||!actor->subsector||b.count>=64||b.emitted>=12||impactParticles.size()>=512)return;
+            auto *viewer=players[displayplayer].mo;if(!viewer||std::hypot(units(actor->x)-units(viewer->x),units(actor->y)-units(viewer->y))>900.f)return;
+            const int count=kind==AB_VIS_DEFLECT?3:kind==AB_VIS_SOUL?2:1;
+            for(int j=0;j<count&&b.count<64&&b.emitted<12&&impactParticles.size()<512;++j){
+                const float angle=randomRange(0.f,2.f*doomPi),radius=units(actor->radius)*.75f;
+                const float x=units(actor->x)+std::cos(angle)*radius,y=units(actor->y)+std::sin(angle)*radius;
+                const float z=units(actor->z)+units(actor->height)*randomRange(.12f,.75f);
+                impactParticle(x,y,z,std::cos(angle)*3.f,std::sin(angle)*3.f,randomRange(10.f,24.f),.38f,kind==AB_VIS_DEFLECT?5.f:7.f,abyssalFlameParticle,{.67f,.25f,1.f});
+                ++b.count;++b.emitted;
+            }
+        },&budget);
+    }
 }
 
 #include "uzi_impact_assets.inc"
@@ -152,7 +169,8 @@ static void drawImpactParticles(const Uniforms &camera) {
             }
         }else if(p.kind>=thermalFlameParticle){
             // Upright, camera-facing pixel masks; no texture filtering or new assets.
-            if(!p_fluid_plasma_pixels||!p_wp_elemental)continue;
+            const bool abyssal=p.kind==abyssalFlameParticle;
+            if(abyssal?!settings.abyssalVisuals:(!p_fluid_plasma_pixels||!p_wp_elemental))continue;
             const float life=std::clamp(t/p.life,0.f,1.f);
             const float fade=doom_pixel_fx::smooth((1.f-life)/.32f);
             const float size=p.size*(p.kind==thermalSmokeParticle?(.75f+.55f*life):(.85f+.15f*doom_pixel_fx::smooth(life/.25f)));
@@ -161,13 +179,14 @@ static void drawImpactParticles(const Uniforms &camera) {
                     o.red=color[0];o.green=color[1];o.blue=color[2];return o;};
                 quad(particleVertices,v(left,bottom),v(right,bottom),v(right,top),v(left,top));
             };
-            if(p.kind==thermalFlameParticle){
+            if(p.kind==thermalFlameParticle||abyssal){
                 static constexpr std::array<float,3> colors[]={{0,0,0},{.67f,.12f,.025f},{1.f,.29f,.035f},{1.f,.65f,.09f},{1.f,.94f,.50f}};
+                static constexpr std::array<float,3> violet[]={{0,0,0},{.18f,.025f,.32f},{.38f,.07f,.68f},{.66f,.20f,.98f},{.88f,.63f,1.f}};
                 const unsigned phase=unsigned(p.spin*10000.f);
                 const unsigned frame=(unsigned(t*12.f)+phase)%6u;
                 doom_pixel_fx::thermalFlameRuns(frame,(phase&1u)!=0,[&](int a,int b,int row,unsigned color){
                     constexpr float h=1.f/doom_pixel_fx::thermalFlameHeight;
-                    run((a-4.5f)*h,(b-4.5f)*h,1.f-(row+1)*h,1.f-row*h,colors[color],.94f*fade);
+                    run((a-4.5f)*h,(b-4.5f)*h,1.f-(row+1)*h,1.f-row*h,abyssal?violet[color]:colors[color],.94f*fade);
                 });
             }else if(p.kind==thermalEmberParticle){
                 run(-.5f,.5f,0.f,1.f,p.color,fade);
@@ -234,7 +253,7 @@ void combatElemental(mobj_t *actor,int kind) {
             std::uint32_t(actor->spawnpoint.y)*0x85ebca6bu ^ std::uint32_t(actor->type);
         const bool metal=actor->type==MT_BABY||actor->type==MT_SPIDER||actor->type==MT_CYBORG;
         const bool floating=actor->type==MT_HEAD||actor->type==MT_PAIN||actor->type==MT_SKULL;
-        int thermalCount=int(std::count_if(impactParticles.begin(),impactParticles.end(),[](const auto &p){return p.kind>=thermalFlameParticle;}));
+        int thermalCount=int(std::count_if(impactParticles.begin(),impactParticles.end(),[](const auto &p){return p.kind>=thermalFlameParticle&&p.kind<=thermalSmokeParticle;}));
         const auto emit=[&](int i,int particleKind,float intensity){
             if(intensity<=0||budget>=32||impactParticles.size()>=512||thermalCount>=thermalParticleLimit)return;
             const std::uint32_t hash=seed^(std::uint32_t(leveltime/3)*0x27d4eb2du)^(std::uint32_t(i+1)*0x85ebca6bu);

@@ -1142,8 +1142,10 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         bool soft = settings.softSprites && ((thing->flags & MF_MISSILE) || ((thing->flags & MF_NOBLOCKMAP) && (thing->flags & MF_NOGRAVITY)));
         if (soft)
             mode |= MODE_SOFT | sectorMode(&sectors[i]);
-        else if (!self && thing->health>0 && (thing->flags&MF_COUNTKILL) && !(thing->flags&MF_SHADOW))
+        else if (!self && thing->health>0 && ((thing->flags&MF_COUNTKILL)||thing->type==MT_SKULL) && !(thing->flags&MF_SHADOW))
             mode |= MODE_SPECTRAL_MONSTER;
+        const bool abyssalSprite=settings.abyssalVisuals&&P_AbyssalId(thing)==ABYSSAL_DARK_LOST_SOUL&&!soft;
+        if(abyssalSprite)mode|=MODE_ABYSSAL_SOUL;
         if (thing->flags & MF_SPECIAL)
         {
             // Keep supplies readable; reserve bloom for light-emitting pickups.
@@ -1192,7 +1194,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         // The quad for one view: that view's frame, facing along its right.
         auto emit = [&](std::map<int, std::vector<Vertex>> &out, unsigned seen, float rx, float ry, bool collar)
         {
-            if (!putrid && !reactiveRemnant && !acidCorpse && !lavaCorpse && !death.ragdoll &&
+            if (!abyssalSprite && !putrid && !reactiveRemnant && !acidCorpse && !lavaCorpse && !death.ragdoll &&
                 drawVoxel(out, *thing, death.sprite, death.frame, death.facing, x, y, z, light, baked, packedStatics, tint, camera)) {
                 // Voxel substitution bypasses the sprite-texture path entirely.
                 // Report it explicitly instead of falsely diagnosing missing age data.
@@ -2175,7 +2177,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             }
             if (vileFx)
                 drawVileBursts(camera, fraction);
-            if (settings.revenantSoulRelease)
+            if (settings.revenantSoulRelease||settings.abyssalVisuals)
                 drawRevenantSouls(camera, fraction);
             if(actorProfile){
                 actorDrawEnd=SDL_GetTicksNS();

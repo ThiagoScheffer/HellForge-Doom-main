@@ -927,6 +927,17 @@ namespace doom3d
         };
         const auto visorAvailable=[](const Settings &d){return d.accelerated&&d.immersiveVisor;};
         const auto equipAvailable=[](const Settings &d){return d.accelerated&&d.immersiveVisor&&d.equipmentInventory;};
+        tabs.push_back({"Abyssal",{{"Abyssal Creatures",{
+            check("abyssal_enabled","Enable Abyssal Creatures",&s.abyssalCreatures,"Experimental native variants. Applies at the next map/restart; saved encounters retain their saved gameplay policy. Single-player DOOM only."),
+            check("abyssal_dark_soul","DarkLostSoul (Rare)",&s.abyssalDarkSoul,"Revenants can release a rare purple Lost Soul. Applies next map.",[](const Settings &d){return d.abyssalCreatures!=0;}),
+            slider("abyssal_chance","Revenant emergence chance (%)",&s.abyssalSpawnChance,0,20,1,"Chance per eligible death. Maximum three successful releases per map. Applies next map.",[](const Settings &d){return d.abyssalCreatures&&d.abyssalDarkSoul;}),
+            choice("abyssal_active_limit","Maximum active DarkLostSouls",&s.abyssalActiveLimit,{"1","2","3"},{1,2,3},"Includes pending releases. Applies next map.",[](const Settings &d){return d.abyssalCreatures&&d.abyssalDarkSoul;}),
+            check("abyssal_predation","Lost Soul predation",&s.abyssalPredation,"Bounded nearby searches; interruptible feeding. Applies next map."),
+            check("abyssal_contact_fire","Abyssal contact fire",&s.abyssalFire,"A short, non-stacking supernatural burn. Applies next map."),
+            check("abyssal_explosive_immunity","Explosive immunity",&s.abyssalImmunity,"Immune to direct rockets and concussion splash, not energy or ordinary fire. Applies next map."),
+            check("abyssal_visuals","Purple flames and environmental lighting",&s.abyssalVisuals,"Live visual option. Existing Emissive, Bloom and Glow switches remain authoritative.",[](const Settings &d){return d.accelerated!=0;}),
+            check("abyssal_scanner","Reveal Abyssal identity in MK-II",&s.abyssalScanner,"Live scanner label with native variant health and rarity.",[](const Settings &d){return d.accelerated!=0;})
+        }}}});
         tabs.push_back({"Visor",{{"Immersive Visor",{
             check("visor_enabled","Immersive HUD visor",&s.immersiveVisor,"Optional protective glass optics. Does not change gameplay.",[](const Settings &d){return d.accelerated!=0;}),
             check("visor_curve","Curved visor",&s.visorCurve,"Subtle peripheral refraction.",visorAvailable),

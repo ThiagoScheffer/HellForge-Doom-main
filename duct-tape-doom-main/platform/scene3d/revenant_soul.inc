@@ -6,6 +6,7 @@ struct RevenantSoul {
     float x=0,y=0,z=0;
     int born=-1,sector=-1;
     std::uint32_t seed=0;
+    bool abyssal=false;
 };
 std::array<RevenantSoul,soulCapacity> revenantSouls;
 unsigned soulLevel=~0u;
@@ -73,7 +74,7 @@ void drawSoul(const Uniforms &camera,const RevenantSoul &s,float age) {
     const float base=std::min(s.z+rise,roof-height);
     const float width=35.f+9.f*emerge-3.f*strain;
     const float opacity=(.09f+.33f*emerge)*(.96f+.04f*std::sin(age*27.f+phase));
-    constexpr std::array<float,3> color{.56f,.73f,.75f};
+    const std::array<float,3> color=s.abyssal?std::array<float,3>{.70f,.23f,1.f}:std::array<float,3>{.56f,.73f,.75f};
     auto &out=effectBatches[soulImageKey];
     auto ribbon=[&](float from,float to,int bands,float alpha,float spread,float climb,bool torn) {
         auto vertex=[&](int row,float edge) {
@@ -117,7 +118,7 @@ void resetRevenantSouls() {
 
 void revenantDeath(const mobj_t *revenant) {
     if(!settings.accelerated||!settings.revenantSoulRelease||gamestate!=GS_LEVEL||
-       !revenant->subsector)return;
+       !revenant->subsector||P_AbyssalEmerging(revenant))return;
     if(soulLevel!=r_levelserial)resetRevenantSouls();
     for(auto &s:revenantSouls) {
         if(soulAlive(s,(leveltime-s.born)/float(TICRATE)))continue;
@@ -130,7 +131,8 @@ void revenantDeath(const mobj_t *revenant) {
 }
 
 void drawRevenantSouls(const Uniforms &camera,float fraction) {
-    if(soulLevel!=r_levelserial||camera.effects[2]!=0||gamestate!=GS_LEVEL)return;
+    if(camera.effects[2]!=0||gamestate!=GS_LEVEL)return;
+    if(soulLevel!=r_levelserial)resetRevenantSouls();
     if(soulClockTic!=leveltime){soulClockTic=leveltime;soulFraction=0.f;}
     if(!paused&&!menuactive)soulFraction=std::max(soulFraction,fraction);
     struct Visible {const RevenantSoul *soul;float age,depth;};
@@ -144,7 +146,18 @@ void drawRevenantSouls(const Uniforms &camera,float fraction) {
         const float depth=dx*camera.forward[0]+dy*camera.forward[1]+dz*camera.forward[2];
         if(depth>-64.f)visible[count++]={&s,age,depth};
     }
-    if(!count||!cacheSoulImage())return;
+    std::array<RevenantSoul,3> emerging{};
+    struct AbyssalEmergence {std::array<RevenantSoul,3> *out;int count=0;} pending{&emerging};
+    if(settings.abyssalVisuals)P_AbyssalVisitVisuals(+[](const mobj_t *a,int kind,int ticks,void *data){
+        auto &p=*static_cast<AbyssalEmergence*>(data);
+        if(kind!=AB_VIS_EMERGENCE||!a->subsector||p.count>=3)return;
+        (*p.out)[p.count++]={units(a->x),units(a->y),units(a->z)+8.f,leveltime-(58-ticks),int(a->subsector->sector-sectors),
+            hash32(std::uint32_t(a->x)^std::uint32_t(a->y)*0x9e3779b9u),true};
+    },&pending);
+    if((!count&&!pending.count)||!cacheSoulImage())return;
+    for(int i=0;i<pending.count;++i){const auto &s=emerging[i];const float age=std::clamp((leveltime-s.born+soulFraction)/TICRATE,0.f,soulLife-.001f);
+        if(s.sector>=0&&s.sector<numsectors&&std::hypot(s.x-camera.eye[0],s.y-camera.eye[1])<768.f)drawSoul(camera,s,age);
+    }
     std::sort(visible.begin(),visible.begin()+count,[](const Visible &a,const Visible &b) {
         return a.depth>b.depth;
     });

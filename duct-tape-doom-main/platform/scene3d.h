@@ -178,6 +178,9 @@ struct Settings {
     int physicalBodyStableCards=1;
     int deathFaceViewer=0; // With deathDirector: a monster killed facing away turns toward the eye before its death frames.
     int deathDirector=0; // Optional varied staggers and turns from the monster's own frames.
+    int abyssalCreatures=0, abyssalDarkSoul=1, abyssalActiveLimit=2;
+    float abyssalSpawnChance=5;
+    int abyssalPredation=1, abyssalFire=1, abyssalImmunity=1, abyssalVisuals=1, abyssalScanner=1;
     int kineticFeedback=1, kineticCamera=1;
     int kineticShotgun=1, kineticSuperShotgun=1, kineticRocket=1, kineticBFG=1;
     float kineticCameraStrength=1.f;

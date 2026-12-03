@@ -1,3 +1,4 @@
+#include "p_abyssal.h"
 #include <limits.h>
 #include "../platform/monster_profile.h"
 #include "p_swarm.h"
@@ -435,16 +436,20 @@ boolean PIT_CheckThing(mobj_t *thing)
     // check for skulls slamming into things
     if (tmthing->flags & MF_SKULLFLY)
     {
-        if (thing != tmthing->target)
-            P_TacticsChargeBlocked(tmthing);
-        damage = ((P_Random() % 8) + 1) * tmthing->info->damage;
+        mobj_t *charging=tmthing;
+        if(P_AbyssalId(charging)&&((int64_t)charging->z+charging->height<=thing->z||(int64_t)thing->z+thing->height<=charging->z))return true;
+        if (thing != charging->target)
+            P_TacticsChargeBlocked(charging);
+        if (!P_AbyssalContact(charging,thing)) {
+            damage = ((P_Random() % 8) + 1) * charging->info->damage;
+            P_DamageMobj(thing, charging, charging, damage);
+            P_AbyssalIgnite(charging,thing);
+        }
 
-        P_DamageMobj(thing, tmthing, tmthing, damage);
+        charging->flags &= ~MF_SKULLFLY;
+        charging->momx = charging->momy = charging->momz = 0;
 
-        tmthing->flags &= ~MF_SKULLFLY;
-        tmthing->momx = tmthing->momy = tmthing->momz = 0;
-
-        P_SetMobjState(tmthing, tmthing->info->spawnstate);
+        P_SetMobjState(charging, charging->info->spawnstate);
 
         return false; // stop moving
     }
@@ -1813,6 +1818,7 @@ boolean PIT_RadiusAttack(mobj_t *thing)
             P_DamageMobjFire(thing,bombspot,bombsource,bombdamage-dist);
             return true;
         }
+        if(P_AbyssalDeflect(thing,1))return true;
         // must be in direct path
         {
             wp_damage_event_t event = {0};
