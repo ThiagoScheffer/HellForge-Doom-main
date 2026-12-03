@@ -486,14 +486,14 @@ boolean P_Move (mobj_t*	actor)
 	    return true;
 	}
 		
-	if (!numspechit)
+	if (numspechit <= 0)
 	    return false;
 			
 	actor->movedir = DI_NODIR;
 	good = false;
-	while (numspechit--)
+	while (numspechit > 0)
 	{
-	    ld = spechit[numspechit];
+	    ld = spechit[--numspechit];
 	    // if the special is not a door
 	    // that can be opened,
 	    // return false

@@ -269,6 +269,10 @@ endif()
           add_test(NAME fluid-plasma-native COMMAND doom-fluid-plasma-tests "${DOOM_COMPAT_TEST_IWAD}" "${ammo_test_dir}/fixture.wad")
           set_tests_properties(fluid-plasma-native PROPERTIES
               FIXTURES_REQUIRED ammo_fixture WORKING_DIRECTORY "${plasma_test_dir}" TIMEOUT 30)
+          add_test(NAME fluid-plasma-nested-move COMMAND doom-fluid-plasma-tests
+              "${DOOM_COMPAT_TEST_IWAD}" "${ammo_test_dir}/fixture.wad" --thermal-nested-move)
+          set_tests_properties(fluid-plasma-nested-move PROPERTIES
+              FIXTURES_REQUIRED ammo_fixture WORKING_DIRECTORY "${plasma_test_dir}" TIMEOUT 30)
           add_test(NAME encounter-native-contract COMMAND doom-encounter-tests "${DOOM_COMPAT_TEST_IWAD}" "${CMAKE_CURRENT_BINARY_DIR}/encounter-ctest/fixture.wad")
           set_tests_properties(encounter-native-contract PROPERTIES FIXTURES_REQUIRED encounter WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/encounter-ctest" TIMEOUT 30)
       endif()

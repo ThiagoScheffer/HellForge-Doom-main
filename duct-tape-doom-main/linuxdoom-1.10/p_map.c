@@ -32,6 +32,7 @@ static const char
     rcsid[] = "$Id: p_map.c,v 1.5 1997/02/03 22:45:11 b1 Exp $";
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "m_bbox.h"
 #include "m_random.h"
@@ -150,8 +151,7 @@ P_TeleportMove(mobj_t *thing,
     }
     if (P_ArenaBlocks(thing, x, y))
     {
-        /* P_Move consumes these even on failure. Its special-line loop can
-           leave numspechit at -1, so never reuse a previous collision result. */
+        /* P_Move consumes these even on failure. Clear the previous result. */
         floatok = false;
         numspechit = 0;
         return false;
@@ -369,6 +369,38 @@ solid_special:
     return true;
 }
 
+// Thermal damage can run an actor action that performs another move. Preserve
+// the projectile's position check until it can resume. No lines have been
+// collected yet because the thing checks run first.
+static boolean P_CheckThermalPass(mobj_t *target)
+{
+    mobj_t *projectile = tmthing;
+    int flags = tmflags;
+    fixed_t x = tmx, y = tmy;
+    fixed_t bbox[4];
+    fixed_t floor = tmfloorz, ceiling = tmceilingz, dropoff = tmdropoffz;
+    line_t *ceilingLine = ceilingline;
+    int hitActor = p_missile_hit_actor;
+    boolean canFloat = floatok;
+    boolean passes;
+
+    memcpy(bbox, tmbbox, sizeof(bbox));
+    passes = P_WeakpointThermalPass(projectile, target);
+    tmthing = projectile;
+    tmflags = flags;
+    tmx = x;
+    tmy = y;
+    memcpy(tmbbox, bbox, sizeof(tmbbox));
+    tmfloorz = floor;
+    tmceilingz = ceiling;
+    tmdropoffz = dropoff;
+    ceilingline = ceilingLine;
+    p_missile_hit_actor = hitActor;
+    floatok = canFloat;
+    numspechit = 0;
+    return passes;
+}
+
 //
 // PIT_CheckThing
 //
@@ -445,7 +477,7 @@ boolean PIT_CheckThing(mobj_t *thing)
             return !(thing->flags & MF_SOLID);
         }
 
-        if (tmthing->type == MT_PLASMA && P_WeakpointThermalPass(tmthing,thing))
+        if (tmthing->type == MT_PLASMA && P_CheckThermalPass(thing))
             return true;
 
         // Record the actual actor impact for nearby surface blast damage.
@@ -556,7 +588,6 @@ MP_BODY(P_CheckPosition)(mobj_t *thing,
     tmfloorz = tmdropoffz = newsubsec->sector->floorheight;
     tmceilingz = newsubsec->sector->ceilingheight;
 
-    validcount++;
     numspechit = 0;
 
     if (patrolCheck == thing && !P_PatrolSectorSafe(newsubsec->sector)) return false;
@@ -609,7 +640,8 @@ MP_BODY(P_CheckPosition)(mobj_t *thing,
             if (!P_BlockThingsIterator(bx, by, PIT_CheckThing))
                 return false;
 
-    // check lines
+    // Give the line scan its own visitation mark after any nested checks.
+    validcount++;
     xl = (tmbbox[BOXLEFT] - bmaporgx) >> MAPBLOCKSHIFT;
     xh = (tmbbox[BOXRIGHT] - bmaporgx) >> MAPBLOCKSHIFT;
     yl = (tmbbox[BOXBOTTOM] - bmaporgy) >> MAPBLOCKSHIFT;
@@ -685,8 +717,7 @@ MP_BODY(P_TryMove)(mobj_t *thing,
 
     if (P_ArenaBlocks(thing, x, y))
     {
-        /* P_Move consumes these even on failure. Its special-line loop can
-           leave numspechit at -1, so never reuse a previous collision result. */
+        /* P_Move consumes these even on failure. Clear the previous result. */
         floatok = false;
         numspechit = 0;
         return false;
@@ -732,10 +763,10 @@ MP_BODY(P_TryMove)(mobj_t *thing,
     // if any special lines were hit, do the effect
     if (patrolCheck != thing && !(thing->flags & (MF_TELEPORT | MF_NOCLIP)))
     {
-        while (numspechit--)
+        while (numspechit > 0)
         {
             // see if the line was crossed
-            ld = spechit[numspechit];
+            ld = spechit[--numspechit];
             side = P_PointOnLineSide(thing->x, thing->y, ld);
             oldside = P_PointOnLineSide(oldx, oldy, ld);
             if (side != oldside)

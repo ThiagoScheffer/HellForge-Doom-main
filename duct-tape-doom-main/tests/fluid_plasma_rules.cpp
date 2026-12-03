@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <vector>
@@ -24,6 +25,7 @@ void A_FireBFG(player_t *, pspdef_t *);
 void D_ProcessEvents(void);
 void G_DoSaveGame(void);
 void G_DoLoadGame(void);
+extern mobj_t *tmthing;
 }
 #include "../platform/fluid_charge_rules.h"
 
@@ -112,6 +114,7 @@ void beginCharge(int tics) {
     advance(tics+1);
 }
 int impacts;
+bool thermalNestedMove;
 wp_damage_kind_t lastKind=WP_OTHER;
 void hit(const wp_damage_event_t *damage) {
     if (damage->kind!=WP_PLASMA_ION && damage->kind!=WP_PLASMA_THERMAL) return;
@@ -120,6 +123,11 @@ void hit(const wp_damage_event_t *damage) {
     check(damage->weapon==wp_plasma && damage->projectileType==MT_PLASMA,"confirmed plasma event");
     ++impacts;
     lastKind=damage->kind;
+    if (thermalNestedMove && damage->kind==WP_PLASMA_THERMAL) {
+        // A hit can synchronously wake an actor and run its movement action.
+        auto *target=damage->target;
+        check(P_TryMove(target,target->x,target->y+24*FRACUNIT),"nested move on Thermal contact");
+    }
 }
 mobj_t *findActor(mobjtype_t type,fixed_t x,fixed_t y) {
     for (auto *t=thinkercap.next;t!=&thinkercap;t=t->next) {
@@ -240,6 +248,12 @@ void integration() {
     check(player.ammo[am_cell]==ionCells-maxCells,"full charge debits 15 cells");
     auto *crossing=inFlight();
     check(crossing!=nullptr,"Thermal continues through the first target");
+    if (thermalNestedMove) {
+        check(thermalTarget->y==y+48*FRACUNIT,"nested move completes");
+        check(tmthing==crossing,"projectile retains its collision state after a nested move");
+        std::puts("PASS Thermal plasma through a target that moves during contact");
+        std::exit(0);
+    }
     P_RemoveMobj(crossing);
     advance(recoveryTics+1);
 
@@ -361,7 +375,8 @@ void integration() {
 int main(int argc,char **argv) {
     pureRules();
     if (argc==1) return 0;
-    if (argc!=3) return 2;
+    thermalNestedMove=argc==4 && std::strcmp(argv[3],"--thermal-nested-move")==0;
+    if (argc!=3 && !thermalNestedMove) return 2;
     char app[]="fluid-plasma-test",fluid[]="-fluidweapons",pack[]="test-pack";
     char iwad[]="-iwad",file[]="-file",warp[]="-warp",one[]="1",checkMap[]="-checkbigmap";
     char noMusic[]="-nomusic",noSound[]="-nosound",config[]="-config",cfg[]="plasma-test.cfg";
