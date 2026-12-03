@@ -119,6 +119,11 @@ void buildMist(const Uniforms &camera) {
         const auto &sector=sectors[entry.sector];
         const auto &mist=sectorMist[entry.sector];
         if(sector.floorpic==skyflatnum)continue;
+        // Blood and mud are not sources of floor mist, even in pits or
+        // sectors with a damaging-floor special.
+        char flatName[9];
+        memcpy(flatName,lumpinfo[firstflat+sector.floorpic].name,8);flatName[8]=0;
+        if(!strncmp(flatName,"BLOOD",5)||!strncmp(flatName,"MUD",3))continue;
         const auto &bounds=floorBounds[entry.index];
         if(camera.eye[0]<bounds[0]-2000||camera.eye[0]>bounds[2]+2000||
            camera.eye[1]<bounds[1]-2000||camera.eye[1]>bounds[3]+2000) {
@@ -190,6 +195,8 @@ void buildHeat(const Uniforms &camera) {
         const auto &poly=floors[i];if(poly.size()<3)continue;
         const sector_t &sector=*subsectors[i].sector;
         if(!sectorMist[&sector-sectors].hot||sector.floorpic==skyflatnum)continue;
+        char flatName[9];memcpy(flatName,lumpinfo[firstflat+sector.floorpic].name,8);flatName[8]=0;
+        if(!strncmp(flatName,"BLOOD",5)||!strncmp(flatName,"MUD",3))continue;
         const auto &b=floorBounds[i];
         if(camera.eye[0]<b[0]-2400||camera.eye[0]>b[2]+2400||camera.eye[1]<b[1]-2400||camera.eye[1]>b[3]+2400)continue;
         float top=std::min(ceilZ(&sector),floorZ(&sector)+rise);
@@ -201,6 +208,8 @@ void buildHeat(const Uniforms &camera) {
         for(int side=0;side<2;++side) {
             const sector_t *own=side?line.backsector:line.frontsector,*other=side?line.frontsector:line.backsector;
             if(!own||!sectorMist[own-sectors].hot||own->floorpic==skyflatnum||(other&&sectorMist[other-sectors].hot))continue;
+            char flatName[9];memcpy(flatName,lumpinfo[firstflat+own->floorpic].name,8);flatName[8]=0;
+            if(!strncmp(flatName,"BLOOD",5)||!strncmp(flatName,"MUD",3))continue;
             float ax=units(line.v1->x),ay=units(line.v1->y),bx=units(line.v2->x),by=units(line.v2->y);
             if(std::hypot((ax+bx)/2-camera.eye[0],(ay+by)/2-camera.eye[1])>2400)continue;
             float floor=floorZ(own),top=std::min(ceilZ(own),floor+rise);
@@ -209,7 +218,8 @@ void buildHeat(const Uniforms &camera) {
         }
     }
     for(int i=0;i<numsectors;++i)for(mobj_t *thing=sectors[i].thinglist;thing;thing=thing->snext) {
-        if(!decorationLight(*thing))continue;
+        if(thing->sprite==SPR_CAND||thing->sprite==SPR_CBRA||
+           thing->sprite==SPR_POB1||thing->sprite==SPR_POB2||!decorationLight(*thing))continue;
         BakeLight flame=decorationSource(*thing);
         if(std::hypot(flame.x-camera.eye[0],flame.y-camera.eye[1])>1200)continue;
         if(!(flame.color[0]>flame.color[1]*1.15f&&flame.color[0]>flame.color[2]*1.5f))continue;

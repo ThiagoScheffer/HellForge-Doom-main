@@ -568,6 +568,7 @@ float reactiveDecorationRoll(const mobj_t &thing,float fraction);
 Image *reactiveDecorationImage(const mobj_t &thing,int lump,int &key);
 void reactiveDecorationShot(const mobj_t *shooter,fixed_t x,fixed_t y,fixed_t z,
     fixed_t dx,fixed_t dy,fixed_t dz,fixed_t endfrac,int damage);
+void reactiveDecorationBlast(const mobj_t *thing,const mobj_t *spot,int damage);
 void reactiveDecorationForget(const mobj_t *thing);
 void resetReactiveDecorations();
 float decorationRoll(const mobj_t &thing,const DecorationArt &art,float fraction,float rx,float ry,float top,float ceiling,float &pivotDown);

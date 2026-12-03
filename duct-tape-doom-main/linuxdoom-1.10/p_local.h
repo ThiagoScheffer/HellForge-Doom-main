@@ -114,6 +114,7 @@ extern boolean la_freeaim;
 extern void (*R_ReactiveDecorationShot)(const mobj_t *shooter,
     fixed_t x, fixed_t y, fixed_t z, fixed_t dx, fixed_t dy, fixed_t dz,
     fixed_t endfrac, int damage);
+extern void (*R_ReactiveDecorationBlast)(const mobj_t *thing, const mobj_t *spot, int damage);
 typedef struct { fixed_t fraction; int multiplier; int percent; wp_impact_t impact; } critical_hit_t;
 extern int p_critical_trace;
 extern int (*P_CriticalBegin)(mobj_t*,fixed_t,fixed_t,fixed_t,fixed_t,fixed_t,fixed_t,fixed_t);

@@ -473,6 +473,7 @@ void applySettings() {
     }
     fitGame(settings);
     R_ReactiveDecorationShot=settings.accelerated&&settings.reactiveDecorations?reactiveDecorationShot:nullptr;
+    R_ReactiveDecorationBlast=settings.accelerated&&settings.reactiveDecorations?reactiveDecorationBlast:nullptr;
     applyFootprintSettings();
 #ifdef DOOM_BOOM_SECTORS
     R_PlayerTeleported=settings.accelerated&&settings.environmentalFootprints?cancelEnvironmentalFootstep:nullptr;
@@ -731,6 +732,7 @@ void sceneShutdown() {
     toastyTexture.reset();toastyVisible=0;romeroTexture.reset();romeroAge=-1;
     cancelRelight();
     R_ReactiveDecorationShot=nullptr;
+    R_ReactiveDecorationBlast=nullptr;
     resetReactiveDecorations();
     P_AcidVisualBurst=nullptr;P_AcidVisualCoat=nullptr;P_AcidVisualForget=nullptr;P_AcidVisualClear=nullptr;
     awarenessBeam={};R_UpdateFlashlightAwareness=nullptr;R_FlashlightIlluminates=nullptr;

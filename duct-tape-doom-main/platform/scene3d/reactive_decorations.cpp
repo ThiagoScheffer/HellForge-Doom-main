@@ -331,6 +331,25 @@ void reactiveDecorationShot(const mobj_t *shooter,fixed_t x,fixed_t y,fixed_t z,
     for(size_t i=0;i<count;++i)damageDecoration(hits[i],damage,shot);
 }
 
+void reactiveDecorationBlast(const mobj_t *thing,const mobj_t *spot,int damage)
+{
+    if(!thing||!spot||damage<=0||!settings.accelerated||!settings.reactiveDecorations||
+       !categoryEnabled(Material::Electrical)||gamestate!=GS_LEVEL||netgame||demoplayback||
+       demorecording||Game_WadKind()!=DOOM_WAD_DOOM||(thing->flags&MF_SHOOTABLE)||
+       !thing->subsector||!thing->subsector->sector||reactiveDecorationDestroyed(thing))return;
+    const Family family=reactiveFamily(*thing);
+    if(doom_reactive_decor::profile(family).material!=Material::Electrical)return;
+    const int frame=thing->frame&FF_FRAMEMASK;
+    if(frame>=familyArt[static_cast<size_t>(family)].frames||
+       !stockFrame(*thing,family,frame)||voxelSpriteAvailable(thing->sprite,frame)||
+       !otherStockFrames(*thing,family,frame))return;
+    double dx=units(thing->x)-units(spot->x),dy=units(thing->y)-units(spot->y);
+    if(dx==0&&dy==0)dx=1; // A coincident blast still has a valid effect direction.
+    const Shot shot={units(spot->x),units(spot->y),units(spot->z),dx,dy,0,0,0,0,0,1};
+    const Hit hit={thing,family,0,units(thing->x),units(thing->y),units(thing->z)};
+    damageDecoration(hit,damage,shot);
+}
+
 bool reactiveDecorationDestroyed(const mobj_t *thing)
 {
     const auto *state=stateFor(thing);

@@ -202,7 +202,8 @@ static void classifySectorMist() {
             const byte *flat=(const byte*)W_CacheLumpNum(lump,PU_CACHE);
             float rgb[3]={};
             for(int pixel=0;pixel<4096;++pixel)for(int c=0;c<3;++c)rgb[c]+=palette[flat[pixel]*3+c];
-            mist.hot=lava||(rgb[0]>rgb[1]*1.25f&&rgb[0]>rgb[2]*1.4f);
+            mist.hot=(lava||(rgb[0]>rgb[1]*1.25f&&rgb[0]>rgb[2]*1.4f))&&
+                std::strncmp(flatName,"BLOOD",5)!=0&&std::strncmp(flatName,"MUD",3)!=0;
         }
     }
     if(!heights.empty()) {

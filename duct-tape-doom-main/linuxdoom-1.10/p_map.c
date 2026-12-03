@@ -1693,6 +1693,8 @@ void P_UseLines(player_t *player)
 //
 // RADIUS ATTACK
 //
+void (*R_ReactiveDecorationBlast)(const mobj_t *, const mobj_t *, int);
+
 mobj_t *bombsource;
 mobj_t *bombspot;
 int bombdamage;
@@ -1710,7 +1712,19 @@ boolean PIT_RadiusAttack(mobj_t *thing)
     fixed_t dist;
 
     if (!(thing->flags & MF_SHOOTABLE))
+    {
+        if (R_ReactiveDecorationBlast && thing != bombspot &&
+            (thing->type == MT_MISC29 || thing->type == MT_MISC30 || thing->type == MT_MISC31))
+        {
+            int64_t dx = llabs((int64_t)thing->x - bombspot->x);
+            int64_t dy = llabs((int64_t)thing->y - bombspot->y);
+            int64_t distance = ((dx > dy ? dx : dy) - thing->radius) >> FRACBITS;
+            if (distance < 0) distance = 0;
+            if (distance < bombdamage && P_CheckSight(thing, bombspot))
+                R_ReactiveDecorationBlast(thing, bombspot, bombdamage - (int)distance);
+        }
         return true;
+    }
 
     // Boss spider and cyborg
     // take no damage from concussion.

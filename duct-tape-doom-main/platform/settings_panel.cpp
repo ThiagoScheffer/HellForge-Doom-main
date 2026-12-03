@@ -614,7 +614,7 @@ namespace doom3d
                                 choice("dystopian_haze_intensity", "Architectural haze intensity", &s.dystopianHazeIntensity,
                                     {"Light", "Balanced", "Dense", "Cinematic"}, {50,100,150,200}, "Profile-specific distance extinction and illuminated haze. Lunar uses localized dust and scattering only. Requires Architectural haze and global Fog.", [](const Settings &d){return d.accelerated&&d.immersiveSky&&d.doom2DeepSky&&d.dystopianProfile&&d.fog&&d.dystopianHaze;}),
                                 check("dystopian_motion", "Living infrastructure", &s.dystopianMotion, "Slow smoke, phased beacons and occasional grouped electrical flicker.", [](const Settings &d){return d.accelerated&&d.immersiveSky&&d.doom2DeepSky&&d.dystopianProfile;})}},
-                            {"Decoration Immersion", {check("reactive_decorations", "Reactive Decorations", &s.reactiveDecorations, "Direct player gunfire can damage supported bodies and lamps. "
+                            {"Decoration Immersion", {check("reactive_decorations", "Reactive Decorations", &s.reactiveDecorations, "Direct player gunfire can damage supported bodies and lamps; explosions can damage supported lamps. "
                                                                                                                                     "Turning this off stops new damage. Broken decorations reset on level or savegame load.",
                                                             [](const Settings &d)
                                                             { return d.accelerated != 0; }),
