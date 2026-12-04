@@ -3,6 +3,7 @@
 #include "internal.h"
 #include "../performance_trace.h"
 #include "../scene3d/blood_contamination.generated.h"
+#include "../scene3d/visor_art.generated.h"
 
 namespace gpu3d {
 SDL_GPUDevice *device;
@@ -14,6 +15,21 @@ SDL_GPUSampler *linearRepeat,*linearClamp,*nearestClamp,*opticalSampler;
 SDL_GPUSampler *dystopianSampler,*marsSampler,*liquidMaterialSampler;
 SDL_GPUTexture *settingsTexture,*hudTexture,*paletteTexture,*paletteLUT,*dummySeam,*dummyContact,*dummyBake,*dummyBakeArray,*dummyRelief,*solidTexel,*visorAtlas;
 static std::array<unsigned,256> paletteKey;
+GpuTextureRef unifiedVisorArt;
+static bool visorArtAttempted=false;
+void ensureUnifiedVisorArt(){
+    if(unifiedVisorArt||visorArtAttempted)return;
+    visorArtAttempted=true;
+    using namespace doom_visor_art;
+    std::vector<unsigned char> bytes(pngSize);
+    for(unsigned i=0;i<pngSize;i+=chunkSize)std::memcpy(bytes.data()+i,chunks[i/chunkSize],std::min(chunkSize,pngSize-i));
+    SDL_IOStream *io=SDL_IOFromConstMem(bytes.data(),bytes.size());
+    SDL_Surface *png=io?SDL_LoadPNG_IO(io,true):nullptr;
+    SDL_Surface *rgba=png&&png->w==1537&&png->h==528?SDL_ConvertSurface(png,SDL_PIXELFORMAT_RGBA32):nullptr;
+    SDL_DestroySurface(png);
+    if(rgba){unifiedVisorArt=gpuCreateTexture(GpuFormat::RGBA8,rgba->w,rgba->h,rgba->pixels,rgba->pitch);SDL_DestroySurface(rgba);}
+    if(!unifiedVisorArt)fprintf(stderr,"Visor frame unavailable; using clear glass and instruments.\n");
+}
 SDL_GPUTexture *createTexture(SDL_GPUTextureFormat format,int w,int h,SDL_GPUTextureUsageFlags usage,
                               SDL_GPUSampleCount samples,SDL_GPUTextureType type,int depth) {
     SDL_GPUTextureCreateInfo info={};
@@ -311,6 +327,7 @@ void I_Render3DShutdown(void) {
     performance::shutdown();
     if(device)SDL_WaitForGPUIdle(device);
     sceneShutdown();
+    unifiedVisorArt.reset();visorArtAttempted=false;
     flushUploads();
     releaseTargets();releaseReflection();width=height=0;
     for(SDL_GPUTexture **t:{&settingsTexture,&hudTexture,&paletteTexture,&paletteLUT,&dummySeam,&dummyContact,&dummyBake,&dummyBakeArray,&dummyRelief,&solidTexel,&visorAtlas})release(*t);

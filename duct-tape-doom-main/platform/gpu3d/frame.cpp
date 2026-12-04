@@ -11,6 +11,7 @@ extern "C" float I_PhotoFlash(void);
 #include "internal.h"
 #include "../infernal_fx.h"
 #include "../hud_screen_position.h"
+#include "visor_layout.h"
 #include "../performance_trace.h"
 extern "C" int Arcade_PodiumRect(float*);
 extern "C" int Arcade_MenuOpen(void);
@@ -23,6 +24,7 @@ namespace gpu3d {
 // coordinates place the 640x400 image at a whole-pixel scale in the middle;
 // beyond it the clamped border texels dim the view.
 static std::vector<Vertex> settingsQuad;
+static std::vector<Vertex> unifiedVisorQuad;
 static std::vector<Vertex> toastyQuad,romeroQuad,arcadePodiumQuad;
 static std::vector<Vertex> arcadeRankQuad;
 static float settingsOrigin[2]={},settingsScale=1;
@@ -44,7 +46,7 @@ static void present(SDL_GPUCommandBuffer *command,SDL_GPUTexture *target,const F
     SDL_GPURenderPass *pass=SDL_BeginGPURenderPass(command,&info,1,nullptr);
     const bool glowActive=view.optical.glowActive();
     SDL_BindGPUGraphicsPipeline(pass,glowActive?presentGlowPipeline:presentPipeline);
-    float hudRect[8]={view.uiX/width,view.uiY/height,view.uiWidth/width,view.uiHeight/height,settings.hudLayout==1?0.f:1.f,0,0,0};
+    float hudRect[8]={view.uiX/width,view.uiY/height,view.uiWidth/width,view.uiHeight/height,(settings.hudStyle||settings.immersiveVisor||settings.hudLayout!=1)?1.f:0.f,0,0,0};
     SDL_PushGPUFragmentUniformData(command,0,hudRect,sizeof(hudRect));
     SDL_PushGPUFragmentUniformData(command,1,&view.camera,sizeof(view.camera));
     PresentUniforms uniforms={
@@ -85,6 +87,13 @@ static void present(SDL_GPUCommandBuffer *command,SDL_GPUTexture *target,const F
         SDL_Rect full{0,0,targetW,targetH};float noVoxel[24]={};
         SDL_PushGPUVertexUniformData(command,0,&view.camera,sizeof(view.camera));
         SDL_PushGPUVertexUniformData(command,1,noVoxel,sizeof(noVoxel));
+        // Frame and LEDs are drawn AFTER glass/world postprocessing but BEFORE instruments.
+        if(unifiedVisorArt&&!unifiedVisorQuad.empty()){
+            setView(pass,0,0,float(targetW),float(targetH),&full);
+            SDL_BindGPUGraphicsPipeline(pass,settingsPipeline);
+            SDL_GPUTextureSamplerBinding frameArt={gpu(unifiedVisorArt),linearClamp};
+            SDL_BindGPUFragmentSamplers(pass,0,&frameArt,1);drawVertices(pass,unifiedVisorQuad);
+        }
         setView(pass,0,view.uiY*sy,float(targetW),view.uiHeight*sy,&full);
         SDL_BindGPUGraphicsPipeline(pass,settingsPipeline);
         SDL_GPUTextureSamplerBinding atlas={hudTexture,nearestClamp};
@@ -612,7 +621,10 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
     // stretching lettering or shifting menus, notices, or the weapon wheel.
     const float edges[]={0,136,202,320};
     for(int group=0;group<3&&!speedrunOnlyHud(settings);++group) {
-        float shift=settings.hudLayout==1?0.f:(group==0?-view.uiX:group==2?width-view.uiX-view.uiWidth:0.f);
+        const bool dock=settings.hudStyle||settings.immersiveVisor||settings.hudLayout!=1;
+        // Match the actual visor/world bounds in letterboxed modes.
+        const float left=view.visorActive?view.worldX:0.f,right=view.visorActive?view.worldX+view.worldW:float(width);
+        float shift=!dock?0.f:(group==0?left-view.uiX:group==2?right-view.uiX-view.uiWidth:0.f);
         screenQuad(hud,-1+2*edges[group]/320+2*shift/view.uiWidth,1,
             2*(edges[group+1]-edges[group])/320,2,edges[group]/320,1.f/3,edges[group+1]/320,2.f/3);
     }
@@ -644,6 +656,22 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
         }
     }
     std::vector<const std::vector<Vertex>*> transient={&hud,&cross};
+    unifiedVisorQuad.clear();
+    if(view.visorActive&&!speedrunOnlyHud(settings)){
+        ensureUnifiedVisorArt();
+        if(unifiedVisorArt){
+            const auto pieces=doom_visor_layout::pieces(view.worldX,view.worldY,view.worldW,view.worldH);
+            float led=std::clamp(settings.visorLedIntensity,0.f,1.f);
+            const int hp=players[displayplayer].health;
+            if(hp<=10)led*=.72f+.28f*std::sin(float(leveltime)*(6.2831853f/(2.f*TICRATE)));
+            if(hp<=25)led=-led;
+            for(size_t i=0;i<pieces.size();++i){const auto &p=pieces[i];
+                screenQuad(unifiedVisorQuad,2*p.x/width-1,1-2*p.y/height,2*p.w/width,2*p.h/height,p.u0,p.v0,p.u1,p.v1,
+                    i<4?1.f:led,i<4?MODE_SCREEN:MODE_SCREEN|MODE_HUD_VISOR_LED);
+            }
+            transient.push_back(&unifiedVisorQuad);
+        }
+    }
     arcadeRankQuad.clear();
     if((Arcade_MenuOpen()||Menu_BrandOpen())&&arcadeRankTexture){
         // Composite after palette/post-processing so purple stays purple.

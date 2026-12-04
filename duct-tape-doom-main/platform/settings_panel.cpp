@@ -243,16 +243,16 @@ namespace doom3d
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  [](const Settings &)
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  { return gpuMaxSamples() > 1; }, {"Off", "2x", "4x", "8x"}),
                                        slider("fov", "Field of view", &s.fov, 60, 120, 5, "Measured against the classic 4:3 view."), check("widescreen", "Widescreen", &s.widescreen, "Show more world at the sides rather than stretching it.")}},
-                         {"View", {choice("hud_style", "HUD style", &s.hudStyle, {"Classic", "Modern compact", "Modern tactical"}, {0, 1, 2}, "Modern layouts show health, armor, ammo and keys over the full view.", [](const Settings &d)
+                         {"View", {choice("hud_style", "HUD style", &s.hudStyle, {"Classic", "Unified"}, {0, 1}, "Unified live instruments. Enabling the immersive visor uses this same layout inside the helmet; Classic without visor restores the original status bar.", [](const Settings &d)
                                           { return d.accelerated != 0; }),
-                                   choice("hud_face", "Modern HUD face", &s.hudFace, {"Hidden", "Left", "Center"}, {0, 1, 2}, "Doomguy's face keeps its live damage, firing and pickup expressions.", [](const Settings &d)
-                                          { return d.accelerated && d.hudStyle != 0; }),
+                                   choice("hud_face", "Unified HUD face", &s.hudFace, {"Hidden", "Left"}, {0, 1}, "Doomguy's face keeps its live damage, firing and pickup expressions.", [](const Settings &d)
+                                          { return d.accelerated && (d.hudStyle != 0 || d.immersiveVisor); }),
                                    slider("hud_background_opacity", "HUD background opacity", &s.hudBackgroundOpacity, 0, 100, 5, "Opacity of modern HUD panel and corner-stat backgrounds. 0% removes the dark boxes while keeping text and indicators visible.", [](const Settings &d)
                                           { return d.accelerated != 0; }),
-                                   slider("hud_scale", "Modern HUD size", &s.hudScale, 50, 100, 5, "Scale the modern HUD from 50 to 100 percent.", [](const Settings &d)
-                                          { return d.accelerated && d.hudStyle != 0; }),
-                                   choice("hud_layout", "Modern HUD layout", &s.hudLayout, {"Bottom corners", "Bottom centered", "Top corners"}, {0, 1, 2}, "Choose where the health, armor, ammo and face panels sit.", [](const Settings &d)
-                                          { return d.accelerated && d.hudStyle != 0; }),
+                                   slider("hud_scale", "Legacy HUD size", &s.hudScale, 50, 100, 5, "Retained for old configuration files; the unified visor uses a fixed, aspect-aware instrument layout.", [](const Settings &d)
+                                          { return false; }),
+                                   choice("hud_layout", "Legacy HUD layout", &s.hudLayout, {"Bottom corners", "Bottom centered", "Top corners"}, {0, 1, 2}, "Retained for configuration compatibility. Unified instruments are edge-docked to the approved design.", [](const Settings &d)
+                                          { return false; }),
                                    check("look", "Mouse look", &s.look, "Mouse look tilts the camera; combat keeps DOOM's automatic aiming."), check("invert_look", "Invert mouse look", &s.invertLook, "Moving the mouse forward tilts the view down, like a flight stick.", [](const Settings &d)
                                                                                                                                                      { return d.look != 0; }),
                                    check("classic_aim", "Classic aim", &s.classicAim, "Bullets aim themselves at a monster in front of you, as in DOOM, and hit it in the middle; with none in front "
@@ -1015,7 +1015,8 @@ namespace doom3d
             check("dropitems_scanner","MK-II reward identification",&s.dropItemsScanner,"Shows rarity and source for directly visible rewards.")
         }}}});
         tabs.push_back({"Visor",{{"Immersive Visor",{
-            check("visor_enabled","Immersive HUD visor",&s.immersiveVisor,"Optional protective glass optics. Does not change gameplay.",[](const Settings &d){return d.accelerated!=0;}),
+            check("visor_enabled","Immersive HUD visor",&s.immersiveVisor,"Approved helmet frame, cyan trim, optical glass and unified live instruments. Does not change gameplay.",[](const Settings &d){return d.accelerated!=0;}),
+            slider("visor_led_intensity","Frame LED intensity",&s.visorLedIntensity,0,1,.05,"Independent illuminated trim. Low health turns it red; critical health pulses gently.",visorAvailable),
             check("visor_curve","Curved visor",&s.visorCurve,"Subtle peripheral refraction.",visorAvailable),
             slider("visor_curvature","Curvature intensity",&s.visorCurvature,0,1,.05,"Preserves the central aiming area.",visorAvailable),
             check("visor_chromatic","Reuse chromatic aberration",&s.visorChromatic,"Use the existing enabled chromatic effect on the glass perimeter.",visorAvailable),
@@ -1124,6 +1125,8 @@ namespace doom3d
         // Retired Lunar setting ID must never select another profile, even when
         // reloading a configuration into an already configured Settings object.
         if (!strcmp(key,"dystopian_profile")&&value==6) {s.dystopianProfile=0;return;}
+        if (!strcmp(key,"hud_style")&&value==2) {s.hudStyle=1;return;}
+        if (!strcmp(key,"hud_face")&&value==2) {s.hudFace=1;return;}
         if (P_WeakpointReadBalance(key, value))
             return;
         static const char *const olds[][4] = {{"varied_deaths", "death_falls", "death_ragdoll", "death_blast"}, {"death_motion", "hit_flinch"}, {"blood", "blood_spray", "blood_shine"}};

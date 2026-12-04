@@ -379,6 +379,9 @@ static void kineticContact(const mobj_t *target,const mobj_t *source,int lost,in
 }
 static doom_visor::Film visorFilm;
 static unsigned lastCorruptionSerial=0;
+static bool unifiedHudSelected() {
+    return settings.accelerated&&(settings.hudStyle!=0||(settings.immersiveVisor&&Game_WadKind()==DOOM_WAD_DOOM));
+}
 static bool visorAllowed() {
     return settings.accelerated&&settings.immersiveVisor&&Game_WadKind()==DOOM_WAD_DOOM&&
         gamestate==GS_LEVEL&&terrorPlayer()&&!terrorDetachedView()&&!automapactive&&!menuactive&&
@@ -672,7 +675,10 @@ void applySettings() {
     if(gameWindow&&bool(SDL_GetWindowFlags(gameWindow)&SDL_WINDOW_FULLSCREEN)!=bool(settings.fullscreen))
         SDL_SetWindowFullscreen(gameWindow,settings.fullscreen!=0);
     R_AcceleratedView=settings.accelerated?acceleratedView:nullptr;
-    r_modernhud=settings.accelerated&&(settings.hudStyle!=0||speedrunOnlyHud(settings));
+    // Both old modern IDs migrate to the single approved presentation.
+    if(settings.hudStyle==2)settings.hudStyle=1;
+    if(settings.hudFace==2)settings.hudFace=1;
+    r_modernhud=unifiedHudSelected()||speedrunOnlyHud(settings);
     st_helmet_style=settings.helmetFace;
     P_PeekOriginHook=I_Render3DPeekOrigin;
     R_BeforeTic=settings.accelerated?beforeTic:nullptr;
@@ -1901,7 +1907,12 @@ static void equipmentHud(unsigned *out) {
     char text[80];int seconds=(item.energy+TICRATE-1)/TICRATE;
     std::snprintf(text,sizeof(text),"MK-%s %s %02d:%02d",item.level==2?"II":"I",item.active?(item.mode==2?"SCAN":"ON"):"OFF",seconds/60,seconds%60);
     const int bottom=std::min(SCREENHEIGHT,viewwindowy+viewheight);
-    panel(text,SCREENWIDTH/2,std::max(viewwindowy+10,bottom-24),item.energy/(240.f*TICRATE),item.level==2?0xffe3b2c9u:0xffb3dec4u);
+    if(unifiedHudSelected()) {
+        const unsigned c=item.level==2?0xffe3b2c9u:0xffb3dec4u;
+        const int w=int(std::strlen(text))*4,left=(SCREENWIDTH-w)/2;
+        for(int n=0;text[n];++n)if(const char *bits=hudGlyph(text[n]))for(int r=0;r<5;++r)for(int k=0;k<3;++k)if(bits[r*3+k]=='1')pixel(left+n*4+k,187+r,c);
+        for(int x=0;x<w;++x)pixel(left+x,192,x<w*std::clamp(item.energy/(240.f*TICRATE),0.f,1.f)?c:0xff41444au);
+    }else panel(text,SCREENWIDTH/2,std::max(viewwindowy+10,bottom-24),item.energy/(240.f*TICRATE),item.level==2?0xffe3b2c9u:0xffb3dec4u);
     if(!settings.equipmentScanner||P_InventoryMode(&p)!=2)return;
     float gameLook=0;float look=Game_LookPitch(&gameLook)?gameLook:pitch;
     if(!settings.look)look=0;
@@ -1951,7 +1962,7 @@ static void abyssalStatusHud(unsigned *out) {
     const int corrupt=P_AbyssalCorrupted(players[consoleplayer].mo);
     const int t=corrupt?corrupt:P_AbyssalBurning(players[consoleplayer].mo);if(!t)return;
     char text[32];std::snprintf(text,sizeof(text),corrupt?"CORRUPTED BLOOD %d":"ABYSSAL FIRE %d",(t+TICRATE-1)/TICRATE);
-    const int left=std::max(4,viewwindowx+4),top=std::max(4,viewwindowy+6);
+    const int left=visorAllowed()?std::max(4,(SCREENWIDTH-int(std::strlen(text))*4)/2):std::max(4,viewwindowx+4),top=visorAllowed()?34:std::max(4,viewwindowy+6);
     auto pixel=[&](int x,int y,unsigned c){if(x>=0&&x<SCREENWIDTH&&y>=0&&y<SCREENHEIGHT)out[y*SCREENWIDTH+x]=c;};
     for(int y=top-2;y<top+7;++y)for(int x=left-2;x<left+int(std::strlen(text))*4+2;++x)pixel(x,y,0xd020142bu);
     for(int n=0;text[n];++n)if(const char *bits=hudGlyph(text[n]))for(int r=0;r<5;++r)for(int c=0;c<3;++c)if(bits[r*3+c]=='1')pixel(left+n*4+c,top+r,0xffe5b4e5u);
@@ -2003,7 +2014,7 @@ std::vector<unsigned> hudPixels(const unsigned *pixels) {
     if((r_photoactive||director_watch||director_demo&&demoplayback)&&!menuactive){if(!r_photoactive)std::fill(overlay.begin(),overlay.end(),0);}
     else {
         if(!only) {
-            modernHud(overlay.data()+layerSize);
+            modernHud(overlay.data()+layerSize,unifiedHudSelected(),visorAllowed());
             combatWidgets(overlay.data(),true);
             equipmentHud(overlay.data());
             abyssalStatusHud(overlay.data());
@@ -2371,7 +2382,7 @@ void I_Render3DWheelKey(int down){
 }
 void I_Render3DWheelMove(float x,float y){if(!wheelActive)return;wheelX+=x*.35f;wheelY+=y*.35f;float radius=std::hypot(wheelX,wheelY*1.2f);if(radius>76){wheelX*=76/radius;wheelY*=76/radius;}if(radius>12){float angle=std::atan2(wheelY*1.2f,wheelX)+1.570796327f+3.141592654f/9;wheelSelected=int(std::floor(angle/(6.283185307f/9)+9))%9;}}
 int I_Render3DIsAccelerated(void) {return settings.accelerated;}
-int I_Render3DModernHUD(void) {return settings.accelerated&&(settings.hudStyle!=0||speedrunOnlyHud(settings));}
+int I_Render3DModernHUD(void) {return unifiedHudSelected()||speedrunOnlyHud(settings);}
 void I_Render3DFullscreenChanged(int enabled) {settings.fullscreen=enabled!=0;}
 void I_Render3DLook(float delta) {
     if(!settings.look||!settings.accelerated||demoplayback)return;

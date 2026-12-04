@@ -81,6 +81,7 @@ struct Settings {
     int immersiveVisor=0,visorCurve=1,visorChromatic=1,visorGlass=1,visorBlood=1,visorRain=1;
     int visorBcont=1,visorBloodRunoff=1,visorLiquidGlass=1,visorLiquidQuality=1;
     float visorBloodLifetime=12.f,visorRefraction=.65f;
+    float visorLedIntensity=.8f;
     float visorCurvature=.25f,visorGlassStrength=.35f,visorBloodStrength=.85f,visorRainStrength=.6f,visorDrySeconds=4.f;
     int equipmentInventory=0,equipmentMode=0,equipmentSpectral=1,equipmentScanner=1,equipmentScannerPosition=0;
     int equipmentKey=25,equipmentModeKey=5; // SDL scancodes V and B; validated by settings.

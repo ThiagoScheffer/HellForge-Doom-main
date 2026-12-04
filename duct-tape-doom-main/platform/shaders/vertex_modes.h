@@ -3,6 +3,7 @@
 #ifndef DOOM_VERTEX_MODES_H
 #define DOOM_VERTEX_MODES_H
 
+#define MODE_HUD_VISOR_LED (1u<<21) // screen HUD pipeline only; independent visor illumination
 #define MODE_SCREEN          1u    // already in clip space: HUD, weapon, crosshair
 #define MODE_SPRITE          2u    // a sprite: clamped texels, drawn after the opaque world
 #define MODE_SUNBEAM         2u    // mist pass only: a sunbeam ribbon, not a mist layer

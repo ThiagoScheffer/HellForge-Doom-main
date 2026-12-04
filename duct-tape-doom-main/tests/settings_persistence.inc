@@ -73,7 +73,7 @@ static void settingsPersistenceFrame(){
         bool pending=worldPending;worldPending=true;settings.hudStyle=1;settings.hudFace=0;settings.hudLayout=0;settings.hudScale=100;settings.speedrunHUD=1;settings.speedrunAnchor=0;
         for(float percent:{0.f,25.f,100.f}){
             settings.hudBackgroundOpacity=settings.speedrunBackgroundOpacity=percent;
-            std::vector<unsigned> hud(SCREENWIDTH*SCREENHEIGHT,0),speed(SCREENWIDTH*SCREENHEIGHT,0);modernHud(hud.data());combatWidgets(speed.data());
+            std::vector<unsigned> hud(SCREENWIDTH*SCREENHEIGHT,0),speed(SCREENWIDTH*SCREENHEIGHT,0);modernHud(hud.data(),true,false);combatWidgets(speed.data());
             unsigned expected=(unsigned)std::lround(percent*2.55f);
             check((hud[165*SCREENWIDTH+9]>>24)==expected&&(hud[SCREENWIDTH+222]>>24)==expected,"modern panel and stats alpha follow the slider");
             check((speed[53*SCREENWIDTH+5]>>24)==expected,"Speedrun panel alpha follows its independent slider");

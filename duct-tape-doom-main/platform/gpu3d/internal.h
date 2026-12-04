@@ -45,6 +45,8 @@ extern SDL_GPUTexture *settingsTexture,*hudTexture,*paletteTexture,*paletteLUT,*
 SDL_GPUTexture *createTexture(SDL_GPUTextureFormat format,int w,int h,SDL_GPUTextureUsageFlags usage,
                               SDL_GPUSampleCount samples=SDL_GPU_SAMPLECOUNT_1,SDL_GPUTextureType type=SDL_GPU_TEXTURETYPE_2D,int depth=1);
 void flushUploads();
+extern GpuTextureRef unifiedVisorArt;
+void ensureUnifiedVisorArt();
 void updatePaletteLUT(const unsigned *palette);
 
 // pipelines.cpp
