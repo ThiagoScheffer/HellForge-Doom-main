@@ -169,7 +169,7 @@ static std::vector<const SurfaceLight*> fixtureTiles(const SurfaceLight &hit) {
     std::vector<const SurfaceLight*> tiles;
     float low[3]={hit.x,hit.y,hit.z},high[3]={hit.x,hit.y,hit.z};
     for(const auto &tile:surfaceLights) {
-        if(!same(tile.key))continue;
+        if(hit.downlightCosine>0.f?tile.key!=hit.key:!same(tile.key))continue;
         tiles.push_back(&tile);
         const float p[3]={tile.x,tile.y,tile.z};
         for(int c=0;c<3;++c) {low[c]=std::min(low[c],p[c]);high[c]=std::max(high[c],p[c]);}

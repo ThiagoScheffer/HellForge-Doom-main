@@ -19,8 +19,8 @@ static std::unordered_map<SurfaceLightKey,int,SurfaceLightKeyHash> surfaceGroups
 float surfaceEye[3];
 SurfaceLightSelection surfaceSelection;
 uint64_t surfaceLightTime;
-struct FlatLightSample { Point point; int u,v,component=0;float fraction=1; };
-static std::map<std::tuple<int,int,bool>,std::vector<FlatLightSample>> flatLightSamples;
+struct FlatLightSample { Point point; int u,v,component=0;float fraction=1;int bulb=-1; };
+static std::map<std::tuple<int,int,bool,bool>,std::vector<FlatLightSample>> flatLightSamples;
 static constexpr size_t flatCoverageLimit=4*1024*1024;
 static size_t flatCoverageBudget=flatCoverageLimit;
 static bool clippedWallLimitReported=false;
@@ -110,7 +110,8 @@ static bool lastMergeHit=false;
 static bool sameSurface(const SurfaceLight &a,const SurfaceLight &b,bool shine=true) {
     return a.key==b.key&&a.x==b.x&&a.y==b.y&&a.z==b.z&&a.radius==b.radius&&a.strength==b.strength&&
         a.color==b.color&&a.facing==b.facing&&a.extent==b.extent&&a.group==b.group&&a.flickerSector==b.flickerSector&&
-        a.radiusLimit==b.radiusLimit&&a.artworkRegion==b.artworkRegion&&a.animation==b.animation&&(!shine||a.shine==b.shine);
+        a.radiusLimit==b.radiusLimit&&a.artworkRegion==b.artworkRegion&&a.animation==b.animation&&
+        a.downlightCosine==b.downlightCosine&&a.bulb==b.bulb&&(!shine||a.shine==b.shine);
 }
 
 
@@ -120,6 +121,11 @@ std::array<float,2> panelNormal(const SurfaceLight &light) {
     if(light.facing<2)return {0,0};
     float angle=(light.facing-2)*(float)(M_PI/4);
     return {std::cos(angle),std::sin(angle)};
+}
+static std::array<float,4> surfaceDirection(const SurfaceLight &light) {
+    if(light.downlightCosine>0.f)return {0.f,0.f,-1.f,1.f+light.downlightCosine};
+    const auto normal=panelNormal(light);
+    return {std::min(light.extent,light.radius),normal[0],normal[1],0.f};
 }
 // Visibility groups of emissive tiles (SurfaceLight::group), per level: in
 // each merge cell, a tile joins the first group whose first tile it sees
@@ -137,7 +143,7 @@ static void groupSurfaceLights(std::vector<SurfaceLight> &tiles) {
     if(bakeMap.sectors.size()!=(size_t)numsectors)return;
     std::set<SurfaceLightKey> stale;
     for(auto &tile:tiles) {
-        if(tile.artworkRegion)continue;
+        if(tile.artworkRegion||tile.downlightCosine>0.f)continue;
         auto known=surfaceGroups.find(tile.key);
         if(known!=surfaceGroups.end())tile.group=known->second;
         else {tile.group=0;stale.insert(surfaceCell(tile));}
@@ -145,7 +151,7 @@ static void groupSurfaceLights(std::vector<SurfaceLight> &tiles) {
     if(stale.empty())return;
     std::map<SurfaceLightKey,std::vector<SurfaceLight*>> cells;
     for(auto &tile:tiles) {
-        if(tile.artworkRegion)continue;
+        if(tile.artworkRegion||tile.downlightCosine>0.f)continue;
         SurfaceLight plain=tile;plain.group=0;
         SurfaceLightKey cell=surfaceCell(plain);
         if(stale.count(cell))cells[cell].push_back(&tile);
@@ -204,7 +210,7 @@ static void groupSurfaceLights(std::vector<SurfaceLight> &tiles) {
     }
 }
 SurfaceLightKey surfaceCellOf(const SurfaceLight &tile) {
-    if(tile.artworkRegion)return surfaceCell(tile);
+    if(tile.artworkRegion||tile.downlightCosine>0.f)return surfaceCell(tile);
     SurfaceLight grouped=tile;
     auto known=surfaceGroups.find(tile.key);
     grouped.group=known!=surfaceGroups.end()?known->second:0;
@@ -377,7 +383,7 @@ void lampGlow(std::vector<Vertex> &out,size_t first,const sector_t *sector,const
     for(size_t n=first;n<out.size();++n)out[n].lampTint=(out[n].lampTint&0xFFFFFFu)|alpha<<24;
 }
 static void surfaceLight(const SurfaceLightKey &key,int sector,float x,float y,float z,const Image &image,int material,int facing,float radius=224,float extent=0,
-                         float crowd=1,float coverage=1) {
+                         float crowd=1,float coverage=1,int bulb=-1) {
     const bool sourceDriven=sourceDrivenLighting(settings);
     if(!settings.emissive||image.emissionWeight==0)return;
     if(sourceDriven?fixtureShotOut(key):tileDark(key)) {
@@ -391,6 +397,18 @@ static void surfaceLight(const SurfaceLightKey &key,int sector,float x,float y,f
     SurfaceLight light={key,x,y,z,radius,1.65f*image.emissionWeight*lampLevel(sector)*crowd*coverage,image.emissionColor,facing,extent};
     if(settings.performanceTrace&&settings.performanceTraceDetail)
         light.origin={material,sector,key[0]==1?key[1]:-1,key[0]==1?key[2]:-1,1};
+    if(bulb>=0) {
+        const float height=ceilZ(&sectors[sector])-floorZ(&sectors[sector]);
+        light.downlightCosine=.8660254f; // 30-degree outer half-angle. The existing cone falloff softens the trim.
+        light.bulb=bulb;
+        light.radius=std::clamp(height*1.65f,64.f,320.f);
+        light.radiusLimit=light.radius;
+        light.strength=.30f*(.25f+.75f*lampLevel(sector))*std::min(1.f,128.f/height)*coverage;
+        light.color={1.f,.23f,.15f};
+        if(lampFlickers(sector,image)){light.flickerSector=sector;light.shine=lampShine(sector);}
+        surfaceLights.push_back(light);
+        return;
+    }
     if(image.switchIndicator) {
         // Switches change state dynamically and must not enter the static
         // bake. Unlike the old fixed 1.2 light, their contribution follows
@@ -542,31 +560,45 @@ static void addClippedFlatSamples(int sector,const Image &image,const std::map<s
     }
 }
 
-static const std::vector<FlatLightSample> &flatSamples(int sectorIndex,int lump,const Image &image) {
-    const bool clipped=image.adaptiveEmission!=DOOM_ADAPTIVE_NONE||
-        (sourceDrivenLighting(settings)&&image.lightMaterial!=doom_material_light::Kind::Liquid&&image.emissionCoverage<.4f);
-    auto key=std::make_tuple(sectorIndex,lump,clipped);
-    auto cached=flatLightSamples.find(key);
-    if(cached!=flatLightSamples.end()) return cached->second;
-    const uint64_t start=coverageTracing?SDL_GetTicksNS():0;
+static std::map<std::pair<int,int>,Point> flatEmitterRepeats(int sectorIndex,const Image &image,float centerU,float centerV) {
     std::map<std::pair<int,int>,Point> samples;
     // Sample the texture's emission center on its world-aligned repeat grid.
     // BSP polygons only test membership; their centers never place lights.
     for(int leaf:sectorFloors[sectorIndex]) {
         const auto &poly=floors[leaf];if(poly.size()<3) continue;
         const auto &bounds=floorBounds[leaf];
-        int firstU=(int)std::ceil((bounds[0]-image.emissionU)/image.width);
-        int lastU=(int)std::floor((bounds[2]-image.emissionU)/image.width);
-        int firstV=(int)std::ceil((-bounds[3]-image.emissionV)/image.height);
-        int lastV=(int)std::floor((-bounds[1]-image.emissionV)/image.height);
+        int firstU=(int)std::ceil((bounds[0]-centerU)/image.width);
+        int lastU=(int)std::floor((bounds[2]-centerU)/image.width);
+        int firstV=(int)std::ceil((-bounds[3]-centerV)/image.height);
+        int lastV=(int)std::floor((-bounds[1]-centerV)/image.height);
         for(int u=firstU;u<=lastU;++u) for(int v=firstV;v<=lastV;++v) {
-            Point point={image.emissionU+u*image.width,-image.emissionV-v*image.height};
+            Point point={centerU+u*image.width,-centerV-v*image.height};
             if(doom_material_light::insideConvex(poly,point.x,point.y))samples[{u,v}]=point;
         }
     }
+    return samples;
+}
+
+static const std::vector<FlatLightSample> &flatSamples(int sectorIndex,int lump,const Image &image,bool downlight) {
+    const bool clipped=!downlight&&(image.adaptiveEmission!=DOOM_ADAPTIVE_NONE||
+        (sourceDrivenLighting(settings)&&image.lightMaterial!=doom_material_light::Kind::Liquid&&image.emissionCoverage<.4f));
+    auto key=std::make_tuple(sectorIndex,lump,clipped,downlight);
+    auto cached=flatLightSamples.find(key);
+    if(cached!=flatLightSamples.end()) return cached->second;
+    const uint64_t start=coverageTracing?SDL_GetTicksNS():0;
     std::vector<FlatLightSample> result;
-    for(const auto &sample:samples) result.push_back({sample.second,sample.first.first,sample.first.second});
-    if(clipped&&flatCoverageBudget)addClippedFlatSamples(sectorIndex,image,samples,result);
+    if(downlight) {
+        for(size_t bulb=0;bulb<image.downlightBulbs.size();++bulb) {
+            const auto &profile=image.downlightBulbs[bulb];
+            if(profile[2]<=0.f)continue;
+            for(const auto &[repeat,point]:flatEmitterRepeats(sectorIndex,image,profile[0],profile[1]))
+                result.push_back({point,repeat.first,repeat.second,0,profile[2],int(bulb)});
+        }
+    } else {
+        const auto samples=flatEmitterRepeats(sectorIndex,image,image.emissionU,image.emissionV);
+        for(const auto &sample:samples)result.push_back({sample.second,sample.first.first,sample.first.second});
+        if(clipped&&flatCoverageBudget)addClippedFlatSamples(sectorIndex,image,samples,result);
+    }
     const auto &stored=flatLightSamples.emplace(key,std::move(result)).first->second;
     if(coverageTracing) {
         ++coverageTrace.flatMisses;
@@ -608,9 +640,11 @@ void collectFlatLights() {
         if(auditMaterials)++auditedMaterials[&image].surfaces;
 #endif
         if(image.emissionWeight==0)continue;
-        float z=sectorHeight(&sector,ceiling)+(ceiling?-8:8);
-        for(const auto &sample:flatSamples(i,lump,image))
-            surfaceLight({0,i,ceiling,sample.u,sample.v,sample.component},i,sample.point.x,sample.point.y,z,image,-1-lump,ceiling,256,0,1,sample.fraction);
+        const bool downlight=ceiling&&image.recessedDownlight;
+        if(downlight&&ceilZ(&sector)-floorZ(&sector)<=4.f)continue;
+        float z=sectorHeight(&sector,ceiling)+(downlight?-2.f:ceiling?-8.f:8.f);
+        for(const auto &sample:flatSamples(i,lump,image,downlight))
+            surfaceLight({0,i,ceiling,sample.u,sample.v,sample.component},i,sample.point.x,sample.point.y,z,image,-1-lump,ceiling,256,0,1,sample.fraction,sample.bulb);
     }
 }
 void collectSurfaceLights() {
@@ -725,15 +759,13 @@ void collectSurfaceLights() {
         if(settings.emissive)for(const auto &light:mergedSurfaceLights(surfaceLights)) {
             float strength=sourceDriven?doom_material_light::effectivePower(light.strength,light.shine):light.strength;
             if(sourceDriven&&strength<=0)continue;
-            const auto normal=panelNormal(light);
             if(directional) {
                 // Preserve lamp power and animation for atmospheric copies.
                 if(!sourceDriven)strength*=std::clamp(light.shine,0.f,1.f);
                 strength*=doom_material_light::animationGain(light.animation,gameSeconds());
                 if(strength<=0.f)continue;
             }
-            staticFog.push_back({light.x,light.y,light.z,light.radius,strength,light.color,
-                {std::min(light.extent,light.radius),normal[0],normal[1],0.f}});
+            staticFog.push_back({light.x,light.y,light.z,light.radius,strength,light.color,surfaceDirection(light)});
         }
         std::vector<std::pair<float,size_t>> scored;
         for(size_t n=0;n<staticFog.size();++n) {
@@ -746,8 +778,9 @@ void collectSurfaceLights() {
         for(size_t n=0;n<std::min(size_t(4),scored.size())&&flashes.count<maxLights;++n) {
             const StaticFog &f=staticFog[scored[n].second];
             const auto before=flashes.count;
-            appendLight(f.x,f.y,f.z,f.radius,f.strength,f.color,nullptr,0.75f,directional,0.f,
-                directional?f.direction:std::array<float,4>{});
+            const bool fixedCone=f.direction[3]>1.f;
+            appendLight(f.x,f.y,f.z,f.radius,f.strength,f.color,nullptr,0.75f,directional||fixedCone,0.f,
+                directional||fixedCone?f.direction:std::array<float,4>{});
             if(flashes.count>before)fogOnly[before]=true;
         }
         return;
@@ -771,10 +804,9 @@ void collectSurfaceLights() {
         const float strength=sourceDriven?doom_material_light::effectivePower(p.strength,p.shine)*slot.gain:
             p.strength*slot.gain*p.shine;
         if(p.shine<=0||(sourceDriven&&strength<=0))continue;
-        auto n=panelNormal(p);
         const auto index=flashes.count;
         appendLight(p.x,p.y,p.z,p.radius,strength,p.color,nullptr,0.35f,!settings.unoccludedSurfaceLights,
-                    bakedLightsActive?1.0f:0,{std::min(p.extent,p.radius),n[0],n[1],0});
+                    bakedLightsActive?1.0f:0,surfaceDirection(p));
         if(index<flashes.count&&settings.performanceTrace&&settings.performanceTraceDetail)traceLightOrigins[index]=p.origin;
     }
     if(trace){auto end=SDL_GetTicksNS();if(end-t0>2000000)fprintf(stderr,"Surface spike tic %d: merge %.3f select %.3f blockers %.3f ms, merge cache %s, raw %zu merged %zu\n",gametic,(t1-t0)/1e6,(t2-t1)/1e6,(end-t2)/1e6,lastMergeHit?"hit":"miss",surfaceLights.size(),mergeResult.size());}

@@ -151,9 +151,11 @@ uint64_t sourceKey() {
     return component(report.sources,[](BakeKeyHash &h) {
         h.fields(firstWindowSource,effectiveLightingModel(settings));
         h.length(bakeSources.size());
-        for(const auto &light:bakeSources)
+        for(const auto &light:bakeSources) {
             h.fields(light.x,light.y,light.z,light.radius,light.strength,light.directionality,
                      light.color,light.extent,light.nx,light.ny,light.beam);
+            if(light.downlightCosine>0.f)h.value(light.downlightCosine);
+        }
         h.length(sourceGroups.size());
         for(auto group:sourceGroups)h.byte(group);
         h.length(bakeAreas.size());

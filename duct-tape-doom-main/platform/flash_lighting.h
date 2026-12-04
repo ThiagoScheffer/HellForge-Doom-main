@@ -72,6 +72,18 @@ static inline float doom_flash_fade(int elapsed,float fraction) {
     float age=fmaxf(0.0f,(elapsed-2+fraction)/5.0f);
     return fmaxf(0.0f,1.0f-age);
 }
+/* Fixed spotlights store 1 + the outer cosine, keeping handheld-only
+ * lighting behavior separate without changing the CPU/GPU light layout. */
+static inline int doom_flash_handheld(const doom_flash_t *f) {
+    return f->direction[3]>0.f&&f->direction[3]<=1.f;
+}
+static inline float doom_flash_cone_cosine(const doom_flash_t *f) {
+    return f->direction[3]>1.f?f->direction[3]-1.f:f->direction[3];
+}
+static inline float doom_flash_cone_gain(float cosine,float outer) {
+    float cone=fminf(1,fmaxf(0,(cosine-outer)/(0.985f-outer)));
+    return cone*cone*(3-2*cone);
+}
 /* The light's falloff and cone toward (dx, dy, dz) from it, before walls. */
 static inline float doom_flash_reach(float dx,float dy,float dz,const doom_flash_t *f) {
     float falloff=fmaxf(0.0f,1.0f-sqrtf(dx*dx+dy*dy+dz*dz)/f->position[3]);
@@ -79,8 +91,7 @@ static inline float doom_flash_reach(float dx,float dy,float dz,const doom_flash
     if(f->direction[3]>0) {
         float distance=sqrtf(dx*dx+dy*dy+dz*dz);
         float cosine=distance>0.001f?(dx*f->direction[0]+dy*f->direction[1]+dz*f->direction[2])/distance:1;
-        float cone=fminf(1,fmaxf(0,(cosine-f->direction[3])/(0.985f-f->direction[3])));
-        falloff*=cone*cone*(3-2*cone);
+        falloff*=doom_flash_cone_gain(cosine,doom_flash_cone_cosine(f));
     }
     return falloff;
 }
@@ -173,7 +184,8 @@ static inline void doom_flash_depths(const doom_flash_t *f,const doom_light_bloc
         /* Azimuths a cone of half-angle a around an axis at elevation e
          * reaches: within asin(sin a/cos e) of the axis, or all around. */
         float h=sqrtf(f->direction[0]*f->direction[0]+f->direction[1]*f->direction[1]);
-        float s=sqrtf(fmaxf(0.0f,1-f->direction[3]*f->direction[3]));
+        float cosine=doom_flash_cone_cosine(f);
+        float s=sqrtf(fmaxf(0.0f,1-cosine*cosine));
         if(h>s+0.001f) {
             float center=atan2f(f->direction[1],f->direction[0]),reach=asinf(s/h)+2.5f*width;
             for(int k=0;k<DOOM_FLASH_BINS;++k) {

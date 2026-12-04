@@ -823,7 +823,7 @@ void selectFogLights(const Uniforms &camera) {
         const auto &light=flashes.lights[i];
         float distance=std::hypot(light.position[0]-camera.eye[0],light.position[1]-camera.eye[1]);
         if(distance>light.position[3]+512)continue;
-        float score=light.direction[3]>0?1000:light.strength/(1+distance/128);
+        float score=doom_flash_handheld(&light)?1000:light.strength/(1+distance/128);
         candidates.emplace_back(score,i);
     }
     std::stable_sort(candidates.begin(),candidates.end(),[](auto a,auto b){return a.first>b.first;});

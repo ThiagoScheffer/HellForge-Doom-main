@@ -617,7 +617,7 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
                 }
                 for(unsigned n=0;n<flashes.count;++n) {
                     const auto &light=flashes.lights[n];
-                    if(!fogOnly[n]&&light.direction[3]<=0&&doom_flash_reaches_bounds(&light,low,high))mask[n/32]|=1u<<(n%32);
+                    if(!fogOnly[n]&&!doom_flash_handheld(&light)&&doom_flash_reaches_bounds(&light,low,high))mask[n/32]|=1u<<(n%32);
                 }
                 float towards=std::sqrt(statics.towards[0]*statics.towards[0]+statics.towards[1]*statics.towards[1]+statics.towards[2]*statics.towards[2]);
                 if(bakeOnlyActive&&statics.amount>0&&towards>1e-6f) {
@@ -644,7 +644,7 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
         StaticSample statics;auto baked=bakedLightAt(camera.eye[0],camera.eye[1],camera.eye[2],player->mo->subsector->sector,&statics);
         unsigned tint=packedLampTint(statics,light);unsigned mask[2]={};
         float low[3],high[3];for(int c=0;c<3;++c){float at=camera.eye[c]+camera.forward[c]*10-camera.up[c]*5;low[c]=at-12;high[c]=at+12;}
-        for(unsigned n=0;n<flashes.count;++n)if(!fogOnly[n]&&flashes.lights[n].direction[3]<=0&&doom_flash_reaches_bounds(&flashes.lights[n],low,high))mask[n/32]|=1u<<(n%32);
+        for(unsigned n=0;n<flashes.count;++n)if(!fogOnly[n]&&!doom_flash_handheld(&flashes.lights[n])&&doom_flash_reaches_bounds(&flashes.lights[n],low,high))mask[n/32]|=1u<<(n%32);
         for(auto &v:hand){v.red=std::min(.5f,baked[0]*.4f);v.green=std::min(.5f,baked[1]*.4f);v.blue=std::min(.5f,baked[2]*.4f);v.lampTint=tint;std::copy(mask,mask+2,v.lightMask);}
         draws.push_back({&image,std::move(hand),false});
     }

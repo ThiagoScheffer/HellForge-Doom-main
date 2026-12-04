@@ -701,7 +701,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             if (fogOnly[n])
                 continue;
             float contribution = flashAt(x, y, z, flashes.lights[n]);
-            if (settings.classicFlashlight && flashes.lights[n].direction[3] > 0)
+            if (settings.classicFlashlight && doom_flash_handheld(&flashes.lights[n]))
             {
                 float stepped = std::floor(std::min(contribution, 1.0f) * 8 + 0.5f) / 8;
                 for (int c = 0; c < 3; ++c)
@@ -2054,7 +2054,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         timing(6);
         static std::vector<Caster> casters;
         casters.clear();
-        const Flash *beam = settings.flashlightShadows && flashlightOn && camera.effects[2] == 0 && flashes.count && flashes.lights[0].direction[3] > 0 ? &flashes.lights[0] : nullptr;
+        const Flash *beam = settings.flashlightShadows && flashlightOn && camera.effects[2] == 0 && flashes.count && doom_flash_handheld(&flashes.lights[0]) ? &flashes.lights[0] : nullptr;
         uint64_t spritesStart = profileStart();
         // The glass mirror's sprites: every thing on the eye's side of its plane.
         MirrorView mirror;

@@ -56,6 +56,7 @@ static bool poolSurface(int sector,bool ceiling) {
     if(pic==skyflatnum)return false;
     int lump=firstflat+flattranslation[pic];
     const Image &image=lumpImage(lump,true);
+    if(ceiling&&image.recessedDownlight)return false;
     if(image.emissionWeight<=0||image.adaptiveEmission!=DOOM_ADAPTIVE_NONE)return false;
     char name[9];memcpy(name,lumpinfo[lump].name,8);name[8]=0;
     int kind=Game_GlowKind(name,1);
@@ -425,7 +426,7 @@ static void addWindowLights(std::vector<BakeLight> &sources) {
 static BakeLight surfaceSource(const SurfaceLight &light) {
     auto n=panelNormal(light);
     return {light.x,light.y,light.z,light.radius,light.strength,0.35f,{light.color[0],light.color[1],light.color[2]},
-            std::min(light.extent,light.radius),n[0],n[1]};
+            std::min(light.extent,light.radius),n[0],n[1],0.f,light.downlightCosine};
 }
 // Whether the bake takes a glowing tile into a point light; with bake-only
 // lights, pools light as areas instead.

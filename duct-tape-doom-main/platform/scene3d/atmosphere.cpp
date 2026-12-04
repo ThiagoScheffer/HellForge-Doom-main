@@ -248,7 +248,7 @@ void buildHeat(const Uniforms &camera) {
 // sunElevation). Each is one Doom pixel across at its distance.
 void buildDust(const Uniforms &camera) {
     if(!settings.dust||camera.effects[2]!=0||seamCells.empty())return;
-    const Flash *beam=flashlightOn&&flashes.count&&flashes.lights[0].direction[3]>0?&flashes.lights[0]:nullptr;
+    const Flash *beam=flashlightOn&&flashes.count&&doom_flash_handheld(&flashes.lights[0])?&flashes.lights[0]:nullptr;
     bool sun=settings.sun&&sunLevel>0&&liveCelestialTransmission()>0&&!contactCells.empty();
     if(!beam&&!sun)return;
     constexpr float cell=48;

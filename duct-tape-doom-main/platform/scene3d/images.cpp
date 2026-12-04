@@ -880,6 +880,26 @@ static float tunedEmissionScale(const char *name) {
        !strcmp(name,"RROCK05")||!strcmp(name,"RROCK01")||!strncmp(name,"NUKAGE",6))return .85f;
     return 1.f;
 }
+
+static void classifyRecessedDownlight(Image &image,const char *name) {
+    if(strcmp(name,"TLITE6_5")||image.emission.empty())return;
+    image.recessedDownlight=true;
+    image.emissionScale=.76f;
+    // The stock tile has one recessed lamp in each quadrant. Keep the
+    // emissive mask authoritative for each bulb's center and output.
+    for(int y=0;y<image.height;++y)for(int x=0;x<image.width;++x) {
+        auto &bulb=image.downlightBulbs[(y>=image.height/2)*2+(x>=image.width/2)];
+        const float weight=image.emission[size_t(y)*image.width+x]/255.f;
+        bulb[0]+=(x+.5f)*weight;
+        bulb[1]+=(y+.5f)*weight;
+        bulb[2]+=weight;
+    }
+    for(auto &bulb:image.downlightBulbs)if(bulb[2]>0.f) {
+        bulb[0]/=bulb[2];
+        bulb[1]/=bulb[2];
+        bulb[2]=std::min(1.f,bulb[2]/160.f);
+    }
+}
 // Classify once when a wall or flat is loaded. WAD names are eight bytes,
 // NUL padded, and compared without ASCII case distinctions.
 struct LivingMaterial { unsigned profile=LS_NONE,variant=0; };
@@ -1210,6 +1230,7 @@ Image &lumpImage(int lump,bool flat) {
         result.liquidEmitter=kind==DOOM_EMISSIVE_LAVA||kind==DOOM_EMISSIVE_SLIME;
         classifyEmission(result,name,true,explicitHash);
         if(glowing)result.emissionScale=tunedEmissionScale(name);
+        classifyRecessedDownlight(result,name);
         return result;
     }
     if(size<8) I_Error((char*)"Invalid sprite texture");

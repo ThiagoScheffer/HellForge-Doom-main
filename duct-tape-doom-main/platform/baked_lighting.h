@@ -212,12 +212,15 @@ inline float sunVisibility(const BakeMap &map,int sector,float x,float y,float z
 // light shining out into the night). Returns the amount added (before
 // color); direction, if given, receives the unit vector toward the light
 // when it reaches the point.
-struct BakeLight { float x,y,z,radius,strength,directionality; float color[3]; float extent=0,nx=0,ny=0,beam=0; };
+struct BakeLight { float x,y,z,radius,strength,directionality; float color[3]; float extent=0,nx=0,ny=0,beam=0,downlightCosine=0; };
 inline float addBakedLight(const BakeMap &map,const BakeLight &light,int sector,float x,float y,float z,const float normal[3],float out[3],float *direction=nullptr) {
     float d[3]={light.x-x,light.y-y,light.z-z};
     float distance=std::sqrt(d[0]*d[0]+d[1]*d[1]+d[2]*d[2]);
     if(distance>=light.radius)return 0;
-    float falloff=1-distance/light.radius,amount=light.strength*falloff*falloff*(3-2*falloff);
+    float falloff=1-distance/light.radius;
+    if(light.downlightCosine>0.f)
+        falloff*=doom_flash_cone_gain(distance>.001f?d[2]/distance:1.f,light.downlightCosine);
+    float amount=light.strength*falloff*falloff*(3-2*falloff);
     amount*=doom_panel_emission(-d[0],-d[1],-d[2],light.nx,light.ny,normal);
     if(light.beam>0) {
         float across=std::sqrt(d[0]*d[0]+d[1]*d[1]);

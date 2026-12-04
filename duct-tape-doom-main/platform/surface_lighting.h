@@ -43,6 +43,8 @@ struct SurfaceLight {
     SurfaceOrigin origin{};
     unsigned artworkRegion=0; // 1-based, independent merge identity; key remains the damage tile.
     doom_material_light::EmitterAnimation animation=doom_material_light::EmitterAnimation::Steady;
+    float downlightCosine=0.f;
+    int bulb=0;
 };
 // The merge cell of a tile: 256-unit cell, surface direction, hue and
 // visibility group. Emissive tiles repeat every 64 units, so one pool or
@@ -53,6 +55,8 @@ struct SurfaceLight {
 // lamps of a flickering sector merge only among themselves, as they switch
 // on and off together.
 inline SurfaceLightKey surfaceCell(const SurfaceLight &light,float cell=256) {
+    if(light.downlightCosine>0.f)
+        return {-1,light.key[1],light.key[2],light.key[3],light.key[4],light.bulb};
     if(light.artworkRegion) {
         // Reserve negative last components for individual artwork sources.
         // Native map wall coordinates are bounded fixed-point values. The
@@ -76,7 +80,7 @@ inline std::vector<SurfaceLight> mergeSurfaceLights(const std::vector<SurfaceLig
     std::conditional_t<Fast,std::unordered_map<SurfaceLightKey,Sum,SurfaceLightKeyHash>,std::map<SurfaceLightKey,Sum>> cells;
     if constexpr(Fast)cells.reserve(sources.size());
     for(const auto &light:sources) {
-        if(light.artworkRegion)continue;
+        if(light.artworkRegion||light.downlightCosine>0.f)continue;
         Sum &sum=cells[surfaceCell(light,cell)];
         float w=std::max(light.strength,0.001f),p[3]={light.x,light.y,light.z};
         sum.x+=light.x*w;sum.y+=light.y*w;sum.z+=light.z*w;sum.weight+=w;
@@ -93,7 +97,7 @@ inline std::vector<SurfaceLight> mergeSurfaceLights(const std::vector<SurfaceLig
         ++sum.count;
     }
     std::vector<SurfaceLight> merged;merged.reserve(cells.size());
-    for(const auto &light:sources)if(light.artworkRegion) {
+    for(const auto &light:sources)if(light.artworkRegion||light.downlightCosine>0.f) {
         merged.push_back(light);merged.back().key=surfaceCell(light,cell);merged.back().origin={};
     }
     for(const auto &entry:cells) {

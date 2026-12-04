@@ -428,6 +428,8 @@ struct WallAmbienceRegion {
 };
 struct Image {
     float emissionScale=1.f;
+    bool recessedDownlight=false;
+    std::array<std::array<float,3>,4> downlightBulbs{}; // U, V and relative output per bulb.
     int accentMaskKey=0;
     float accentCenterV=0.f;
     // R8 optical-only sprite mask, or a wall mask with eye texels removed.

@@ -65,7 +65,7 @@ void pixelBlock(std::vector<Vertex> &out,const Uniforms &camera,float x,float y,
     std::array<float,3> shade=color;
     if(illumination&&albedo) {
         for(int c=0;c<3;++c)shade[c]=std::min(1.f,(*albedo)[c]*(*illumination)[c]);
-    } else if(albedo&&flashlightOn&&flashes.count&&flashes.lights[0].direction[3]>0&&camera.effects[2]==0) {
+    } else if(albedo&&flashlightOn&&flashes.count&&doom_flash_handheld(&flashes.lights[0])&&camera.effects[2]==0) {
         const Flash &beam=flashes.lights[0];
         float amount=flashAt(x,y,z,beam);
         if(amount>0)for(int c=0;c<3;++c)shade[c]=std::min(1.0f,shade[c]+(*albedo)[c]*amount*beam.color[c]);

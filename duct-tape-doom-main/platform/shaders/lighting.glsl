@@ -1,13 +1,16 @@
 // Dynamic lights and fog. Expects the Camera block `c`, the Lights block and
 // the Fog block; define BLOCKERS when the blocker storage buffer is bound.
 float cross2(vec2 a,vec2 b) {return a.x*b.y-a.y*b.x;}
+bool handheldCone(uint i) {return lights[i].direction.w>0.0&&lights[i].direction.w<=1.0;}
 float lightFalloff(vec3 point,uint i) {
     vec3 delta=point-lights[i].position.xyz;
     float falloff=max(0.0,1.0-length(delta)/lights[i].position.w);
     if(falloff<=0.0) return 0.0;
     if(lights[i].direction.w>0.0) {
         float cosine=length(delta)>0.001?dot(normalize(delta),lights[i].direction.xyz):1.0;
-        float cone=smoothstep(lights[i].direction.w,0.985,cosine);
+        float outer=lights[i].direction.w;
+        if(outer>1.0)outer-=1.0;
+        float cone=smoothstep(outer,0.985,cosine);
         falloff*=cone;
     }
     return falloff;
@@ -77,7 +80,7 @@ float flashAt(vec3 point,vec3 normal,uint i,float stipple) {
     // Blockers are listed by the slice of the lamp's own ray (below); the
     // segment is short enough that a ray from its end meets the same ones.
     vec3 sliceDelta=delta;
-    if(stipple!=0.0&&lights[i].direction.w>0.0&&dot(delta.xy,delta.xy)>1.0) {
+    if(stipple!=0.0&&handheldCone(i)&&dot(delta.xy,delta.xy)>1.0) {
         vec2 across=normalize(vec2(-delta.y,delta.x));
         origin3+=vec3(across,1.0)*(stipple*FLASH_LAMP_RADIUS);
         delta=point-origin3;
@@ -132,13 +135,13 @@ float flashFacing(vec3 point,vec3 normal,uint i) {
     float lambert=distance>0.001?max(0.0,dot(normal,toLight)/distance):1.0;
     return mix(1.0,lambert,lights[i].color.w);
 }
-// FEATURE_CLASSIC_FLASHLIGHT: the flashlight (the only light with a cone)
+// FEATURE_CLASSIC_FLASHLIGHT: the handheld beam
 // works like Doom's extralight. Its light comes in hard 1/8 steps, and the
 // world shader lifts illumination toward BEAM_CEILING by it, never past: a
 // tick above full brightness, so the beam reads without washing colors out.
 #define BEAM_STEPS 8.0
 #define BEAM_CEILING 1.2
-bool classicBeam(uint i) {return (uint(c.flashlightTint.w)&FEATURE_CLASSIC_FLASHLIGHT)!=0u&&lights[i].direction.w>0.0;}
+bool classicBeam(uint i) {return (uint(c.flashlightTint.w)&FEATURE_CLASSIC_FLASHLIGHT)!=0u&&handheldCone(i);}
 float beamSteps(float amount) {return floor(saturate(amount)*BEAM_STEPS+0.5)/BEAM_STEPS;}
 // Fog: analytic exponential height extinction, an analytic headlamp glow, and
 // one soft ray/sphere glow per nearby light. No marching through the volume.
@@ -230,10 +233,10 @@ vec4 fogAlong(vec3 end,bool skyView,float localLimit) {
         if(distance<=0.0||(skyView&&air<=0.0))break;
         uint i=fogLight(n);
         if(i>=flashCount||lights[i].strength<=0.0||lights[i].position.w<=0.0) continue;
-        if(skyView&&lights[i].direction.w>0.0)continue;
+        if(skyView&&handheldCone(i))continue;
         vec3 offset=lights[i].position.xyz-c.eye.xyz;
         float radius=lights[i].position.w,energy=0.0,center=0.0;
-        if(lights[i].direction.w>0.0&&dot(offset,offset)<1600.0) {
+        if(handheldCone(i)&&dot(offset,offset)<1600.0) {
 #ifdef NO_BEAM_FOG
             continue;
 #endif
