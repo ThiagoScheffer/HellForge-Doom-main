@@ -223,6 +223,13 @@ internal static class Data {
         string target=Path.Combine(directory,"DiggingMaterials.wad");
         // This small gameplay WAD is refreshed just as in the original launcher.
         File.Copy(materials,target,true);
+        string m16Pack=BundledResource("VanillaM16.pk3");
+        string m16Directory=Path.Combine(Home,"weapons","m16");
+        string m16Target=Path.Combine(m16Directory,"assets.pk3");
+        if(!HashMatches(m16Target,FileHash(m16Pack))) {
+            Directory.CreateDirectory(m16Directory);
+            File.Copy(m16Pack,m16Target,true);
+        }
         return engine;
     }
     static string FileHash(string path) {
@@ -1121,8 +1128,10 @@ internal sealed class Launcher : Form {
             Directory.CreateDirectory(Data.Profile);
             string graphics=GraphicsPerformance.PrepareConfig(Path.Combine(Data.Profile,"graphics.cfg"),Data.BundledResource("graphics.cfg"),performance);
             args+=" -graphics "+Data.Quote(graphics);
-            string extra=launchArguments.Text.Trim();
-            if(extra.Length>0)args+=" "+extra;
+            string extra="-wcf-root "+Data.Quote(Data.Home);
+            string userArguments=launchArguments.Text.Trim();
+            if(userArguments.Length>0)extra+=" "+userArguments;
+            args+=" "+extra;
             Save();status.Text="Launching game…";
             var start=new ProcessStartInfo(engine,args){WorkingDirectory=Data.Home,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
             start.EnvironmentVariables["HELLFORGE_SCREENSHOTS"]=Data.Screenshots;

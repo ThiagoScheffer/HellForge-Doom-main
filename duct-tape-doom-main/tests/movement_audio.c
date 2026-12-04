@@ -40,6 +40,10 @@ int M_CheckParm(char *argument) { (void)argument; return 0; }
 int P_FluidWeaponsEnabled(void) { return 0; }
 int (*S_WeaponSound)(int,int,int,int,int,int);
 int W_CheckNumForName(char *name) { (void)name; return -1; }
+int P_WcfAssetPath(unsigned id,char *out,size_t capacity)
+{ (void)id; (void)out; (void)capacity; return 0; }
+int ModSounds_AddArchive(const char *path,char *error,int size)
+{ (void)path; if (size > 0) snprintf(error, size, "No sound archive in fixture"); return 0; }
 int ModSounds_Get(const char *name,unsigned choice,mod_sound_view *out,char *error,int size)
 { (void)name;(void)choice;(void)out;(void)error;(void)size;return 0; }
 int ModSounds_Has(const char *name) { (void)name;return 0; }

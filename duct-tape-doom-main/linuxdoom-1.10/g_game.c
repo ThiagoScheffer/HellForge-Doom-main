@@ -44,6 +44,7 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 #include "doomstat.h"
 #include "p_ammunition.h"
 #include "p_inventory.h"
+#include "p_weapon_categories.h"
 #include "p_fluid_plasma.h"
 
 #include "z_zone.h"
@@ -497,6 +498,7 @@ void G_DoLoadLevel (void)
 {
     int             i;
     P_FluidAmmoLevelChanged();
+    P_WcfLevelChanged();
     P_FluidPlasmaLevelChanged();
     P_AcidClear(); /* Acid pools and exposure never cross a map boundary. */
     P_IncendiaryClear();
@@ -879,6 +881,7 @@ void G_PlayerReborn (int player)
     int		secretcount;
 
     P_InventoryReborn(player);
+    P_WcfReborn(player);
     P_FluidAmmoReborn(player);
     memcpy (frags,players[player].frags,sizeof(frags));
     killcount = players[player].killcount;
@@ -1359,6 +1362,8 @@ void G_DoLoadGame (void)
     P_UnArchiveWorld ();
     P_UnArchiveThinkers ();
     P_UnArchiveSpecials ();
+    if(length>save_p-savebuffer)length-=(int)P_WcfLoad(save_p,(size_t)(length-(save_p-savebuffer)));
+    else P_WcfReset();
     if(length>save_p-savebuffer)length-=(int)P_SpecialLoad(save_p,(size_t)(length-(save_p-savebuffer)));
     if(length>save_p-savebuffer)length-=(int)P_DropItemsLoad(save_p,(size_t)(length-(save_p-savebuffer)));
     else P_DropItemsReset();
@@ -1435,7 +1440,7 @@ void G_DoSaveGame (void)
 	sprintf (name,SAVEGAMENAME"%d.dsg",savegameslot);
     description = savedescription;
 
-    size_t capacity = P_SpecialSave(NULL)+P_DropItemsSave(NULL)+P_AbyssalSave(NULL)+P_InventorySave(NULL)+P_FluidPlasmaSave(NULL)+P_FluidAmmoSave(NULL)+ED_Save(NULL)+P_BoomSave(NULL)+P_IncendiarySave(NULL)+P_AcidSave(NULL)+P_WeakpointSave(NULL)+P_ArenaSave(NULL)+P_SaveGameBufferSize()+NOTICE_SAVE_BYTES+8+numsectors+P_GlobalDigSaveSize()+SV_SaveSize();
+    size_t capacity = P_WcfSave(NULL)+P_SpecialSave(NULL)+P_DropItemsSave(NULL)+P_AbyssalSave(NULL)+P_InventorySave(NULL)+P_FluidPlasmaSave(NULL)+P_FluidAmmoSave(NULL)+ED_Save(NULL)+P_BoomSave(NULL)+P_IncendiarySave(NULL)+P_AcidSave(NULL)+P_WeakpointSave(NULL)+P_ArenaSave(NULL)+P_SaveGameBufferSize()+NOTICE_SAVE_BYTES+8+numsectors+P_GlobalDigSaveSize()+SV_SaveSize();
     save_p = savebuffer = calloc(1, capacity);
     if (!savebuffer) I_Error("Could not allocate savegame buffer");
 
@@ -1478,6 +1483,7 @@ void G_DoSaveGame (void)
     save_p += P_AbyssalSave(save_p);
     save_p += P_DropItemsSave(save_p);
     save_p += P_SpecialSave(save_p);
+    save_p += P_WcfSave(save_p);
     length = save_p - savebuffer;
     if ((size_t)length > capacity)
 	I_Error ("Savegame buffer overrun");
@@ -1593,6 +1599,7 @@ G_InitNew
     P_IncendiaryClear();
     Arcade_NewGame();
     P_InventoryReset();
+    P_WcfReset();
     P_SpecialNewGame();
     P_FluidAmmoReset();
     P_FluidPlasmaReset();

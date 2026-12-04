@@ -40,6 +40,7 @@ rcsid[] = "$Id: p_user.c,v 1.3 1997/01/28 22:08:29 b1 Exp $";
 #include "p_ammunition.h"
 #include "p_fluid_plasma.h"
 #include "p_inventory.inc"
+#include "p_weapon_categories.inc"
 #include "p_special_items.inc"
 
 #include <math.h>
@@ -436,7 +437,7 @@ void P_PlayerThink (player_t* player)
     if (cmd->buttons & BT_SPECIAL)
 	cmd->buttons = 0;			
 		
-    if (cmd->buttons & BT_CHANGE)
+    if (!P_WcfSelectionTick(player) && (cmd->buttons & BT_CHANGE))
     {
 	// The actual changing of the weapon is done
 	//  when the weapon psprite can do it

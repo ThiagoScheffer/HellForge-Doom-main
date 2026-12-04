@@ -43,6 +43,7 @@ rcsid[] = "$Id: p_inter.c,v 1.4 1997/02/03 22:45:11 b1 Exp $";
 #include "doomstat.h"
 #include "p_ammunition.h"
 #include "p_inventory.h"
+#include "p_weapon_categories.h"
 #include "p_gameplay_effects.h"
 #include "p_weakpoints.h"
 
@@ -402,6 +403,15 @@ P_GiveWeapon
     }
 	
     return (gaveweapon || gaveammo);
+}
+
+static int giveWeaponWithCategory(player_t *p,mobj_t *pickup,weapontype_t host,boolean dropped,const char*message){
+    int gave=P_GiveWeapon(p,host,dropped);
+    int module=P_WcfGrantPickup(p,host,pickup);
+    const wcf_definition_t*d=P_WcfDefinition(module);
+    if(!gave&&!d)return 0;
+    p->message=(char*)(d?d->unlockMessage:message);
+    return 1;
 }
 
  
@@ -849,54 +859,27 @@ P_TouchSpecialThing
 	
 	// weapons
       case SPR_BFUG:
-	if (!P_GiveWeapon (player, wp_bfg, false) )
-	    return;
-	player->message = DEH_String (GOTBFG9000);
-	sound = sfx_wpnup;	
-	break;
-	
+        if(!giveWeaponWithCategory(player,special,wp_bfg,false,DEH_String(GOTBFG9000)))return;
+        sound=sfx_wpnup;break;
       case SPR_MGUN:
-	if (!P_GiveWeapon (player, wp_chaingun, special->flags&MF_DROPPED) )
-	    return;
-	player->message = DEH_String (GOTCHAINGUN);
-	sound = sfx_wpnup;	
-	break;
-	
+        if(!giveWeaponWithCategory(player,special,wp_chaingun,special->flags&MF_DROPPED,DEH_String(GOTCHAINGUN)))return;
+        sound=sfx_wpnup;break;
       case SPR_CSAW:
-	if (!P_GiveWeapon (player, wp_chainsaw, false) )
-	    return;
-	player->message = DEH_String (GOTCHAINSAW);
-	sound = sfx_wpnup;	
-	break;
-	
+        if(!giveWeaponWithCategory(player,special,wp_chainsaw,false,DEH_String(GOTCHAINSAW)))return;
+        sound=sfx_wpnup;break;
       case SPR_LAUN:
-	if (!P_GiveWeapon (player, wp_missile, false) )
-	    return;
-	player->message = DEH_String (GOTLAUNCHER);
-	sound = sfx_wpnup;	
-	break;
-	
+        if(!giveWeaponWithCategory(player,special,wp_missile,false,DEH_String(GOTLAUNCHER)))return;
+        sound=sfx_wpnup;break;
       case SPR_PLAS:
-	if (!P_GiveWeapon (player, wp_plasma, false) )
-	    return;
-	player->message = DEH_String (GOTPLASMA);
-	sound = sfx_wpnup;	
-	break;
-	
+        if(!giveWeaponWithCategory(player,special,wp_plasma,false,DEH_String(GOTPLASMA)))return;
+        sound=sfx_wpnup;break;
       case SPR_SHOT:
-	if (!P_GiveWeapon (player, wp_shotgun, special->flags&MF_DROPPED ) )
-	    return;
-	player->message = DEH_String (GOTSHOTGUN);
-	sound = sfx_wpnup;	
-	break;
-		
+        if(!giveWeaponWithCategory(player,special,wp_shotgun,special->flags&MF_DROPPED,DEH_String(GOTSHOTGUN)))return;
+        sound=sfx_wpnup;break;
       case SPR_SGN2:
-	if (!P_GiveWeapon (player, wp_supershotgun, special->flags&MF_DROPPED ) )
-	    return;
-	player->message = DEH_String (GOTSHOTGUN2);
-	sound = sfx_wpnup;	
-	break;
-		
+        if(!giveWeaponWithCategory(player,special,wp_supershotgun,special->flags&MF_DROPPED,DEH_String(GOTSHOTGUN2)))return;
+        sound=sfx_wpnup;break;
+
       default:
 	I_Error ("P_SpecialThing: Unknown gettable thing");
     }

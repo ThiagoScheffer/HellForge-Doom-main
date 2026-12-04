@@ -30,6 +30,7 @@
 extern "C" {
 #include "doomdef.h"
 #include "../../linuxdoom-1.10/p_ammunition.h"
+#include "../../linuxdoom-1.10/p_weapon_categories.h"
 #include "../../linuxdoom-1.10/p_gameplay_effects.h"
 #include "../../linuxdoom-1.10/p_abyssal.h"
 #include "../../linuxdoom-1.10/p_dropitems.h"
@@ -168,6 +169,8 @@ void fluidIndoorSmoke(mobj_t *source,int weapon);
 void fluidBarrelSmoke(player_t *player,int stream,float x,float y,float scale,float alpha,float speed,float fire);
 void fluidWeaponAux(int alt,int reload);
 bool fluidAmmoAssetsAvailable();
+uint32_t wcfAssetMask();
+Image *wcfImage(unsigned id,const char *name);
 bool fluidHellfireAssetsAvailable();
 void updateFluidAmmoPresentation(const player_t *player);
 void hellfireDischarge(mobj_t *source);

@@ -27,6 +27,7 @@ static int fluidAmbientHandle=0;
 static std::string fluidAmbientName;
 void fluidWeaponAux(int alt,int reload){fluidAlt=alt!=0;fluidReload=reload!=0;}
 static bool fluidEnabled() {return P_FluidWeaponsEnabled()!=0;}
+#include "weapon_categories.inc"
 static int playFluidSound(const std::string&event,int volume=127) {
     std::string sound="MRIntW/HQ/"+event;
     if(!ModSounds_Has(sound.c_str()))sound="MRIntW/"+event;
@@ -139,7 +140,7 @@ void fluidWeaponShot(mobj_t*origin,int weapon,int flash) {
     if(origin&&origin->player&&weapon==wp_supershotgun&&P_FluidAmmoSelected(origin->player)==FA_HELLFIRE)hellfireDischarge(origin);
     if(fluidEnabled())fluidIndoorSmoke(origin,weapon);
     if(weapon==wp_missile)fluidRocketLaunch(origin);
-    if(fluidEnabled()&&origin==players[displayplayer].mo){
+    if(fluidEnabled()&&origin==players[displayplayer].mo&&!P_WcfActive(origin->player)){
         float strength=.5f;int damage=P_FluidShotDamage();
         if(weapon==wp_pistol||weapon==wp_chaingun)strength=(damage-5)/10.f;
         else if(weapon==wp_shotgun)strength=(damage-35)/65.f;
@@ -157,7 +158,7 @@ void fluidWeaponShot(mobj_t*origin,int weapon,int flash) {
     }
 }
 void fluidWeaponAttack(player_t*player) {
-    if(fluidEnabled()&&player==&players[displayplayer]){
+    if(fluidEnabled()&&player==&players[displayplayer]&&!P_WcfActive(player)){
         fluidAnimation.punchDirection(player->cmd.angleturn,player->cmd.sidemove);
         fluidAnimation.attack((int)player->readyweapon);
     }
@@ -167,27 +168,33 @@ void fluidSawHit(player_t*player,mobj_t*victim){
 }
 static std::array<doomweapon::Motion,NUMPSPRITES> weaponMotion;
 static std::array<bool,NUMPSPRITES> weaponWasActive={};
-static int weaponPlayer=-1,weaponType=-1;
+static int weaponPlayer=-1,weaponType=-1,weaponVariant=-1;
 void resetWeaponPositions() {
     if(fluidAmbientHandle)I_StopSound(fluidAmbientHandle);
     fluidAmbientHandle=0;fluidAmbientName.clear();
     for(auto &motion:weaponMotion)motion.reset();
-    weaponWasActive.fill(false);weaponPlayer=weaponType=-1;
+    weaponWasActive.fill(false);weaponPlayer=weaponType=weaponVariant=-1;
     fluidAnimation.reset((int)players[displayplayer].readyweapon);
     fluidSwitch.reset();
 }
 void snapshotWeaponPositions() {
     const player_t &player=players[displayplayer];
-    bool changed=weaponPlayer!=displayplayer||weaponType!=(int)player.readyweapon;
+    const int variant=(int)P_WcfActive(&player);
+    bool changed=weaponPlayer!=displayplayer||weaponType!=(int)player.readyweapon||weaponVariant!=variant;
     if(changed){
         // Player/level resets discard heat; a normal weapon switch preserves it.
         if(weaponPlayer==displayplayer&&weaponType>=0){
             for(auto &motion:weaponMotion)motion.reset();weaponWasActive.fill(false);
+            if(weaponType==(int)player.readyweapon&&weaponVariant!=variant)fluidAnimation.switchWeapon(-1);
             fluidAnimation.switchWeapon((int)player.readyweapon);fluidSwitch.reset();
         }else resetWeaponPositions();
     }
-    weaponPlayer=displayplayer;weaponType=(int)player.readyweapon;
-    if(fluidEnabled()) {
+    weaponPlayer=displayplayer;weaponType=(int)player.readyweapon;weaponVariant=variant;
+    if(variant){
+        if(fluidAmbientHandle)I_StopSound(fluidAmbientHandle);
+        fluidAmbientHandle=0;fluidAmbientName.clear();
+    }
+    if(fluidEnabled()&&!variant) {
         if(changed){
             static const char*select[]={"FistSelect","PistolSelect","ShotgunSelect","ChaingunSelect","RocketSelect","PlasmaSelect","BFGSelect","SawUp","SSGSelect"};
             // The chainsaw's raise sound is already emitted by the Doom state.
@@ -495,47 +502,49 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
     player_t *player=&players[displayplayer];
     const int invisibility=player->powers[pw_invisibility];
     const bool invisible=invisibility>4*32||(invisibility&8);
-    initializeFluidTextures();
-    auto fluid=fluidEnabled()?fluidAnimation.layers(renderFraction,settings.fluidBareHands):std::vector<doomfluid::Layer>{};
-    if(fluidEnabled()&&fluidSwitch.active()){
+    const unsigned variant=P_WcfActive(player);
+    Image *alternative=variant?wcfImage(variant,P_WcfSprite(player)):nullptr;
+    if(!alternative)initializeFluidTextures();
+    auto fluid=fluidEnabled()&&!alternative?fluidAnimation.layers(renderFraction,settings.fluidBareHands):std::vector<doomfluid::Layer>{};
+    if(!alternative&&fluidEnabled()&&fluidSwitch.active()){
         fluid=fluidSwitch.layers(renderFraction,settings.fluidBareHands);
         // Invisible control frames must not fall back to vanilla artwork.
         if(fluid.empty())return {};
     }
-    if(fluidEnabled()&&player->health>0&&!fluidSwitch.active()){
+    if(!alternative&&fluidEnabled()&&player->health>0&&!fluidSwitch.active()){
         auto smoke=fluidAnimation.smokeLayers(renderFraction);fluid.insert(fluid.end(),smoke.begin(),smoke.end());
     }
     if(settings.weaponLighting&&camera.effects[2]==0&&player->mo)updateWeaponProbe(camera,player->mo->subsector->sector);
-    for(int i=0;i<(fluid.empty()?NUMPSPRITES:(int)fluid.size());++i) {
+    for(int i=0;i<(alternative?1:fluid.empty()?NUMPSPRITES:(int)fluid.size());++i) {
         bool modded=!fluid.empty();
         auto psp=player->psprites[modded?0:i];if(!psp.state)continue;
         // A modded weapon can exist in an IWAD without its vanilla sprites
         // (for example the SSG in Doom I). Only consult those for vanilla art.
         spriteframe_t sf{};
-        if(!modded)sf=sprites[psp.state->sprite].spriteframes[psp.state->frame&FF_FRAMEMASK];
-        bool bright=modded?fluid[i].bright:psp.state->frame&FF_FULLBRIGHT;
+        if(!modded&&!alternative)sf=sprites[psp.state->sprite].spriteframes[psp.state->frame&FF_FRAMEMASK];
+        bool bright=alternative?false:modded?fluid[i].bright:psp.state->frame&FF_FULLBRIGHT;
         // MODE_RELIT on the screen: the weapon relit per pixel from its own
         // normals, its painted light taken out.
         // Fluid sprites already contain the intended material shading. Preserve it;
         // the normal sprite path still applies sector and dynamic world light.
-        bool relit=settings.weaponLighting&&!bright&&!modded;
+        bool relit=settings.weaponLighting&&!bright&&!modded&&!alternative;
         int lump=firstspritelump+sf.lump[0];
-        Image &baseImage=modded?fluidImage(fluid[i].sprite,relit,fluid[i].bloodTint,fluid[i].slugArtwork,fluid[i].hellfireArtwork):weaponImage(lump,relit);
+        Image &baseImage=alternative?*alternative:modded?fluidImage(fluid[i].sprite,relit,fluid[i].bloodTint,fluid[i].slugArtwork,fluid[i].hellfireArtwork):weaponImage(lump,relit);
         int energyKey=modded&&fluid[i].plasmaProfile>=0?-600000-fluid[i].sprite[4]:0;
         Image &image=energyKey?plasmaEnergyImage(baseImage,fluid[i].plasmaProfile,energyKey):baseImage;
         doomweapon::Transform position;position.x=units(psp.sx);position.y=units(psp.sy);
         // Opt-in while the Fluid Weapons runtime is being ported. Only the
         // visual position changes; state timing, firing and ammo stay in C.
-        if(modded||M_CheckParm((char*)"-weaponinterpolation")) {
+        if(alternative||modded||M_CheckParm((char*)"-weaponinterpolation")) {
             const int baseSprite=modded?0:i;
-            bool continuous=weaponWasActive[baseSprite]&&weaponPlayer==displayplayer&&weaponType==(int)player->readyweapon&&tickTime;
+            bool continuous=weaponWasActive[baseSprite]&&weaponPlayer==displayplayer&&weaponType==(int)player->readyweapon&&weaponVariant==(int)variant&&tickTime;
             weaponMotion[baseSprite].set(position,continuous);
             position=weaponMotion[baseSprite].sample(renderFraction);
         }
         if(modded){position.x=0;if(position.y>=32&&position.y<49)position.y=32;}
         float x=position.x-image.left,y=viewwindowy+viewheight/2.0f-100+position.y-image.top;
         std::vector<Vertex> weapon;
-        bool flipped=modded?fluid[i].flipX:sf.flip[0];
+        bool flipped=alternative?false:modded?fluid[i].flipX:sf.flip[0];
         float u0=flipped?image.width:0,u1=flipped?0:image.width;
         float light=bright?1.0f:sunLightAt(camera.eye[0],camera.eye[1],camera.eye[2],player->mo->subsector->sector,
                 flowLightAt(camera.eye[0],camera.eye[1],player->mo->subsector->sector,

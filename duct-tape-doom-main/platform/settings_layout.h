@@ -33,6 +33,7 @@ inline std::pair<const char*,const char*> settingLocation(const Option &o,const 
     if(!strncmp(k,"abyssal_",8))return {"Monsters","Abyssal Creatures"};
     if(!strncmp(k,"visor_",6))return {"HUD","Immersive Visor"};
     if(!strncmp(k,"equipment_",10))return {"Mods","Equipment"};
+    if(!strncmp(k,"wcf_",4))return {"Mods","Weapon Categories"};
     if(!strncmp(k,"kinetic_",8))return {"Combat","Feedback"};
     if(!strcmp(tab,"Game"))return {"Game","Maps"};
     if(!strcmp(tab,"Multiplayer"))return {"Multiplayer","LAN"};

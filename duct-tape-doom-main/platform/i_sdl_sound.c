@@ -1,6 +1,7 @@
 #include "p_fluid.h"
 #include <math.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include "doomdef.h"
 #include "p_local.h"
@@ -29,6 +30,7 @@
 #include "audio/sf2_synth.h"
 #include "audio/sound_options.h"
 #include "mod_soundbank.h"
+#include "../linuxdoom-1.10/p_weapon_categories.h"
 #include "s_sound.h"
 #include "i_system.h"
 #include "../assets/toasty/voice.h"
@@ -360,6 +362,13 @@ void I_InitSound(void)
         }
         if(!loaded)I_Error("-modsounds requires at least one PK3");
         if(M_CheckParm("-fluid-sounds"))S_WeaponSound=fluid_weapon_sound;
+    }
+    /* WCF packs use namespaced logical sounds; absence is cosmetic only. */
+    for(unsigned id=1;id<32;++id){
+        char path[1024],error[512];FILE *file;
+        if(!P_WcfAssetPath(id,path,sizeof(path)))continue;
+        file=fopen(path,"rb");if(!file)continue;fclose(file);
+        if(!ModSounds_AddArchive(path,error,sizeof(error)))fprintf(stderr,"WCF sound pack: %s\n",error);
     }
     for (int i = 1; i < NUMSFX; ++i)
     {

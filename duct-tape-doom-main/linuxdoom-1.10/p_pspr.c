@@ -2,6 +2,7 @@
 #include "m_arcade.h"
 #include "p_fluid.h"
 #include "p_ammunition.h"
+#include "p_weapon_categories.h"
 #include "p_hellfire_pellets.h"
 #include "p_fluid_plasma.h"
 // Emacs style mode select   -*- C++ -*- 
@@ -480,6 +481,7 @@ A_Lower
 	return;	
     }
 	
+    P_WcfCommit(player);
     player->readyweapon = player->pendingweapon; 
 
     P_BringUpWeapon (player);
@@ -953,7 +955,7 @@ A_FireCGun
 ( player_t*	player,
   pspdef_t*	psp ) 
 {
-    S_StartSound (player->mo, sfx_pistol);
+    if(!P_WcfPlaySound(player)) S_StartSound (player->mo, sfx_pistol);
 
     if (!player->ammo[weaponinfo[player->readyweapon].ammo])
 	return;

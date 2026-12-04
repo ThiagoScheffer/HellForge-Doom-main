@@ -587,6 +587,13 @@ static int flashlightIlluminates(const mobj_t *monster) {
 
 void applySettings() {
     resetWeaponKick();resetKineticImpacts();
+    const bool wcfOn=settings.accelerated&&settings.wcfEnabled&&Game_WadKind()==DOOM_WAD_DOOM;
+    uint32_t wcfConfigured=0;
+    if(wcfOn)for(unsigned id=1;id<32;++id)if(settings.wcfModules[id]&&P_WcfDefinition(id))wcfConfigured|=UINT32_C(1)<<id;
+    P_WcfConfigure(wcfOn,wcfConfigured?wcfAssetMask()&wcfConfigured:0);
+    R_WcfWeaponSound=[](const char*logical)->int{
+        return settings.fluidSounds&&ModSounds_Has(logical)&&I_StartNamedSound(logical,snd_SfxVolume,128,128,64)>0;
+    };
     P_DropItemsScanner(settings.dropItemsScanner);
     P_DropItemsConfigure(settings.abyssalCreatures&&settings.dropItems&&Game_WadKind()==DOOM_WAD_DOOM,
         int(std::lround(settings.dropCommon)),int(std::lround(settings.dropRare)),int(std::lround(settings.dropUnique)),int(std::lround(settings.dropLegendary)),
@@ -922,6 +929,7 @@ void sceneShutdown() {
     R_PlayerTeleported=nullptr;
 #endif
     R_VisorImpact=nullptr;visorFilm={};P_InventoryConfigure(0,0,0);
+    P_WcfConfigure(0,0);R_WcfWeaponSound=nullptr;
     R_ConfirmedImpact=nullptr;resetWeaponKick();resetKineticImpacts();
     R_BeforeLevelReset=nullptr;R_AcceleratedView=nullptr;R_BeforeTic=nullptr;R_MuzzleFlash=nullptr;R_WallImpact=nullptr;R_HellfireWallImpact=nullptr;R_HellfireBodyImpact=nullptr;R_RocketImpact=nullptr;R_DoorRocketImpact=nullptr;R_BFGHit=nullptr;R_DoorMotion=nullptr;R_DoorDamage=nullptr;R_CraterCrumble=nullptr;R_SurfaceChip=nullptr;R_SolidBulletImpact=nullptr;R_RubbleImpact=nullptr;R_DamageHit=nullptr;R_BloodHit=nullptr;R_GoreHit=nullptr;R_GoreShotEnd=nullptr;R_GoreForget=nullptr;R_PlaneImpact=nullptr;R_ShotPassed=nullptr;r_uncapped=0;v_overlayactive=0;
     lightBlockers.clear();flashes={};oldThings.clear();oldHeights.clear();

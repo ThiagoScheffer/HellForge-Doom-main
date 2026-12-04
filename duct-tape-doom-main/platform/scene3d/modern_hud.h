@@ -211,9 +211,9 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
         return 0xff000000u|channel(rgb[0])<<16|channel(rgb[1])<<8|channel(rgb[2]);
     };
     const auto art=[&](const char *name,int x,int y,int maxW,int maxH,
-                       IconTone tone=IconTone::Original,bool alignRight=false){
-        int lump=W_CheckNumForName((char*)name);if(lump<0)return false;
-        const auto &img=lumpImage(lump,false);if(img.width<=0||img.height<=0)return false;
+                       IconTone tone=IconTone::Original,bool alignRight=false,const Image *moduleImage=nullptr){
+        int lump=moduleImage?-1:W_CheckNumForName((char*)name);if(!moduleImage&&lump<0)return false;
+        const auto &img=moduleImage?*moduleImage:lumpImage(lump,false);if(img.width<=0||img.height<=0)return false;
         const float s=std::min(float(maxW)/img.width,float(maxH)/img.height);
         const int w=std::max(1,int(std::round(img.width*s))),h=std::max(1,int(std::round(img.height*s)));
         const int left=x+(alignRight?maxW-w:(maxW-w)/2),top=y+(maxH-h)/2;
@@ -323,6 +323,8 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
     const char *weaponArt[]={"PUNGA0","PISGA0","SHOTA0","MGUNA0","LAUNA0","PLASA0","BFUGA0","CSAWA0","SGN2A0"};
     const char *weaponViewArt[]={"PUNGA0","PISGA0","SHTGA0","CHGGA0","MISGA0","PLSGA0","BFGGA0","SAWGA0","SHT2A0"};
     const int w=int(p.readyweapon);const bool valid=w>=0&&w<NUMWEAPONS;
+    const unsigned variant=P_WcfActive(&p);const auto*module=P_WcfDefinition(variant);
+    const Image *moduleIcon=module?wcfImage(variant,module->pickup):nullptr;
     const int ammo=valid?weaponinfo[w].ammo:am_noammo;std::string title="MELEE",value="--";unsigned ac=white;
     if(ammo>=0&&ammo<NUMAMMO){const char *types[]={"BULLETS",visor?"BUCKSHOT":"SHELLS","CELLS","ROCKETS"};title=types[ammo];value=std::to_string(p.ammo[ammo])+"/"+std::to_string(p.maxammo[ammo]);}
     fa_hud_t ah{};fp_presentation_t ph{};bool charge=false;
@@ -339,9 +341,9 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
     if(visor) {
         constexpr int edge=316,iconY=178,iconW=44,iconH=9,nameY=188,counterY=194;
         if(valid) {
-            if(!art(weaponArt[w],edge-iconW,iconY,iconW,iconH,IconTone::Bright,true))
+            if(!art(weaponArt[w],edge-iconW,iconY,iconW,iconH,IconTone::Bright,true,moduleIcon))
                 art(weaponViewArt[w],edge-iconW,iconY,iconW,iconH,IconTone::Bright,true);
-            const std::string_view name=visorWeaponNames[w];
+            const std::string_view name=module?module->name:visorWeaponNames[w];
             right(name,edge,nameY,white);
             if(ah.alternateReserve>0)
                 right(alternate,edge-modernAmmoTextWidth(name)-6,nameY,muted);
@@ -349,7 +351,7 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
         right(ammo==am_noammo?title:value+" "+title,edge,counterY,ac);
     }else {
         right(title,318,177,ac);right(value,318,183,white);
-        if(valid){art(weaponArt[w],278,189,39,5,IconTone::Silhouette);right(weaponNames[w],318,194,white);}
+        if(valid){art(weaponArt[w],278,189,39,5,IconTone::Silhouette,false,moduleIcon);right(module?module->name:weaponNames[w],318,194,white);}
     }
     if(charge&&ph.maximumAge>0) {
         const int x=visor?266:267,y=visor?187:188,w=50;

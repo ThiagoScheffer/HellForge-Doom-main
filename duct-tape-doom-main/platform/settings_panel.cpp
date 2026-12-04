@@ -3,6 +3,7 @@ extern "C"
 {
 #include "doomtype.h"
 #include "../linuxdoom-1.10/p_weakpoints.h"
+#include "../linuxdoom-1.10/p_weapon_categories.h"
 #include "m_argv.h"
     extern int netgame, demoplayback, demorecording;
 }
@@ -880,6 +881,13 @@ namespace doom3d
                                                                                                                                           "full of light panels; farther ones keep their baked glow but lose their moving highlights.",
                                                            [](const Settings &d)
                                                            { return d.emissive != 0 && d.bakeOnlyLights == 0; })}}}}};
+        // The weapon menu is generated from the same native module registry.
+        OptionSection weaponModules{"Availability", {check("wcf_enabled", "Enable weapon categories", &s.wcfEnabled,
+            "Single-player Doom; optional weapon modules share the existing native slots and ammunition. Enable before collecting map weapon pickups.", accelerated)}};
+        for(unsigned id=1;id<32;++id)if(const auto *module=P_WcfDefinition(id))
+            weaponModules.options.push_back(check(module->settingKey,module->menuTitle,&s.wcfModules[id],module->help,
+                [](const Settings &d){return d.accelerated&&d.wcfEnabled;}));
+        tabs.push_back({"Weapon Categories", {std::move(weaponModules)}});
         // Independent pages use the existing tab navigation, persistence and draft.
         auto allowed = +[](const Settings &) -> bool
         { return !netgame && !demoplayback && !demorecording && !arcade_active; };
