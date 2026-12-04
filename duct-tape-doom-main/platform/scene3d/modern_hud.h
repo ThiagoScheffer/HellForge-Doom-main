@@ -1,16 +1,24 @@
 // Full-view HUD drawn into the existing transparent overlay. No world renderer changes.
 #ifndef DOOM_MODERN_HUD_H
 #define DOOM_MODERN_HUD_H
+#include <string_view>
 #include "../hud_screen_position.h"
 #include "../../linuxdoom-1.10/p_ammunition.h"
-extern "C" { int ST_FaceIndex(void); int Arcade_MenuOpen(void); extern int arcade_active; }
+#include "../../assets/weaponwheel/red_alt.h"
+extern "C" {
+#include "../../linuxdoom-1.10/hu_stuff.h"
+int ST_FaceIndex(void); int Arcade_MenuOpen(void); extern int arcade_active;
+}
 extern "C" { const unsigned char *ST_HelmetFace(int index); }
 namespace doom3d {
 inline const char *hudGlyph(char c){
-    static constexpr const char* alphabet="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-/:.,%+";
+    static constexpr char alphabet[]="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-/:.,%+!?'()[]=\"_*&#;<>\\@";
     static constexpr const char* glyphs[]={"111101101101111","010110010010111","111001111100111","111001111001111","101101111001001","111100111001111","111100111101111","111001010010010","111101111101111","111101111001111",
-        "010101111101101","110101110101110","111100100100111","110101101101110","111100110100111","111100110100100","111100101101111","101101111101101","111010010010111","001001001101111","101101110101101","100100100100111","101111111101101","110101101101101","111101101101111","111101111100100","111101101111001","110101110101101","111100111001111","111010010010010","101101101101111","101101101101010","101101111111101","101101010101101","101101010010010","111001010100111","000000111000000","001001010100100","000010000010000","000000000000010","000000000010100","101001010100101","000010111010000"};
-    const char *found=strchr(alphabet,c);return found?glyphs[found-alphabet]:nullptr;
+        "010101111101101","110101110101110","111100100100111","110101101101110","111100110100111","111100110100100","111100101101111","101101111101101","111010010010111","001001001101111","101101110101101","100100100100111","101111111101101","110101101101101","111101101101111","111101111100100","111101101111001","110101110101101","111100111001111","111010010010010","101101101101111","101101101101010","101101111111101","101101010101101","101101010010010","111001010100111","000000111000000","001001010100100","000010000010000","000000000000010","000000000010100","101001010100101","000010111010000",
+        "010010010000010","110001010000010","010010000000000","010100100100010","010001001001010","110100100100110","011001001001011","000111000111000","101101000000000","000000000000111","101010111010101","010101010101011","101111101111101","000010000010100","001010100010001","100010001010100","100100010001001","111101111100111"};
+    static_assert(sizeof(glyphs)/sizeof(*glyphs)==sizeof(alphabet)-1);
+    const char *found=c?strchr(alphabet,c):nullptr;
+    return found?glyphs[found-alphabet]:nullptr;
 }
 inline void classicPlasmaHud(unsigned *out) {
     if (settings.hudStyle || speedrunOnlyHud(settings) || viewheight>=SCREENHEIGHT || !p_fluid_plasma_hud || !worldPending || menuactive || automapactive || Arcade_MenuOpen()) return;
@@ -61,8 +69,81 @@ struct ModernAmmoLayout {
     int titleY,reserveY,maximumX,maximumY,detailY,barY,reserveSize;
     bool splitMaximum;
 };
-inline int modernAmmoTextWidth(const std::string &text,int size=1) {
+inline int modernAmmoTextWidth(std::string_view text,int size=1) {
     return text.empty()?0:(int(text.size())*4-1)*size;
+}
+
+struct HudCanvas {
+    unsigned *pixels;
+
+    void rect(int x,int y,int w,int h,unsigned color) const {
+        for(int yy=std::max(0,y);yy<std::min(SCREENHEIGHT,y+h);++yy)
+            for(int xx=std::max(0,x);xx<std::min(SCREENWIDTH,x+w);++xx)
+                pixels[yy*SCREENWIDTH+xx]=color;
+    }
+
+    void text(std::string_view label,int x,int y,unsigned color,int height=5) const {
+        for(unsigned char c:label) {
+            if(c!=' ') {
+                const char *bits=hudGlyph(c>='a'&&c<='z'?char(c-'a'+'A'):char(c));
+                if(!bits)bits=hudGlyph('?');
+                for(int row=0;row<height;++row)for(int col=0;col<3;++col)
+                    if(bits[(row*4/(height-1))*3+col]=='1')rect(x+col,y+row,1,1,color);
+            }
+            x+=4;
+        }
+    }
+
+    void centered(std::string_view label,int x,int y,unsigned color) const {
+        text(label,x-modernAmmoTextWidth(label)/2,y,color);
+    }
+
+    void message(std::string_view label,int y,unsigned color,unsigned background,
+                 size_t columns) const {
+        while(!label.empty()) {
+            size_t end=std::min(columns,label.size());
+            if(end<label.size()) {
+                const auto wordBreak=label.rfind(' ',end);
+                if(wordBreak!=std::string_view::npos&&wordBreak>0&&label.size()-wordBreak-1<=columns)
+                    end=wordBreak;
+            }
+            const auto line=label.substr(0,end);
+            const int width=modernAmmoTextWidth(line);
+            rect((SCREENWIDTH-width)/2-3,y-1,width+6,7,background);
+            text(line,(SCREENWIDTH-width)/2,y,color);
+            label.remove_prefix(end);
+            while(!label.empty()&&label.front()==' ')label.remove_prefix(1);
+            y+=7;
+        }
+    }
+};
+
+constexpr size_t visorPickupColumns=44;
+constexpr int visorWarningY=24;
+constexpr int visorCombatY=34;
+
+inline void visorHeader(unsigned *out) {
+    const HudCanvas hud{out};
+    if(const char *message=HU_CurrentMessage())
+        hud.message(message,2,0xffedf3f3u,0xd0141820u,visorPickupColumns);
+
+    const auto &p=players[displayplayer];
+    hazard_kind_t kind=HAZARD_NONE;
+    bool hazard=false;
+    if(p.mo&&p.mo->subsector&&p.mo->subsector->sector) {
+        const auto *sector=p.mo->subsector->sector;
+        hazard=P_HazardFloorContact(p.mo,sector)&&P_HazardSectorDamage(sector)>0;
+        if(hazard)kind=P_HazardSectorInfo(sector).kind;
+    }
+    if(!hazard&&p.health>25)return;
+    const char *warning="LOW HEALTH";
+    if(hazard) {
+        if(p.powers[pw_ironfeet])warning="HAZARD / SUIT";
+        else if(kind==HAZARD_LAVA)warning="LAVA CONTACT";
+        else if(kind==HAZARD_ACID)warning="TOXIC CONTACT";
+        else warning="HAZARD FLOOR";
+    }
+    hud.message(warning,visorWarningY,hazard&&p.powers[pw_ironfeet]?0xffefdc94u:0xffff686du,0xd019151au,44);
 }
 inline ModernAmmoLayout modernAmmoLayout(float scale,int dock,
         const std::string &title,const std::string &reserve,const std::string &maximum,
@@ -103,16 +184,11 @@ inline ModernAmmoLayout modernAmmoLayout(float scale,int dock,
 inline void modernHud(unsigned *out,bool unified,bool visor) {
     if(speedrunOnlyHud(settings)||!worldPending||menuactive||automapactive||Arcade_MenuOpen())return;
     const auto &p=players[displayplayer];
-    auto rect=[&](int x,int y,int w,int h,unsigned color){
-        for(int yy=std::max(0,y);yy<std::min(SCREENHEIGHT,y+h);++yy)
-            for(int xx=std::max(0,x);xx<std::min(SCREENWIDTH,x+w);++xx)out[yy*SCREENWIDTH+xx]=color;
+    const HudCanvas hud{out};
+    const auto rect=[&](int x,int y,int w,int h,unsigned color){hud.rect(x,y,w,h,color);};
+    const auto right=[&](std::string_view s,int x,int y,unsigned color,int height=5){
+        hud.text(s,x-modernAmmoTextWidth(s),y,color,height);
     };
-    auto text=[&](const std::string &s,int x,int y,unsigned color){
-        for(char c:s){if(const char *bits=hudGlyph(c))for(int r=0;r<5;++r)for(int k=0;k<3;++k)
-            if(bits[r*3+k]=='1')rect(x+k,y+r,1,1,color);x+=4;}
-    };
-    auto centered=[&](const std::string &s,int x,int y,unsigned color){text(s,x-modernAmmoTextWidth(s)/2,y,color);};
-    auto right=[&](const std::string &s,int x,int y,unsigned color){text(s,x-modernAmmoTextWidth(s),y,color);};
     const unsigned white=0xffedf3f3u,cyan=0xff68e6e9u,muted=0xffa4b8bdu,red=0xffff686du;
     if(!unified){ // Preserve classic mode's existing corner map statistics.
         const auto counts=hudMapCounts();const int totals[]={totalkills,totalsecret,totalitems};
@@ -121,17 +197,44 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
         for(int i=0;i<3;++i)right(std::string(names[i])+" "+std::to_string(counts[i])+"/"+std::to_string(totals[i]),312,4+i*7,totals[i]>0&&counts[i]>=totals[i]?0xff83edb0u:white);
         return;
     }
-    auto art=[&](const char *name,int x,int y,int maxW,int maxH,bool silhouette=false){
-        int lump=W_CheckNumForName((char*)name);if(lump<0)return;
-        const auto &img=lumpImage(lump,false);if(img.width<=0||img.height<=0)return;
-        const byte *pal=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
+    const auto *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
+    enum class IconTone { Original, Bright, Silhouette };
+    const auto color=[&](int index,IconTone tone) {
+        if(tone==IconTone::Silhouette)return 0xffdbe5e6u;
+        const auto *rgb=palette+3*index;
+        const auto channel=[&](byte value) {
+            const unsigned corrected=gammatable[usegamma][value];
+            return tone==IconTone::Bright?corrected+(255-corrected)*2/7:corrected;
+        };
+        return 0xff000000u|channel(rgb[0])<<16|channel(rgb[1])<<8|channel(rgb[2]);
+    };
+    const auto art=[&](const char *name,int x,int y,int maxW,int maxH,IconTone tone=IconTone::Original){
+        int lump=W_CheckNumForName((char*)name);if(lump<0)return false;
+        const auto &img=lumpImage(lump,false);if(img.width<=0||img.height<=0)return false;
         const float s=std::min(float(maxW)/img.width,float(maxH)/img.height);
-        const int w=std::max(1,int(img.width*s)),h=std::max(1,int(img.height*s));
+        const int w=std::max(1,int(std::round(img.width*s))),h=std::max(1,int(std::round(img.height*s)));
         for(int yy=0;yy<h;++yy)for(int xx=0;xx<w;++xx){
-            const int sx=std::min(img.width-1,int(xx/s)),sy=std::min(img.height-1,int(yy/s));
+            const int sx=(2*xx+1)*img.width/(2*w),sy=(2*yy+1)*img.height/(2*h);
             const size_t at=(sy*img.width+sx)*2;if(at+1>=img.pixels.size()||!img.pixels[at+1])continue;
-            const byte *rgb=pal+3*img.pixels[at];unsigned c=silhouette?0xffdbe5e6u:(0xff000000u|unsigned(gammatable[usegamma][rgb[0]])<<16|unsigned(gammatable[usegamma][rgb[1]])<<8|gammatable[usegamma][rgb[2]]);
-            rect(x+(maxW-w)/2+xx,y+(maxH-h)/2+yy,1,1,c);
+            rect(x+(maxW-w)/2+xx,y+(maxH-h)/2+yy,1,1,color(img.pixels[at],tone));
+        }
+        return true;
+    };
+    const auto patchArt=[&](const unsigned char *patch,int x,int y,int maxW,int maxH,IconTone tone=IconTone::Original){
+        const int width=patch[0]|patch[1]<<8,height=patch[2]|patch[3]<<8;
+        if(width<=0||height<=0)return;
+        const float scale=std::min(float(maxW)/width,float(maxH)/height);
+        const int w=std::max(1,int(std::round(width*scale))),h=std::max(1,int(std::round(height*scale)));
+        const int left=x+(maxW-w)/2,top=y+(maxH-h)/2;
+        for(int xx=0;xx<w;++xx) {
+            const int sx=(2*xx+1)*width/(2*w);
+            const auto *off=patch+8+sx*4;
+            const auto *post=patch+(unsigned(off[0])|unsigned(off[1])<<8|unsigned(off[2])<<16|unsigned(off[3])<<24);
+            for(;post[0]!=255;post+=post[1]+4)for(int yy=0;yy<h;++yy) {
+                const int sy=(2*yy+1)*height/(2*h);
+                if(sy>=post[0]&&sy<post[0]+post[1])
+                    rect(left+xx,top+yy,1,1,color(post[3+sy-post[0]],tone));
+            }
         }
     };
     if(!visor){const unsigned bg=hudBackdrop(0x10191e,settings.hudBackgroundOpacity);rect(1,177,75,23,bg);rect(136,185,66,15,bg);rect(245,177,74,23,bg);}
@@ -143,57 +246,103 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
         else if(variant<3)snprintf(name,sizeof(name),"STFST%d%d",pain,variant);
         else if(variant<5)snprintf(name,sizeof(name),variant==3?"STFTR%d0":"STFTL%d0",pain);
         else snprintf(name,sizeof(name),variant==5?"STFOUCH%d":variant==6?"STFEVL%d":"STFKILL%d",pain);
-        if(const unsigned char *patch=ST_HelmetFace(face)){
-            const int w=patch[0]|patch[1]<<8,h=patch[2]|patch[3]<<8;
-            const byte *pal=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
-            if(w>0&&h>0)for(int xx=0;xx<13;++xx){const auto *off=patch+8+(xx*w/13)*4;
-                const auto *post=patch+(unsigned(off[0])|unsigned(off[1])<<8|unsigned(off[2])<<16|unsigned(off[3])<<24);
-                while(post[0]!=255){for(int yy=0;yy<15;++yy){int sy=yy*h/15;if(sy<post[0]||sy>=post[0]+post[1])continue;
-                    const byte *rgb=pal+post[3+sy-post[0]]*3;rect(2+xx,183+yy,1,1,0xff000000u|unsigned(gammatable[usegamma][rgb[0]])<<16|unsigned(gammatable[usegamma][rgb[1]])<<8|gammatable[usegamma][rgb[2]]);}post+=post[1]+4;}
-            }
-        }else art(name,2,183,13,15);
+        const int y=visor?179:183;
+        if(const unsigned char *patch=ST_HelmetFace(face))patchArt(patch,2,y,13,15);
+        else art(name,2,y,13,15);
     }
     // Circular health instrument: percentage is explicit, ring saturates at 100.
-    const int cx=26,cy=190;
-    for(int y=-8;y<=8;++y)for(int x=-8;x<=8;++x){
+    const int cx=visor?28:26,cy=visor?187:190;
+    const float fill=std::clamp(p.health,0,100)/100.f;
+    if(visor) {
+        // The 320x200 atlas is displayed at 4:3. Compensate for its tall pixels.
+        for(int y=-9;y<=9;++y)for(int x=-11;x<=11;++x) {
+            const float dy=y*1.2f,r=std::hypot(float(x),dy);
+            if(r>11.4f)continue;
+            unsigned pixel=0xff0e1a20u;
+            if(r>=10.4f||(r>=7.6f&&r<8.6f))pixel=0xff417780u;
+            if(r>=8.9f&&r<10.4f) {
+                const float turn=std::atan2(float(x),-dy)/(2.f*float(doomPi))+1.f;
+                const float angle=turn-std::floor(turn);
+                if(std::abs(std::remainder(angle*8.f,1.f))>.07f)
+                    pixel=angle<fill?health:0xff34484du;
+            }
+            rect(cx+x,cy+y,1,1,pixel);
+        }
+    }else for(int y=-8;y<=8;++y)for(int x=-8;x<=8;++x){
         const float r=std::sqrt(float(x*x+y*y));if(r<6.5f||r>8.4f)continue;
         float turn=std::atan2(float(x),float(-y))/6.2831853f;if(turn<0)turn+=1;
         if(r<7.5f&&std::fmod(turn*12.f,1.f)>.83f)continue;
-        rect(cx+x,cy+y,1,1,turn<std::clamp(p.health,0,100)/100.f?health:0xff34484du);
+        rect(cx+x,cy+y,1,1,turn<fill?health:0xff34484du);
     }
-    centered(std::to_string(std::clamp(p.health,0,999))+(p.health<100?"%":""),cx,188,health);
-    text("AR",36,188,muted);rect(36,194,22,2,0xff314047u);
-    rect(36,194,std::clamp(p.armorpoints,0,100)*22/100,2,cyan);
-    if(p.armorpoints>100)rect(36,197,std::min(p.armorpoints-100,100)*22/100,1,cyan);
-    // Numeric armor remains readable even above 100.
-    right(std::to_string(std::clamp(p.armorpoints,0,999)),58,188,white);
+    const int hp=std::clamp(p.health,0,999);
+    hud.centered(std::to_string(hp)+(visor||hp<100?"%":""),cx,cy-2,health);
+    const int armorX=visor?42:36,armorY=visor?193:194;
+    hud.text("AR",armorX,armorY-6,muted,visor?4:5);
+    right(std::to_string(std::clamp(p.armorpoints,0,999)),armorX+22,armorY-6,white,visor?4:5);
+    rect(armorX,armorY,22,2,0xff314047u);
+    rect(armorX,armorY,std::clamp(p.armorpoints,0,100)*22/100,2,cyan);
+    if(p.armorpoints>100)rect(armorX,armorY+3,std::min(p.armorpoints-100,100)*22/100,1,cyan);
     // Center: active powerups and keys are separate fixed slots, no fake inventory.
     const char *powers[]={"PINVA0","PSTRA0","PINSA0","SUITA0","PMAPA0","PVISA0"};
-    for(int i=0;i<6;++i)if(p.powers[i])art(powers[i],136+i*5,193,5,6);
-    for(int k=0;k<NUMCARDS;++k)if(p.cards[k]){char name[9];snprintf(name,sizeof(name),"STKEYS%d",k);art(name,171+k*5,193,5,6);}
+    const char *keys[]={"BKEYA0","YKEYA0","RKEYA0","BSKUA0","YSKUA0","RSKUA0"};
+    if(visor) {
+        int itemX=112;
+        if(p.powers[pw_ironfeet]) {
+            art("SUITA0",itemX,188,8,11,IconTone::Bright);
+            itemX+=10;
+        }
+        for(int i=0;i<6;++i)if(i!=pw_ironfeet&&p.powers[i]) {
+            art(powers[i],itemX,190,7,9,IconTone::Bright);
+            itemX+=8;
+        }
+        int keyX=211;
+        for(int k=NUMCARDS-1;k>=0;--k)if(p.cards[k]) {
+            keyX-=8;
+            if(!art(keys[k],keyX,190,6,8,IconTone::Bright)) {
+                char name[9];snprintf(name,sizeof(name),"STKEYS%d",k);
+                art(name,keyX,190,6,8,IconTone::Bright);
+            }
+        }
+    }else {
+        for(int i=0;i<6;++i)if(p.powers[i])art(powers[i],136+i*5,193,5,6);
+        for(int k=0;k<NUMCARDS;++k)if(p.cards[k]) {
+            char name[9];snprintf(name,sizeof(name),"STKEYS%d",k);
+            art(name,171+k*5,193,5,6);
+        }
+    }
     // Weapon data from the live readyweapon; retain all fluid-ammunition telemetry.
     const char *weaponNames[]={"FIST","PISTOL","SHOTGUN","CHAINGUN","ROCKET","PLASMA","BFG9000","CHAINSAW","SUPER SG"};
+    const char *visorWeaponNames[]={"FIST","PISTOL","SHOTGUN","CHAINGUN","ROCKET LAUNCHER","PLASMA RIFLE","BFG 9000","CHAINSAW","SUPER SHOTGUN"};
     const char *weaponArt[]={"PUNGA0","PISGA0","SHOTA0","MGUNA0","LAUNA0","PLASA0","BFUGA0","CSAWA0","SGN2A0"};
     const int w=int(p.readyweapon);const bool valid=w>=0&&w<NUMWEAPONS;
     const int ammo=valid?weaponinfo[w].ammo:am_noammo;std::string title="MELEE",value="--";unsigned ac=white;
-    if(ammo>=0&&ammo<NUMAMMO){const char *types[]={"BULLETS","SHELLS","CELLS","ROCKETS"};title=types[ammo];value=std::to_string(p.ammo[ammo])+"/"+std::to_string(p.maxammo[ammo]);}
+    if(ammo>=0&&ammo<NUMAMMO){const char *types[]={"BULLETS",visor?"BUCKSHOT":"SHELLS","CELLS","ROCKETS"};title=types[ammo];value=std::to_string(p.ammo[ammo])+"/"+std::to_string(p.maxammo[ammo]);}
     fa_hud_t ah{};fp_presentation_t ph{};bool charge=false;
-    if(P_FluidAmmoGetHud(&p,&ah)){title=ah.selected==FA_HELLFIRE?"HELLFIRE":ah.selected==FA_SLUG?"SLUG":"BUCKSHOT";value=std::to_string(ah.reserve)+"/"+std::to_string(ah.maximum);const auto alternate="+"+std::to_string(ah.alternateReserve);if(modernAmmoTextWidth(alternate+" "+value)<=52)value=alternate+" "+value;if(p_fluid_ammo_hud)ac=ah.selected==FA_HELLFIRE?0xffef7950u:ah.selected==FA_SLUG?0xff78b2f5u:white;}
+    std::string alternate;
+    if(P_FluidAmmoGetHud(&p,&ah)){title=ah.selected==FA_HELLFIRE?"HELLFIRE":ah.selected==FA_SLUG?"SLUG":"BUCKSHOT";value=std::to_string(ah.reserve)+"/"+std::to_string(ah.maximum);alternate="+"+std::to_string(ah.alternateReserve);if(!visor&&modernAmmoTextWidth(alternate+" "+value)<=52)value=alternate+" "+value;if(p_fluid_ammo_hud)ac=ah.selected==FA_HELLFIRE?0xffef7950u:ah.selected==FA_SLUG?0xff78b2f5u:white;}
     else if(p_fluid_plasma_hud&&P_FluidPlasmaPresentation(&p,&ph)){title=ph.activeProfile==FP_ION?"ION":"THERMAL";ac=ph.activeProfile==FP_ION?0xff81baffu:0xfff38d4au;charge=ph.phase==FP_CHARGING||ph.phase==FP_RELEASE_PENDING;}
     if(charge)title+=" "+std::to_string(ph.cellCost);
-    right(title,318,177,ac);right(value,318,183,white);
-    if(valid){art(weaponArt[w],278,189,39,5,true);right(weaponNames[w],318,194,white);}
-    if(charge&&ph.maximumAge>0){rect(267,188,50,1,0xff344047u);const int limit=int(int64_t(50)*std::clamp(ph.affordableMaximum,0,ph.maximumAge)/ph.maximumAge);rect(267,188,limit,1,0xff545765u);rect(267,188,int(int64_t(50)*std::clamp(ph.age,0,ph.maximumAge)/ph.maximumAge),1,ac);}
-    // No fabricated cold or radiation systems: report actual hazardous floor contact.
-    bool hazard=false;hazard_kind_t kind=HAZARD_NONE;
-    if(p.mo&&p.mo->subsector&&p.mo->subsector->sector){const auto *s=p.mo->subsector->sector;
-        hazard=P_HazardFloorContact(p.mo,s)&&P_HazardSectorDamage(s)>0;
-        if(hazard)kind=P_HazardSectorInfo(s).kind;}
-    if(visor&&(hazard||p.health<=25)){
-        std::string warning=hazard?(kind==HAZARD_LAVA?"LAVA CONTACT":kind==HAZARD_ACID?"TOXIC CONTACT":"HAZARD FLOOR"):"LOW HEALTH";
-        if(hazard&&p.powers[pw_ironfeet])warning="HAZARD / SUIT";
-        // Leave the top-center dock clear when there is no warning.
-        const int ww=modernAmmoTextWidth(warning)+8;rect(160-ww/2,22,ww,9,0xb019151au);centered(warning,160,24,red);
+    if(visor) {
+        constexpr int edge=316,counterY=181;
+        right(title,edge,counterY,ac);
+        if(ammo!=am_noammo)
+            right(value,edge-modernAmmoTextWidth(title)-4,counterY,white);
+        if(valid) {
+            constexpr int iconX=276,iconY=187,iconW=40,iconH=7;
+            if(w==wp_fist||w==wp_pistol||!art(weaponArt[w],iconX,iconY,iconW,iconH,IconTone::Bright))
+                patchArt(wheelArt[0][w],iconX,iconY,iconW,iconH,IconTone::Bright);
+            right(visorWeaponNames[w],edge,194,white);
+        }
+        if(!alternate.empty()&&ah.alternateReserve>0)right(alternate,274,187,muted);
+    }else {
+        right(title,318,177,ac);right(value,318,183,white);
+        if(valid){art(weaponArt[w],278,189,39,5,IconTone::Silhouette);right(weaponNames[w],318,194,white);}
+    }
+    if(charge&&ph.maximumAge>0) {
+        const int x=visor?266:267,y=visor?186:188,w=50;
+        const int limit=int(int64_t(w)*std::clamp(ph.affordableMaximum,0,ph.maximumAge)/ph.maximumAge);
+        const int progress=int(int64_t(w)*std::clamp(ph.age,0,ph.maximumAge)/ph.maximumAge);
+        rect(x,y,w,1,0xff344047u);rect(x,y,limit,1,0xff545765u);rect(x,y,progress,1,ac);
     }
 }
 // Geometry in the fixed HUD viewport: a movable row must never span the
@@ -338,7 +487,7 @@ inline SpeedrunPanel speedrunPanel(const char (&lines)[N][48],const int *visible
     out.x=std::clamp(x,3,SCREENWIDTH-out.width+3);
     out.y=std::clamp(y,3,SCREENHEIGHT-out.height+3);return out;
 }
-inline void combatWidgets(unsigned *out,bool fixed=false,bool localPanel=false){
+inline void combatWidgets(unsigned *out,bool fixed=false,bool localPanel=false,bool visor=false){
     const bool ammoNotices=fixed&&((P_FluidAmmoEnabled()&&p_fluid_ammo_notices)||
         (P_FluidPlasmaEnabled()&&p_fluid_plasma_hud));
     if((!settings.speedrunHUD&&!settings.combatMessages&&!ammoNotices)||!worldPending||
@@ -447,8 +596,15 @@ inline void combatWidgets(unsigned *out,bool fixed=false,bool localPanel=false){
             draw(1,SpeedrunPlayerStart,SpeedrunMetricCount);
         } else draw(0,0,SpeedrunMetricCount);
     }
-    if(fixed&&(settings.combatMessages||ammoNotices)){combat_notice_t notices[3];int count=P_HudNotices(notices);
-        for(int i=0;i<count;++i){char value[61];std::snprintf(value,sizeof(value),"%s",notices[i].text);int width=(int)std::strlen(value)*4,x=(SCREENWIDTH-width)/2,y=28+i*8;box(x-2,y-1,width+3,7);text(value,x,y,notices[i].color);}
+    if(fixed&&(settings.combatMessages||ammoNotices)){
+        combat_notice_t notices[3];int count=P_HudNotices(notices);
+        int y=visor?visorCombatY:28;
+        for(int i=0;i<count;++i) {
+            const std::string_view label=notices[i].text;
+            constexpr size_t columns=76;
+            HudCanvas{out}.message(label,y,notices[i].color,background,columns);
+            y+=label.size()>columns?15:8;
+        }
     }
 }
 

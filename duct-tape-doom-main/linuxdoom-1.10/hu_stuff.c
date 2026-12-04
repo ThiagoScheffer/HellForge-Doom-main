@@ -483,10 +483,18 @@ void HU_Start(void)
 
 }
 
+int (*HU_CenterMessages)(void);
+
+const char *HU_CurrentMessage(void)
+{
+    return headsupactive && message_on ? w_message.l[w_message.cl].l : 0;
+}
+
 void HU_Drawer(void)
 {
 
-    HUlib_drawSText(&w_message);
+    if (!HU_CenterMessages || !HU_CenterMessages())
+        HUlib_drawSText(&w_message);
     HUlib_drawIText(&w_chat);
     if (automapactive)
 	HUlib_drawTextLine(&w_title, false);

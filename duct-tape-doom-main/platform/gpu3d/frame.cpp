@@ -94,7 +94,7 @@ static void present(SDL_GPUCommandBuffer *command,SDL_GPUTexture *target,const F
             SDL_GPUTextureSamplerBinding frameArt={gpu(unifiedVisorArt),linearClamp};
             SDL_BindGPUFragmentSamplers(pass,0,&frameArt,1);drawVertices(pass,unifiedVisorQuad);
         }
-        setView(pass,0,view.uiY*sy,float(targetW),view.uiHeight*sy,&full);
+        setView(pass,0,view.worldY*sy,float(targetW),view.worldH*sy,&full);
         SDL_BindGPUGraphicsPipeline(pass,settingsPipeline);
         SDL_GPUTextureSamplerBinding atlas={hudTexture,nearestClamp};
         SDL_BindGPUFragmentSamplers(pass,0,&atlas,1);drawVertices(pass,hud);
@@ -619,7 +619,7 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
     std::vector<Vertex> hud;screenQuad(hud,-1,1,2,2,0,0,1,1.f/3);
     // Separate HUD atlas layer: dock side panels to widescreen edges without
     // stretching lettering or shifting menus, notices, or the weapon wheel.
-    const float edges[]={0,136,202,320};
+    const float edges[]={0,view.visorActive?105.f:136.f,view.visorActive?215.f:202.f,320};
     for(int group=0;group<3&&!speedrunOnlyHud(settings);++group) {
         const bool dock=settings.hudStyle||settings.immersiveVisor||settings.hudLayout!=1;
         // Match the actual visor/world bounds in letterboxed modes.

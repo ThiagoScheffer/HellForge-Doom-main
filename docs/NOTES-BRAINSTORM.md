@@ -816,6 +816,63 @@ smoke density: 20
 Thermal emission: 40
 
 
+Lights Rework:
+
+TLITE6_5 - These are red pot lights - Pot lights (recessed downlights) project light downward in a cone-shaped beam determined by the bulb's beam angle, the fixture's trim depth, and ceiling heigh.
+problem: current illumination is too strong and not dim, entire room is satured with red light.
+improve it to be mora natural and improve immersion
+
+
+
+--------------------
+Visor design - refiniments.
+main artwork should look like: [DoomVisor-DESIGNAPPROVED.webp](artwork/DoomVisor-DESIGNAPPROVED.webp)&#x20;
+need fixes:
+current message like: TOXIC CONTACT [modern_hud.h](duct-tape-doom-main/platform/scene3d/modern_hud.h)   letter Cut out - broken (reference image toxic)
+All texts must be complete and well aligned.
+texts like Severe critical etc - must be aligned center a bit below the warnins messages (TOXIC CONTACT  type) to avoid overlapping.
+when using the Visor: all ingame old messages must be converted to the new text and aligned on top screen visor center. (disable old style msgs)
+old msg example: "picked up a medkit"
+
+
+hud keys: give a small gap between to better align it.
+hud text: MK-I MK-II text is inside the bottom visor - we move it to top visor dark part texture. it will be bellow the top screen menssages
+
+Rad suit icon: need to be more hight pixels to be better to see and must be aligned more to left part of the bottom center visor.
+example: itens - space - keys
+
+Doomface left side part: need to be aligned up a bit - its being cut ouside&#x20;
+(left side hud bottom reference image - cut out head.)
+the Life circle indicator, must be redone to be well detailed clear as the approved art work.
+Armor text need to be a bit smaller to fit inside the hud mask
+
+
+right side bottom visor:
+ammo weapon
+need to rework fit the appproved art work design
+What need to be:
+
+200/200 BUCKSHOT
+[WEAPON ICON]
+WEAPON NAME
+
+WEAPON ICON WE CAN USE THE [weapon_wheel.h](duct-tape-doom-main/platform/scene3d/weapon_wheel.h) ICONS THAT HAVE IT
+OR PRIORITY IF IT IS POSSIBLE USE THE GAME ICONS DIRECTLY COLORED AND ADAPT TO FIT THE HUD&#x20;
+THIS ALSO FOR KEYS AND USEITENS - MUST BE CLEAR
+ALL ELEMENTS NEED TO BE CLEAR FOR PLAYER TO READ AND SEE.
+-------------------------
+
+
+
+
+
+
+
+
+
+
+
+
 
 https://doom.fandom.com/wiki/Thing_types
 https://www.doomwiki.org/wiki/DeHackEd#Code_pointers
