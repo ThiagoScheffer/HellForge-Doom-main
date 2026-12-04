@@ -370,7 +370,7 @@ int lampLightLevel(const sector_t *sector) {
 }
 void lampGlow(std::vector<Vertex> &out,size_t first,const sector_t *sector,const Image &image) {
     int index=int(sector-sectors);
-    float shine=materialEmissionGain(image);
+    float shine=materialEmissionGain(image)*image.emissionScale;
     if(lampFlickers(index,image)&&lampRanges[index].smooth)shine*=lampShine(index);
     if(shine>=1)return;
     unsigned alpha=(unsigned)std::lround(shine*255);
@@ -400,6 +400,7 @@ static void surfaceLight(const SurfaceLightKey &key,int sector,float x,float y,f
         light.strength=std::min(.30f,1.15f*image.emissionWeight*
             (.25f+.75f*lampLevel(sector))*crowd*coverage);
         light.extent=0;
+        light.strength*=image.emissionScale;
         switchLights.push_back(light);
 #ifdef DOOM_TEST_DRIVER
         if(auditMaterials)++auditedMaterials[&image].logical;
@@ -445,9 +446,12 @@ static void surfaceLight(const SurfaceLightKey &key,int sector,float x,float y,f
     if(image.lightMaterial==doom_material_light::Kind::Signal) {
         // Keep the emitter origin and nominal radius fixed; animate only output.
         // Independent signals must not merge with static fixtures.
-        light.strength=std::min(light.strength,.50f);
+        light.strength=std::min(light.strength,.50f)*image.emissionScale;
         signalLights.push_back(light);
-    } else surfaceLights.push_back(light);
+    } else {
+        light.strength*=image.emissionScale;
+        surfaceLights.push_back(light);
+    }
 #ifdef DOOM_TEST_DRIVER
     if(auditMaterials) {
         auto &counts=auditedMaterials[&image];
@@ -990,6 +994,7 @@ static bool artworkWallLights(const line_t &line,int side,int span,const Image &
                 doom_lighting_model::ambientRetention(effectiveLightingModel(settings));
             strength*=1.f-.5f*ambient;
         }
+        strength*=image.emissionScale;
         if(sourceDriven&&!canEmit(strength,radius))continue;
         SurfaceLight light={tile,x,y,z,radius,strength,region.color,facing,0};
         light.artworkRegion=p.region+1;

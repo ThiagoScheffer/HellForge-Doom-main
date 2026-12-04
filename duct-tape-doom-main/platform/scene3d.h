@@ -427,6 +427,7 @@ struct WallAmbienceRegion {
     bool chainedBaron=false;
 };
 struct Image {
+    float emissionScale=1.f;
     int accentMaskKey=0;
     float accentCenterV=0.f;
     // R8 optical-only sprite mask, or a wall mask with eye texels removed.

@@ -95,7 +95,13 @@ inline bool glowingPickup(int sprite) {
 // hot: lava, or a damaging floor whose flat is mostly red or orange (heat haze).
 // causticSource is independent of liquid/shoreline behavior: opaque SLIME and
 // BLOOD remain liquids but cannot seed transmitted-light caustics.
-struct SectorMist { bool pit=false,liquid=false,causticSource=false,toxic=false,outdoor=false,reflective=false,hot=false,thick=false; std::array<float,3> color={0.24f,0.29f,0.32f}; };
+struct SectorMist {
+    bool pit=false,liquid=false,causticSource=false,toxic=false,outdoor=false,reflective=false,hot=false,thick=false;
+    bool suppressPoolHaze=false;
+    std::array<float,3> color={0.24f,0.29f,0.32f};
+    bool makesMist() const {return !suppressPoolHaze&&(pit||liquid||toxic);}
+    bool makesHeatHaze() const {return !suppressPoolHaze&&hot;}
+};
 // Map-space surface data, built once per level from the linedefs. Each cell
 // stores its sector, the nearest open neighbor sector with blend weights
 // (low byte for the floor, high byte for the ceiling, 255 = half the

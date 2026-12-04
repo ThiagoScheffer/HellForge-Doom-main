@@ -112,7 +112,7 @@ static void buildPoolAreas() {
                 }
                 float size=std::fabs(twice)*0.5f;
                 for(int c=0;c<3;++c)area.color[c]+=image.emissionColor[c]*size;
-                surface[index]+=size;weight[index]+=image.emissionWeight*materialEmissionGain(image)*size;
+                surface[index]+=size;weight[index]+=image.emissionWeight*materialEmissionGain(image)*image.emissionScale*size;
                 area.pieces.push_back(std::move(piece));
             }
         }

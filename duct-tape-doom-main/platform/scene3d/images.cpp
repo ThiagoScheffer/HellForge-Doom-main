@@ -870,6 +870,16 @@ static void classifyEmission(Image &image,const char *name,bool flat,uint64_t ex
     image.lightMaterial=doom_material_light::classify(rule,flat,image.switchIndicator||keyLight,
         explicitHash!=0,corrected.led>0,corrected.diffuse>0,image.emissionWeight);
 }
+
+static float tunedEmissionScale(const char *name) {
+    // The stock wall textures use these named wall patches.
+    if(!strcmp(name,"FIREBLU1")||!strcmp(name,"FIREBLU2")||
+       !strcmp(name,"W65B_1")||!strcmp(name,"W65B_2"))return .80f;
+    if(!strcmp(name,"ROCKRED1")||!strcmp(name,"ROCKRED2")||!strcmp(name,"ROCKRED3")||
+       !strcmp(name,"WALL64_2")||!strcmp(name,"W64B_1")||!strcmp(name,"W64B_2")||
+       !strcmp(name,"RROCK05")||!strcmp(name,"RROCK01")||!strncmp(name,"NUKAGE",6))return .85f;
+    return 1.f;
+}
 // Classify once when a wall or flat is loaded. WAD names are eight bytes,
 // NUL padded, and compared without ASCII case distinctions.
 struct LivingMaterial { unsigned profile=LS_NONE,variant=0; };
@@ -1064,6 +1074,7 @@ Image &wallImage(int index) {
         }
     }
     buildArtworkEmission(index,name,image,patches,owners,mask,pixels.data(),originalEmissionWeight);
+    if(glowing)image.emissionScale=tunedEmissionScale(name);
     // Optional diagnostic: report the actual composed texture, not just its patch name.
     if(M_CheckParm((char*)"-signalsourceaudit")) {
         const bool signalPatch=std::any_of(patches.begin(),patches.end(),[](const ImmersivePatch &patch) {
@@ -1186,6 +1197,7 @@ Image &lumpImage(int lump,bool flat) {
             auto &image=images.emplace(key,upload(64,64,pixels.data(),0,0,glowing&&explicitHash?mask.data():nullptr,
                 nullptr,nullptr,true)).first->second;
             classifyEmission(image,name,true,explicitHash);
+            if(image.emissionWeight>0.f)image.emissionScale=tunedEmissionScale(name);
             return withRelief(image,nullptr,2.0f,true);
         }
         Image &result=withRelief(withGlassFrame(speckledPanel(images.emplace(key,upload(64,64,pixels.data(),0,0,glowing?mask.data():nullptr,nullptr,
@@ -1197,6 +1209,7 @@ Image &lumpImage(int lump,bool flat) {
         if(result.livingProfile!=LS_NONE)result.livingBounds={0,0,64,64};
         result.liquidEmitter=kind==DOOM_EMISSIVE_LAVA||kind==DOOM_EMISSIVE_SLIME;
         classifyEmission(result,name,true,explicitHash);
+        if(glowing)result.emissionScale=tunedEmissionScale(name);
         return result;
     }
     if(size<8) I_Error((char*)"Invalid sprite texture");

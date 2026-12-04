@@ -82,7 +82,7 @@ void buildMistTopology() {
        sectorMist.size()!=sectorFloors.size())return;
     for(size_t sector=0;sector<sectorMist.size();++sector) {
         const auto &mist=sectorMist[sector];
-        if(!(mist.pit||mist.liquid||mist.toxic))continue;
+        if(!mist.makesMist())continue;
         for(size_t leaf:sectorFloors[sector]) {
             if(leaf>=floors.size()||floors[leaf].size()<3)continue;
             const size_t first=mistTriangles.size();
@@ -194,7 +194,7 @@ void buildHeat(const Uniforms &camera) {
     for(int i=0;i<numsubsectors;++i) {
         const auto &poly=floors[i];if(poly.size()<3)continue;
         const sector_t &sector=*subsectors[i].sector;
-        if(!sectorMist[&sector-sectors].hot||sector.floorpic==skyflatnum)continue;
+        if(!sectorMist[&sector-sectors].makesHeatHaze()||sector.floorpic==skyflatnum)continue;
         char flatName[9];memcpy(flatName,lumpinfo[firstflat+sector.floorpic].name,8);flatName[8]=0;
         if(!strncmp(flatName,"BLOOD",5)||!strncmp(flatName,"MUD",3))continue;
         const auto &b=floorBounds[i];
@@ -207,7 +207,8 @@ void buildHeat(const Uniforms &camera) {
         const line_t &line=lines[i];
         for(int side=0;side<2;++side) {
             const sector_t *own=side?line.backsector:line.frontsector,*other=side?line.frontsector:line.backsector;
-            if(!own||!sectorMist[own-sectors].hot||own->floorpic==skyflatnum||(other&&sectorMist[other-sectors].hot))continue;
+            if(!own||!sectorMist[own-sectors].makesHeatHaze()||own->floorpic==skyflatnum||
+               (other&&sectorMist[other-sectors].makesHeatHaze()))continue;
             char flatName[9];memcpy(flatName,lumpinfo[firstflat+own->floorpic].name,8);flatName[8]=0;
             if(!strncmp(flatName,"BLOOD",5)||!strncmp(flatName,"MUD",3))continue;
             float ax=units(line.v1->x),ay=units(line.v1->y),bx=units(line.v2->x),by=units(line.v2->y);

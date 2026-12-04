@@ -603,6 +603,10 @@ Can we disable loading Sky texture and dystopian or any textures from Wads maps 
 Game still can play the Thunder storm sound effect, but do not need rain or skies - to save resource and cpu?
 
 
+texture emmisive optimization: reduce emmisive 10% to 20% less light strengh on these textures if they  have it.
+W64B_1 W64B_2 W65B_1 W65B_2 NUKAGE RROCK05 RROCK01 WALL64_2
+SLIME pool - remove Haze effect
+
 
 
 Monster texture immersion:
@@ -783,12 +787,8 @@ TLP2A0 - fix decoration light not breaking
 
 
 lighting improvements:
-
 Sunlight - some monster do now show any projected shadow
-
-
 add soft emissive light for green nukage liquid on: BAR1A0 BEXPA0 - acidbarrel
-
 
 Items shadow:
 add light and sun only to listed itens:
@@ -796,15 +796,10 @@ BON1A0 - health vial blue glass - need a simple glass transparent effect to refl
 BPAKA0 
 ROCKA0
 BROKA0
-
 MEDIA0 medkit soft emissive light on red cross pixes
 BON2C0 animated soft emissive light on green led pixes
 CELPA0 animated soft emissive light on yellow oragenge led pixes
 CELLA0 animated soft emissive light on green led pixes
-
-
-
-
 
 Hellfire next update:
 Increase fire damage for pellets and double the range - it should kill mancubus in 2 shoots - heavy damage + fire damage = deadly

@@ -179,6 +179,8 @@ static void classifySectorMist() {
         char flatName[9];memcpy(flatName,lumpinfo[lump].name,8);flatName[8]=0;
         game_liquid liquid=liquidFlat(sector.floorpic);
         mist.liquid=liquid!=GAME_LIQUID_NONE;
+        mist.suppressPoolHaze=mist.liquid&&(!std::strncmp(flatName,"NUKAGE",6)||
+            (!std::strncmp(flatName,"SLIME0",6)&&flatName[6]>='1'&&flatName[6]<='8'&&!flatName[7]));
         // Caustics are transmitted light, not surface reflections. Opaque
         // slime and blood flats cannot produce them; leave every other liquid
         // (including nukage and lava) eligible. This policy is independent of
@@ -210,7 +212,7 @@ static void classifySectorMist() {
         std::nth_element(heights.begin(),heights.begin()+heights.size()/2,heights.end());
         fogReferenceHeight=heights[heights.size()/2];
     }
-    size_t count=std::count_if(sectorMist.begin(),sectorMist.end(),[](const auto &m){return m.pit||m.liquid||m.toxic;});
+    size_t count=std::count_if(sectorMist.begin(),sectorMist.end(),[](const auto &m){return m.makesMist();});
     fprintf(stderr,"3D mist: %zu candidate sectors; derived from floor heights, flats and specials.\n",count);
 }
 static void buildSurfaceMaps(float minx,float miny,float maxx,float maxy) {
