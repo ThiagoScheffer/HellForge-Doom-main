@@ -43,4 +43,18 @@
 #define LS_LIQUID_ACID   1u
 #define LS_LIQUID_LAVA   2u
 
+// Shared CPU/GPU liquid material ABI. All packed integers fit exact float32.
+// map.w: bits 11-12 quality, 13-16 movement (0..10), 17-20 depth (0..10).
+#define LM_QUALITY_SHIFT 11u
+#define LM_MOTION_SHIFT 13u
+#define LM_DEPTH_SHIFT 17u
+// frameMean.a: bits 12-15 (separate from LS_LIQUID bubble metadata).
+#define LM_KIND_SHIFT 12u
+#define LM_KIND_MASK 15u
+#define LM_WATER 1u
+#define LM_ACID 2u
+#define LM_SLIME 3u
+#define LM_BLOOD 4u
+#define LM_LAVA 5u
+#define LM_FALL 8u
 #endif

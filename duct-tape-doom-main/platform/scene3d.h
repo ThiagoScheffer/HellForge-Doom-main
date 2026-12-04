@@ -130,6 +130,9 @@ struct Settings {
     int unevenTiles=1; // Tiles painted into floors each lie a little crooked, with a lit or shadowed lip where they meet.
     int unevenWalls=1; // The same for the tiles, plates and bricks painted into walls and ceilings.
     int softLight=1; // Light seam blending and edge contact shading.
+    // Opt-in; 0 legacy, 1 performance, 2 balanced, 3 high.
+    int liquidMaterialQuality=0;
+    float liquidMaterialDepth=0.5f,liquidMaterialMotion=0.65f;
     int reflections=1; // Mirrored scene on water.
     int retroReflections=1; // Eighth resolution, palette colors, stepped wobble.
     int spriteFilter=0; // 0: crisp, 1: bilinear.

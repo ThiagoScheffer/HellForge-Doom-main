@@ -1028,6 +1028,29 @@ static bool poolWallGlow(int texture) {
            strncmp(name,"BLAVA",5)==0||strncmp(name,"BFALL",5)==0;
 }
 
+// Visual-only classification: use the engine's existing animated-liquid policy.
+// A fall must be an opaque animated wall from a known family, never a masked
+// grate, ordinary rock, dripping gore decoration or translucent window.
+static unsigned immersiveLiquidKind(int sourceKey,int pic,bool flat,int speed,
+                                    bool opaque,bool translucent) {
+    if(!opaque||translucent||speed<=0)return 0u;
+    if(flat) {
+        switch(liquidLook(pic)) {
+        case LIQUID_LOOK_WATER:return LM_WATER;
+        case LIQUID_LOOK_HOT:return LM_LAVA;
+        case LIQUID_LOOK_BLOOD:return LM_BLOOD;
+        case LIQUID_LOOK_THICK:return liquidBubbleMaterial(pic)==BubbleMaterial::Acid?LM_ACID:LM_SLIME;
+        default:return 0u;
+        }
+    }
+    if(sourceKey<0||sourceKey>=numtextures)return 0u;
+    char name[9];R_TextureName(sourceKey,name);
+    if(!strncmp(name,"WFALL",5))return LM_FALL|LM_WATER;
+    if(!strncmp(name,"SFALL",5)||!strncmp(name,"SLADFAL",7))return LM_FALL|LM_SLIME;
+    if(!strncmp(name,"BFALL",5)||!strncmp(name,"BLODGR",6))return LM_FALL|LM_BLOOD;
+    if(!strncmp(name,"LAVAFL",6))return LM_FALL|LM_LAVA;
+    return 0u;
+}
 // Binds a batch texture with its next animation frame and crossfade amount.
 // The engine switches frames before leveltime++, so the phase uses leveltime-1.
 SurfaceBinding surfaceBinding(int key) {
@@ -1049,7 +1072,7 @@ SurfaceBinding surfaceBinding(int key) {
     SurfaceBinding binding={&image,next,blend};
     // frameMean.a is an exact small integer: base material in bits 0-3,
     // worn plates in bit 4, Living Surface profile in bits 5-8, wall eyes in bit 9,
-    // and procedural liquid material in bits 10-11.
+    // procedural bubble material in bits 10-11, immersive liquid kind in 12-15.
     unsigned metadata=(unsigned)std::lround(surfaceMaterial(sourceKey,pic,flat));
     if(settings.wornPlates&&wornPlate(sourceKey,pic,flat)) metadata|=16u;
     float floor=flat?liquidDetailFloor(pic):0;
@@ -1074,6 +1097,8 @@ SurfaceBinding surfaceBinding(int key) {
         if(const mobj_t *player=viewer.mo)
             binding.wallEyeViewer={units(player->x),units(player->y),units(viewer.viewz),1};
     }
+    if(settings.liquidMaterialQuality>0)
+        metadata|=immersiveLiquidKind(sourceKey,pic,flat,speed,image.opaque&&next->opaque,translucent)<<LM_KIND_SHIFT;
     binding.frameMean[3]=(float)metadata;
     static unsigned meanLevel=~0u;
     static std::unordered_map<int,std::array<float,3>> means;
@@ -1186,6 +1211,11 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
             (settings.livingPulse?LS_PULSE:0u)|(settings.livingWetness?LS_WETNESS:0u)|
             (settings.textureChainedBaron?LS_CHAINED_BARON:0u)|
             ((unsigned)std::clamp(settings.livingIntensity,1,3)<<LS_INTENSITY_SHIFT);
+    }
+    if(worldPending&&settings.accelerated&&settings.liquidMaterialQuality>0) {
+        mapFlags|=(unsigned)std::clamp(settings.liquidMaterialQuality,0,3)<<LM_QUALITY_SHIFT;
+        mapFlags|=(unsigned)std::lround(std::clamp(settings.liquidMaterialMotion,0.f,1.f)*10.f)<<LM_MOTION_SHIFT;
+        mapFlags|=(unsigned)std::lround(std::clamp(settings.liquidMaterialDepth,0.f,1.f)*10.f)<<LM_DEPTH_SHIFT;
     }
     camera.map[3]=(float)mapFlags;
     camera.materials[2]=settings.fog&&worldPending;

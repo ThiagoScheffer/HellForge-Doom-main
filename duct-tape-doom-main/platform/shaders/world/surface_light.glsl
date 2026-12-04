@@ -5,7 +5,7 @@
 // gloss, added to pulse; highlights and wet blood glints into specular.
 // glassy surfaces use the glass dome (screenNormal) for their normal.
 void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool glassy,bool blood,vec4 color,
-                  vec3 dp1,vec3 dp2,vec2 duv1,vec2 duv2,LivingShading living,float water,float rainFilm,inout vec3 pulse,inout vec3 specular,inout vec3 pickupTint) {
+                  vec3 dp1,vec3 dp2,vec2 duv1,vec2 duv2,LivingShading living,LiquidSurface liquid,float water,float rainFilm,inout vec3 pulse,inout vec3 specular,inout vec3 pickupTint) {
     uint bakeFlags=uint(c.flashlightTint.w);
     vec4 baked=lit.baked,direction=lit.direction;vec3 bounce=lit.bounce;float shownLight=lit.shown,occlusion=lit.occlusion;
     vec3 specularBefore=specular;
@@ -26,7 +26,7 @@ void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool g
     bool skyGlossMaterial=material<=2u||material==4u||material==6u||material==8u;
     bool celestialDetail=mapped&&skyGlossMaterial&&!blood&&!glassy&&
         (c.sun.w*max(baked.a,0.0)*lit.sunTransmission>0.001||lit.skyFill>0.002);
-    bool detail=(vMode&MODE_ROCK)==0u&&(bakeFlags&FEATURE_SURFACE_DETAIL)!=0u&&
+    bool detail=liquid.kind==0u&&(vMode&MODE_ROCK)==0u&&(bakeFlags&FEATURE_SURFACE_DETAIL)!=0u&&
                 (any(notEqual(mask,uvec2(0)))||staticDetail||ice||celestialDetail);
     // Glass is smooth: its bulge replaces the artwork's bump detail,
     // and it takes a tighter, stronger highlight than painted metal.
@@ -48,6 +48,13 @@ void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool g
     }
     if(calmWaterSurface())
         bumped=normalize(mix(bumped,normal,0.8*smoothstep(192.0,1024.0,length(vWorld-c.eye.xyz))));
+    if(liquid.kind!=0u) {
+        // Existing bubble slope (when present) combines with the analytic wave
+        // slope, but the dry wall/flat relief is not added a second time.
+        bumped=(liquid.kind&LM_FALL)!=0u?
+            tiltNormal(bumped,liquid.slope,dp1,dp2,duv1,duv2):liquidFloorNormal(bumped,liquid.slope);
+        livingRelief=true;
+    }
     float gloss=0.0,shininess=glassy?64.0:24.0;
     if(glassy) gloss=0.9;
     else if(ice&&detail) {gloss=0.8;shininess=56.0;}
@@ -85,6 +92,10 @@ void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool g
         float amount=saturate(rainFilm*wetPatch*1.6);
         gloss=mix(gloss,max(gloss,targetGloss),amount);
         shininess=mix(shininess,targetShine,amount);
+    }
+    if(liquid.kind!=0u) {
+        gloss=mix(liquid.gloss,living.gloss,living.finish);
+        shininess=mix(liquid.sharpness,living.sharpness,living.finish);
     }
     gloss=mix(gloss,0.82,water);
     shininess=mix(shininess,46.0,water);

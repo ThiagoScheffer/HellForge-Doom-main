@@ -335,7 +335,10 @@ void bindSurface(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,int key,U
     // liquid's frame and cycle averages.
     float blend[36]={binding.blend};
     if(!world) {
-        blend[1]=binding.poolBloom?1.f:0.f;
+        // Emission Blend's existing scalar: bit 0 is pool halo, bits 1-4
+        // carry the same liquid kind as the world pass. No ABI growth.
+        const unsigned liquidKind=(unsigned(binding.frameMean[3])>>LM_KIND_SHIFT)&LM_KIND_MASK;
+        blend[1]=float((binding.poolBloom?1u:0u)|(liquidKind<<1u));
         auto halo=[opticalGlow](const Image &im){
             return opticalGlow?opticalGlowMaterialWeight(im.lightMaterial,im.emissionCoverage,im.signalLED):
                 opticalBloomWeight(im.lightMaterial,im.emissionCoverage,im.signalLED);

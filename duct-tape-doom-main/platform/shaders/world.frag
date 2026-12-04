@@ -73,7 +73,8 @@ layout(std140,set=3,binding=2) uniform Fog FOG_BLOCK;
 // 0 for everything that is not a liquid (surfaceBinding in scene3d/scene.cpp).
 // frameMean.a packs material (bits 0-3), worn plates (bit 4) and Living
 // Surface profile (bits 5-8), wall-eye map (bit 9) and procedural liquid
-// material (bits 10-11), assigned by surfaceBinding.
+// material (bits 10-11), and immersive liquid kind (bits 12-15),
+// assigned by surfaceBinding.
 // World wall eyes use weaponProbe[0].xyz for the gameplay eye position.
 // Profiled nonliquids store patch bounds in frameMean.rgb and cycleMean.r,
 // and the artwork variant in cycleMean.g.
@@ -88,6 +89,7 @@ layout(location=0) out vec4 outColor;
 #include "world/tiles.glsl"
 #include "world/surface.glsl"
 #include "living_surfaces.h"
+#include "world/liquid_material.glsl"
 #include "world/living_surfaces.glsl"
 #include "world/liquid_bubbles.glsl"
 #include "world/glass.glsl"
@@ -186,6 +188,8 @@ void main() {
     if(!sprite&&!blood&&!glassy&&!dead&&(bakeFlags&FEATURE_LIVE_READOUTS)!=0u&&c.effects.z==0.0&&
        (!wallEyeMap||any(notEqual(textureSize(glassFrame,0),textureSize(image,0)))))
         uv=readoutCell(uv,vStatic);
+    LiquidSurface liquid=sampleLiquid((surfaceMeta>>LM_KIND_SHIFT)&LM_KIND_MASK,normal,dp1,dp2,duv1,duv2);
+    if(liquid.kind!=0u)uv=liquid.uv;
     vec4 color;
     if(sprite) color=indexed(image,palette,uv,(vMode&MODE_VOXEL)==0u&&c.effects.w==1.0,false);
     else if((vMode&MODE_ROCK)!=0u) {
@@ -203,6 +207,14 @@ void main() {
     if(!sprite&&(vMode&MODE_ROCK)!=0u)color.rgb*=unpackUnorm4x8(vLampTint).rgb;
     // Animated flats and walls crossfade toward their next frame.
     if(blend>0.0) color=mix(color,surfaceTexture(nextImage,uv,texelPixel,lod),blend);
+    if(liquid.kind!=0u) {
+        if(liquid.depthMix>0.001&&dot(liquid.deepUV-liquid.uv,liquid.deepUV-liquid.uv)>0.0009) {
+            vec3 under=surfaceTexture(image,liquid.deepUV,texelPixel,lod).rgb;
+            if(blend>0.0)under=mix(under,surfaceTexture(nextImage,liquid.deepUV,texelPixel,lod).rgb,blend);
+            color.rgb=mix(color.rgb,under,liquid.depthMix);
+        }
+        color.rgb*=liquid.tone;
+    }
     // Big pools: with distance the liquid's artwork fades into detail on a
     // steady average color, its contrast kept down to cycleMean.a, so far
     // water reads as one body instead of a tiled floor and no longer pulses
@@ -257,7 +269,7 @@ void main() {
     uint mapFlags=uint(c.map.w);
     vec3 wallEyeLight=vec3(0);
     if(mapped&&!blood&&!glassy&&(vMode&MODE_ROCK)==0u&&color.a>=0.98&&(mapFlags&LS_ENABLED)!=0u) {
-        living=livingSurface((surfaceMeta>>5u)&LS_PROFILE_MASK,mapFlags,uv,texelPixel,lod,footprint,normal,dp1,dp2,duv1,duv2,color.rgb);
+        if(liquid.kind==0u)living=livingSurface((surfaceMeta>>5u)&LS_PROFILE_MASK,mapFlags,uv,texelPixel,lod,footprint,normal,dp1,dp2,duv1,duv2,color.rgb);
         if(wallEyeMap&&weaponProbe[0].w>0.0&&!isGlass(vUV))
             wallEyeLight=wallEyeShading(mapFlags,footprint,dp1,dp2,duv1,duv2,color.rgb);
 
@@ -285,10 +297,10 @@ void main() {
     Wear wear=Wear(0.0,0.0,false,0.0,0.0,0.0,0.0);
     bool standingWater=normal.z>0.90&&!wetPrint&&
         (vMode&(MODE_LIQUID|MODE_MIRROR_FLOOR|MODE_EXCAVATED_FLAT|MODE_SCREEN|MODE_ROCK))==0u;
-    if(mapped&&!blood&&!glassy&&cycleMean.a==0.0) wear=surfaceWear(vWorld,normal,sector,bakeFlags,standingWater);
+    if(mapped&&!blood&&!glassy&&liquid.kind==0u&&cycleMean.a==0.0) wear=surfaceWear(vWorld,normal,sector,bakeFlags,standingWater);
     float waterFinish=(bakeFlags&FEATURE_SURFACE_DETAIL)!=0u?wear.puddle:0.0;
     float rainFinish=0.0;
-    if(c.atmosphericLight.z>0.0&&mapped&&!sprite&&!blood&&!glassy&&cycleMean.a==0.0&&
+    if(c.atmosphericLight.z>0.0&&mapped&&!sprite&&!blood&&!glassy&&liquid.kind==0u&&cycleMean.a==0.0&&
        (bakeFlags&FEATURE_SURFACE_DETAIL)!=0u&&
        (vMode&(MODE_LIQUID|MODE_MIRROR_FLOOR|MODE_SCREEN|MODE_ROCK))==0u) {
         rainFinish=saturate(wear.wet)*(1.0-saturate(waterFinish));
@@ -368,7 +380,7 @@ void main() {
         vec3 pulse=sprite?vTint*grounding:vec3(0);
         if(sprite&&(vMode&(MODE_SCREEN|MODE_RELIT))==MODE_RELIT) billboardLight(color,pulse,specular);
         if(weapon) weaponLight(relit,light,pulse,specular);
-        if(!sprite) surfaceLight(lit,mapped,normal,screenNormal,glassy,blood,color,dp1,dp2,duv1,duv2,living,waterFinish,rainFinish,pulse,specular,pickupTint);
+        if(!sprite) surfaceLight(lit,mapped,normal,screenNormal,glassy,blood,color,dp1,dp2,duv1,duv2,living,liquid,waterFinish,rainFinish,pulse,specular,pickupTint);
         if(stormSurface&&hazeSector!=noSector&&sectorInfo[hazeSector].w>0.0) {
             float exposure=clamp(1.0-outdoorShape(hazeSector).x,0.0,1.0);
             vec3 direction=normalize(vec3(cos(c.style.y),sin(c.style.y),.80));
@@ -433,6 +445,7 @@ void main() {
             emission=0.0;
         }
         emission*=unpackUnorm4x8(vLampTint).a*living.glowTransmission;
+        if(liquid.kind!=0u)emission*=liquid.glow;
         emission=max(emission,edgeGlow);
         illumination=max(illumination,vec3(emission));
     }
@@ -503,7 +516,7 @@ void main() {
     // shading survives; the scale matches the walls' additive light.
     if(sprite&&(bakeFlags&(FEATURE_CAUSTICS|FEATURE_CAUSTICS_SPRITES))==(FEATURE_CAUSTICS|FEATURE_CAUSTICS_SPRITES)&&(vMode&(MODE_SCREEN|MODE_SOFT))==0u&&c.effects.z==0.0)
         color.rgb+=albedo*(1.0-emission)*caustics(vWorld,normal,0u,true)*2.5;
-    if(!sprite&&(vMode&MODE_MIRROR_FLOOR)!=0u&&c.water.z>0.0&&c.effects.z==0.0) liquidMirror(color,albedo);
+    if(!sprite&&(vMode&MODE_MIRROR_FLOOR)!=0u&&c.water.z>0.0&&c.effects.z==0.0) liquidMirror(color,albedo,liquid,normal);
     // Sprite mode bits can carry a wound palette index. Look up the world
     // sector independently so decorations, wound overlays and voxels share
     // the same outdoor haze as nearby geometry.

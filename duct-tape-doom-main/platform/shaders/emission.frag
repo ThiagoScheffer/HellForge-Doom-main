@@ -26,7 +26,7 @@ layout(set=2,binding=6) uniform sampler2D nextOpticalMask;
 #endif
 layout(std430,set=2,binding=SECTOR_BINDING) readonly buffer Sectors { vec4 sectorInfo[]; };
 layout(std140,set=3,binding=0) uniform Blend {
-    float blend; float poolBloom; float signalLED; float materialBloom;
+    float blend; float poolMaterial; float signalLED; float materialBloom;
 #ifdef OPTICAL_GLOW
     vec4 optical; // Current and next mask overrides, next signal LED, additive weapon.
 #endif
@@ -35,12 +35,14 @@ layout(std140,set=3,binding=1) uniform Camera CAMERA_BLOCK c;
 layout(location=0) out vec4 outColor;
 #include "indexed.glsl"
 #include "world/shore.glsl"
+#include "living_surfaces.h"
+#include "world/liquid_material.glsl"
 #ifdef OPTICAL_GLOW
-float wallMask(sampler2D art,sampler2D eligible,float filtered,float signal) {
+float wallMask(sampler2D art,sampler2D eligible,float filtered,float signal,vec2 at) {
     if(filtered<=0.0)
-        return signal>0.0?signalMaskAt(art,vUV,true,c.fog.w):maskAt(art,vUV,true);
-    float weight=textureLod(eligible,vUV/vec2(textureSize(art,0)),0.0).r;
-    int index=int(round(texelFetch(art,wrapTexel(ivec2(floor(vUV)),textureSize(art,0)),0).r*255.0));
+        return signal>0.0?signalMaskAt(art,at,true,c.fog.w):maskAt(art,at,true);
+    float weight=textureLod(eligible,at/vec2(textureSize(art,0)),0.0).r;
+    int index=int(round(texelFetch(art,wrapTexel(ivec2(floor(at)),textureSize(art,0)),0).r*255.0));
     return weight*(signal>0.0&&index>=176&&index<=191?signalGlow(c.fog.w):1.0);
 }
 
@@ -57,8 +59,23 @@ vec3 spriteOpticalEmission(vec4 color) {
 #endif
 void main() {
     bool sprite=(vMode&MODE_SPRITE)!=0u;
-    vec4 color=indexed(image,palette,vUV,false,!sprite);
-    if(blend>0.0) color=mix(color,indexed(nextImage,palette,vUV,false,true),blend);
+    uint material=uint(poolMaterial);
+    float poolBloom=float(material&1u);
+    vec3 dp1=dFdx(vWorld),dp2=dFdy(vWorld);
+    vec2 duv1=dFdx(vUV),duv2=dFdy(vUV);
+    LiquidSurface liquid=noLiquid(vUV);
+    if(!sprite&&((material>>1u)&LM_KIND_MASK)!=0u) {
+        vec3 n=cross(dp1,dp2);n*=inversesqrt(max(dot(n,n),1e-12));
+        if(dot(n,c.eye.xyz-vWorld)<0.0)n=-n;
+        // Optical extraction is half-resolution (drawOptical in frame.cpp).
+        // Estimate the main-view footprint so both passes select the same
+        // procedural wave frequencies at corresponding positions.
+        liquid=sampleLiquid((material>>1u)&LM_KIND_MASK,n,dp1*.5,dp2*.5,duv1*.5,duv2*.5);
+    }
+    vec2 at=liquid.kind!=0u?liquid.uv:vUV;
+    vec4 color=indexed(image,palette,at,false,!sprite);
+    if(blend>0.0) color=mix(color,indexed(nextImage,palette,at,false,true),blend);
+    if(liquid.kind!=0u)color.rgb*=liquid.tone;
     if(abyssalSprite(vMode)) {
         if(color.a<0.45)discard;
         outColor=vec4(c.materials.x>0.0&&c.effects.z==0.0?abyssalRadiance(color.rgb,vMode)*.85:vec3(0.0),color.a);
@@ -80,21 +97,22 @@ void main() {
         return;
     }
     if(color.a<0.45)discard;
-    float e=wallMask(image,opticalMask,optical.x,signalLED);
-    if(blend>0.0)e=mix(e,wallMask(nextImage,nextOpticalMask,optical.y,optical.z),blend);
+    float e=wallMask(image,opticalMask,optical.x,signalLED,at);
+    if(blend>0.0)e=mix(e,wallMask(nextImage,nextOpticalMask,optical.y,optical.z,at),blend);
 #else
     if(color.a<0.45) discard;
     // Glowing eyes bloom; a spectre's stay hidden.
     float eyes=(vMode&(MODE_GLOWING_EYES|MODE_FUZZ))==MODE_GLOWING_EYES?eyeGlow(image,vUV)*0.6:0.0;
-    float e=sprite?((vMode&MODE_PICKUP)!=0u?0.3:eyes):maskAt(image,vUV,true);
+    float e=sprite?((vMode&MODE_PICKUP)!=0u?0.3:eyes):maskAt(image,at,true);
     if(sprite&&c.materials.x>0.0&&c.effects.z==0.0)
         e=max(e,max(weaponEmission(image,vUV,vMode),monsterHandEmission(image,vUV,vMode)));
-    if(!sprite&&signalLED>0.0&&e>0.0)e=signalMaskAt(image,vUV,true,c.fog.w);
-    if(!sprite&&blend>0.0)e=mix(e,maskAt(nextImage,vUV,true),blend);
+    if(!sprite&&signalLED>0.0&&e>0.0)e=signalMaskAt(image,at,true,c.fog.w);
+    if(!sprite&&blend>0.0)e=mix(e,maskAt(nextImage,at,true),blend);
 #endif
     if(!sprite&&(vMode&(MODE_DEAD_GLOW|MODE_LAMP_OFF))!=0u) e=0.0; // A shot-out lamp or screen.
     if(!sprite&&(vMode&MODE_STAINED_GLASS)!=0u) e=0.0; // Stained glass: no bloom, so its shards' glints show.
     if(!sprite) e*=unpackUnorm4x8(vLampTint).a; // A fading sector's lamps (lampGlow).
+    if(liquid.kind!=0u)e*=liquid.glow;
     // Distant liquid still shines on the surface. Fade its screen-space
     // halo before blurring so thin strips do not smear over neighboring art.
     float poolHalo=1.0-smoothstep(96.0,300.0,length(vToEye));

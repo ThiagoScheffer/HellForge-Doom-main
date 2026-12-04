@@ -24,7 +24,7 @@ vec3 poolTone(vec2 xy) {
 }
 // MODE_MIRROR_FLOOR: a liquid floor mirroring the reflection pass. albedo is the
 // liquid's own texel color.
-void liquidMirror(inout vec4 color,vec3 albedo) {
+void liquidMirror(inout vec4 color,vec3 albedo,LiquidSurface liquid,vec3 normal) {
     // The mirrored camera maps the surface to the same screen point; a
     // scrolling wobble distorts it, and grazing views reflect more. Broad
     // wave bands (150-300 units, slanted off the map grid) carry most of it
@@ -36,21 +36,28 @@ void liquidMirror(inout vec4 color,vec3 albedo) {
     float motion=1.0-0.8*smoothstep(192.0,1024.0,length(vWorld-c.eye.xyz));
     float t=retro?floor(c.fog.w*12.0)/12.0:c.fog.w;
     float rough=poolRough(vWorld.xy);
-    vec2 w=vWorld.xy;
-    vec2 bands=vec2(sin(dot(w,vec2(0.033,0.012))+t*0.9)+0.6*sin(dot(w,vec2(-0.010,0.027))+t*0.7),
-                    cos(dot(w,vec2(0.014,-0.030))-t*0.8)+0.6*cos(dot(w,vec2(0.024,0.019))+t*1.1));
-    vec2 ripple=vec2(sin(w.x*0.07+t*1.9)+sin(w.y*0.11+t*1.3),
-                     cos(w.y*0.08-t*1.6)+cos(w.x*0.05+t*2.1));
-    vec2 wobble=(bands*0.8+ripple*0.35)*mix(0.3,1.5,rough)*(retro?0.005:0.003);
-    // The reflection's alpha: how near the mirrored point lies to the
-    // surface along its ray (1 touching it). Far things fade and break up.
-    float near=textureLod(reflection,(gl_FragCoord.xy-c.water.xy)*c.water.zw+wobble,0.0).a;
-    // The liquid's own artwork breaks the mirror up texel by texel: the
-    // slope of its luminance shoves the lookup, so the image shatters on
-    // Doom's texel grid and churns with the flat's animation.
-    ivec2 cell=ivec2(floor(vUV));
-    float here=texelLuma(cell);
-    wobble+=vec2(texelLuma(cell+ivec2(1,0))-here,texelLuma(cell+ivec2(0,1))-here)*mix(0.15,0.04,near);
+    vec2 wobble;float near;
+    if(liquid.kind!=0u) {
+        // Same waves as the surface normal; screen axes respect camera yaw.
+        vec3 slope=vec3(liquid.slope.x,-liquid.slope.y,0.0);
+        wobble=vec2(dot(slope,c.right.xyz),-dot(slope,c.up.xyz))*0.018;
+    } else {
+        vec2 w=vWorld.xy;
+        vec2 bands=vec2(sin(dot(w,vec2(0.033,0.012))+t*0.9)+0.6*sin(dot(w,vec2(-0.010,0.027))+t*0.7),
+                        cos(dot(w,vec2(0.014,-0.030))-t*0.8)+0.6*cos(dot(w,vec2(0.024,0.019))+t*1.1));
+        vec2 ripple=vec2(sin(w.x*0.07+t*1.9)+sin(w.y*0.11+t*1.3),
+                         cos(w.y*0.08-t*1.6)+cos(w.x*0.05+t*2.1));
+        wobble=(bands*0.8+ripple*0.35)*mix(0.3,1.5,rough)*(retro?0.005:0.003);
+        // The reflection's alpha: how near the mirrored point lies to the
+        // surface along its ray (1 touching it). Far things fade and break up.
+        near=textureLod(reflection,(gl_FragCoord.xy-c.water.xy)*c.water.zw+wobble,0.0).a;
+        // The liquid's own artwork breaks the mirror up texel by texel: the
+        // slope of its luminance shoves the lookup, so the image shatters on
+        // Doom's texel grid and churns with the flat's animation.
+        ivec2 cell=ivec2(floor(vUV));
+        float here=texelLuma(cell);
+        wobble+=vec2(texelLuma(cell+ivec2(1,0))-here,texelLuma(cell+ivec2(0,1))-here)*mix(0.15,0.04,near);
+    }
     // Bound distortion in reference pixels, not a fraction of the screen.
     // Large gradients used to drag distant silhouettes across the pool.
     vec2 limit=vec2(2.5*max(c.fx2.x,1.0))*c.water.zw;
@@ -76,6 +83,16 @@ void liquidMirror(inout vec4 color,vec3 albedo) {
     mirrored*=mix(vec3(1),albedo/hue,mix(0.3,0.15,clear));
     float bright=smoothstep(0.08,0.6,dot(mirrored,vec3(0.299,0.587,0.114)));
     float grazing=1.0-saturate(abs(normalize(c.eye.xyz-vWorld).z));
+    if(liquid.kind!=0u) {
+        vec3 view=normalize(c.eye.xyz-vWorld);
+        float facing=clamp(dot(liquidFloorNormal(normal,liquid.slope),view),0.0,1.0);
+        float edge=1.0-facing;
+        float fresnel=0.02+0.98*edge*edge*edge*edge*edge;
+        float strength=mix(0.12,0.27,clear)+0.62*fresnel;
+        color.rgb=mix(color.rgb,mirrored,clamp(valid*strength*liquid.reflectionGain*
+            mix(1.15,0.85,rough)*mix(mix(0.55,0.85,clear),1.0,bright)*mix(mix(0.15,0.5,clear),1.0,near),0.0,1.0));
+        return;
+    }
     // Calm stretches mirror a little more clearly than rough ones.
     color.rgb=mix(color.rgb,mirrored,valid*(mix(0.18,0.35,clear)+0.42*pow(grazing,3.0))*mix(1.15,0.85,rough)*mix(mix(0.55,0.85,clear),1.0,bright)*mix(mix(0.15,0.5,clear),1.0,near));
 }
