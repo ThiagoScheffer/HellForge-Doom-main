@@ -118,10 +118,25 @@ const char *P_WcfSprite(const player_t *p){
     if(!d)return NULL;
     st=p->psprites[ps_weapon].state;
     if(!st)return NULL;
+    if(d->poses){
+        for(i=0;i<d->poseCount;++i)if(st==&states[d->poses[i].state]&&p->psprites[ps_weapon].tics>=d->poses[i].minTics)return d->poses[i].sprite;
+        return d->idle;
+    }
     for(i=0;i<2;++i)if(st==&states[d->attack[i]]){if(i==1&&d->recovery&&p->psprites[ps_weapon].tics==1)return d->recovery;phase=(2u*((unsigned)p->refire%3u)+i)%3u;return d->fire[phase];}
     return d->idle;
 }
 int P_WcfPlaySound(const player_t*p){const wcf_definition_t*d=WCF_Find(P_WcfActive(p));return d&&R_WcfWeaponSound&&R_WcfWeaponSound(d->sound);}
+int P_WcfAttackState(const player_t*p,int nativeState){const wcf_definition_t*d=WCF_Find(P_WcfActive(p));return d&&d->attackStart?d->attackStart:nativeState;}
+int P_WcfStateTics(const player_t*p,int state,int nativeTics){
+    const wcf_definition_t*d=WCF_Find(P_WcfActive(p));unsigned i;
+    if(d)for(i=0;i<d->timingCount;++i)if(d->timings[i].state==state&&d->timings[i].tics>0)return d->timings[i].tics;
+    return nativeTics;
+}
+int P_WcfGameDamage(const player_t*p){const wcf_definition_t*d=WCF_Find(P_WcfActive(p));return d?d->gameDamage:0;}
+void P_WcfTickSound(const player_t*p){
+    const wcf_definition_t*d=WCF_Find(P_WcfActive(p));
+    if(d&&d->cueSound&&R_WcfWeaponSound&&p->psprites[ps_weapon].state==&states[d->cueState]&&p->psprites[ps_weapon].tics==d->cueTics)R_WcfWeaponSound(d->cueSound);
+}
 void P_WcfReborn(int i){if(i>=0&&i<MAXPLAYERS){memset(&wcf_players[i],0,sizeof(wcf_players[i]));wcfClearRequest(&wcf_players[i]);}}
 void P_WcfReset(void){int i;for(i=0;i<MAXPLAYERS;++i)P_WcfReborn(i);}
 void P_WcfLevelChanged(void){int i;for(i=0;i<MAXPLAYERS;++i){wcfClearRequest(&wcf_players[i]);wcf_players[i].lastKey=0;}}
@@ -161,6 +176,15 @@ size_t P_WcfLoad(const unsigned char*data,size_t length){
         if(s->requestHost==WCF_NO_HOST){if(s->requestId)return bytes;}
         else if(s->requestHost>=NUMWEAPONS||!wcfValidSelection(s->owned,s->requestHost,s->requestId))return bytes;
         if(s->requestHost!=WCF_NO_HOST&&s->requestHost!=(unsigned)players[i].pendingweapon)wcfClearRequest(s);
+        /* Permanent retirement, unlike a temporarily unavailable module.
+           Preserve the native Shotgun carrier as ordinary stock ownership.
+           Do not alter ammo, native state, or unrelated module records. */
+        if(s->owned&WCF_Bit(WCF_RETIRED_CRANIUM_ID)){
+            s->owned&=~WCF_Bit(WCF_RETIRED_CRANIUM_ID);
+            s->moduleOnly&=~(1u<<wp_shotgun);
+            for(j=0;j<NUMWEAPONS;++j)if(s->selected[j]==WCF_RETIRED_CRANIUM_ID)s->selected[j]=0;
+            if(s->requestId==WCF_RETIRED_CRANIUM_ID)wcfClearRequest(s);
+        }
         /* Consume the current held selector after restoring a mid-switch save. */
         if(players[i].cmd.buttons&BT_CHANGE)s->lastKey=1+((players[i].cmd.buttons&BT_WEAPONMASK)>>BT_WEAPONSHIFT);
     }

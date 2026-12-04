@@ -92,7 +92,7 @@ P_SetPsprite
 	
 	state = &states[stnum];
 	psp->state = state;
-	psp->tics = state->tics; // could be 0
+	psp->tics = position==ps_weapon?P_WcfStateTics(player,stnum,state->tics):state->tics; // could be 0
         if(position==ps_weapon&&P_BoostChaingunEnabled()&&(stnum==S_CHAIN1||stnum==S_CHAIN2)&&state->tics>0){
             /* Three shots span eight tics instead of twelve (exactly +50%).
                refire counts two-shot cycles and is already saved with player. */
@@ -288,7 +288,7 @@ void P_FireWeapon (player_t* player)
 	
     romeroAlt[player-players]=(player->cmd.buttons&BT_ROMERO_ALT)!=0;
     P_SetMobjState (player->mo, S_PLAY_ATK1);
-    newstate = weaponinfo[player->readyweapon].atkstate;
+    newstate = (statenum_t)P_WcfAttackState(player,weaponinfo[player->readyweapon].atkstate);
     if (R_WeaponAttack) R_WeaponAttack(player);
     if (P_FluidWeaponsEnabled() &&
         (newstate==S_PISTOL1 || newstate==S_SGUN1 || newstate==S_DSGUN1)) {
@@ -805,7 +805,7 @@ A_FirePistol
 {
     fluidShotDamage = 0;
 
-    S_StartSound (player->mo, sfx_pistol);
+    if(!P_WcfPlaySound(player)) S_StartSound (player->mo, sfx_pistol);
 
     P_SetMobjState (player->mo, S_PLAY_ATK2);
     P_PhotoEvent(1,player->mo);
@@ -818,7 +818,12 @@ A_FirePistol
 
     P_WeakpointBeginShot(player->mo,wp_pistol);
     P_BulletSlope (player->mo);
-    P_GunShot (player->mo, !player->refire);
+    /* A registered module may use the original fictional single-shot damage.
+       All aim/collision and hit processing remain the native game path. */
+    const int moduleDamage=P_WcfGameDamage(player);
+    if(moduleDamage>0){fluidShotDamage=moduleDamage;la_freeaim=bulletfree;
+        P_BulletAttack(player->mo,player->mo->angle,MISSILERANGE,bulletslope,moduleDamage);
+    }else P_GunShot (player->mo, !player->refire);
     P_WeakpointEndShot();
     Arcade_EndShot();
     if (R_MuzzleFlash) R_MuzzleFlash(player->mo, player->readyweapon, -1);
@@ -849,7 +854,7 @@ A_FireShotgun
     if (P_FluidAmmoBlocksAttack(player) || (slug && !P_FluidAmmoConsume(player)))
         return;
 
-    S_StartSound (player->mo, sfx_shotgn);
+    if(!P_WcfPlaySound(player)) S_StartSound (player->mo, sfx_shotgn);
     P_SetMobjState (player->mo, S_PLAY_ATK2);
 
     P_PhotoEvent(1,player->mo);
@@ -1107,8 +1112,15 @@ void P_MovePsprites (player_t* player)
 	    if (psp->tics != -1)	
 	    {
 		psp->tics--;
-		if (!psp->tics)
-		    P_SetPsprite (player, i, psp->state->nextstate);
+                if(i==ps_weapon)P_WcfTickSound(player);
+		if (!psp->tics){
+                    statenum_t next=psp->state->nextstate;
+                    /* A borrowed attack sequence returns to its native host ready
+                       state, including if its module was disabled mid-recovery. */
+                    if(i==ps_weapon&&psp->state==&states[S_PISTOL4]&&next==S_PISTOL&&player->readyweapon==wp_chaingun)
+                        next=weaponinfo[player->readyweapon].readystate;
+		    P_SetPsprite (player, i, next);
+                }
 	    }				
 	}
     }

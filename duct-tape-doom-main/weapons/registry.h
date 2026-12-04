@@ -4,7 +4,10 @@
 #include "../linuxdoom-1.10/info.h"
 #include "weapon_definition.h"
 #include "m16/definition.h"
-static const wcf_definition_t wcf_definitions[]={WCF_M16_DEFINITION};
+#include "bolt_rifle/definition.h"
+/* Retired module ID 3: Cranium Shaker. Never reuse. */
+#define WCF_RETIRED_CRANIUM_ID 3
+static const wcf_definition_t wcf_definitions[]={WCF_M16_DEFINITION,WCF_BOLT_RIFLE_DEFINITION};
 #define WCF_COUNT (sizeof(wcf_definitions)/sizeof(wcf_definitions[0]))
 static inline const wcf_definition_t *WCF_Find(unsigned id){
     unsigned i;for(i=0;i<WCF_COUNT;++i)if(wcf_definitions[i].id==id)return &wcf_definitions[i];return 0;

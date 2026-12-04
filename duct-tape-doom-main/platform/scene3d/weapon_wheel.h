@@ -31,7 +31,8 @@ static void wheelDraw(std::vector<unsigned>& out){
                 size_t p=2*((size_t)(yy*h/dh)*w+xx*w/dw);if(!icon->pixels[p+1])continue;
                 unsigned idx=icon->pixels[p]*3;pixel(cx-dw/2+xx,cy-4-dh/2+yy,0xff000000|(palette[idx]<<16)|(palette[idx+1]<<8)|palette[idx+2]);
             }
-            text(module->name,cx-int(strlen(module->name))*2,cy+10,0xffedf3f3);continue;
+            const char*label=module->wheelLabel?module->wheelLabel:module->name;
+            text(label,cx-int(strlen(label))*2,cy+10,0xffedf3f3);continue;
         }
         const unsigned char* patch=wheelArt[owned&&slot==wheelSelected?1:0][slot];
         auto u16=[](const unsigned char* p){return unsigned(p[0])|(unsigned(p[1])<<8);};

@@ -1,0 +1,5 @@
+# Bolt Rifle — WCF module 2 (1.2)
+
+Category 4, native Chaingun host, shared bullets. Low–Medium admission: the source has a custom rifle-ammo type and a fixed firing/rechamber sequence; only the latter and fictional base damage are retained. Native pistol action with host ammo, original 13 first-person frames, 43-tic sequence to refire, optional original firing/bolt cues. No custom ammo pickups, quake, custom puff, native actor, state ID or inventory extension. Native aiming/collision, hit modifiers, weapon pickup ammo, lowering/raising and save format remain authoritative. Held fire can repeat after the recovery sequence. Pickup uses the existing map Chaingun converter. With both M16 and Bolt enabled, the total alternative probability is shared; enable only Bolt and set chance to 100% for a guaranteed eligible pickup test. Native monster drops remain stock.
+
+Assets: 14 PNGs (13 first-person + pickup), two OGGs, original offsets and payload bytes. Custom-ammo images are intentionally not imported. See credits and manifest. Full SDL rendering, audio and combat balance need local verification.

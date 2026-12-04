@@ -26,6 +26,10 @@ size_t P_WcfSave(unsigned char *out);
 size_t P_WcfLoad(const unsigned char *data,size_t length);
 extern int (*R_WcfWeaponSound)(const char *logical);
 int P_WcfPlaySound(const player_t *p);
+int P_WcfAttackState(const player_t *p,int nativeState);
+int P_WcfStateTics(const player_t *p,int state,int nativeTics);
+int P_WcfGameDamage(const player_t *p);
+void P_WcfTickSound(const player_t *p);
 #ifdef __cplusplus
 }
 #endif

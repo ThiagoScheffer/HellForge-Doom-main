@@ -50,7 +50,7 @@ int main(){
     auto*idle=wcfImage(1,"M16AA0");assert(idle&&idle->width==119&&idle->height==91&&idle->left==-73&&idle->top==-98);assert(uploads==1);
     assert(wcfImage(1,"M16AA0")==idle&&uploads==1);
     for(const char *name:{"M16AB0","M16AC0","M16AD0","M16VA0","M16AE0"})assert(wcfImage(1,name));assert(images.size()==6&&uploads==6);
-    assert(wcfImageKey(1,"M16VA0")==-920000020);assert(wcfImageKey(1,"invalid")==0);
+    assert(wcfImageKey(1,"M16VA0")==-920000068);assert(wcfImageKey(1,"invalid")==0);
     images.clear();assert(wcfImage(1,"M16AA0")&&uploads==7&&opens==3);
     puts("PASS actual WCF renderer adapter: missing resources, per-module cache, offsets and GPU-cache recreation (mock resource/GPU backend)");
 }

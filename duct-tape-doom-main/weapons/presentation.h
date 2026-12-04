@@ -4,6 +4,14 @@
 #include <algorithm>
 #include <vector>
 namespace wcf {
+inline constexpr unsigned frameLimit=64;
+inline const char*frameName(const wcf_definition_t&d,unsigned i){
+    if(i==0)return d.idle;
+    if(i>=1&&i<=3)return d.fire[i-1];
+    if(i==4)return d.pickup;
+    if(i==5)return d.recovery;
+    return i-6<d.poseCount&&d.poses?d.poses[i-6].sprite:nullptr;
+}
 // An authored region on an imported sprite, not a scene color classifier.
 // Only hot flash pixels may emit; hands, idle and pickup art stay unlit.
 inline std::vector<uint8_t> flashMask(const wcf_definition_t&d,int frame,int w,int h,

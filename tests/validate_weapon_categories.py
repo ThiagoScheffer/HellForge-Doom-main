@@ -6,6 +6,7 @@ root=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
 parser.add_argument('--ubsan',action='store_true')
 parser.add_argument('--original',type=Path,help='Optional original VanillaM16.zip for byte comparison')
+parser.add_argument('--bolt-original',type=Path,help='Optional original BoltRifle.pk3')
 args=parser.parse_args()
 cc=os.environ.get('CC','gcc'); cxx=os.environ.get('CXX','g++')
 flags=['-fsanitize=undefined','-fno-sanitize-recover=all'] if args.ubsan else []
@@ -31,6 +32,8 @@ print('PASS source integration checks (not a full renderer compilation)',flush=T
 with tempfile.TemporaryDirectory() as d:
     tmp=Path(d)
     exe=tmp/'native';run(cc,'-std=gnu11','-Ilinuxdoom-1.10','-Iplatform',*flags,'tests/weapons/wcf_native_test.c','-lm','-o',exe);run(exe)
+    exe=tmp/'multi';run(cc,'-std=gnu11','-Ilinuxdoom-1.10','-Iplatform',*flags,'-ffunction-sections','-fdata-sections','-Wl,--gc-sections','tests/weapons/wcf_multi_test.c','linuxdoom-1.10/p_pspr.c','linuxdoom-1.10/d_items.c','-lm','-o',exe);run(exe)
+    exe=tmp/'multi_asset';run(cxx,'-std=c++17',*flags,'tests/weapons/wcf_multi_asset_test.cpp','-o',exe);run(exe)
     exe=tmp/'adapter';run(cxx,'-std=c++17',*flags,'tests/weapons/wcf_asset_adapter_test.cpp','-o',exe);run(exe)
     # The stock wheel artwork is not in the uploaded source archives. A
     # minimal transparent Doom patch isolates the actual CPU wheel header.
@@ -69,4 +72,43 @@ with tempfile.TemporaryDirectory() as d:
             print('PASS eight original PNG/OGG payloads byte-for-byte',flush=True)
         print('PASS normalized PK3, six PNG dimensions/offsets/chunk CRCs and two Ogg Vorbis headers',flush=True)
     exe=tmp/'sounddefs';run(cxx,'-std=c++17',*flags,'tests/weapons/wcf_sounddefs_test.cpp','platform/mod_sounddefs.cpp','-o',exe);run(exe,sound)
+    for module,images,sounds,original in [('bolt_rifle',14,2,args.bolt_original)]:
+        folder=root/'weapons'/module
+        with zipfile.ZipFile(folder/'assets.pk3') as z:
+            assert z.testzip() is None
+            names=z.namelist();assert len(names)==len(set(names))==images+sounds+1
+            assert all(n==n.lower() and '..' not in n for n in names)
+            assert sum(n.endswith('.png') for n in names)==images
+            assert sum(n.endswith('.ogg') for n in names)==sounds
+            for name in names:
+                data=z.read(name)
+                if name.endswith('.png'):
+                    assert data[:8]==b'\x89PNG\r\n\x1a\n';p=8;chunks={};idat=[]
+                    while p<len(data):
+                        n,tag=struct.unpack_from('>I4s',data,p);payload=data[p+8:p+8+n];crc=struct.unpack_from('>I',data,p+8+n)[0];assert zlib.crc32(tag+payload)&0xffffffff==crc
+                        chunks[tag]=payload
+                        if tag==b'IDAT':idat.append(payload)
+                        p+=12+n
+                    assert p==len(data) and b'IEND' in chunks and b'grAb' in chunks
+                    size=struct.unpack_from('>II',chunks[b'IHDR']);assert len(chunks[b'grAb'])==8
+                    expectedSize=(81,19) if name.endswith('sakpa0.png') else (180,150)
+                    assert size==expectedSize and zlib.decompress(b''.join(idat))
+                    assert chunks[b'IHDR'][9] in (4,6) or b'tRNS' in chunks
+                elif name.endswith('.ogg'):assert data.startswith(b'OggS') and b'\x01vorbis' in data[:256]
+            for line in (folder/'ASSET_SHA256.txt').read_text().splitlines():
+                digest,name=line.split('  ',1);assert hashlib.sha256(z.read(name)).hexdigest()==digest
+            if original:
+                with zipfile.ZipFile(original) as outer:
+                    source=outer
+                    sourceNames={Path(n).name.lower():n for n in source.namelist() if n.lower().endswith(('.png','.ogg'))}
+                    for name in names:
+                        if name.endswith(('.png','.ogg')):assert z.read(name)==source.read(sourceNames[Path(name).name])
+                print('PASS original',module,images+sounds,'asset payloads byte-for-byte',flush=True)
+            snd=tmp/(module+'.txt');snd.write_bytes(z.read('sndinfo.txt'))
+            # Test the actual sound parser for the imported aliases and exact resource paths.
+            lines=snd.read_text().splitlines()
+            for line in lines:
+                logical,resource=line.split();assert resource in names
+                run(exe,snd,logical,resource)
+        print('PASS',module,'normalized package, PNG metadata/chunk CRCs, Ogg headers, manifest and named sound resolution',flush=True)
 print('PASS focused WCF validation',flush=True)

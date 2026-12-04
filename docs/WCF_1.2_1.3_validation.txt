@@ -1,0 +1,55 @@
+WCF 1.2 + 1.3 — actual focused validation
+Baseline: latest linuxdoom-1.10.zip and platform.zip, with delivered WCF 1.0 and 1.1 applied.
+
++ gcc -std=gnu11 -fsyntax-only -Ilinuxdoom-1.10 -Iplatform linuxdoom-1.10/p_user.c
++ gcc -std=gnu11 -fsyntax-only -Ilinuxdoom-1.10 -Iplatform linuxdoom-1.10/p_inter.c
++ gcc -std=gnu11 -fsyntax-only -Ilinuxdoom-1.10 -Iplatform linuxdoom-1.10/p_pspr.c
++ gcc -std=gnu11 -fsyntax-only -Ilinuxdoom-1.10 -Iplatform linuxdoom-1.10/g_game.c
++ gcc -std=gnu11 -fsyntax-only -Ilinuxdoom-1.10 -Iplatform linuxdoom-1.10/p_saveg.c
+PASS source integration checks (not a full renderer compilation)
++ gcc -std=gnu11 -Ilinuxdoom-1.10 -Iplatform -fsanitize=undefined -fno-sanitize-recover=all tests/weapons/wcf_native_test.c -lm -o /tmp/tmpd37ydrzo/native
++ /tmp/tmpd37ydrzo/native
+PASS deterministic pickup rate: 50023/200000
+PASS native category state, acquisition, held-key cycle, frame/audio selection, WV01, fallback and lifecycle (200588 assertions)
++ gcc -std=gnu11 -Ilinuxdoom-1.10 -Iplatform -fsanitize=undefined -fno-sanitize-recover=all -ffunction-sections -fdata-sections -Wl,--gc-sections tests/weapons/wcf_multi_test.c linuxdoom-1.10/p_pspr.c linuxdoom-1.10/d_items.c -lm -o /tmp/tmpd37ydrzo/multi
++ /tmp/tmpd37ydrzo/multi
+PASS multi-module cycle, save, native psprite stepping, sound cues and host distribution (200134 assertions; M16 24889, Bolt 25134)
++ g++ -std=c++17 -fsanitize=undefined -fno-sanitize-recover=all tests/weapons/wcf_multi_asset_test.cpp -o /tmp/tmpd37ydrzo/multi_asset
++ /tmp/tmpd37ydrzo/multi_asset
+WCF: module 2 unavailable: mock missing extended pose
+PASS production registry/adapter: 27 unique required frames, per-module failure isolation, null fire slots, cache recreation (stub resource/GPU backend)
++ g++ -std=c++17 -fsanitize=undefined -fno-sanitize-recover=all tests/weapons/wcf_asset_adapter_test.cpp -o /tmp/tmpd37ydrzo/adapter
++ /tmp/tmpd37ydrzo/adapter
+WCF: module 1 unavailable: mock missing archive
+WCF: module 1 unavailable: mock missing frame
+PASS actual WCF renderer adapter: missing resources, per-module cache, offsets and GPU-cache recreation (mock resource/GPU backend)
++ g++ -std=c++17 -fsanitize=undefined -fno-sanitize-recover=all /tmp/tmpd37ydrzo/wheel.cpp -o /tmp/tmpd37ydrzo/wheel
++ /tmp/tmpd37ydrzo/wheel
+PASS production CPU wheel header: module icon, numeric glyph, native fallback (stub stock art/state)
+PASS eight original PNG/OGG payloads byte-for-byte
+PASS normalized PK3, six PNG dimensions/offsets/chunk CRCs and two Ogg Vorbis headers
++ g++ -std=c++17 -fsanitize=undefined -fno-sanitize-recover=all tests/weapons/wcf_sounddefs_test.cpp platform/mod_sounddefs.cpp -o /tmp/tmpd37ydrzo/sounddefs
++ /tmp/tmpd37ydrzo/sounddefs /tmp/tmpd37ydrzo/sndinfo.txt
+PASS production SNDINFO parser resolves wcf/m16/fire
+PASS original bolt_rifle 16 asset payloads byte-for-byte
++ /tmp/tmpd37ydrzo/sounddefs /tmp/tmpd37ydrzo/bolt_rifle.txt wcf/bolt_rifle/fire sounds/bolt_rifle/dsfsako.ogg
+PASS production SNDINFO parser resolves wcf/bolt_rifle/fire
++ /tmp/tmpd37ydrzo/sounddefs /tmp/tmpd37ydrzo/bolt_rifle.txt wcf/bolt_rifle/bolt sounds/bolt_rifle/dsbsako.ogg
+PASS production SNDINFO parser resolves wcf/bolt_rifle/bolt
+PASS bolt_rifle normalized package, PNG metadata/chunk CRCs, Ogg headers, manifest and named sound resolution
+PASS original cranium_shaker 23 asset payloads byte-for-byte
++ /tmp/tmpd37ydrzo/sounddefs /tmp/tmpd37ydrzo/cranium_shaker.txt wcf/cranium_shaker/fire sounds/cranium_shaker/crfire.ogg
+PASS production SNDINFO parser resolves wcf/cranium_shaker/fire
++ /tmp/tmpd37ydrzo/sounddefs /tmp/tmpd37ydrzo/cranium_shaker.txt wcf/cranium_shaker/cock sounds/cranium_shaker/crcock.ogg
+PASS production SNDINFO parser resolves wcf/cranium_shaker/cock
++ /tmp/tmpd37ydrzo/sounddefs /tmp/tmpd37ydrzo/cranium_shaker.txt wcf/cranium_shaker/dryfire sounds/cranium_shaker/drfire.ogg
+PASS production SNDINFO parser resolves wcf/cranium_shaker/dryfire
+PASS cranium_shaker normalized package, PNG metadata/chunk CRCs, Ogg headers, manifest and named sound resolution
+PASS focused WCF validation
+
+Renderer syntax attempt:
+platform/scene3d/weapon.cpp:1:10: fatal error: ../../assets/keyhands/images.h: No such file or directory
+    1 | #include "../../assets/keyhands/images.h"
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compilation terminated.
+SDL3 pkg-config: unavailable.

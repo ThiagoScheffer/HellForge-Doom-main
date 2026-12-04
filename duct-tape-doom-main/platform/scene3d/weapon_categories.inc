@@ -11,8 +11,9 @@ static doommod::TextureBank *wcfBank(unsigned id){
     try{
         auto bank=std::make_unique<doommod::TextureBank>((const byte*)W_CacheLumpNum(pal,PU_CACHE));
         bank->addArchive(path);
-        for(const char*name:{d->idle,d->fire[0],d->fire[1],d->fire[2],d->pickup,d->recovery}){
-            if(!name)continue;
+        if(d->poseCount>wcf::frameLimit-6||(d->poseCount&&!d->poses)||!d->idle||!d->pickup)throw std::runtime_error("Invalid module frame definition");
+        for(unsigned i=0;i<6+d->poseCount;++i){
+            const char*name=wcf::frameName(*d,i);if(!name)continue;
             const auto&im=bank->image(name);
             if(im.width<=0||im.height<=0||im.pixels.empty())throw std::runtime_error("Required weapon frame missing");
         }
@@ -24,8 +25,10 @@ uint32_t wcfAssetMask(){
 }
 int wcfImageKey(unsigned id,const char*name){
     const auto*d=P_WcfDefinition(id);if(!d||!name)return 0;
-    const char*frames[]={d->idle,d->fire[0],d->fire[1],d->fire[2],d->pickup,d->recovery};
-    for(int i=0;i<6;++i)if(frames[i]&&std::strcmp(name,frames[i])==0)return -920000000-int(id)*16-i;
+    if(d->poseCount>wcf::frameLimit-6)return 0;
+    for(unsigned i=0;i<6+d->poseCount;++i){const char*frame=wcf::frameName(*d,i);
+        if(frame&&std::strcmp(name,frame)==0)return -920000000-int(id)*int(wcf::frameLimit)-int(i);
+    }
     return 0;
 }
 Image *wcfImage(unsigned id,const char*name){
@@ -35,7 +38,7 @@ Image *wcfImage(unsigned id,const char*name){
         // Dedicated namespace; images are recreated after the GPU cache clears.
         auto found=images.find(key);if(found!=images.end())return &found->second;
         const auto&src=bank->image(name);
-        int frame=-1;for(int i=0;i<3;++i)if(std::strcmp(name,d->fire[i])==0)frame=i;
+        int frame=-1;for(int i=0;i<3;++i)if(d->fire[i]&&std::strcmp(name,d->fire[i])==0)frame=i;
         int pal=W_CheckNumForName((char*)"PLAYPAL");
         auto mask=pal>=0?wcf::flashMask(*d,frame,src.width,src.height,src.pixels.data(),(const byte*)W_CacheLumpNum(pal,PU_CACHE)):std::vector<uint8_t>{};
         return &images.emplace(key,upload(src.width,src.height,src.pixels.data(),src.left,src.top,mask.empty()?nullptr:mask.data())).first->second;

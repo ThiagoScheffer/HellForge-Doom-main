@@ -1,0 +1,9 @@
+Remove only this retired module directory after applying WCF 1.4:
+weapons/cranium_shaker/
+
+Contents in WCF 1.3:
+weapons/cranium_shaker/ASSET_SHA256.txt
+weapons/cranium_shaker/CREDITS.md
+weapons/cranium_shaker/README.md
+weapons/cranium_shaker/assets.pk3
+weapons/cranium_shaker/definition.h
