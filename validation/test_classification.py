@@ -15,6 +15,8 @@ enum {LIQUID_LOOK_NONE,LIQUID_LOOK_WATER,LIQUID_LOOK_THICK,LIQUID_LOOK_BLOOD,LIQ
 enum class BubbleMaterial {None,Other,Acid,Lava};
 const char *names[]={"WFALL1","SFALL1","BFALL1","LAVAFL1","BLODGR1","BLODRIP1","ROCKRED1","SLADFAL1"};
 int numtextures=sizeof(names)/sizeof(names[0]);
+int firstflat=0,numflats=10;
+struct Lump { char name[9]; } lumpinfo[]={{"FLAT1"},{"FWATER1"},{"NUKAGE1"},{"BLOOD1"},{"LAVA1"},{"SLIME01"},{"MUD"},{"MUD08"},{"SLIME13"},{"MUDWALL"}};
 int liquidLook(int pic) {return pic>=0&&pic<=4?pic:0;}
 BubbleMaterial liquidBubbleMaterial(int pic) {return pic==2?BubbleMaterial::Acid:BubbleMaterial::Other;}
 void R_TextureName(int key,char *name){std::strcpy(name,names[key]);}
@@ -29,6 +31,11 @@ int main(){
  assert(immersiveLiquidKind(-1,3,true,8,true,false)==LM_BLOOD);
  assert(immersiveLiquidKind(-1,4,true,8,true,false)==LM_LAVA);
  assert(immersiveLiquidKind(-1,0,true,8,true,false)==0u);
+ assert(immersiveLiquidKind(-1,6,true,0,true,false)==LM_MUD);
+ assert(immersiveLiquidKind(-1,7,true,0,true,false)==LM_MUD);
+ assert(immersiveLiquidKind(-1,8,true,0,true,false)==0u);
+ assert(immersiveLiquidKind(-1,9,true,0,true,false)==0u);
+ assert(immersiveLiquidKind(-1,6,true,0,false,false)==0u);
  assert(immersiveLiquidKind(-1,1,true,0,true,false)==0u);
  assert(immersiveLiquidKind(-1,1,true,8,false,false)==0u);
  assert(immersiveLiquidKind(0,0,false,8,true,true)==0u);

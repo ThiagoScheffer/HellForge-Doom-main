@@ -88,7 +88,7 @@ void liquidMirror(inout vec4 color,vec3 albedo,LiquidSurface liquid,vec3 normal)
         float facing=clamp(dot(liquidFloorNormal(normal,liquid.slope),view),0.0,1.0);
         float edge=1.0-facing;
         float fresnel=0.02+0.98*edge*edge*edge*edge*edge;
-        float strength=mix(0.12,0.27,clear)+0.62*fresnel;
+        float strength=(mix(0.12,0.27,clear)+0.62*fresnel)*mix(.72,1.12,clamp(liquid.gloss,0.0,1.0));
         color.rgb=mix(color.rgb,mirrored,clamp(valid*strength*liquid.reflectionGain*
             mix(1.15,0.85,rough)*mix(mix(0.55,0.85,clear),1.0,bright)*mix(mix(0.15,0.5,clear),1.0,near),0.0,1.0));
         return;

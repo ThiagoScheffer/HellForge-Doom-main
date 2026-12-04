@@ -56,5 +56,8 @@
 #define LM_SLIME 3u
 #define LM_BLOOD 4u
 #define LM_LAVA 5u
+#define LM_MUD 6u
 #define LM_FALL 8u
+// World-only bit: the unused glass-frame slot carries a material detail map.
+#define LM_DETAIL_MAP (1u<<16u)
 #endif

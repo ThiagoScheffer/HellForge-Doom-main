@@ -1033,7 +1033,16 @@ static bool poolWallGlow(int texture) {
 // grate, ordinary rock, dripping gore decoration or translucent window.
 static unsigned immersiveLiquidKind(int sourceKey,int pic,bool flat,int speed,
                                     bool opaque,bool translucent) {
-    if(!opaque||translucent||speed<=0)return 0u;
+    if(!opaque||translucent)return 0u;
+    if(flat&&pic>=0&&pic<numflats) {
+        char name[9]={};memcpy(name,lumpinfo[firstflat+pic].name,8);
+        // Exact mud family only. Static terrain is allowed; never classify
+        // SLIME13-16 or arbitrary soil as mud. No sector/gameplay changes.
+        if(!strcmp(name,"MUD")||(!strncmp(name,"MUD",3)&&
+            ((name[3]>='1'&&name[3]<='8'&&!name[4])||
+             (name[3]=='0'&&name[4]>='1'&&name[4]<='8'&&!name[5]))))return LM_MUD;
+    }
+    if(speed<=0)return 0u;
     if(flat) {
         switch(liquidLook(pic)) {
         case LIQUID_LOOK_WATER:return LM_WATER;

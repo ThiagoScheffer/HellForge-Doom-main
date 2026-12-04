@@ -556,6 +556,8 @@ void sceneShutdown();
 void applySettings();
 void settingsChanged();
 void buildCloudTexture();
+// Small procedural liquid material maps; reset with all renderer images.
+const GpuTextureRef &liquidDetailMap(unsigned kind);
 // Binary HD scenery resources; bitmask includes main and transferred skies.
 const std::array<GpuTextureRef,2> &hdArtworkFor(int profile);
 void retainHDArtwork(unsigned required);

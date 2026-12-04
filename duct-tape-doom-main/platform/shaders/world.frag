@@ -186,10 +186,15 @@ void main() {
     // FEATURE_LIVE_READOUTS: LED readouts change their cells (readoutCell);
     // a shot-out panel's stay dark and still.
     if(!sprite&&!blood&&!glassy&&!dead&&(bakeFlags&FEATURE_LIVE_READOUTS)!=0u&&c.effects.z==0.0&&
+       (surfaceMeta&LM_DETAIL_MAP)==0u&&
        (!wallEyeMap||any(notEqual(textureSize(glassFrame,0),textureSize(image,0)))))
         uv=readoutCell(uv,vStatic);
     LiquidSurface liquid=sampleLiquid((surfaceMeta>>LM_KIND_SHIFT)&LM_KIND_MASK,normal,dp1,dp2,duv1,duv2);
-    if(liquid.kind!=0u)uv=liquid.uv;
+    if(liquid.kind!=0u) {
+        if((surfaceMeta&LM_DETAIL_MAP)!=0u)
+            liquidMicroDetail(liquid,glassFrame,max(length(dp1.xy),length(dp2.xy)),uint(c.map.w));
+        uv=liquid.uv;
+    }
     vec4 color;
     if(sprite) color=indexed(image,palette,uv,(vMode&MODE_VOXEL)==0u&&c.effects.w==1.0,false);
     else if((vMode&MODE_ROCK)!=0u) {
@@ -208,11 +213,12 @@ void main() {
     // Animated flats and walls crossfade toward their next frame.
     if(blend>0.0) color=mix(color,surfaceTexture(nextImage,uv,texelPixel,lod),blend);
     if(liquid.kind!=0u) {
+        vec3 under=color.rgb;
         if(liquid.depthMix>0.001&&dot(liquid.deepUV-liquid.uv,liquid.deepUV-liquid.uv)>0.0009) {
-            vec3 under=surfaceTexture(image,liquid.deepUV,texelPixel,lod).rgb;
+            under=surfaceTexture(image,liquid.deepUV,texelPixel,lod).rgb;
             if(blend>0.0)under=mix(under,surfaceTexture(nextImage,liquid.deepUV,texelPixel,lod).rgb,blend);
-            color.rgb=mix(color.rgb,under,liquid.depthMix);
         }
+        color.rgb=liquidPaint(liquid,color.rgb,under,(bakeFlags&FEATURE_CAUSTICS)!=0u);
         color.rgb*=liquid.tone;
     }
     // Big pools: with distance the liquid's artwork fades into detail on a
@@ -297,10 +303,10 @@ void main() {
     Wear wear=Wear(0.0,0.0,false,0.0,0.0,0.0,0.0);
     bool standingWater=normal.z>0.90&&!wetPrint&&
         (vMode&(MODE_LIQUID|MODE_MIRROR_FLOOR|MODE_EXCAVATED_FLAT|MODE_SCREEN|MODE_ROCK))==0u;
-    if(mapped&&!blood&&!glassy&&liquid.kind==0u&&cycleMean.a==0.0) wear=surfaceWear(vWorld,normal,sector,bakeFlags,standingWater);
+    if(mapped&&!blood&&!glassy&&(liquid.kind==0u||liquid.kind==LM_MUD)&&cycleMean.a==0.0) wear=surfaceWear(vWorld,normal,sector,bakeFlags,standingWater);
     float waterFinish=(bakeFlags&FEATURE_SURFACE_DETAIL)!=0u?wear.puddle:0.0;
     float rainFinish=0.0;
-    if(c.atmosphericLight.z>0.0&&mapped&&!sprite&&!blood&&!glassy&&liquid.kind==0u&&cycleMean.a==0.0&&
+    if(c.atmosphericLight.z>0.0&&mapped&&!sprite&&!blood&&!glassy&&(liquid.kind==0u||liquid.kind==LM_MUD)&&cycleMean.a==0.0&&
        (bakeFlags&FEATURE_SURFACE_DETAIL)!=0u&&
        (vMode&(MODE_LIQUID|MODE_MIRROR_FLOOR|MODE_SCREEN|MODE_ROCK))==0u) {
         rainFinish=saturate(wear.wet)*(1.0-saturate(waterFinish));
@@ -517,6 +523,9 @@ void main() {
     if(sprite&&(bakeFlags&(FEATURE_CAUSTICS|FEATURE_CAUSTICS_SPRITES))==(FEATURE_CAUSTICS|FEATURE_CAUSTICS_SPRITES)&&(vMode&(MODE_SCREEN|MODE_SOFT))==0u&&c.effects.z==0.0)
         color.rgb+=albedo*(1.0-emission)*caustics(vWorld,normal,0u,true)*2.5;
     if(!sprite&&(vMode&MODE_MIRROR_FLOOR)!=0u&&c.water.z>0.0&&c.effects.z==0.0) liquidMirror(color,albedo,liquid,normal);
+    // Internal heat/chemical light is independent of surface illumination.
+    if(liquid.kind!=0u&&c.materials.x>0.0&&c.effects.z==0.0&&!dead&&!unpowered)
+        color.rgb+=liquid.radiance*unpackUnorm4x8(vLampTint).a*living.glowTransmission;
     // Sprite mode bits can carry a wound palette index. Look up the world
     // sector independently so decorations, wound overlays and voxels share
     // the same outdoor haze as nearby geometry.

@@ -598,7 +598,9 @@ demons can also eat the meat from these decorations if near them when they are i
 
 
 
-
+Sky optimization:
+Can we disable loading Sky texture and dystopian or any textures from Wads maps that do not have any open space or window?
+Game still can play the Thunder storm sound effect, but do not need rain or skies - to save resource and cpu?
 
 
 

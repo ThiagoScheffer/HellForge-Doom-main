@@ -11,7 +11,7 @@ static SDL_GPUCommandBuffer *uploadCommand; // Texture uploads, submitted before
 SDL_GPUTextureFormat depthFormat,swapchainFormat;
 int maxSamples=1;bool forceSingleSample=false;
 SDL_GPUSampler *linearRepeat,*linearClamp,*nearestClamp,*opticalSampler;
-SDL_GPUSampler *dystopianSampler,*marsSampler;
+SDL_GPUSampler *dystopianSampler,*marsSampler,*liquidMaterialSampler;
 SDL_GPUTexture *settingsTexture,*hudTexture,*paletteTexture,*paletteLUT,*dummySeam,*dummyContact,*dummyBake,*dummyBakeArray,*dummyRelief,*solidTexel,*visorAtlas;
 static std::array<unsigned,256> paletteKey;
 SDL_GPUTexture *createTexture(SDL_GPUTextureFormat format,int w,int h,SDL_GPUTextureUsageFlags usage,
@@ -263,6 +263,7 @@ int I_Render3DInit(SDL_Window *window) {
     int msaa=M_CheckParm((char*)"-gpumsaa");
     forceSingleSample=msaa&&msaa+1<myargc&&atoi(myargv[msaa+1])==1;
     linearRepeat=sampler(SDL_GPU_FILTER_LINEAR,SDL_GPU_SAMPLERADDRESSMODE_REPEAT);
+    liquidMaterialSampler=sampler(SDL_GPU_FILTER_LINEAR,SDL_GPU_SAMPLERADDRESSMODE_REPEAT,true);
     linearClamp=sampler(SDL_GPU_FILTER_LINEAR,SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE);
     nearestClamp=sampler(SDL_GPU_FILTER_NEAREST,SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE);
     // Optical presentation needs the full mip chain even with broad Glow off.
@@ -314,7 +315,7 @@ void I_Render3DShutdown(void) {
     releaseTargets();releaseReflection();width=height=0;
     for(SDL_GPUTexture **t:{&settingsTexture,&hudTexture,&paletteTexture,&paletteLUT,&dummySeam,&dummyContact,&dummyBake,&dummyBakeArray,&dummyRelief,&solidTexel,&visorAtlas})release(*t);
     releasePipelines();
-    for(SDL_GPUSampler **s:{&linearRepeat,&linearClamp,&nearestClamp,&opticalSampler,&dystopianSampler,&marsSampler})release(*s,SDL_ReleaseGPUSampler);
+    for(SDL_GPUSampler **s:{&linearRepeat,&linearClamp,&nearestClamp,&opticalSampler,&dystopianSampler,&marsSampler,&liquidMaterialSampler})release(*s,SDL_ReleaseGPUSampler);
     releaseFrameUploads();releaseLoading();
     if(device) {
         if(gameWindow)SDL_ReleaseWindowFromGPUDevice(device,gameWindow);

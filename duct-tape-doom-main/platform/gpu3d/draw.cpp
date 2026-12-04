@@ -327,6 +327,17 @@ void bindSurface(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,int key,U
             if(binding.next!=binding.image)prepareOpticalWallMask(*binding.next);
         }
         SDL_GPUTextureSamplerBinding frame={binding.image->glassFrame?gpu(binding.image->glassFrame):dummyBake,nearestClamp};
+        const unsigned kind=(unsigned(binding.frameMean[3])>>LM_KIND_SHIFT)&LM_KIND_MASK;
+        // Only a recognized flat can reuse the absent glass-frame binding.
+        // Do not disturb actual monitor/readout/wall-eye resources.
+        if(kind&&!(kind&LM_FALL)&&key<0&&!binding.image->glassFrame&&!binding.image->wallEyes&&
+            settings.liquidMaterialQuality>=2&&liquidMaterialSampler) {
+            const auto &detail=liquidDetailMap(kind);
+            if(detail) {
+                frame={gpu(detail),liquidMaterialSampler};
+                binding.frameMean[3]=float(unsigned(binding.frameMean[3])|LM_DETAIL_MAP);
+            }
+        }
         SDL_BindGPUFragmentSamplers(pass,13,&frame,1);
         SDL_GPUTextureSamplerBinding relief={binding.image->relief?gpu(binding.image->relief):dummyRelief,nearestClamp};
         SDL_BindGPUFragmentSamplers(pass,15,&relief,1);

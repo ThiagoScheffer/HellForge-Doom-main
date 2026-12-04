@@ -38,7 +38,7 @@ extern SDL_GPUShaderFormat shaderFormat;
 extern SDL_GPUTextureFormat depthFormat,swapchainFormat;
 extern int maxSamples;extern bool forceSingleSample;
 extern SDL_GPUSampler *linearRepeat,*linearClamp,*nearestClamp,*opticalSampler;
-extern SDL_GPUSampler *dystopianSampler,*marsSampler;
+extern SDL_GPUSampler *dystopianSampler,*marsSampler,*liquidMaterialSampler;
 // Fixed textures: the HUD and settings panel images, the palette and its
 // 32³ lookup, 1x1 stand-ins for missing scene maps, a covered solid texel.
 extern SDL_GPUTexture *settingsTexture,*hudTexture,*paletteTexture,*paletteLUT,*dummySeam,*dummyContact,*dummyBake,*dummyBakeArray,*dummyRelief,*solidTexel,*visorAtlas;

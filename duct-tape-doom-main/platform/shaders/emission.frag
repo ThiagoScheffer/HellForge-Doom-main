@@ -148,5 +148,9 @@ void main() {
     float neutralPenalty=0.6;
     if(selective&&!sprite&&poolBloom<=0.0)
         neutralPenalty=mix(0.55,0.15,smoothstep(0.25,0.85,bloomStrength));
-    outColor=vec4(color.rgb*e*bloomStrength*(1.0-neutralPenalty*neutral),1);
+    vec3 internalGlow=vec3(0);
+    if(liquid.kind!=0u&&c.materials.x>0.0&&c.effects.z==0.0&&
+       (vMode&(MODE_DEAD_GLOW|MODE_LAMP_OFF|MODE_STAINED_GLASS))==0u)
+        internalGlow=liquid.radiance*unpackUnorm4x8(vLampTint).a*poolHalo*(selective?.55:1.0);
+    outColor=vec4(color.rgb*e*bloomStrength*(1.0-neutralPenalty*neutral)+internalGlow,1);
 }

@@ -1,6 +1,7 @@
 /* Textures from the WAD: upload with palette mips (sprites with their normals), bump
    relief, emissive masks and monitor glass; average and brightest colors. */
 #include "internal.h"
+#include "liquid_detail_map.h"
 #include "../sky_cycle_rules.h"
 #include <cassert>
 #include <cstring>
@@ -1895,7 +1896,21 @@ Image *putridCorpseImage(int type,bool green,int &key) {
     return &source==&variant?nullptr:&variant;
 }
 
+static std::array<GpuTextureRef,7> liquidDetailTextures;
+static std::array<bool,7> liquidDetailAttempted{};
+const GpuTextureRef &liquidDetailMap(unsigned kind) {
+    kind&=7u;
+    if(kind==0||kind>6)return liquidDetailTextures[0];
+    if(!liquidDetailAttempted[kind]) {
+        liquidDetailAttempted[kind]=true;
+        auto pixels=liquid_detail::build(kind);
+        liquidDetailTextures[kind]=gpuCreateTexture(GpuFormat::RGBA8,liquid_detail::size,
+            liquid_detail::size,pixels.data(),liquid_detail::size*4,liquid_detail::levels);
+    }
+    return liquidDetailTextures[kind];
+}
 void imagesShutdown() {
+    liquidDetailTextures={};liquidDetailAttempted={};
     monsterSkinReset();corpseDecayImageReset();monsterEyeInjuryReset();images.clear();
     artworkEmission.clear();artworkBytes=0;
     resetOpticalMasks();
