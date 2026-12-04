@@ -2,6 +2,7 @@
 /* Dynamic lights collected each frame: muzzle flashes, projectiles,
    decorations, barrels and door spill, packed for the GPU. */
 #include "internal.h"
+#include "../../linuxdoom-1.10/p_special_items.h"
 #include "frame_workers.h"
 extern "C" {
 #include "p_local.h"
@@ -488,6 +489,14 @@ void collectFlashes(float fraction,const Uniforms &camera) {
             camera.eye[2]-8,64,strength,plasmaEnergyColor(charge.activeProfile),players[displayplayer].mo,.75f);
     }
     if(settings.emissive)collectHellfireLights(camera);
+    if(settings.emissive&&camera.effects[2]==0)P_ProtonVisit(+[](const mobj_t *a,int state,void *opaque){
+        const auto &view=*static_cast<const Uniforms*>(opaque);
+        if(state==PT_SPENT||std::hypot(units(a->x)-view.eye[0],units(a->y)-view.eye[1])>640.f)return;
+        if(state==PT_ARMING&&(leveltime/7)%2)return;
+        float radius=state==PT_CAPTURE?192.f:32.f,strength=state==PT_CAPTURE?1.6f:.14f;
+        appendLight(units(a->x),units(a->y),units(a->z)+(state==PT_CAPTURE?20.f:6.f),radius,strength,
+            state==PT_PICKUP?std::array<float,3>{1.f,.07f,.04f}:std::array<float,3>{1.f,.34f,.06f},a,.75f);
+    },(void*)&camera);
     if(settings.emissive&&settings.abyssalVisuals) {
         struct AbyssalCandidate {const mobj_t *actor;float distance;int kind,ticks;};
         struct AbyssalLights {const Uniforms *camera;std::array<AbyssalCandidate,4> nearest{};int count=0;} list{&camera};
@@ -549,7 +558,7 @@ void collectFlashes(float fraction,const Uniforms &camera) {
     std::vector<Candidate> projectiles,barrels,decorations,teleports,keys,handFires,accents;
     for(auto &entry:burstBarrels)entry.second=false;
     for(int i=0;i<numsectors;++i) for(mobj_t *thing=sectors[i].thinglist;thing;thing=thing->snext) {
-        if(settings.emissive&&camera.effects[2]==0&&
+        if(settings.emissive&&camera.effects[2]==0&&!P_ProtonState(thing)&&
            ((thing->type==MT_BARREL&&thing->sprite==SPR_BAR1)||
             ((thing->flags&MF_SPECIAL)&&(thing->sprite==SPR_MEDI||thing->sprite==SPR_CELP||
              thing->sprite==SPR_CELL||(thing->sprite==SPR_BON2&&(thing->frame&FF_FRAMEMASK)==2))))) {

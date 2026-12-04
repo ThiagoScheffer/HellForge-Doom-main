@@ -88,6 +88,11 @@ namespace doom3d
             o.tip="Press Enter and an unused key. Delete clears.";
             o.enabled=[](const Settings &d){return d.accelerated&&d.equipmentInventory;};return o;
         }
+        Option specialBinding(Settings &s,bool cycle) {
+            Option o{};o.kind=OptionKind::Key;o.key=cycle?"special_switch_key":"special_deploy_key";
+            o.title=cycle?"Switch special item":"Deploy special item";o.flag=cycle?&s.specialSwitchKey:&s.specialDeployKey;
+            o.tip="Press Enter and an unused letter key. Delete clears.";return o;
+        }
         const char *solidMapText(const char *mapped, const char *legacy)
         {
             return M_CheckParm((char *)"-solidmaps") ? mapped : legacy;
@@ -1040,7 +1045,7 @@ namespace doom3d
             check("equipment_spectral","MK-II spectral vision",&s.equipmentSpectral,"Highlights bleeding monsters and biological traces in violet; reveals Spectres with a soft red aura.",equipAvailable),
             check("equipment_scanner","MK-II health scanner",&s.equipmentScanner,"Displays live target health above the lower visor sill, clear of the aiming area.",equipAvailable),
             choice("equipment_scanner_position","Scanner position",&s.equipmentScannerPosition,{"Lower center","Above ammo"},{0,1},"Center just above the visor sill and keys, or place above ammunition.",equipAvailable),
-            equipmentBinding(s,false),equipmentBinding(s,true)
+            equipmentBinding(s,false),equipmentBinding(s,true),specialBinding(s,false),specialBinding(s,true)
         }}}});
         tabs.push_back({"Controls", {{"Corner peeking", {check("corner_peek", "Corner peeking", &s.cornerPeek, "Hold the left/right peek keys to lean around a corner with a gentle 12-degree view tilt; release to return. Walls stop the camera. Shots originate from the collision-checked leaning view, keeping the crosshair centered. Disabled in demos and multiplayer.", [](const Settings &d)
                                                                { return d.accelerated != 0; }),
@@ -1165,6 +1170,8 @@ namespace doom3d
         auto conflict=[&](int key){return !validEquipmentBinding(key)||key==s.peekLeft||key==s.peekRight||key==s.plasmaProfileKey;};
         if(conflict(s.equipmentKey))s.equipmentKey=0;
         if(conflict(s.equipmentModeKey)||s.equipmentModeKey==s.equipmentKey)s.equipmentModeKey=0;
+        if(conflict(s.specialDeployKey)||s.specialDeployKey==s.equipmentKey||s.specialDeployKey==s.equipmentModeKey)s.specialDeployKey=0;
+        if(conflict(s.specialSwitchKey)||s.specialSwitchKey==s.equipmentKey||s.specialSwitchKey==s.equipmentModeKey||s.specialSwitchKey==s.specialDeployKey)s.specialSwitchKey=0;
         if (readOld[0] && !readNew[0])
             s.deaths = !oldDeath[0] ? 0 : oldDeath[2] ? (oldDeath[3] ? 4 : 3)
                                       : oldDeath[1]   ? 2

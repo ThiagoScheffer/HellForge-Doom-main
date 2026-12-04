@@ -1,3 +1,4 @@
+#include "p_special_items.h"
 #include "p_abyssal.h"
 #include "p_dropitems.h"
 #include <limits.h>
@@ -432,7 +433,7 @@ boolean PIT_CheckThing(mobj_t *thing)
     }
 
     // don't clip against self
-    if (thing == tmthing)
+    if (thing == tmthing || P_ProtonTogether(thing,tmthing))
         return true;
 
     // check for skulls slamming into things
@@ -790,7 +791,7 @@ MP_BODY(P_TryMove)(mobj_t *thing,
     P_SetThingPosition(thing);
 
     // if any special lines were hit, do the effect
-    if (patrolCheck != thing && !(thing->flags & (MF_TELEPORT | MF_NOCLIP)))
+    if (patrolCheck != thing && !P_ProtonHeld(thing) && !(thing->flags & (MF_TELEPORT | MF_NOCLIP)))
     {
         while (numspechit > 0)
         {
@@ -1778,6 +1779,7 @@ boolean PTR_UseTraverse(intercept_t *in)
 //
 void P_UseLines(player_t *player)
 {
+    if(P_SpecialRecover(player))return;
     if (SV_Active() && !SV_MapMode())
     {
         SV_Use(player);

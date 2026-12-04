@@ -4,6 +4,7 @@ extern int r_photoactive;
 #include <string.h>
 #include "doomdef.h"
 #include "p_inventory.h"
+#include "p_special_items.h"
 #include "doomstat.h"
 #include "d_main.h"
 #include "d_event.h"
@@ -273,6 +274,15 @@ void I_StartTic(void)
             if (accel && event.type == SDL_EVENT_KEY_DOWN && I_Render3DPlasmaProfileKey(scan))
                 post(ev_plasma_profile,0,0,0);
 #endif
+            /* Classic SDL mode: default keys, without overriding normal controls. */
+            if (event.type==SDL_EVENT_KEY_DOWN && P_SpecialEnabled() && gamestate==GS_LEVEL && !menuactive && !paused
+#ifdef DOOM_RENDER3D
+                && !accel
+#endif
+                && (scan==SDL_SCANCODE_G || scan==SDL_SCANCODE_H)) {
+                int native=translate(scan);
+                if(native!=key_right&&native!=key_left&&native!=key_up&&native!=key_down&&native!=key_strafeleft&&native!=key_straferight&&native!=key_fire&&native!=key_use&&native!=key_strafe&&native!=key_speed){post(ev_equipment,scan==SDL_SCANCODE_G?SPECIAL_DEPLOY:SPECIAL_SWITCH,0,0);continue;}
+            }
             int key = translate(scan);
             if (key)
             {
@@ -282,7 +292,7 @@ void I_StartTic(void)
         }
         else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
         {
-            P_InventoryFocus(0);
+            P_InventoryFocus(0); P_SpecialClearInput();
 #ifdef DOOM_RENDER3D
             if(accel)I_Render3DWheelKey(-1);
             if(accel)I_Render3DPeekReset();

@@ -1,6 +1,7 @@
 /* Bullet impacts and explosions: wall and floor decals, scorches and
    debris. */
 #include "internal.h"
+#include "../../linuxdoom-1.10/p_special_items.h"
 #include "../infernal_fx_atlas.h"
 #include "../infernal_microfire.h"
 #include "../wad_probe.h"
@@ -664,6 +665,30 @@ void buildImpacts(const Uniforms &camera) {
     debris.erase(std::remove_if(debris.begin(),debris.end(),[&](const Debris &p){return now-p.born>p.life||now<p.born;}),debris.end());
     drawImpactParticles(camera);
     drawFluidEffects(camera);
+    P_ProtonVisit(+[](const mobj_t *a,int state,void *opaque){
+        const auto &view=*static_cast<const Uniforms*>(opaque);
+        const float x=units(a->x),y=units(a->y),z=units(a->z);
+        if(std::hypot(x-view.eye[0],y-view.eye[1])>1400.f)return;
+        const float time=gameSeconds();
+        if(state==PT_SPENT){for(int i=0;i<3;++i){float t=std::fmod(time*.38f+i/3.f,1.f);fluidWeatherSmoke(view,x+t*3,y+std::sin(t*4)*2,z+7+t*18,2+t*5,3+t*7,{.32f,.32f,.32f},.16f*(1-t),t*.9f,16);}return;}
+        if(state!=PT_CAPTURE)return;
+        const float cz=z+20.f;
+        drawHellfireGlow(view,{x,y,cz},28,28,time*.4f,{1.f,.13f,.025f},.55f,true,false);
+        drawHellfireGlow(view,{x,y,cz},16,16,-time*.6f,{1.f,.58f,.08f},.8f,true,false);
+        drawHellfireGlow(view,{x,y,cz},7,7,0,{1.f,.9f,.45f},.95f,true,false);
+        for(int j=0;j<4;++j){const mobj_t *m=P_ProtonTarget(a,j);if(!m||m->health<=0)continue;
+            float tx=units(m->x),ty=units(m->y),tz=units(m->z)+units(m->height)*.5f;
+            float px=x,py=y,pz=cz;
+            auto &batch=effectAddBatches[monsterGlowImage()];
+            for(int k=1;k<=14;++k){float t=k/14.f,w=std::sin(t*3.14159265f)*3.f;
+                float nx=x+(tx-x)*t+view.right[0]*w*std::sin(time*21.f+t*25.f+j),ny=y+(ty-y)*t+view.right[1]*w*std::sin(time*21.f+t*25.f+j),nz=cz+(tz-cz)*t+w*std::cos(time*17.f+t*23.f+j);
+                auto v=[&](float xx,float yy,float zz,float sign,float u,float vv){Vertex out{xx+view.right[0]*sign,yy+view.right[1]*sign,zz+view.right[2]*sign,u,vv,.85f,0};out.red=1.f;out.green=.43f;out.blue=.045f;return out;};
+                quad(batch,v(px,py,pz,-1.3f,0,32),v(px,py,pz,1.3f,64,32),v(nx,ny,nz,1.3f,64,32),v(nx,ny,nz,-1.3f,0,32));
+                px=nx;py=ny;pz=nz;
+            }
+            drawHellfireGlow(view,{tx,ty,tz},5,5,time,{1.f,.86f,.55f},.7f,true,false);
+        }
+    },(void*)&camera);
     drawInfernalFX(camera);
     drawSurfaceGlows();
     drawDoorShields(now);

@@ -458,6 +458,7 @@ void fluidIonArc(const mobj_t *from,const mobj_t *to);
 void fluidIonBody(const mobj_t &actor);
 Image &fluidPlasmaChargeGlowImage(int profile);
 Image &charredImage(Image&,int,int&);
+Image &protonCellImage(Image&,int,int&);
 Image &plasmaEnergyImage(Image &source,int profile,int &key);
 Image &burningWoodImage(Image &source,int sourceKey,unsigned stage,unsigned frame,int &key);
 struct WoodEmber { int x=-1,y=-1; };

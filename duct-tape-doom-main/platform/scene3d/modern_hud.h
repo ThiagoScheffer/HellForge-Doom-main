@@ -5,6 +5,7 @@
 #include "../hud_screen_position.h"
 #include "../equipment_hud_policy.h"
 #include "../../linuxdoom-1.10/p_ammunition.h"
+#include "../../linuxdoom-1.10/p_special_items.h"
 extern "C" {
 #include "../../linuxdoom-1.10/d_deh.h"
 #include "../../linuxdoom-1.10/hu_stuff.h"
@@ -309,6 +310,12 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
             char name[9];snprintf(name,sizeof(name),"STKEYS%d",k);
             art(name,171+k*5,193,5,6);
         }
+    }
+    if(P_SpecialEnabled()&&P_SpecialCount(&p,SPECIAL_PROTON)>0){
+        const auto count=P_SpecialCount(&p,SPECIAL_PROTON);
+        art("CELLA0",visor?91:119,visor?188:190,9,9,IconTone::Original);
+        rect(visor?97:125,visor?191:193,2,1,0xffff4128u);
+        hud.text(std::to_string(count),visor?102:130,visor?192:194,0xffff9855u);
     }
     // Weapon data from the live readyweapon; retain all fluid-ammunition telemetry.
     const char *weaponNames[]={"FIST","PISTOL","SHOTGUN","CHAINGUN","ROCKET","PLASMA","BFG9000","CHAINSAW","SUPER SG"};

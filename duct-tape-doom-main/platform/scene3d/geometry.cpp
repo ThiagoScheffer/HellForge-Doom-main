@@ -2,6 +2,7 @@
 /* The visible world each frame: leaf visibility, walls, flats and things
    batched per texture. */
 #include "internal.h"
+#include "../../linuxdoom-1.10/p_special_items.h"
 #include "../reactive_decoration_rules.h"
 #include "../corpse_decomposition.h"
 #include "../performance_trace.h"
@@ -1006,6 +1007,9 @@ static float floorOverhang(const mobj_t*,int,const Image&);
     static void addThing(mobj_t *thing, int i, const Uniforms &camera, float fraction, const Flash *beam, std::vector<Caster> &casters,
                          const MirrorView *mirror, const ThingLighting &lit)
     {
+        const int proton=P_ProtonState(thing);
+        const bool protonHeld=P_ProtonHeld(thing)!=0;
+        const float protonCrush=P_ProtonProgress(thing);
         bool self = thing == players[displayplayer].mo && !director_view_active;
         if ((self && !mirror) || thing->sprite < 0 || thing->sprite >= numsprites)
             return;
@@ -1076,7 +1080,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         // Hit flinches and death jolts (body_motion.cpp): drawn in strips, a hop lifts the body.
         // A directed death scales the jolt by its phase and adds the landing's settle.
         BodyPose pose;
-        bool posed = !putrid && !reaction && !self && !acidCorpse && !death.fall.active && (thing->flags & MF_COUNTKILL) && bodyPose(*thing, fraction, pose);
+        bool posed = !protonHeld && !putrid && !reaction && !self && !acidCorpse && !death.fall.active && (thing->flags & MF_COUNTKILL) && bodyPose(*thing, fraction, pose);
         if (directed && !reaction && !putrid)
         {
             if (!posed)
@@ -1235,7 +1239,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         // The quad for one view: that view's frame, facing along its right.
         auto emit = [&](std::map<int, std::vector<Vertex>> &out, unsigned seen, float rx, float ry, bool collar)
         {
-            if (!abyssalSprite && !putrid && !reactiveRemnant && !acidCorpse && !lavaCorpse && !death.ragdoll &&
+            if (!proton && !protonHeld && !abyssalSprite && !putrid && !reactiveRemnant && !acidCorpse && !lavaCorpse && !death.ragdoll &&
                 drawVoxel(out, *thing, death.sprite, death.frame, death.facing, x, y, z, light, baked, packedStatics, tint, camera)) {
                 // Voxel substitution bypasses the sprite-texture path entirely.
                 // Report it explicitly instead of falsely diagnosing missing age data.
@@ -1256,7 +1260,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             fp_projectile_t plasma{};
             const bool charged=p_fluid_plasma_fx&&(thing->sprite==SPR_PLSS||thing->sprite==SPR_PLSE)&&
                 P_FluidPlasmaProjectile(thing,&plasma);
-            Image &sourceImage=bloodyArt&&abyssalProfile==4?bloodySoulImage(lump,artwork,spriteKey):charged?plasmaEnergyImage(artwork,plasma.profile,spriteKey):P_DropItemsHellfire(thing)&&P_HellfireEnabled()?plasmaEnergyImage(artwork,FP_THERMAL,spriteKey):artwork;
+            Image &sourceImage=proton?protonCellImage(artwork,proton==PT_ARMING&&(leveltime/7)%2?6:proton,spriteKey):bloodyArt&&abyssalProfile==4?bloodySoulImage(lump,artwork,spriteKey):charged?plasmaEnergyImage(artwork,plasma.profile,spriteKey):P_DropItemsHellfire(thing)&&P_HellfireEnabled()?plasmaEnergyImage(artwork,FP_THERMAL,spriteKey):artwork;
             const bool oilRupture=thing->type==MT_MISC77&&thing->sprite==SPR_BEXP&&thing->state==&states[S_BEXP5]&&
                 thing->health==0&&(thing->flags&MF_NOBLOOD);
             Image &baseImage = charred ? charredImage(sourceImage,spriteKey,spriteKey) :
@@ -1308,6 +1312,11 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 }
             }
             float left = -(float)image.left, right = left + image.width, top = z + image.top, bottom = top - image.height;
+            if(protonCrush>0.f){
+                float keep=std::max(.06f,1.f-protonCrush*protonCrush*.94f);
+                float cx=(left+right)*.5f,cz=(top+bottom)*.5f;
+                left=cx+(left-cx)*keep;right=cx+(right-cx)*keep;top=cz+(top-cz)*keep;bottom=cz+(bottom-cz)*keep;
+            }
             if (charged) {
                 // Keep a point-blank impact readable without filling the view.
                 // Scale only the billboard around its center.
@@ -1382,7 +1391,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                !charred&&!reactive&&!residue&&!putrid&&!death.ragdoll&&!acidCorpse&&!contactAcid&&!oilRupture) {
                 const bool treeFire=fire.ember>0.f&& &image==&treeImage&&burningWoodEmbers(spriteKey);
                 const bool rocket=death.sprite==SPR_MISL&&(death.frame&FF_FRAMEMASK)==0;
-                if((treeFire||opticalSpriteSource(*thing,death.sprite,death.frame))&&
+                if((treeFire||(proton&&proton!=PT_SPENT)||opticalSpriteSource(*thing,death.sprite,death.frame))&&
                    prepareOpticalSpriteMask(image,nullptr,rocket))
                     m|=MODE_OPTICAL_GLOW_SOURCE;
             }
@@ -1390,7 +1399,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 woundView(thing, players[displayplayer].mo, baseImage, flipped(seen), x, y, fittedFeet - sink, top, bottom, rx, ry, posed ? &pose : nullptr, (int)seen);
             // Wound holes (wounds.cpp): texels shot through, and their rims.
             std::vector<byte> holes;
-            bool wounded = !putrid && !reaction && !self && !acidCorpse && !ragdoll && woundMask(*thing, baseImage, flipped(seen), rx, ry, holes);
+            bool wounded = !protonHeld && !putrid && !reaction && !self && !acidCorpse && !ragdoll && woundMask(*thing, baseImage, flipped(seen), rx, ry, holes);
             const std::vector<byte> *cut = wounded ? &holes : nullptr;
             auto finish = [&](std::vector<Vertex> &batch, size_t from)
             {
@@ -1401,6 +1410,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                     batch[n].blue = pulse[2];
                     batch[n].statics = packedStatics;
                     batch[n].lampTint = tint;
+                    if(protonHeld){const float flash=.18f+.32f*std::pow(.5f+.5f*std::sin(gameSeconds()*17.f),6.f)+protonCrush*.2f;batch[n].light=std::max(batch[n].light,.7f);batch[n].red+=flash;batch[n].green+=flash;batch[n].blue+=flash;}
                     if(ragdoll&&P_CombatCharred(thing)){batch[n].light*=.22f;batch[n].red=batch[n].green=batch[n].blue=0;batch[n].lampTint=(batch[n].lampTint&0xFF000000u)|0x00383838u;}
                     if(contactLava) {
                         const float charAmount=std::min(1.f,consumed*2.f);

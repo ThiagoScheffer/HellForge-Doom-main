@@ -1,3 +1,4 @@
+#include "p_special_items.h"
 #include "p_abyssal.h"
 #include "p_dropitems.h"
 #include "p_weakpoints.h"
@@ -226,6 +227,7 @@ void MP_BODY(P_Ticker) (void)
     P_RunThinkers ();
     P_AbyssalTick();
     P_DropItemsTick();
+    P_SpecialTick();
     P_HellfireTick();
     if(leveltime<3)MP_STAGE("initial_thinkers_end");
     P_UpdateSpecials ();

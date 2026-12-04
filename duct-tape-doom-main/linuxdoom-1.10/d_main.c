@@ -1,3 +1,4 @@
+#include "p_special_items.h"
 #include <time.h>
 #include "g_mapinfo.h"
 // Emacs style mode select   -*- C++ -*- 
@@ -186,7 +187,7 @@ void D_ProcessEvents (void)
 	ev = &events[eventtail];
 	if (ev->type == ev_ammo_input_block)
 	{
-	    P_InventoryClearInput();
+	    P_InventoryClearInput(); P_SpecialClearInput();
 	    P_FluidAmmoInput(ev->data1, 0);
         P_FluidPlasmaCancel(&players[consoleplayer]);
 	    P_FluidPlasmaInput(ev->data1, 0);
@@ -198,7 +199,7 @@ void D_ProcessEvents (void)
             P_FluidAmmoInput(ev->data1 & 2, allowed);
             P_FluidPlasmaInput(ev->data1 & 2, allowed);
         }
-        if (ev->type == ev_equipment) { P_InventoryInput(ev->data1); continue; }
+        if (ev->type == ev_equipment) { if(ev->data1==SPECIAL_DEPLOY||ev->data1==SPECIAL_SWITCH)P_SpecialInput(ev->data1);else P_InventoryInput(ev->data1); continue; }
         if (ev->type == ev_plasma_profile)
         {
             P_FluidPlasmaModeInput(1, P_FluidAmmoInputAllowed());
@@ -208,7 +209,7 @@ void D_ProcessEvents (void)
             G_Responder(ev);
 	if (!P_FluidAmmoInputAllowed())
         {
-            P_InventoryClearInput();
+            P_InventoryClearInput(); P_SpecialClearInput();
             P_FluidAmmoClearRequest();
             P_FluidPlasmaClearInput();
             if (!paused) P_FluidPlasmaCancel(&players[consoleplayer]);

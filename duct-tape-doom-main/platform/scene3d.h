@@ -84,6 +84,7 @@ struct Settings {
     float visorLedIntensity=.8f;
     float visorCurvature=.25f,visorGlassStrength=.35f,visorBloodStrength=.85f,visorRainStrength=.6f,visorDrySeconds=4.f;
     int equipmentInventory=0,equipmentMode=0,equipmentSpectral=1,equipmentScanner=1,equipmentScannerPosition=0;
+    int specialDeployKey=10,specialSwitchKey=11; // SDL G/H
     int equipmentKey=25,equipmentModeKey=5; // SDL scancodes V and B; validated by settings.
 
     float hudScale=100,hudBackgroundOpacity=75,speedrunBackgroundOpacity=80;

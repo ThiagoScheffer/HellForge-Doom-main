@@ -1,3 +1,4 @@
+#include "p_special_items.h"
 #include "p_abyssal.h"
 #include <limits.h>
 #include "../platform/monster_profile.h"
@@ -563,6 +564,7 @@ void P_MobjThinker(mobj_t* mobj) { if(!mp_enabled){P_MobjThinker_mp_body(mobj);r
 #endif
 void MP_BODY(P_MobjThinker) (mobj_t* mobj)
 {
+    if(P_ProtonHeld(mobj))return;
     P_WeakpointTick(mobj);
     if(mobj->thinker.function.acv==(actionf_v)(-1))return;
     const int floorTick=P_HazardFloorTickDue(mobj);
@@ -727,6 +729,7 @@ void P_RemoveMobj (mobj_t* mobj)
 static void P_RemoveMobjWithGoreEvent(mobj_t *mobj, int event)
 {
 	AM_UnregisterKeyMobj(mobj);
+    P_SpecialForget(mobj);
     P_DropItemsForget(mobj);
     P_HellfireForget(mobj);
     P_AbyssalForget(mobj);
@@ -997,6 +1000,7 @@ void P_SpawnMapThing (mapthing_t* mthing)
     
     mobj = P_SpawnMobj (x,y,z, i);
     mobj->spawnpoint = *mthing;
+    P_SpecialMapPickup(mobj);
 
     if (mobj->tics > 0)
 	mobj->tics = 1 + (P_Random () % mobj->tics);

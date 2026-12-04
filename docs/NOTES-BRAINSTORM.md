@@ -887,6 +887,37 @@ update: backpack - fully restore time always if player have the item.
 
 
 
+PLAYER item system:
+new Mechanic for game: Special items - persistent for all maps.
+first: a deployable Proton Trap:
+Item that will use a modifed sprite version of CELLA0 - plasmacell - Red glow led pixels visual same box only leds
+this trap after drop on ground can be picked up if not used - use key - - for dropping we can use a special dropkey if we dont have for itens.
+when activated on ground it will blink a dark orange emmisive led pixels.
+Effect: after it is set in 6 seconds it will be armed:
+
+Any monster that approach near it will be gibbed to death an sucked inside of It
+Effect when triggered: it will arm a medium size globe shape reactive glow energy ball and some rays that will be the area where it is affected
+rays will stick on monster while it it become stunned and being stuck inside of it.
+monster dying white it is in action will spread blood all around.
+it will kill and suck the monster in 6 seconds whith animation of being crushed to it.
+Monsters affect by it:
+lostsoul,painelemental,cacodemon,archvile.
+can kill up to 4 monsters at same time.
+can be found on backpacks - 15% chance
+on plasmacell ammo replaced on maps - 8% chance
+
+--- trap is working:
+need a audio Effect
+a much bigger volumetric lighting ball effect and plasma like rays that will capture the monsters and them suck to it
+like tentacles of energy - increate range area to create a better effect.
+
+
+
+improve cyberdemon death
+when it explodes it should spread blood all around heavy and many gibs pieces of meat and bowls bones etc.
+
+
+
 
 
 

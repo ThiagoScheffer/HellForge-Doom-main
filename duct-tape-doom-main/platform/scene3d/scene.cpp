@@ -17,6 +17,7 @@ extern "C" int Menu_BrandOpen(void);
 #include "internal.h"
 #include "../abyssal_environment.h"
 #include "../../linuxdoom-1.10/p_inventory.h"
+#include "../../linuxdoom-1.10/p_special_items.h"
 #include "../sky_polish_rules.h"
 #include "../atmospheric_light.h"
 #include "../performance_trace.h"
@@ -2290,6 +2291,10 @@ extern "C" void I_TestSmoothActor(mobj_t *actor){
 #endif
 int I_Render3DWheelOpen(void){return wheelActive;}
 int I_Render3DEquipmentKey(int scancode){
+    if(scancode&&equipmentViewAllowed()&&!paused&&P_SpecialEnabled()){
+        if(scancode==settings.specialDeployKey)return SPECIAL_DEPLOY;
+        if(scancode==settings.specialSwitchKey)return SPECIAL_SWITCH;
+    }
     if(!scancode||!equipmentViewAllowed()||!P_InventoryEnabled()||paused||
        scancode==settings.peekLeft||scancode==settings.peekRight||scancode==settings.plasmaProfileKey)return 0;
     const auto item=P_InventoryState(&players[consoleplayer],EQUIPMENT_NIGHT_AMPLIFIER);

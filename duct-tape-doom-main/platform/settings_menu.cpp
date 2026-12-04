@@ -488,9 +488,9 @@ void I_Render3DSettingsKey(int scancode,int shift) {
         int *chosen=selectedOption().flag;
         int *other=chosen==&panel.draft.peekLeft?&panel.draft.peekRight:&panel.draft.peekLeft;
         bool plasma=chosen==&panel.draft.plasmaProfileKey;
-        bool equipment=chosen==&panel.draft.equipmentKey||chosen==&panel.draft.equipmentModeKey;
+        bool equipment=chosen==&panel.draft.equipmentKey||chosen==&panel.draft.equipmentModeKey||chosen==&panel.draft.specialDeployKey||chosen==&panel.draft.specialSwitchKey;
         if(code){
-            for(int *binding:{&panel.draft.equipmentKey,&panel.draft.equipmentModeKey})
+            for(int *binding:{&panel.draft.equipmentKey,&panel.draft.equipmentModeKey,&panel.draft.specialDeployKey,&panel.draft.specialSwitchKey})
                 if(binding!=chosen&&*binding==code){S_StartSound(NULL,Game_MenuSound(GAME_MENU_DENY));return;}
             if(equipment&&(!validEquipmentBinding(code)||code==panel.draft.peekLeft||code==panel.draft.peekRight||code==panel.draft.plasmaProfileKey)){
                 S_StartSound(NULL,Game_MenuSound(GAME_MENU_DENY));return;

@@ -1321,6 +1321,29 @@ Image &playerColourImage(Image &source,int sourceKey,int color,int &key,const by
     return images.emplace(key,upload(source.width,source.height,pixels.data(),source.left,source.top,nullptr,voxelNormals?voxelNormals:normals.data())).first->second;
 }
 // Immutable derived artwork, selected per actor. Original pixels and alpha stay intact.
+Image &protonCellImage(Image &source,int state,int &key) {
+    if(source.width<=0||source.height<=0||source.pixels.size()!=size_t(source.width)*source.height*2)return source;
+    const int derived=-520000000-state*1000000+key;
+    auto found=images.find(derived);if(found!=images.end()){key=derived;return found->second;}
+    const byte *pal=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
+    auto nearest=[&](int r,int g,int b){int best=0,dist=INT_MAX;for(int i=0;i<256;++i){const int dr=pal[3*i]-r,dg=pal[3*i+1]-g,db=pal[3*i+2]-b;int v=dr*dr+dg*dg+db*db;if(v<dist){best=i;dist=v;}}return byte(best);};
+    auto pixels=source.pixels;std::vector<byte> mask(size_t(source.width)*source.height,0);
+    // Preserve the original silhouette and metal pixel art. Replace only bright colored cell indicators.
+    bool marked=false;
+    for(size_t i=0;i<mask.size();++i){if(!pixels[i*2+1])continue;const byte *c=pal+3*pixels[i*2];int hi=std::max({int(c[0]),int(c[1]),int(c[2])}),lo=std::min({int(c[0]),int(c[1]),int(c[2])});
+        if(hi>95&&hi-lo>40&&(c[2]>c[0]+15||c[1]>c[0]+20||c[0]>c[2]+35)){
+            if(state==5||state==6)pixels[i*2]=nearest(45,43,41);
+            else if(state==1)pixels[i*2]=nearest(240,24,18);
+            else pixels[i*2]=nearest(state==4?255:180,state==4?140:65,12);
+            mask[i]=(state==5||state==6)?0:255;marked=true;
+        }}
+    // Custom palette/patch fallback: two tiny opaque front-panel pixels only.
+    if(!marked&&state!=5&&state!=6){for(int k=0;k<2;++k){int x=source.width*(k?6:4)/10,y=source.height*2/3;size_t i=size_t(y)*source.width+x;if(i<mask.size()&&pixels[i*2+1]){pixels[i*2]=state==1?nearest(240,24,18):nearest(230,91,12);mask[i]=255;}}}
+    auto normals=spriteNormals(source.width,source.height,pixels.data());
+    Image image=upload(source.width,source.height,pixels.data(),source.left,source.top,nullptr,normals.data());
+    image.opticalMaskAttempted=true;uploadOpticalMask(image,mask);key=derived;
+    return images.emplace(key,std::move(image)).first->second;
+}
 Image &charredImage(Image &source,int sourceKey,int &key) {
     key=-400000000+sourceKey;
     auto found=images.find(key);if(found!=images.end())return found->second;

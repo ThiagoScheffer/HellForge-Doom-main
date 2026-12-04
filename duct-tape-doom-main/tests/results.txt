@@ -1,0 +1,5 @@
+deterministic rolls: 1028/10000 cell, 3494/10000 backpack
+capacity, blocked deployment, arming/recovery and arming/armed saves passed
+four-target capture, timing, blood (90 particles), spent device and capture/spent saves passed
+level exit, level reset, death recovery, new campaign passed
+compatibility and old-save checks passed

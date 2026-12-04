@@ -1,3 +1,4 @@
+#include "p_special_items.h"
 #include "p_abyssal.h"
 #include "p_dropitems.h"
 #include "p_weakpoints.h"
@@ -1096,6 +1097,7 @@ void G_DoCompleted (void)
 {
     if(director_demo){G_CheckDemoStatus();Director_LevelExit();return;}
     if(Arcade_Finish(1))return;
+    P_SpecialExit();
     int             i;
 
     gameaction = ga_nothing;
@@ -1294,6 +1296,7 @@ boolean G_TryDeathLoadLastSave(void)
     if (count!=sizeof(header) ||
         memcmp(header+SAVESTRINGSIZE,version,strlen(version)+1))
         return false;
+    P_SpecialDeathSnapshot();
     G_LoadGame(lastRecoverySave);
     // A held Use must not activate a door immediately after restoration.
     gamekeydown[key_use]=false;
@@ -1329,6 +1332,7 @@ void G_DoLoadGame (void)
         memcmp (save_p, vcheck, strlen(vcheck) + 1))
     {
         Z_Free(savebuffer);
+        P_SpecialDeathRestore(0);
         players[consoleplayer].message = "INCOMPATIBLE SAVEGAME";
         return;
     }
@@ -1355,6 +1359,7 @@ void G_DoLoadGame (void)
     P_UnArchiveWorld ();
     P_UnArchiveThinkers ();
     P_UnArchiveSpecials ();
+    if(length>save_p-savebuffer)length-=(int)P_SpecialLoad(save_p,(size_t)(length-(save_p-savebuffer)));
     if(length>save_p-savebuffer)length-=(int)P_DropItemsLoad(save_p,(size_t)(length-(save_p-savebuffer)));
     else P_DropItemsReset();
     if(length>save_p-savebuffer)length-=(int)P_AbyssalLoad(save_p,(size_t)(length-(save_p-savebuffer)));
@@ -1388,6 +1393,7 @@ void G_DoLoadGame (void)
      if(length>=offset)P_GlobalDigLoad(savebuffer+offset,length-offset);}
     {int arenaBytes=P_ArenaLoad(savebuffer,length);SV_Load(savebuffer,length-arenaBytes); }
     ED_SetLoading(0);
+    P_SpecialDeathRestore(1);
     Z_Free (savebuffer);
 
     if (setsizeneeded)
@@ -1429,7 +1435,7 @@ void G_DoSaveGame (void)
 	sprintf (name,SAVEGAMENAME"%d.dsg",savegameslot);
     description = savedescription;
 
-    size_t capacity = P_DropItemsSave(NULL)+P_AbyssalSave(NULL)+P_InventorySave(NULL)+P_FluidPlasmaSave(NULL)+P_FluidAmmoSave(NULL)+ED_Save(NULL)+P_BoomSave(NULL)+P_IncendiarySave(NULL)+P_AcidSave(NULL)+P_WeakpointSave(NULL)+P_ArenaSave(NULL)+P_SaveGameBufferSize()+NOTICE_SAVE_BYTES+8+numsectors+P_GlobalDigSaveSize()+SV_SaveSize();
+    size_t capacity = P_SpecialSave(NULL)+P_DropItemsSave(NULL)+P_AbyssalSave(NULL)+P_InventorySave(NULL)+P_FluidPlasmaSave(NULL)+P_FluidAmmoSave(NULL)+ED_Save(NULL)+P_BoomSave(NULL)+P_IncendiarySave(NULL)+P_AcidSave(NULL)+P_WeakpointSave(NULL)+P_ArenaSave(NULL)+P_SaveGameBufferSize()+NOTICE_SAVE_BYTES+8+numsectors+P_GlobalDigSaveSize()+SV_SaveSize();
     save_p = savebuffer = calloc(1, capacity);
     if (!savebuffer) I_Error("Could not allocate savegame buffer");
 
@@ -1471,6 +1477,7 @@ void G_DoSaveGame (void)
     save_p += P_InventorySave(save_p);
     save_p += P_AbyssalSave(save_p);
     save_p += P_DropItemsSave(save_p);
+    save_p += P_SpecialSave(save_p);
     length = save_p - savebuffer;
     if ((size_t)length > capacity)
 	I_Error ("Savegame buffer overrun");
@@ -1586,6 +1593,7 @@ G_InitNew
     P_IncendiaryClear();
     Arcade_NewGame();
     P_InventoryReset();
+    P_SpecialNewGame();
     P_FluidAmmoReset();
     P_FluidPlasmaReset();
     P_NoticeNewGame();

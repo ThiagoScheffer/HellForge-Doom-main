@@ -1,3 +1,4 @@
+#include "p_special_items.h"
 #include "p_abyssal.h"
 #include "p_dropitems.h"
 #include "../platform/level_lifecycle.h"
@@ -899,6 +900,7 @@ P_SetupLevel
     P_AbyssalReset();
     P_HellfireClear();
     P_DropItemsReset();
+    P_SpecialLevelReset();
 
     // if working with a devlopment map, reload it
     W_Reload ();			

@@ -1,3 +1,4 @@
+#include "p_special_items.h"
 #include "p_abyssal.h"
 #include "p_dropitems.h"
 #include "i_lan.h"
@@ -559,6 +560,8 @@ P_TouchSpecialThing
     if (toucher->health <= 0)
 	return;
 
+    {int specialResult=P_SpecialTouch(player,special);
+     if(specialResult){if(specialResult>0){if(special->flags&MF_COUNTITEM)player->itemcount++;P_RemoveMobj(special);player->bonuscount+=BONUSADD;if(player==&players[consoleplayer])S_StartSound(NULL,sfx_getpow);}return;}}
     medical_pickup_result_t medical = P_TouchMedicalRecovery(special, player);
     if (medical == MEDICAL_REJECTED) return;
     if (medical == MEDICAL_RETAINED) {
@@ -841,6 +844,7 @@ P_TouchSpecialThing
     case EQUIPMENT_BACKPACK_RECHARGED: player->message="BACKPACK: SPECTRAL AMPLIFIER FULLY RECHARGED"; break;
     default: break;
     }
+    P_SpecialBackpack(player,special);
 	break;
 	
 	// weapons
@@ -1017,6 +1021,15 @@ P_KillMobj
 
 
 
+
+void P_ProtonKill(mobj_t *a,mobj_t *source)
+{
+    if(!a||a->health<=0||!(a->flags&MF_SHOOTABLE))return;
+    a->health=-a->info->spawnhealth-1;
+    P_KillMobj(source,a,NULL);
+    /* Do not run delayed Pain Elemental death actions: containment consumes the actor. */
+    if(a->thinker.function.acv!=(actionf_v)(-1))P_RemoveMobj(a);
+}
 
 //
 // P_DamageMobj
