@@ -16,6 +16,43 @@ void main() {
 #ifdef DECAL
     if((vMode&2048u)!=0u){outColor=rockHeat();return;}
     float alpha=shadowCoverage(vUV);
+    if((vMode&MODE_INFERNAL_FX)!=0u){
+        alpha=mix(alpha,shadowCoverage(vUV+vSun),clamp(float(vStatic)/65535.0,0.0,1.0));
+        if(alpha<0.004)discard;
+        outColor=vec4(vTint,alpha*vLight);return;
+    }
+    if((vMode&MODE_THERMAL_BODY_MELT)!=0u){
+        // Original sprite RG coverage is authoritative. The new mark is
+        // evaluated in its UV space so it follows the native pose/animation.
+        if(alpha<0.02)discard;
+        vec2 q=(vUV/vec2(textureSize(image,0))-vSun)/max(vTint.xy,vec2(.025));
+        float age=clamp(float(vStatic)/65535.0,0.0,1.0);
+        float heat=1.0-smoothstep(.025,.40,age);
+        float fade=1.0-smoothstep(.66,1.0,age);
+        float seed=vTint.z*6.2831853;
+        float ripple=.13*sin(q.x*9.0+q.y*5.0+seed)+.08*sin(q.y*13.0-q.x*4.0+seed);
+        float r=length(q*vec2(1.0,.92))+ripple;
+        float scorchShape=1.0-smoothstep(.62,1.12,r);
+        float dripLength=.2+1.65*smoothstep(.02,.24,age);
+        float drip=0.0;
+        for(int i=0;i<3;++i){
+            float x=float(i-1)*.45+.12*sin(seed+float(i)*2.0+q.y*3.0);
+            float width=.075+.035*sin(seed+float(i));
+            float d=(1.0-smoothstep(width,width+.07,abs(q.x-x)))*smoothstep(.05,.42,q.y)*(1.0-smoothstep(dripLength*.7,dripLength,q.y));
+            drip=max(drip,d);
+        }
+        float mask=max(scorchShape,drip*.75);
+        if(mask<.004||fade<=0.0)discard;
+        if((vMode&MODE_THERMAL_BODY_HOT)!=0u){
+            float core=1.0-smoothstep(.08,.69,r);
+            vec3 color=mix(vec3(.83,.075,.012),vec3(1.0,.73,.19),core*heat);
+            outColor=vec4(color,alpha*mask*heat*vLight*(.48+.52*core));
+        }else{
+            vec3 color=mix(vec3(.038,.022,.020),vec3(.27,.055,.013),heat);
+            outColor=vec4(color,alpha*mask*fade*vLight*.88);
+        }
+        return;
+    }
     // MODE_HARD_SILHOUETTE: hard-edged silhouettes keep the sprite's pixel outline.
     // MODE_STIPPLED: as the flashlight's other shadows (flashStipple in
     // lighting.glsl), the edge breaks into a 2x2 ordered dither in 4 steps.

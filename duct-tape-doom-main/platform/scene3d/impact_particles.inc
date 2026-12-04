@@ -6,7 +6,7 @@ struct ImpactParticle {
     std::array<float,3> color;
 };
 static std::vector<ImpactParticle> impactParticles;
-constexpr int thermalFlameParticle=7,thermalEmberParticle=8,thermalSmokeParticle=9,abyssalFlameParticle=10,ghoulFlameParticle=11,ghoulAuraParticle=12,bloodyDropParticle=13,bloodyBurnParticle=14,hellSmolderParticle=15,rewardParticle=16;
+constexpr int thermalFlameParticle=7,thermalEmberParticle=8,thermalSmokeParticle=9,abyssalFlameParticle=10,ghoulFlameParticle=11,ghoulAuraParticle=12,bloodyDropParticle=13,bloodyBurnParticle=14,hellSmolderParticle=15,rewardParticle=16,hellfireFlameParticle=17,hellfireSteamParticle=18;
 constexpr int thermalParticleLimit=128; // Bound the extra mask geometry within the shared 512-particle limit.
 
 struct GunPuff {float x,y,z;int tic;};
@@ -34,8 +34,20 @@ static void impactParticle(float x,float y,float z,float vx,float vy,float vz,fl
 }
 // Cross open portals, but reflect at solid wall sections. Scan only the
 // current sector's boundary, never every line of a large map per particle.
+#include "infernal_fx.inc"
+void hellfireDischarge(mobj_t *source){
+    if(!source||!source->player||!p_hellfire_visuals)return;
+    resetImpactLevel();
+    if(infernalActive()){dischargeInfernalFX(source);return;}
+    const float x=units(source->x),y=units(source->y),z=units(source->player->viewz)-9.f;
+    const float yaw=source->angle*(2.f*doomPi/4294967296.f);
+    for(int n=0;n<12&&impactParticles.size()<512;++n){
+        const float a=yaw+randomRange(-.30f,.30f),speed=randomRange(100.f,180.f);
+        impactParticle(x,y,z,std::cos(a)*speed,std::sin(a)*speed,randomRange(-8.f,18.f),.22f+randomRange(0.f,.18f),randomRange(8.f,15.f),hellfireFlameParticle,{1.f,.28f,.06f});
+    }
+}
 static void moveImpactParticle(ImpactParticle &p,float dt) {
-    if(p.kind==4&&SV_Active()){
+    if((p.kind==4||p.kind==hellfireFlameParticle||p.kind==hellfireSteamParticle)&&SV_Active()){
         float dx=p.vx*dt,dy=p.vy*dt,dz=p.vz*dt,len=std::sqrt(dx*dx+dy*dy+dz*dz),hit[6];int owner;
         if(len>.001f){float extra=p.size*.55f/len;
             float fraction=SV_Trace(p.x,p.y,p.z,dx*(1+extra),dy*(1+extra),dz*(1+extra),hit,&owner);
@@ -82,6 +94,7 @@ static void moveImpactParticle(ImpactParticle &p,float dt) {
 }
 void tickImpactParticles() {
     resetImpactLevel();
+    tickInfernalFX();
     constexpr float dt=1.f/TICRATE;
     for(auto &p:impactParticles) {
         p.ox=p.x;p.oy=p.y;p.oz=p.z;p.age+=dt;
@@ -90,7 +103,7 @@ void tickImpactParticles() {
         moveImpactParticle(p,dt);
     }
     const bool thermalVisible=p_fluid_plasma_pixels&&p_wp_elemental&&P_FluidPlasmaEnabled();
-    impactParticles.erase(std::remove_if(impactParticles.begin(),impactParticles.end(),[thermalVisible](const auto &p){return p.age>=p.life||(p.kind==4&&!settings.rocketChunks)||(p.kind>=thermalFlameParticle&&p.kind<=thermalSmokeParticle&&!thermalVisible)||(p.kind>=abyssalFlameParticle&&p.kind<rewardParticle&&!settings.abyssalVisuals)||(p.kind==rewardParticle&&!settings.dropItemsParticles)||(p.kind==ghoulFlameParticle&&!settings.ghoulLighting)||(p.kind==ghoulAuraParticle&&!settings.ghoulAura)||(p.kind==bloodyDropParticle&&!settings.bloodySoulLiquid)||(p.kind==bloodyBurnParticle&&!settings.bloodySoulLighting)||(p.kind==hellSmolderParticle&&!settings.hellRevenantLighting);}),impactParticles.end());
+    impactParticles.erase(std::remove_if(impactParticles.begin(),impactParticles.end(),[thermalVisible](const auto &p){return p.age>=p.life||((p.kind==hellfireFlameParticle||p.kind==hellfireSteamParticle)&&(!p_hellfire_visuals||!P_HellfireEnabled()||infernalActive()))||(p.kind==4&&!settings.rocketChunks)||(p.kind>=thermalFlameParticle&&p.kind<=thermalSmokeParticle&&!thermalVisible)||(p.kind>=abyssalFlameParticle&&p.kind<rewardParticle&&!settings.abyssalVisuals)||(p.kind==rewardParticle&&!settings.dropItemsParticles)||(p.kind==ghoulFlameParticle&&!settings.ghoulLighting)||(p.kind==ghoulAuraParticle&&!settings.ghoulAura)||(p.kind==bloodyDropParticle&&!settings.bloodySoulLiquid)||(p.kind==bloodyBurnParticle&&!settings.bloodySoulLighting)||(p.kind==hellSmolderParticle&&!settings.hellRevenantLighting);}),impactParticles.end());
 
     if(settings.dropItemsParticles&&leveltime%4==0){
         int budget=6;
@@ -212,12 +225,13 @@ static void drawImpactParticles(const Uniforms &camera) {
             quad(particleVertices,v(-.5f,0),v(.5f,0),v(.5f,1),v(-.5f,1));
         }else if(p.kind>=thermalFlameParticle){
             // Upright, camera-facing pixel masks; no texture filtering or new assets.
-            const bool abyssal=p.kind>=abyssalFlameParticle;
+            const bool hellfire=p.kind==hellfireFlameParticle||p.kind==hellfireSteamParticle;
+            const bool abyssal=p.kind>=abyssalFlameParticle&&p.kind<rewardParticle;
             const bool crimson=p.kind==ghoulFlameParticle||p.kind==bloodyBurnParticle,shroud=p.kind==ghoulAuraParticle;
-            if(abyssal?(!settings.abyssalVisuals||(p.kind==ghoulFlameParticle&&!settings.ghoulLighting)||(shroud&&!settings.ghoulAura)||(p.kind==bloodyDropParticle&&!settings.bloodySoulLiquid)||(p.kind==bloodyBurnParticle&&!settings.bloodySoulLighting)||(p.kind==hellSmolderParticle&&!settings.hellRevenantLighting)):(!p_fluid_plasma_pixels||!p_wp_elemental))continue;
+            if(hellfire?(!p_hellfire_visuals||!P_HellfireEnabled()||infernalActive()):abyssal?(!settings.abyssalVisuals||(p.kind==ghoulFlameParticle&&!settings.ghoulLighting)||(shroud&&!settings.ghoulAura)||(p.kind==bloodyDropParticle&&!settings.bloodySoulLiquid)||(p.kind==bloodyBurnParticle&&!settings.bloodySoulLighting)||(p.kind==hellSmolderParticle&&!settings.hellRevenantLighting)):(!p_fluid_plasma_pixels||!p_wp_elemental))continue;
             const float life=std::clamp(t/p.life,0.f,1.f);
             const float fade=doom_pixel_fx::smooth((1.f-life)/.32f);
-            const float size=p.size*((p.kind==thermalSmokeParticle||shroud)?(.75f+.55f*life):(.85f+.15f*doom_pixel_fx::smooth(life/.25f)));
+            const float size=p.size*((p.kind==thermalSmokeParticle||p.kind==hellfireSteamParticle||shroud)?(.75f+.55f*life):(.85f+.15f*doom_pixel_fx::smooth(life/.25f)));
             const auto run=[&](float left,float right,float bottom,float top,const std::array<float,3> &color,float alpha){
                 auto v=[&](float u,float h){Vertex o={x+camera.right[0]*u*size,y+camera.right[1]*u*size,z+h*size,0,0,alpha,0};
                     o.red=color[0];o.green=color[1];o.blue=color[2];return o;};
@@ -226,7 +240,7 @@ static void drawImpactParticles(const Uniforms &camera) {
             if(p.kind==bloodyDropParticle){
                 run(-.28f,.28f,0.f,1.f,{.28f,.006f,.025f},fade);
                 run(-.18f,.03f,.3f,.86f,{.76f,.055f,.075f},fade);
-            }else if(p.kind==thermalFlameParticle||(abyssal&&!shroud)){
+            }else if(p.kind==thermalFlameParticle||p.kind==hellfireFlameParticle||(abyssal&&!shroud)){
                 static constexpr std::array<float,3> colors[]={{0,0,0},{.67f,.12f,.025f},{1.f,.29f,.035f},{1.f,.65f,.09f},{1.f,.94f,.50f}};
                 static constexpr std::array<float,3> violet[]={{0,0,0},{.18f,.025f,.32f},{.38f,.07f,.68f},{.66f,.20f,.98f},{.88f,.63f,1.f}};
                 static constexpr std::array<float,3> smolderColors[]={{0,0,0},{.13f,.018f,.18f},{.37f,.035f,.28f},{.70f,.09f,.35f},{.91f,.26f,.48f}};
@@ -246,7 +260,7 @@ static void drawImpactParticles(const Uniforms &camera) {
                 for(int row=0;row<5;++row)for(int a=0;a<5;){
                     const char c=mask[row][a];int b=a+1;while(b<5&&mask[row][b]==c)++b;
                     if(c!='0')run((a-2.5f)/5.f,(b-2.5f)/5.f,(4-row)/5.f,(5-row)/5.f,
-                        shroud?(c=='1'?std::array<float,3>{.008f,.005f,.012f}:std::array<float,3>{.025f,.014f,.023f}):(c=='1'?std::array<float,3>{.11f,.09f,.085f}:std::array<float,3>{.24f,.19f,.16f}), (shroud?.48f:.34f)*fade);
+                        shroud?(c=='1'?std::array<float,3>{.008f,.005f,.012f}:std::array<float,3>{.025f,.014f,.023f}):p.kind==hellfireSteamParticle?(c=='1'?std::array<float,3>{.42f,.45f,.46f}:std::array<float,3>{.65f,.68f,.69f}):(c=='1'?std::array<float,3>{.11f,.09f,.085f}:std::array<float,3>{.24f,.19f,.16f}), (shroud?.48f:.34f)*fade);
                     a=b;
                 }
             }
@@ -279,7 +293,24 @@ static void drawImpactParticles(const Uniforms &camera) {
 }
 // Cosmetic elemental effects reuse the shared 512-particle and flash budgets.
 void combatElemental(mobj_t *actor,int kind) {
-    if(!actor||!actor->subsector||!P_WeakpointActive())return;
+    if(!actor||!actor->subsector)return;
+    if(kind==17){
+        if(!p_hellfire_visuals||!P_HellfireRemaining(actor)||leveltime%3||actor->player)return;
+        static int hfTic=-1,hfBudget=0; if(hfTic!=leveltime){hfTic=leveltime;hfBudget=0;}
+        auto *viewer=players[displayplayer].mo;if(!viewer||std::hypot(units(actor->x)-units(viewer->x),units(actor->y)-units(viewer->y))>1000.f)return;
+        const float x=units(actor->x),y=units(actor->y),z=units(actor->z),r=units(actor->radius),h=units(actor->height);
+        const int sec=int(actor->subsector->sector-sectors);
+        const bool steam=settings.hellfireSteam&&outdoorRainExposureAt(sec,x,y)>.15f;
+        if(infernalActive()){
+            if(hfBudget<24){actorInfernalFX(actor,P_HellfireBurning(actor),steam);++hfBudget;}
+            return;
+        }
+        for(int n=0;n<2&&hfBudget<24&&impactParticles.size()<512;++n,++hfBudget){
+            float a=randomRange(0.f,2.f*doomPi);const bool mist=!P_HellfireBurning(actor)||(steam&&n==1);
+            impactParticle(x+std::cos(a)*r*.65f,y+std::sin(a)*r*.65f,z+h*randomRange(.2f,.8f),randomRange(-5.f,5.f),randomRange(-5.f,5.f),randomRange(12.f,25.f),.40f,randomRange(7.f,12.f),mist?hellfireSteamParticle:hellfireFlameParticle,mist?std::array<float,3>{.55f,.55f,.55f}:std::array<float,3>{1.f,.32f,.08f});
+        }return;
+    }
+    if(!P_WeakpointActive())return;
     // First-person feedback uses the ordinary damage flash and fatal pain sound;
     // never attach persistent flames to the camera/player actor.
     if(actor->player)return;

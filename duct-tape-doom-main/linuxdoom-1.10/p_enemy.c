@@ -49,6 +49,7 @@ rcsid[] = "$Id: p_enemy.c,v 1.5 1997/02/03 22:45:11 b1 Exp $";
 
 #include "doomdef.h"
 #include "p_local.h"
+#include "p_ammunition.h"
 #include "p_gameplay_effects.h"
 #include "p_digwall.h"
 #include "p_fluid.h"
@@ -375,6 +376,7 @@ boolean P_CheckMissileRange (mobj_t* actor)
 {
     fixed_t	dist;
 	
+    if(P_HellfireBlind(actor))return false;
     if(P_TacticsAttackBlocked(actor))return false;
     if(P_TacticsCanFire(actor))return true;
     if(P_AggressiveEnabled())return P_AggressiveCanFire(actor);
@@ -931,6 +933,7 @@ static mobj_t *P_FlashlightAwarenessTarget(mobj_t *actor,const look_sight_t *pre
 
 static void P_LookAction (mobj_t* actor)
 {
+    if(P_HellfireBlind(actor))return;
     if(P_WeakpointBlind(actor)){
         if(actor->info->seestate&&actor->state!=&states[actor->info->seestate])P_SetMobjState(actor,(statenum_t)actor->info->seestate);
         return;
@@ -1104,6 +1107,11 @@ void A_Chase(mobj_t* actor) { if(!mp_enabled){A_Chase_mp_body(actor);return;}MP_
 void MP_BODY(A_Chase) (mobj_t*	actor)
 {
     if(P_AbyssalHolding(actor))return;
+    if(P_HellfireBlind(actor)){
+        if(actor->target&&actor->target->health>0&&actor->info->meleestate&&P_CheckMeleeRange(actor)){P_SetMobjState(actor,actor->info->meleestate);return;}
+        if(actor->movedir!=DI_NODIR)P_Move(actor);
+        return;
+    }
     if(P_WeakpointBlind(actor)){
         if(P_WeakpointFeedingChase(actor))return;
         actor->target=NULL;actor->threshold=0;

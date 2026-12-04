@@ -614,7 +614,7 @@ void applySettings() {
     if(!settings.accelerated||!settings.fireballWallMelt||settings.fireballWallMeltIntensity<=0.f)clearThermalWallMelts();
     R_BeforeLevelReset=+[]{
         visorFilm={};lastCorruptionSerial=0;P_InventoryClearInput();
-        clearMistTopology();resetTerror();stopRelight();resetReactiveDecorations();resetHellfire();resetRainWeather();wearShutdown();glassShutdown();
+        clearMistTopology();resetTerror();stopRelight();resetReactiveDecorations();resetHellfire();clearHellfireBodyMelts();resetRainWeather();wearShutdown();glassShutdown();
         resetVileEffects();resetRevenantSouls();resetWallAmbience();clearPendingFatalHeadshots();
         sprayShutdown();resetFootprints();
     };
@@ -715,6 +715,14 @@ void applySettings() {
     p_fluid_ammo_artwork=settings.fluidAmmoArtwork;
     p_fluid_ammo_sound=settings.fluidAmmoSound && settings.fluidSounds;
     p_fluid_slug_chance=std::clamp(int(std::lround(settings.fluidSlugChance)),0,25);
+    p_hellfire_enabled=settings.hellfireEnabled&&fluidHellfireAssetsAvailable();
+    p_hellfire_drop=settings.hellfireDrop;
+    p_hellfire_capacity=std::clamp(int(std::lround(settings.hellfireCapacity)),4,24);
+    p_hellfire_chance=std::clamp(int(std::lround(settings.hellfireChance)),0,25);
+    p_hellfire_burn=std::clamp(int(std::lround(settings.hellfireBurn)),1,8);
+    p_hellfire_blind=settings.hellfireBlind;
+    p_hellfire_blind_tics=std::clamp(int(std::lround(settings.hellfireBlindDuration*TICRATE)),18,4*TICRATE);
+    p_hellfire_visuals=settings.hellfireVisuals;p_hellfire_char=settings.hellfireChar;
     if(!P_FluidAmmoEnabled()){
         P_FluidAmmoLevelChanged();
         updateFluidAmmoPresentation(&players[consoleplayer]);
@@ -738,12 +746,14 @@ void applySettings() {
     R_SolidBulletImpact=settings.accelerated?solidBulletImpact:nullptr;
     R_DoorDamage=settings.accelerated?doorDamage:nullptr;
     R_WallImpact=settings.accelerated?wallImpact:nullptr;
+    R_HellfireWallImpact=settings.accelerated?hellfireWallImpact:nullptr;
+    R_HellfireBodyImpact=settings.accelerated?hellfireBodyImpact:nullptr;
     R_DamageHit=settings.accelerated?bodyDamaged:nullptr;
     R_BloodHit=settings.accelerated?bloodHit:nullptr;
     R_GoreHit=settings.accelerated?goreAfterHit:nullptr;
     R_GoreShotEnd=settings.accelerated?goreFinishShot:nullptr;
     R_GoreForget=+[](const mobj_t *thing,int event) {
-        if(event==GORE_ACTOR_REMOVED||event==GORE_ACTOR_RENEWED)reactiveDecorationForget(thing);
+        if(event==GORE_ACTOR_REMOVED||event==GORE_ACTOR_RENEWED){reactiveDecorationForget(thing);forgetHellfireBodyMelt(thing);}
         corpseLifecycleEvent(thing,event);
     };
     P_GoreBlast=settings.accelerated?goreBlast:nullptr;
@@ -863,7 +873,7 @@ static void clearLevelGeometry() {
     vertexSections.clear();batches.clear();shadowBatches.clear();mirrorBatches.clear();
     decalBatches.clear();effectBatches.clear();effectAddBatches.clear();particleVertices.clear();
     mistVertices.clear();skyVertices.clear();shaftVertices.clear();heatVertices.clear();
-    translucentWorld.clear();transferredSkies.clear();rubbleEmissionVertices.clear();
+    translucentWorld.clear();transferredSkies.clear();rubbleEmissionVertices.clear();infernalEmissionVertices.clear();
 }
 void sceneShutdown() {
     p_fluid_ammo_assets=0;
@@ -900,7 +910,7 @@ void sceneShutdown() {
 #endif
     R_VisorImpact=nullptr;visorFilm={};P_InventoryConfigure(0,0,0);
     R_ConfirmedImpact=nullptr;resetWeaponKick();resetKineticImpacts();
-    R_BeforeLevelReset=nullptr;R_AcceleratedView=nullptr;R_BeforeTic=nullptr;R_MuzzleFlash=nullptr;R_WallImpact=nullptr;R_RocketImpact=nullptr;R_DoorRocketImpact=nullptr;R_BFGHit=nullptr;R_DoorMotion=nullptr;R_DoorDamage=nullptr;R_CraterCrumble=nullptr;R_SurfaceChip=nullptr;R_SolidBulletImpact=nullptr;R_RubbleImpact=nullptr;R_DamageHit=nullptr;R_BloodHit=nullptr;R_GoreHit=nullptr;R_GoreShotEnd=nullptr;R_GoreForget=nullptr;R_PlaneImpact=nullptr;R_ShotPassed=nullptr;r_uncapped=0;v_overlayactive=0;
+    R_BeforeLevelReset=nullptr;R_AcceleratedView=nullptr;R_BeforeTic=nullptr;R_MuzzleFlash=nullptr;R_WallImpact=nullptr;R_HellfireWallImpact=nullptr;R_HellfireBodyImpact=nullptr;R_RocketImpact=nullptr;R_DoorRocketImpact=nullptr;R_BFGHit=nullptr;R_DoorMotion=nullptr;R_DoorDamage=nullptr;R_CraterCrumble=nullptr;R_SurfaceChip=nullptr;R_SolidBulletImpact=nullptr;R_RubbleImpact=nullptr;R_DamageHit=nullptr;R_BloodHit=nullptr;R_GoreHit=nullptr;R_GoreShotEnd=nullptr;R_GoreForget=nullptr;R_PlaneImpact=nullptr;R_ShotPassed=nullptr;r_uncapped=0;v_overlayactive=0;
     lightBlockers.clear();flashes={};oldThings.clear();oldHeights.clear();
     clearLevelGeometry();
     P_GoreBlast=nullptr;
@@ -1869,7 +1879,7 @@ static void equipmentHud(unsigned *out) {
             const char *rarities[]={"COMMON","RARE","UNIQUE","LEGENDARY"};
             const unsigned colors[]={0xffc2c9c7u,0xffc8a5edu,0xffe2b37du,0xffe68089u};
             const int tier=std::clamp(origin->rarity,0,3);
-            std::snprintf(text,sizeof(text),"%s %s",rarities[tier],P_DropItemsName(target.type));
+            std::snprintf(text,sizeof(text),"%s %s",rarities[tier],target.rewardHellfire&&P_HellfireEnabled()?"HELLFIRE SHELLS":P_DropItemsName(target.type));
             const bool right=settings.equipmentScannerPosition==1;
             panel(text,right?SCREENWIDTH-68:SCREENWIDTH/2,right?std::max(viewwindowy+10,bottom-43):std::min(bottom-12,viewwindowy+29),1.f,colors[tier]);
             if(!right){std::snprintf(text,sizeof(text),"FROM %s",origin->name);panel(text,SCREENWIDTH/2,std::min(bottom-12,viewwindowy+40),1.f,colors[tier]);}
@@ -1882,7 +1892,8 @@ static void equipmentHud(unsigned *out) {
     const bool ammo=settings.equipmentScannerPosition==1;
     panel(text,ammo?SCREENWIDTH-68:SCREENWIDTH/2,ammo?std::max(viewwindowy+10,bottom-43):std::min(bottom-12,viewwindowy+29),
           target.health/float(std::max(1,target.maxHealth)),abyssal?0xffe3b2c9u:0xffdfc6b8u);
-    if(abyssal&&target.abyssalId==ABYSSAL_GHOUL&&!ammo) {
+    if(!ammo&&(target.hellfireBlind||target.hellfireBurn)){panel(target.hellfireBlind?"HELLFIRE / BLIND":"HELLFIRE",SCREENWIDTH/2,std::min(bottom-12,viewwindowy+40),1.f,0xffef7950u);}
+    else if(abyssal&&target.abyssalId==ABYSSAL_GHOUL&&!ammo) {
         const bool raise=target.abyssalAbilities&ABYSSAL_MASS_RESURRECTION,summon=target.abyssalAbilities&ABYSSAL_PORTAL_SUMMONING;
         if(raise||summon)panel(raise?(summon?"RAISE 3 / SUMMON":"RAISE 3"):"SUMMON",SCREENWIDTH/2,std::min(bottom-12,viewwindowy+40),1.f,0xffe3b2c9u);
     } else if(abyssal&&target.abyssalId==ABYSSAL_BLOODY_LOST_SOUL&&!ammo) {

@@ -38,6 +38,7 @@ rcsid[] = "$Id: p_tick.c,v 1.4 1997/02/03 16:47:55 b1 Exp $";
 #include "m_argv.h"
 #include "z_zone.h"
 #include "p_local.h"
+#include "p_ammunition.h"
 #include "p_encounter.h"
 #include "p_solid.h"
 
@@ -225,6 +226,7 @@ void MP_BODY(P_Ticker) (void)
     P_RunThinkers ();
     P_AbyssalTick();
     P_DropItemsTick();
+    P_HellfireTick();
     if(leveltime<3)MP_STAGE("initial_thinkers_end");
     P_UpdateSpecials ();
     P_RespawnSpecials ();

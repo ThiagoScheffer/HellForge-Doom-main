@@ -136,11 +136,12 @@ inline void modernHud(unsigned *out) {
     bool charging=false,melee=false;
     if(P_FluidAmmoGetHud(&p,&ammoHud)){
         const bool slug=ammoHud.selected==FA_SLUG;
-        ammoColor=titleColor=slug&&p_fluid_ammo_hud?0xff78b2f5u:white;
-        ammoTitle=slug?"SLUG":"BUCKSHOT";
+        const bool hellfire=ammoHud.selected==FA_HELLFIRE;
+        ammoColor=titleColor=p_fluid_ammo_hud?(hellfire?0xffef7950u:slug?0xff78b2f5u:white):white;
+        ammoTitle=hellfire?"HELLFIRE":slug?"SLUG":"BUCKSHOT";
         ammoReserve=std::to_string(ammoHud.reserve);
         ammoMaximum="/"+std::to_string(ammoHud.maximum);
-        if(tactical)ammoDetail=std::string(slug?"BUCK ":"SLUG ")+std::to_string(ammoHud.alternateReserve);
+        if(tactical)ammoDetail=std::string(ammoHud.selected!=FA_BUCKSHOT?"BUCK ":p.readyweapon==wp_supershotgun?"HELL ":"SLUG ")+std::to_string(ammoHud.alternateReserve);
     }else if(p_fluid_plasma_hud&&P_FluidPlasmaPresentation(&p,&plasma)){
         ammoColor=titleColor=plasma.activeProfile==FP_ION?0xff81baffu:0xfff38d4au;
         ammoTitle=plasma.activeProfile==FP_ION?"ION":"THERMAL";
@@ -341,6 +342,8 @@ inline unsigned speedrunMetricColor(int line,const player_t &p,
     fa_hud_t ammoHud{};
     const bool fluidAmmo=line==SpeedrunAmmoMetric&&P_FluidAmmoGetHud(&p,&ammoHud);
     const bool blueSlug=fluidAmmo&&ammoHud.selected==FA_SLUG&&p_fluid_ammo_hud;
+    const bool redHellfire=fluidAmmo&&ammoHud.selected==FA_HELLFIRE&&p_fluid_ammo_hud;
+    if(redHellfire&&mode!=2)return 0xffef7950u;
     if(blueSlug&&mode!=2)return 0xff78b2f5u;
     fp_presentation_t plasma{};
     const bool plasmaAmmo=line==SpeedrunAmmoMetric&&p_fluid_plasma_hud&&P_FluidPlasmaPresentation(&p,&plasma);
@@ -369,7 +372,7 @@ inline unsigned speedrunMetricColor(int line,const player_t &p,
             const int weapon=p.readyweapon;
             const int ammo=weapon>=0&&weapon<NUMWEAPONS?weaponinfo[weapon].ammo:am_noammo;
             if(ammo<0||ammo>=NUMAMMO)break; // melee: neutral
-            color=plasmaAmmo?plasmaColor:blueSlug?0xff78b2f5u:speedrunYellow;
+            color=plasmaAmmo?plasmaColor:redHellfire?0xffef7950u:blueSlug?0xff78b2f5u:speedrunYellow;
             if(dynamic) {
                 // Nominal stock shot cost; HUD warning only, never gameplay logic.
                 const int cost=plasmaAmmo&&plasma.phase==FP_CHARGING?std::max(1,plasma.cellCost):weapon==wp_bfg?40:weapon==wp_supershotgun?2:1;
@@ -500,7 +503,7 @@ inline void combatWidgets(unsigned *out,bool fixed=false,bool localPanel=false){
             int ammo=p.readyweapon>=0&&p.readyweapon<NUMWEAPONS?weaponinfo[p.readyweapon].ammo:am_noammo;
             fa_hud_t ammoHud{};
             if(P_FluidAmmoGetHud(&p,&ammoHud))
-                std::snprintf(lines[SpeedrunAmmoMetric],48,"%s %d/%d",ammoHud.selected==FA_SLUG?"SLUG":"BUCKSHOT",ammoHud.reserve,ammoHud.maximum);
+                std::snprintf(lines[SpeedrunAmmoMetric],48,"%s %d/%d",ammoHud.selected==FA_HELLFIRE?"HELLFIRE":ammoHud.selected==FA_SLUG?"SLUG":"BUCKSHOT",ammoHud.reserve,ammoHud.maximum);
             else if(fp_presentation_t plasma{};p_fluid_plasma_hud&&P_FluidPlasmaPresentation(&p,&plasma)) {
                 const char *name=plasma.activeProfile==FP_ION?"ION":"THERMAL";
                 if(plasma.phase==FP_CHARGING)

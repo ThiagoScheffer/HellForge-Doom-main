@@ -798,6 +798,12 @@ P_TouchSpecialThing
 	break;
 	
       case SPR_SHEL:
+        if(P_DropItemsHellfire(special)&&P_HellfireEnabled()){
+            const int n=P_HellfireGive(player,4);
+            if(!n)return;
+            P_HellfireNotifyPickup(player,n);player->message="PICKED UP HELLFIRE SHELLS";
+            break;
+        }
 	if (!P_GiveAmmo (player, am_shell,1))
 	    return;
 	player->message = DEH_String (GOTSHELLS);
@@ -808,10 +814,12 @@ P_TouchSpecialThing
         const int bonus = P_FluidAmmoBoxBonus(special);
         const int shells = P_GiveAmmo(player, am_shell, 5);
         const int slugs = bonus ? P_FluidAmmoGive(player, bonus) : 0;
-        if (!shells && !slugs)
+        const int hellfire=P_HellfireGive(player,P_HellfireBoxBonus(special));
+        if (!shells && !slugs && !hellfire)
             return;
         player->message = DEH_String(GOTSHELLBOX);
         P_FluidAmmoNotifyPickup(player, slugs);
+        P_HellfireNotifyPickup(player, hellfire);
         break;
       }
 	
@@ -827,6 +835,7 @@ P_TouchSpecialThing
 	    P_GiveAmmo (player, i, 1);
 	player->message = DEH_String (GOTBACKPACK);
 	P_FluidAmmoNotifyPickup(player, P_FluidAmmoGive(player, 30));
+    P_HellfireNotifyPickup(player,P_HellfireGive(player,6));
 	break;
 	
 	// weapons
@@ -1023,7 +1032,7 @@ damageMobj
   mobj_t*	source,
   int 		damage,
   boolean acid,
-  boolean oilFire, boolean lava,
+  boolean oilFire, boolean lava, boolean hellfire,
   const wp_damage_event_t *anatomicalHit )
 {
     unsigned	ang;
@@ -1183,7 +1192,7 @@ damageMobj
             anatomicalHit->presentationDistance, anatomicalHit->hasPresentationContact);
     if (!acid && target->type==MT_BARREL && damage>0)
         P_AcidBarrelDamaged(target,source,healthBefore,target->health);
-    if(!acid)P_WeakpointRecordHealthLoss(target,source,healthBefore,target->health);
+    if(!acid&&!hellfire)P_WeakpointRecordHealthLoss(target,source,healthBefore,target->health);
     P_SessionDamage(target,source,healthBefore,damage);
     if (target->health <= 0)
     {
@@ -1236,30 +1245,30 @@ damageMobj
 
 void P_DamageMobj(mobj_t *target,mobj_t *inflictor,mobj_t *source,int damage)
 {
-    damageMobj(target,inflictor,source,damage,false,false,false,NULL);
+    damageMobj(target,inflictor,source,damage,false,false,false,false,NULL);
 }
 
 void P_DamageMobjWeakpoint(const wp_damage_event_t *event)
 {
     /* The payload belongs to this exact call. Nested ordinary damage passes NULL. */
-    damageMobj(event->target,event->inflictor,event->source,event->finalDamage,false,false,false,event);
+    damageMobj(event->target,event->inflictor,event->source,event->finalDamage,false,false,false,false,event);
 }
 
 void P_DamageMobjAcid(mobj_t *target,mobj_t *source,int damage)
 {
-    damageMobj(target,NULL,source,damage,true,false,false,NULL);
+    damageMobj(target,NULL,source,damage,true,false,false,false,NULL);
 }
 
 void P_DamageMobjLava(mobj_t *target,int damage)
 {
-    damageMobj(target,NULL,NULL,damage,true,false,true,NULL);
+    damageMobj(target,NULL,NULL,damage,true,false,true,false,NULL);
 }
 
 void P_DamageMobjFire(mobj_t *target,mobj_t *inflictor,mobj_t *source,int damage)
 {
     int previousDot=p_wp_dot_damage;
     if(!inflictor)p_wp_dot_damage=5; /* Periodic oil damage suppresses pain and weakpoint reactions. */
-    damageMobj(target,inflictor,source,damage,false,true,false,NULL);
+    damageMobj(target,inflictor,source,damage,false,true,false,false,NULL);
     p_wp_dot_damage=previousDot;
 }
 
@@ -1269,7 +1278,17 @@ void P_DamageMobjAbyssal(mobj_t *target,mobj_t *source,int damage)
     int previousAbyssal=abyssalPeriodic;
     abyssalPeriodic=1;
     p_wp_dot_damage=1;
-    damageMobj(target,NULL,source,damage,false,false,false,NULL);
+    damageMobj(target,NULL,source,damage,false,false,false,false,NULL);
     p_wp_dot_damage=previousDot;
     abyssalPeriodic=previousAbyssal;
+}
+
+/* Independent fictional thermal damage, with native protection and credit. */
+void P_DamageMobjHellfire(mobj_t *target,mobj_t *source,int damage,int periodic)
+{
+    const int previousDot=p_wp_dot_damage,previousAbyssal=abyssalPeriodic;
+    abyssalPeriodic=1;
+    if(periodic)p_wp_dot_damage=1;
+    damageMobj(target,periodic?NULL:source,source,damage,false,false,false,true,NULL);
+    p_wp_dot_damage=previousDot;abyssalPeriodic=previousAbyssal;
 }

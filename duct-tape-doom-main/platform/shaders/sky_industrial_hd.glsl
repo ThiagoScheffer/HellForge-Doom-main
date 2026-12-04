@@ -8,9 +8,9 @@ float industrialHDRadius(int i,int quality) {
     return r;
 }
 vec2 industrialHDPoint(vec2 direction) {
-    // Match the panoramic artwork proportions and leave room for live plumes.
+    // Raise the panorama and its plumes above tall map walls.
     float t=fract(-direction.x/skyTurns*2.0+.25)*2.0;
-    return vec2(1.0-abs(t-1.0),.59-direction.y*1.65)*industrialSourceSize;
+    return vec2(1.0-abs(t-1.0),.81-direction.y*1.65)*industrialSourceSize;
 }
 DystopianSample industrialPlumes(vec2 p,float angle,float time,float haze,vec3 air) {
     DystopianSample smoke=DystopianSample(vec3(0),vec3(0),0.0);

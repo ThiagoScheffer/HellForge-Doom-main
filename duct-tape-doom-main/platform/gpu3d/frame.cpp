@@ -9,6 +9,7 @@ extern "C" float I_PhotoFlash(void);
    glass reflections, depth for the mist, the main view with mist and overlays,
    bloom), then presented with the HUD and the settings panel. */
 #include "internal.h"
+#include "../infernal_fx.h"
 #include "../hud_screen_position.h"
 #include "../performance_trace.h"
 extern "C" int Arcade_PodiumRect(float*);
@@ -441,6 +442,14 @@ static void drawOptical(SDL_GPUCommandBuffer *render,const FrameView &view,const
         SDL_BindGPUGraphicsPipeline(glowPass,rubbleEmissionPipeline);
         drawVertices(glowPass,rubbleEmissionVertices);
         SDL_BindGPUGraphicsPipeline(glowPass,emissionPipeline);
+    }
+    if(!infernalEmissionVertices.empty()){
+        SDL_BindGPUGraphicsPipeline(glowPass,infernalEmissionPipeline);
+        bindImage(glowPass,batchImage(-1-doom_infernal_fx::atlasKey,"infernal emission").texture,linearClamp);
+        drawVertices(glowPass,infernalEmissionVertices);
+        SDL_BindGPUGraphicsPipeline(glowPass,extraction);
+        // Restore the palette slot before the existing weapon extraction.
+        SDL_BindGPUFragmentSamplers(glowPass,1,&palette,1);
     }
     // The weapon hides glow behind it too; it is drawn over the view in
     // the HUD's frame, so the glow from lamps behind it would otherwise

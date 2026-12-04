@@ -1,6 +1,8 @@
 /* Bullet impacts and explosions: wall and floor decals, scorches and
    debris. */
 #include "internal.h"
+#include "../infernal_fx_atlas.h"
+#include "../infernal_microfire.h"
 #include "../wad_probe.h"
 extern "C" {
 #include "../audio/sound_options.h"
@@ -102,6 +104,7 @@ static void tickGreenImpactFires();
 static void drawGreenImpactFires(const Uniforms &camera);
 #include "fluid_effects.inc"
 #include "monster_projectiles.inc"
+#include "hellfire_impacts.inc"
 #include "vile_effects.inc"
 #include "revenant_soul.inc"
 #include "environment_reactions.inc"
@@ -637,6 +640,7 @@ static void drawDoorPanels(float now){
     }
 }
 void buildImpacts(const Uniforms &camera) {
+    beginHellfireBodyFrame();
     for(auto &batch:decalBatches)batch.second.clear();
     particleVertices.clear();crestVertices.clear();crestCells.clear();
     dropOldLevelImpacts();
@@ -660,6 +664,7 @@ void buildImpacts(const Uniforms &camera) {
     debris.erase(std::remove_if(debris.begin(),debris.end(),[&](const Debris &p){return now-p.born>p.life||now<p.born;}),debris.end());
     drawImpactParticles(camera);
     drawFluidEffects(camera);
+    drawInfernalFX(camera);
     drawSurfaceGlows();
     drawDoorShields(now);
     drawArenaBarrier(now);
@@ -721,7 +726,7 @@ float valueNoise(float x,float y,float cell,uint32_t seed) {
     float top=a+(b-a)*fx,bottom=c+(d-c)*fx;
     return top+(bottom-top)*fy;
 }
-void impactsShutdown() {clearGreenImpactFires();clearMonsterProjectileEffects();resetEnvironment();fluidParticles.clear();fluidBursts.clear();fluidMarks.clear();wallDecals.clear();flatDecals.clear();debris.clear();scorches.clear();impactParticles.clear();gunPuffs.clear();}
+void impactsShutdown() {clearHellfireBodyMelts();resetInfernalFX();clearGreenImpactFires();clearMonsterProjectileEffects();resetEnvironment();fluidParticles.clear();fluidBursts.clear();fluidMarks.clear();wallDecals.clear();flatDecals.clear();debris.clear();scorches.clear();impactParticles.clear();gunPuffs.clear();}
 } // namespace doom3d
 
 #ifdef DOOM_TEST_DRIVER

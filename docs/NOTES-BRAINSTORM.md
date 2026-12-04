@@ -778,5 +778,47 @@ ELECA0 - this is a computer pillar - add some small eletric effect to the white 
 
 TLP2A0 - fix decoration light not breaking
 
+
+
+lighting improvements:
+
+Sunlight - some monster do now show any projected shadow
+
+
+add soft emissive light for green nukage liquid on: BAR1A0 BEXPA0 - acidbarrel
+
+
+Items shadow:
+add light and sun only to listed itens:
+BON1A0 - health vial blue glass - need a simple glass transparent effect to reflect light that are very closed to it,projecting a blue light glass shadow.
+BPAKA0 
+ROCKA0
+BROKA0
+
+MEDIA0 medkit soft emissive light on red cross pixes
+BON2C0 animated soft emissive light on green led pixes
+CELPA0 animated soft emissive light on yellow oragenge led pixes
+CELLA0 animated soft emissive light on green led pixes
+
+
+
+
+
+Hellfire next update:
+Increase fire damage for pellets and double the range - it should kill mancubus in 2 shoots - heavy damage + fire damage = deadly
+
+visual improve: 
+Manbucus fire ball when hit walls, have a melt effect - Thermal wall impacts - we can use this to create and improve any new Infernal Particle FX 
+A hellfire hit need: strong impact sense - in place of the blood wounds it will lead hot and melt effects on the body of monsters and walls, the fire - same as Thermal wall impacts.
+ improve weapon Effect:
+default effects:
+Hellfire discharge style: Fireballs
+Flame density: 40
+turbulence: 45
+smoke density: 20
+Thermal emission: 40
+
+
+
 https://doom.fandom.com/wiki/Thing_types
 https://www.doomwiki.org/wiki/DeHackEd#Code_pointers

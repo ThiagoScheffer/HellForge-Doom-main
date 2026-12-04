@@ -7,6 +7,8 @@ extern "C" {
 #include "p_fluid.h"
 #include "p_local.h"
 #include "r_state.h"
+#include "p_abyssal.h"
+#include "p_weakpoints.h"
 }
 
 #include <algorithm>
@@ -20,6 +22,8 @@ int p_fluid_ammunition = 0;
 int p_fluid_ammo_hud = 1, p_fluid_ammo_notices = 1;
 int p_fluid_ammo_artwork = 1, p_fluid_ammo_sound = 1;
 int p_fluid_slug_chance = 5, p_fluid_ammo_assets = 0;
+int p_hellfire_enabled=1,p_hellfire_capacity=12,p_hellfire_chance=5,p_hellfire_drop=0;
+int p_hellfire_burn=5,p_hellfire_blind=1,p_hellfire_blind_tics=70,p_hellfire_visuals=1,p_hellfire_char=1;
 
 namespace {
 constexpr int baseCapacity = 30, backpackCapacity = 60;
@@ -30,7 +34,9 @@ constexpr size_t headerBytes = 7, extensionBytes = headerBytes + payloadBytes;
 constexpr char marker[] = "FA01";
 
 struct Inventory {
-    int slugs = 0;
+    int slugs = 0, hellfire = 0;
+    fa_ammo_t superSelected = FA_BUCKSHOT;
+    int switchWeapon = wp_nochange;
     fa_ammo_t selected = FA_BUCKSHOT;
     fa_ammo_t pending = FA_BUCKSHOT;
     int age = -1;
@@ -40,6 +46,7 @@ struct Inventory {
 };
 std::array<Inventory, MAXPLAYERS> inventories;
 bool altHeld = false, switchRequested = false;
+int requestedWeapon=wp_nochange;
 unsigned nextSerial = 0;
 
 Inventory *state(const player_t *player) {
@@ -52,6 +59,7 @@ Inventory *state(const player_t *player) {
 void cancel(Inventory &inventory) {
     inventory.age = -1;
     inventory.pending = inventory.selected;
+    inventory.switchWeapon = wp_nochange;
     inventory.fireReleaseRequired = false;
 }
 
@@ -85,6 +93,7 @@ int P_FluidAmmoEnabled(void) {
 
 void P_FluidAmmoReset(void) {
     inventories = {};
+    P_HellfireClear();
     P_FluidAmmoClearRequest();
 }
 
@@ -114,7 +123,7 @@ int P_FluidAmmoReserve(const player_t *player) {
 
 int P_FluidAmmoSelected(const player_t *player) {
     const auto *inventory = state(player);
-    return inventory && P_FluidAmmoEnabled() ? inventory->selected : FA_BUCKSHOT;
+    return inventory && P_FluidAmmoEnabled() ? (player->readyweapon==wp_supershotgun ? (P_HellfireEnabled()?inventory->superSelected:FA_BUCKSHOT) : player->readyweapon==wp_shotgun?inventory->selected:FA_BUCKSHOT) : FA_BUCKSHOT;
 }
 
 int P_FluidAmmoGive(player_t *player, int amount) {
@@ -143,9 +152,16 @@ int P_FluidAmmoShotgunAvailable(const player_t *player) {
         (player->ammo[am_shell] > 0 || (P_FluidAmmoEnabled() && P_FluidAmmoReserve(player) > 0));
 }
 
+int P_HellfireEnabled(void){return P_FluidAmmoEnabled()&&p_hellfire_enabled&&gamemode==commercial;}
+static int hellfireMaximum(const player_t *p){return std::clamp(p_hellfire_capacity,4,24)*(p&&p->backpack?2:1);}
+int P_HellfireReserve(const player_t *p){auto *r=state(p);return r?std::min(r->hellfire,hellfireMaximum(p)):0;}
+int P_HellfireGive(player_t *p,int n){auto *r=state(p);if(!r||!P_HellfireEnabled()||n<=0)return 0;int old=P_HellfireReserve(p),given=std::min(n,hellfireMaximum(p)-old);r->hellfire=old+given;return given;}
+int P_FluidAmmoSuperAvailable(const player_t *p){return p&&p->weaponowned[wp_supershotgun]&&(p->ammo[am_shell]>=2||(P_HellfireEnabled()&&P_HellfireReserve(p)>=2));}
+int P_FluidAmmoOwnsAlt(const player_t *p){return p&&P_FluidAmmoEnabled()&&(p->readyweapon==wp_shotgun||(p->readyweapon==wp_supershotgun&&P_HellfireEnabled()));}
+int P_HellfireConsume(player_t *p){if(!p||p->readyweapon!=wp_supershotgun||P_FluidAmmoSelected(p)!=FA_HELLFIRE||P_FluidAmmoBlocksAttack(p)||P_HellfireReserve(p)<2)return 0;state(p)->hellfire=P_HellfireReserve(p)-2;return 1;}
 int P_FluidAmmoSelectedAvailable(const player_t *player) {
-    return player && (P_FluidAmmoSelected(player) == FA_SLUG ?
-        P_FluidAmmoReserve(player) > 0 : player->ammo[am_shell] > 0);
+    if(!player)return 0;
+    switch(P_FluidAmmoSelected(player)){case FA_SLUG:return P_FluidAmmoReserve(player)>0;case FA_HELLFIRE:return P_HellfireReserve(player)>=2;default:return player->ammo[am_shell]>=(player->readyweapon==wp_supershotgun?2:1);}
 }
 
 int P_FluidAmmoSwitching(const player_t *player) {
@@ -155,7 +171,7 @@ int P_FluidAmmoSwitching(const player_t *player) {
 
 int P_FluidAmmoBlocksAttack(const player_t *player) {
     const auto *inventory = state(player);
-    return P_FluidAmmoEnabled() && inventory && player->readyweapon == wp_shotgun &&
+    return P_FluidAmmoOwnsAlt(player) && inventory &&
         (inventory->age >= 0 || inventory->fireReleaseRequired);
 }
 
@@ -173,10 +189,11 @@ void P_FluidAmmoInput(int altDown, int inputAllowed) {
     }
 
     const auto &player = players[consoleplayer];
-    if (pressed && player.health > 0 && player.readyweapon == wp_shotgun &&
+    if (pressed && player.health > 0 && P_FluidAmmoOwnsAlt(&player) &&
         player.pendingweapon == wp_nochange && !P_FluidAmmoSwitching(&player) &&
-        player.psprites[ps_weapon].state == &states[weaponinfo[wp_shotgun].readystate])
-        switchRequested = true;
+        player.psprites[ps_weapon].state == &states[weaponinfo[player.readyweapon].readystate]) {
+        switchRequested = true; requestedWeapon=player.readyweapon;
+    }
 }
 
 void P_FluidAmmoClearRequest(void) {
@@ -195,35 +212,37 @@ void P_FluidAmmoTick(player_t *player) {
         return;
 
     auto &inventory = inventories[consoleplayer];
-    const bool requested = switchRequested && P_FluidAmmoInputAllowed();
+    const bool requested = switchRequested && requestedWeapon==player->readyweapon && P_FluidAmmoInputAllowed();
     P_FluidAmmoClearRequest();
-    if (!P_FluidAmmoEnabled() || player->health <= 0 || player->readyweapon != wp_shotgun ||
+    if (!P_FluidAmmoOwnsAlt(player) || player->health <= 0 || (inventory.age>=0&&inventory.switchWeapon!=player->readyweapon) ||
         player->pendingweapon != wp_nochange) {
         cancel(inventory);
         return;
     }
 
+    const bool super=player->readyweapon==wp_supershotgun;
+    const int commit=super?FA_SSG_SWITCH_COMMIT:FA_SWITCH_COMMIT, duration=super?FA_SSG_SWITCH_DURATION:FA_SWITCH_DURATION;
+    auto &selected=super?inventory.superSelected:inventory.selected;
     const bool attacking = (player->cmd.buttons & BT_ATTACK) != 0;
     if (inventory.age >= 0) {
         inventory.fireReleaseRequired = attacking;
         ++inventory.age;
-        if (inventory.age == FA_SWITCH_COMMIT) {
-            inventory.selected = inventory.pending;
-            const bool slug = inventory.selected == FA_SLUG;
-            notify(player, slug ? "SLUG AMMUNITION SELECTED" : "BUCKSHOT AMMUNITION SELECTED",
-                slug ? slugColor : shellColor, 52);
+        if (inventory.age == commit) {
+            selected=inventory.pending;
+            notify(player, selected==FA_HELLFIRE?"HELLFIRE AMMUNITION SELECTED":selected==FA_SLUG?"SLUG AMMUNITION SELECTED":"BUCKSHOT AMMUNITION SELECTED",selected==FA_HELLFIRE?0xffef7950:selected==FA_SLUG?slugColor:shellColor,52);
         }
-        if (inventory.age == FA_SWITCH_DURATION)
+        if (inventory.age == duration)
             inventory.age = -1;
         return;
     }
 
     if (!attacking)
         inventory.fireReleaseRequired = false;
-    if (!requested || player->psprites[ps_weapon].state != &states[weaponinfo[wp_shotgun].readystate])
+    if (!requested || player->psprites[ps_weapon].state != &states[weaponinfo[player->readyweapon].readystate])
         return;
 
-    inventory.pending = inventory.selected == FA_SLUG ? FA_BUCKSHOT : FA_SLUG;
+    inventory.pending = selected==FA_BUCKSHOT?(super?FA_HELLFIRE:FA_SLUG):FA_BUCKSHOT;
+    inventory.switchWeapon=player->readyweapon;
     inventory.age = 0;
     inventory.serial = ++nextSerial;
     inventory.fireReleaseRequired = attacking;
@@ -234,12 +253,13 @@ int P_FluidAmmoGetTransition(const player_t *player, fa_transition_t *out) {
         return 0;
     *out = {};
     const auto *inventory = state(player);
-    if (!inventory || !P_FluidAmmoEnabled() || player->readyweapon != wp_shotgun)
+    if (!inventory || !P_FluidAmmoOwnsAlt(player))
         return 0;
 
     const bool switching = inventory->age >= 0;
-    *out = {inventory->selected, switching ? inventory->pending : inventory->selected,
-        switching, std::max(0, inventory->age), FA_SWITCH_DURATION, inventory->serial};
+    const int selected=P_FluidAmmoSelected(player);
+    *out = {selected, switching ? inventory->pending : selected,
+        switching, std::max(0, inventory->age), player->readyweapon==wp_supershotgun?FA_SSG_SWITCH_DURATION:FA_SWITCH_DURATION, inventory->serial};
     return 1;
 }
 
@@ -247,15 +267,16 @@ int P_FluidAmmoGetHud(const player_t *player, fa_hud_t *out) {
     if (!out)
         return 0;
     *out = {};
-    if (!state(player) || !P_FluidAmmoEnabled() || player->readyweapon != wp_shotgun)
+    if (!state(player) || !P_FluidAmmoOwnsAlt(player))
         return 0;
 
-    const bool slug = P_FluidAmmoUsingSlug(player);
-    const int slugs = P_FluidAmmoReserve(player);
+    const int selected=P_FluidAmmoSelected(player);
+    const bool alt=selected!=FA_BUCKSHOT,super=player->readyweapon==wp_supershotgun;
+    const int slugs=super?P_HellfireReserve(player):P_FluidAmmoReserve(player);
     const int shells = player->ammo[am_shell];
-    *out = {slug ? FA_SLUG : FA_BUCKSHOT, slug ? slugs : shells,
-        slug ? P_FluidAmmoMaximum(player) : player->maxammo[am_shell],
-        slug ? shells : slugs, P_FluidAmmoSwitching(player)};
+    *out = {selected, alt ? slugs : shells,
+        alt ? (super?hellfireMaximum(player):P_FluidAmmoMaximum(player)) : player->maxammo[am_shell],
+        alt ? shells : slugs, P_FluidAmmoSwitching(player)};
     return 1;
 }
 
@@ -291,13 +312,22 @@ void P_FluidAmmoNotifyEmpty(player_t *player) {
 
     inventory->nextEmptyNotice = leveltime + TICRATE;
     const bool slug = P_FluidAmmoUsingSlug(player);
+    if(P_FluidAmmoSelected(player)==FA_HELLFIRE){notify(player,"NO HELLFIRE - SWITCH AMMUNITION",0xffef7950,52);return;}
     notify(player, slug ? "NO SLUGS - SWITCH AMMUNITION" : "NO BUCKSHOT - SWITCH AMMUNITION",
         slug ? slugColor : shellColor, 52);
 }
 
+int P_HellfireBoxBonus(const mobj_t *item){
+    if(!P_HellfireEnabled()||!item||item->sprite!=SPR_SBOX||(item->flags&MF_DROPPED)||item->spawnpoint.type<=0)return 0;
+    const auto &s=item->spawnpoint;uint32_t id=combine(0x48464c52u,gamemap);id=combine(id,gameepisode);id=combine(id,s.x);id=combine(id,s.y);id=combine(id,s.angle);id=combine(id,s.options);
+    return hash(id)<((uint64_t(std::clamp(p_hellfire_chance,0,25))<<32)/100)?4:0;
+}
+void P_HellfireNotifyPickup(player_t *p,int n){if(n>0){char text[48];std::snprintf(text,sizeof(text),"PICKED UP %d HELLFIRE SHELLS",n);notify(p,text,0xffef7950,70);}}
+#include "p_hellfire.inc"
+
 size_t P_FluidAmmoSave(unsigned char *out) {
     if (!out)
-        return extensionBytes;
+        return extensionBytes + hfSave(nullptr);
 
     std::memcpy(out, marker, 4);
     out[4] = version;
@@ -307,11 +337,13 @@ size_t P_FluidAmmoSave(unsigned char *out) {
         out[headerBytes + i * 2] = static_cast<unsigned char>(P_FluidAmmoReserve(&players[i]));
         out[headerBytes + i * 2 + 1] = inventories[i].selected;
     }
-    return extensionBytes;
+    return extensionBytes+hfSave(out+extensionBytes);
 }
 
 size_t P_FluidAmmoLoad(const unsigned char *data, size_t length) {
     P_FluidAmmoReset();
+    const size_t suffix=hfLoad(data,length);
+    length-=suffix;
     if (!data)
         return 0;
     const auto *record = length >= extensionBytes ? data + length - extensionBytes : nullptr;
@@ -322,21 +354,21 @@ size_t P_FluidAmmoLoad(const unsigned char *data, size_t length) {
             const auto *tail = data + length - bytes;
             if (std::memcmp(tail, marker, 4) == 0 && tail[4] == version &&
                 (tail[5] | (tail[6] << 8)) == payloadBytes)
-                return bytes;
+                return bytes+suffix;
         }
-        return 0;
+        return suffix;
     }
 
     // Retire a framed but invalid record so preceding extensions remain visible.
     if (record[4] != version || (record[5] | (record[6] << 8)) != payloadBytes)
-        return extensionBytes;
+        return extensionBytes+suffix;
     for (int i = 0; i < MAXPLAYERS; ++i)
         if (record[headerBytes + i * 2] > backpackCapacity || record[headerBytes + i * 2 + 1] > FA_SLUG)
-            return extensionBytes;
+            return extensionBytes+suffix;
     for (int i = 0; i < MAXPLAYERS; ++i) {
         auto &inventory = inventories[i];
         inventory.slugs = std::min(int(record[headerBytes + i * 2]), P_FluidAmmoMaximum(&players[i]));
         inventory.selected = inventory.pending = static_cast<fa_ammo_t>(record[headerBytes + i * 2 + 1]);
     }
-    return extensionBytes;
+    return extensionBytes+suffix;
 }

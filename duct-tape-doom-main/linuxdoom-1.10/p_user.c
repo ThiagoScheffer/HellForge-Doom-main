@@ -453,7 +453,7 @@ void P_PlayerThink (player_t* player)
 	    && newweapon == wp_shotgun 
 	    && player->weaponowned[wp_supershotgun]
 	    && player->readyweapon != wp_supershotgun
-	    && (!P_FluidAmmoEnabled() || player->ammo[am_shell] >= 2
+	    && (!P_FluidAmmoEnabled() || P_FluidAmmoSuperAvailable(player)
 	        || !P_FluidAmmoShotgunAvailable(player)))
 	{
 	    newweapon = wp_supershotgun;

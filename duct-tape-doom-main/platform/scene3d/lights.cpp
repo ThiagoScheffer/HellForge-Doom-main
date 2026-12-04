@@ -47,6 +47,7 @@ void muzzleFlash(mobj_t *source,int weapon,int projectile) {
         const auto &state=states[flashState];sprite=state.sprite;frame=state.frame;
     }
     auto color=frameGlow(sprite,frame);
+    if(p_hellfire_visuals&&weapon==wp_supershotgun&&source->player&&P_FluidAmmoSelected(source->player)==FA_HELLFIRE){color={1.f,.28f,.075f};radius*=1.15f;strength*=1.2f;}
     fp_presentation_t plasma{};
     if (p_fluid_plasma_fx && weapon==wp_plasma && P_FluidPlasmaPresentation(source->player,&plasma) &&
         plasma.phase==FP_RECOVERY)
@@ -503,6 +504,14 @@ void collectFlashes(float fraction,const Uniforms &camera) {
             if(p.kind==AB_VIS_HELL_PORTAL)strength=.82f;
             appendLight(x,y,z+units(p.actor->height)*.55f,p.kind==AB_VIS_SOUL?144.f:p.kind==AB_VIS_GHOUL?176.f:p.kind==AB_VIS_PORTAL?160.f:100.f,strength*fade,color,p.actor,.65f,true);
         }
+    }
+    if(settings.emissive&&p_hellfire_visuals&&settings.infernalFX&&settings.infernalStyle!=0){
+        lightKind=I_RENDER3D_LIGHT_SHOT;collectInfernalFXLights(camera);
+    }else if(settings.emissive&&p_hellfire_visuals){
+        struct HFNearest {const Uniforms *camera;const mobj_t *actor[2]={};float distance[2]={};int time[2]={};int count=0;} list{&camera};
+        P_HellfireVisit(+[](const mobj_t *actor,int time,void *data){auto &r=*static_cast<HFNearest*>(data);const float d=std::hypot(units(actor->x)-r.camera->eye[0],units(actor->y)-r.camera->eye[1]);if(d>640.f)return;int n=r.count;if(n==2){if(d>=r.distance[1])return;n=1;}else ++r.count;while(n>0&&d<r.distance[n-1]){r.actor[n]=r.actor[n-1];r.distance[n]=r.distance[n-1];r.time[n]=r.time[n-1];--n;}r.actor[n]=actor;r.distance[n]=d;r.time[n]=time;},&list);
+        lightKind=I_RENDER3D_LIGHT_SHOT;
+        for(int i=0;i<list.count;++i){auto *a=list.actor[i];const float fade=std::clamp(list.time[i]/35.f,0.f,1.f)*std::clamp((640.f-list.distance[i])/128.f,0.f,1.f);appendLight(units(a->x),units(a->y),units(a->z)+units(a->height)*.5f,120.f,.4f*fade,{1.f,.25f,.06f},a,.65f,true);}
     }
     if(settings.emissive&&settings.dropItemsLights){
         struct RewardLight {const mobj_t *item=nullptr;float distance=0;int rarity=0,age=0;};

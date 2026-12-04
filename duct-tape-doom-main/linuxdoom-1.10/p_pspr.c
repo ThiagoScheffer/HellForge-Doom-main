@@ -2,6 +2,7 @@
 #include "m_arcade.h"
 #include "p_fluid.h"
 #include "p_ammunition.h"
+#include "p_hellfire_pellets.h"
 #include "p_fluid_plasma.h"
 // Emacs style mode select   -*- C++ -*- 
 //-----------------------------------------------------------------------------
@@ -195,13 +196,13 @@ boolean P_CheckAmmo (player_t* player)
 
     // Some do not need ammunition anyway.
     // Return if current ammunition sufficient.
-    if (P_FluidAmmoEnabled() && player->readyweapon == wp_shotgun)
+    if (P_FluidAmmoOwnsAlt(player))
     {
         if (P_FluidAmmoBlocksAttack(player))
             return false;
         if (P_FluidAmmoSelectedAvailable(player))
             return true;
-        if (P_FluidAmmoShotgunAvailable(player))
+        if (player->readyweapon==wp_supershotgun?P_FluidAmmoSuperAvailable(player):P_FluidAmmoShotgunAvailable(player))
         {
             P_FluidAmmoNotifyEmpty(player);
             return false;
@@ -221,7 +222,7 @@ boolean P_CheckAmmo (player_t* player)
 	    player->pendingweapon = wp_plasma;
 	}
 	else if (player->weaponowned[wp_supershotgun] 
-		 && player->ammo[am_shell]>2
+		 && (P_HellfireEnabled()?P_FluidAmmoSuperAvailable(player):player->ammo[am_shell]>2)
 		 && (gamemode == commercial) )
 	{
 	    player->pendingweapon = wp_supershotgun;
@@ -747,7 +748,30 @@ void P_BulletSlope (mobj_t*	mo)
 // P_GunShot
 //
 static int fluidShotDamage;
+static const mobj_t *hfVisualSource;
+static hf_visual_trace_t hfVisualTraces[FA_HELLFIRE_PELLETS];
+static int hfVisualCount;
+void P_HellfireRecordTrace(const mobj_t *source,fixed_t x1,fixed_t y1,fixed_t z1,
+                           fixed_t x2,fixed_t y2,fixed_t z2,int contact)
+{
+    if (!hfVisualSource || source!=hfVisualSource || hfVisualCount>=FA_HELLFIRE_PELLETS) return;
+    hfVisualTraces[hfVisualCount++]=(hf_visual_trace_t){x1,y1,z1,x2,y2,z2,contact};
+}
+int P_HellfireVisualTraces(const mobj_t *source,hf_visual_trace_t *out,int capacity)
+{
+    if (!hfVisualSource || source!=hfVisualSource || !out || capacity<=0) return 0;
+    int n=capacity<hfVisualCount?capacity:hfVisualCount;
+    for(int i=0;i<n;++i)out[i]=hfVisualTraces[i];
+    return n;
+}
 int P_FluidShotDamage(void) { return fluidShotDamage; }
+static void P_HellfirePelletTrace(mobj_t *actor,angle_t angle,fixed_t range,fixed_t slope,int damage)
+{
+    la_freeaim=bulletfree;
+    P_LineAttack(actor,angle,range,slope,damage);
+}
+fixed_t P_HellfireShotSlope(void) { return bulletslope; }
+fixed_t P_HellfireShotZ(const mobj_t *source) { return bulletfree && source->player ? source->player->viewz : source->z+(source->height>>1)+8*FRACUNIT; }
 
 void
 P_GunShot
@@ -874,17 +898,32 @@ A_FireShotgun2
     int		damage;
 		
 	
+    const int hellfire=P_FluidAmmoSelected(player)==FA_HELLFIRE;
+    if(P_FluidAmmoBlocksAttack(player)||(hellfire&&!P_HellfireConsume(player)))return;
     S_StartSound (player->mo, sfx_dshtgn);
     P_SetMobjState (player->mo, S_PLAY_ATK2);
 
     P_PhotoEvent(1,player->mo);
     Arcade_Shot(player);
-    player->ammo[weaponinfo[player->readyweapon].ammo]-=2;
+    if(!hellfire)player->ammo[weaponinfo[player->readyweapon].ammo]-=2;
 
     P_SetPsprite (player,
 		  ps_flash,
 		  weaponinfo[player->readyweapon].flashstate);
 
+    if(hellfire){
+        P_BulletSlope(player->mo);
+        P_HellfireBegin(player->mo);
+        /* Five short-range game-space traces using native SSG spread.
+         * Preserve the thermal hit policy (one application per victim).
+         * 32 map units/metre is our presentation convention, not IWAD scale. */
+        hfVisualCount=0;hfVisualSource=player->mo;
+        P_HellfirePellets(player->mo,bulletslope,P_Random,P_HellfirePelletTrace);
+        P_HellfireEnd();fluidShotDamage=FA_HELLFIRE_DAMAGE;Arcade_EndShot();
+        if(R_MuzzleFlash)R_MuzzleFlash(player->mo,player->readyweapon,-1);
+        hfVisualSource=NULL;hfVisualCount=0;
+        return;
+    }
     P_WeakpointBeginShot(player->mo,wp_supershotgun);
     P_BulletSlope (player->mo);
 	

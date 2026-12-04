@@ -231,6 +231,14 @@ void buildHeat(const Uniforms &camera) {
         }
         quad(heatVertices,vertex(c[0].x,c[0].y,z1,0),vertex(c[1].x,c[1].y,z1,0),vertex(c[2].x,c[2].y,z1,0),vertex(c[3].x,c[3].y,z1,0));
     }
+    if(settings.infernalFX&&settings.infernalStyle!=0){buildInfernalFXHeat(camera);}
+    else if(p_hellfire_visuals){
+        struct Hot {const Uniforms *camera;const mobj_t *a[4]={};int ticks[4]={};int count=0;} hot{&camera};
+        P_HellfireVisit(+[](const mobj_t *a,int t,void *data){auto &r=*static_cast<Hot*>(data);if(r.count>=4||!a->subsector||std::hypot(units(a->x)-r.camera->eye[0],units(a->y)-r.camera->eye[1])>640.f)return;r.a[r.count]=a;r.ticks[r.count++]=t;},&hot);
+        for(int i=0;i<hot.count;++i){const auto *a=hot.a[i];const float x=units(a->x),y=units(a->y),z=units(a->z),r=std::clamp(units(a->radius),12.f,32.f),top=std::min(units(a->ceilingz),z+units(a->height)+24.f),strength=.45f*std::clamp(hot.ticks[i]/35.f,0.f,1.f);if(top<=z+2)continue;
+            const Point c[4]={{x-r,y-r},{x+r,y-r},{x+r,y+r},{x-r,y+r}};for(int n=0;n<4;++n){auto p=c[n],q=c[(n+1)%4];quad(heatVertices,vertex(p.x,p.y,z,strength),vertex(q.x,q.y,z,strength),vertex(q.x,q.y,top,0),vertex(p.x,p.y,top,0));}
+        }
+    }
 }
 // Dust motes: one speck in about half of the 48-unit cells around the eye,
 // world-anchored with a slow tic-stepped drift, shown only where the

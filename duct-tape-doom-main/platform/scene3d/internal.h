@@ -29,6 +29,7 @@
 #include <thread>
 extern "C" {
 #include "doomdef.h"
+#include "../../linuxdoom-1.10/p_ammunition.h"
 #include "../../linuxdoom-1.10/p_gameplay_effects.h"
 #include "../../linuxdoom-1.10/p_abyssal.h"
 #include "../../linuxdoom-1.10/p_dropitems.h"
@@ -161,7 +162,11 @@ void fluidIndoorSmoke(mobj_t *source,int weapon);
 void fluidBarrelSmoke(player_t *player,int stream,float x,float y,float scale,float alpha,float speed,float fire);
 void fluidWeaponAux(int alt,int reload);
 bool fluidAmmoAssetsAvailable();
+bool fluidHellfireAssetsAvailable();
 void updateFluidAmmoPresentation(const player_t *player);
+void hellfireDischarge(mobj_t *source);
+void collectInfernalFXLights(const Uniforms &camera);
+void buildInfernalFXHeat(const Uniforms &camera);
 bool fluidPlasmaAssetsAvailable();
 void updateFluidPlasmaPresentation(const player_t *player);
 inline std::array<float,3> plasmaEnergyColor(int profile) {
@@ -1029,6 +1034,14 @@ void tickMonsterProjectileEffects();
 void drawMonsterProjectileEffects(const Uniforms &camera);
 void clearMonsterProjectileEffects();
 void clearThermalWallMelts();
+int hellfireWallImpact(line_t *,int,fixed_t,fixed_t,fixed_t);
+void hellfireBodyImpact(const mobj_t *,float,float,float);
+void forgetHellfireBodyMelt(const mobj_t *);
+bool hellfireBodyMeltActive(const mobj_t *);
+void clearHellfireBodyMelts();
+void beginHellfireBodyFrame();
+void drawHellfireBodyMelt(const mobj_t *,const Uniforms &,const Image &,int,bool,float,float,
+                          const std::vector<Vertex> &,size_t);
 void tickFluidEffects();
 void fluidBulletFlat(int sector,bool ceiling,float x,float y);
 void fluidBFGHit(mobj_t *ball,mobj_t *victim);

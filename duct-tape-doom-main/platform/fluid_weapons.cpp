@@ -35,7 +35,7 @@ void Weapons::switchWeapon(int w){
 void Weapons::reset(int w){plasmaPresentation={};plasmaChargeClock=0;ammoPresentation={};seenAmmoAge=-1;seenAmmoTransition=0;ejectedAmmo=firedAmmo=FA_BUCKSHOT;sawStains.clear();heatEvents.clear();std::fill(storedHeat,storedHeat+9,0.f);storedBarrels.clear();fireSmoke.clear();thirdIdleAge=-1;idleHand={};idleHandMotion.reset();smoke.clear();hotBarrels.clear();heat=blood=rocketHeat=0;smokeClock=0;rocketFlash={};displayedSwayX=0;alternatePunch=true;ssgCatchAge=-1;reloadVariant=0;reloadSplitHeld=false;shotgunCatchAge=-1;shotgunReturnWait=0;shotgunCatchMotion.reset();bumpHand={};bumpMotion.reset();fistEnd=-1;shells.clear();movementPose={};idlePose={};movementMotion.reset();idleMotion.reset();swayX=swayY=swayVX=swayVY=returnSpeed=bounce=bounceSpeed=0;bobState=0;idleDelay=0;idleStep=-1;idleWait=0;weapon=w;age=-1;pose={};pose.pivotX=pose.pivotY=.5f;motion.reset();motion.set(pose,false);frame=w==7?'C':'A';muzzle=oldMuzzle=0;plasmaFrame=0;spin=oldSpin=30;spinSpeed=gunFrame=0;soundEvents.clear();sawHold=0;charging=emptyPistol=rocketDontClose=false;hand={};handMotion.reset();auxAction=0;auxAge=gripAge=-1;gripHand={};gripMotion.reset();auxHand={};auxHandMotion.reset();altHeld=reloadHeld=oldAlt=oldReload=bfgIdle=manualReload=false;}
 void Weapons::attack(int w){if(w==6||w==7){auxAction=0;auxAge=-1;bfgIdle=false;pose={};}if(w==0){shot(w);return;}if(w==7){if(weapon!=w)switchWeapon(w);sawHold=10;if(age<0){age=0;chainsaw();motion.set(pose);}return;}if(w==6){if(weapon!=w)switchWeapon(w);age=0;charging=true;power=0;pose.pivotX=.5f;pose.pivotY=0;bfg();motion.set(pose);}}
 void Weapons::shot(int w,float strength,int ammo){if(weapon!=w)switchWeapon(w);if(w==5&&plasmaPresentation.charging)plasmaCharge({});firedAmmo=ammo;thirdIdleAge=-1;if(w!=0&&w!=7){float gain=w==1?float(int(effectRandom(1,3))):w==2?float(int(effectRandom(2,4))):w==3?effectRandom(1,1.1f):w==4?effectRandom(7,9):w==8?effectRandom(2,2.3f):0;
-gain*=smokeDuration;
+gain*=smokeDuration*(w==8&&ammo==FA_HELLFIRE?2.5f:1.f);
 if(w==1||w==2)heatEvents.push_back({w,w==1?6:17,gain});
 else heat=std::min((w==4?35.f:w==8?105.f:525.f)*smokeDuration,heat+gain);
 if(w==3){int barrel=int(std::floor(spin/60));if(hotBarrels.size()<3)hotBarrels.push_back(barrel);else hotBarrels[0]=barrel;}}auxAction=0;auxAge=-1;manualReload=false;ssgCatchAge=-1;bfgIdle=false;if(w==6){charging=false;age=25;bfg();motion.set(pose);return;}age=0;power=std::clamp(strength,0.f,1.f);if(w!=3)pose={};frame='A';if(w==1){pose.pivotX=random(secondGrip?.35f:0,.5f);pose.pivotY=random(0,secondGrip?.3f:.4f);rotation=(pose.pivotX-.5f)*power;pistol();}else if(w==2){pose.pivotX=.5f;pose.pivotY=.5f;shotgun();}else if(w==3)chaingun();else if(w==4)rocket();else if(w==5){muzzle=-1.5f;plasma();}else if(w==8)superShotgun();else if(w==0)fist();else if(w==7){sawHold=10;chainsaw();}emitFireSmoke();motion.set(pose);}
@@ -123,7 +123,7 @@ void Weapons::ammunition(const AmmoPresentation &presentation){
     const bool wasSwitching=ammoPresentation.switching;
     ammoPresentation=presentation;
     ammoPresentation.switching=presentation.enabled&&presentation.switching&&presentation.duration>0;
-    if((wasSwitching||ammoPresentation.switching)&&weapon==2){
+    if((wasSwitching||ammoPresentation.switching)&&(weapon==2||weapon==8)){
         tickAmmoSwitch();
         motion.set(pose);
     }
@@ -131,7 +131,7 @@ void Weapons::ammunition(const AmmoPresentation &presentation){
 void Weapons::tickAmmoSwitch(){
     if(!ammoPresentation.switching){
         seenAmmoAge=-1;
-        shotgunCatchAge=-1;
+        shotgunCatchAge=ssgCatchAge=-1;
         manualReload=false;
         age=-1;
         frame='A';
@@ -143,19 +143,22 @@ void Weapons::tickAmmoSwitch(){
     if(seenAmmoTransition!=ammoPresentation.serial || seenAmmoAge<0){
         seenAmmoTransition=ammoPresentation.serial;
         seenAmmoAge=-1;
-        ejectedAmmo=ammoPresentation.age<FA_SWITCH_COMMIT
-            ? ammoPresentation.selected : 1-ammoPresentation.selected;
+        ejectedAmmo=ammoPresentation.age<(weapon==8?FA_SSG_SWITCH_COMMIT:FA_SWITCH_COMMIT)
+            ? ammoPresentation.selected : (ammoPresentation.selected==FA_BUCKSHOT?(weapon==8?FA_HELLFIRE:FA_SLUG):FA_BUCKSHOT);
+        ssgCatchAge=-1;
         shotgunCatchAge=-1;
         manualReload=true;
         shotgunReturnWait=24;
         pose={};
     }
-    const int lastAge=std::min(ammoPresentation.duration,int(FA_SWITCH_DURATION))-1;
+    const int lastAge=std::min(ammoPresentation.duration,int(weapon==8?FA_SSG_SWITCH_DURATION:FA_SWITCH_DURATION))-1;
     const int target=std::clamp(ammoPresentation.age,0,lastAge);
     while(seenAmmoAge<target){
-        age=FA_PUMP_START+(++seenAmmoAge);
-        shotgun();
-        tickShotgunCatch();
+        ++seenAmmoAge;
+        if(weapon==8){
+            if(seenAmmoAge==0)age=10;else ++age;
+            superShotgun();
+        }else{age=FA_PUMP_START+seenAmmoAge;shotgun();tickShotgunCatch();}
     }
 }
 void Weapons::ejectShell(){
@@ -187,6 +190,7 @@ void Weapons::tickShells(){
 void Weapons::ejectCasing(int kind,int barrel){
     if(shells.size()>=10)shells.erase(shells.begin());
     Shell shell;shell.life=20;shell.kind=kind;shell.direction=random(-.7f,1.5f);
+    shell.hellfire=kind==3&&(ammoPresentation.switching?ejectedAmmo:manualReload?ammoPresentation.selected:firedAmmo)==FA_HELLFIRE;
     shell.pose.pivotX=shell.pose.pivotY=.5f;shell.pose.rotation=140;
     shell.pose.scaleX=shell.pose.scaleY=.8f;
     shell.pose.x=kind==1?170:195;shell.pose.y=(kind==1?115:190)+32;
@@ -758,6 +762,7 @@ std::vector<Layer> Weapons::layers(float f,bool bareHands)const{
     for(const auto&shell:shells){
         result.push_back({shell.kind==1||shell.kind==2?"PISCA0":"SHTCA0",shell.motion.sample(f),false,1,false,false,false,false});
         result.back().slugArtwork=shell.slug;
+        result.back().hellfireArtwork=shell.hellfire;
     }
     if(shotgunCatchAge>=0){
         auto catching=shotgunCatchMotion.sample(f);

@@ -17,6 +17,9 @@
 #define MODE_GLASS_DARK      16u   // glass pass only: the shadow beside a fracture edge
 #define MODE_OPTICAL_GLOW_SOURCE 32u // sprites only: verified luminous artwork with an optical mask
 #define MODE_MIRROR_FLOOR    32u   // a liquid floor sampling the reflection pass
+#define MODE_INFERNAL_FX     32u   // decal pass only: interpolate adjacent atlas frames using vSun/vStatic
+#define MODE_THERMAL_BODY_MELT 64u // decal pass only: localized molten mark on sprite coverage
+#define MODE_THERMAL_BODY_HOT 128u // decal pass only: additive layer of the molten mark
 #define MODE_PICKUP          64u   // pickups: a soft pulse and some bloom
 #define MODE_EXCAVATED_FLAT  128u  // non-sprite: crater retains its parent floor/ceiling bake
 #define MODE_GROUNDED        128u  // darkened feet of things resting on the floor

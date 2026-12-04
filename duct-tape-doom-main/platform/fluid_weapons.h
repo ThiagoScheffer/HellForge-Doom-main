@@ -5,6 +5,9 @@
 #include <vector>
 #include <cstdint>
 namespace doomfluid {
+// SH12W0 is a sentinel at age 41, not a rendered frame (split barrels use I0).
+inline constexpr const char *hellfireRequiredAssets[]={"SH12A0","SH12B0","SH12C0","SH12D0","SH12F0","SH12G0","SH12H0","SH12I0","SH12J0","SH12K0","SH12N0","SH12O0","SH12Q0","SHTCA0"};
+template<class Present> bool hellfireAssetsPresent(Present present){for(const char *name:hellfireRequiredAssets)if(!present(name))return false;return true;}
 struct FireEmitter {int weapon; float x,y,power,rotation,offset;};
 struct BarrelEmitter {int stream; float x,y,scale,alpha,speed; float fire=0;};
 struct Layer {
@@ -21,6 +24,7 @@ struct Layer {
     int plasmaProfile=-1;
     // Nonnegative only on the sustained charging flash (not a fired shot).
     float plasmaChargeEnergy=-1.f;
+    bool hellfireArtwork=false;
 };
 struct AmmoPresentation {
     int selected=0,pending=0,age=0,duration=0;
@@ -86,7 +90,7 @@ class Weapons {
     doomweapon::Transform catchBullet;
     doomweapon::Motion catchBulletMotion;
     float catchDirection=0;
-    struct Shell { int life=0,kind=0; bool slug=false; float direction=0,zMult=0,speed=1; doomweapon::Transform pose; doomweapon::Motion motion; };
+    struct Shell { int life=0,kind=0; bool slug=false,hellfire=false; float direction=0,zMult=0,speed=1; doomweapon::Transform pose; doomweapon::Motion motion; };
     std::vector<Shell> shells;
     void ejectShell();
     AmmoPresentation ammoPresentation;

@@ -1,0 +1,40 @@
+PASS: bounded micro-fireball trace playback, terminal contact, dynamic obstruction and expiration
+PASS: deterministic 16-frame density atlas, padded borders, smooth lifetime curves, non-emissive vapor, staged Low/High/Ultra budgets, stress/expiry, contact cap and wet surface response
+PASS: real renderer adapter, sector portals and blocking, floor/ceiling and SOLID contacts, staged tick idempotence, atlas cache, alpha/additive/emission batches, bounded lights/heat, map reset and Classic fallback
+PASS: five game-space Hellfire traces, 192-unit range, 200 base game damage, native spread arithmetic and bounded RNG draws
+PASS: syntax p_pspr
+PASS: syntax p_user
+PASS: syntax p_map
+PASS: syntax p_enemy
+PASS: syntax p_tick
+PASS: syntax p_setup
+PASS: syntax p_mobj
+PASS: syntax p_inter
+PASS: syntax g_game
+PASS: syntax linuxdoom-1.10/p_ammunition.cpp
+PASS: syntax platform/fluid_weapons.cpp
+PASS: five distinct Hellfire victims and one thermal application per victim per discharge
+PASS: native ammunition, switch/commit/release, reserve isolation, thermal status, FA01/FA02, box bonus and compatibility
+PASS: missing W0 accepted, missing real frame rejected, both SSG switching directions and normal reloads, casing artwork and timed sounds
+PASS: registry, map latch, blocked/revived emergence, rarity limits, immunity/deflection, bounded prey search, feeding/healing/interruption, burn refresh/height/timers, save restoration/corruption, disabled/network fallback
+PASS: Ghoul map latch and four decorations, clearance, cancel/remove, effective health, independent policy, triple raise, ritual limits, interrupted/revalidated casting, portal caps, summon identity, pitch trail, AB01 migration and AB02 round trips/corruption
+PASS: BloodyLostSoul day/night, dawn cancellation, resurrection/clearance, sunrise survival, movement isolation, projectile ownership and deduplication, status damage, floor deposits, AB03/clock roundtrip, population caps, ability gating and AB02 migration
+PASS: HellRevenant completion/deferred gating, night/dawn/revival, portal clearance, fury/timing/expiration, variant shots, rain qualification/reset, replacement ownership and burst, AB04/AB03 round trips and malformed suffix
+PASS: optional Hellfire Common shell replacement and DR02 restoration
+PASS: native registry reward identities, player attribution, infighting, duplicate rejection, deferred floor placement, timeout/removal, original item flags, DemonMarine ownership, FX age, DR01/AB round trip, disabled policy and malformed footer
+Common item 0: 24.861%
+Common item 1: 30.274%
+Common item 2: 15.195%
+Common item 3: 19.741%
+Common item 4: 9.929%
+Common drop rate 79.998% (159995/200000)
+Legendary Megasphere 49.993%
+PASS: 302,000+ selections, tier bundles, compatibility, zero weights, endpoint policy, independent RNG
+PASS: 14120 deterministic weather reconstruction cases, 8 water-rain policy checks
+PASS: 172800 per-second night checks, 11 boundary/fallback assertions; visor header compiles
+PASS: 4 rarity profiles plus Legendary gold accent
+PASS: all focused Hellfire and legacy fixtures
+OpenGL: 4.5 (Core Profile) Mesa 25.0.7-2 llvmpipe (LLVM 19.1.7, 256 bits)
+PASS: 8 adapted shadow/decal/world vertex shader configurations
+PASS: actual DECAL fragment execution, five frame blend phases, unchanged classic opacity and runtime tint
+PASS: Infernal FX and Fluid Ammunition 2.0 regression suite

@@ -1020,7 +1020,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         const bool contactLava=reaction&&reaction->medium==corpse_environment::Medium::Lava;
         const bool acidCorpse=!reaction&&P_HazardAcidCorpse(thing);
         const bool lavaCorpse=!reaction&&P_HazardLavaCorpse(thing);
-        const bool charred=lavaCorpse||P_CombatCharred(thing);
+        const bool charred=lavaCorpse||P_CombatCharred(thing)||P_HellfireCharred(thing);
+        const bool thermalBody=hellfireBodyMeltActive(thing);
         const int decay= !reaction && !self && !thing->player && !charred && !acidCorpse
             ? corpseDecayStage(thing) : 0;
         int putridKey=0;
@@ -1232,7 +1233,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             fp_projectile_t plasma{};
             const bool charged=p_fluid_plasma_fx&&(thing->sprite==SPR_PLSS||thing->sprite==SPR_PLSE)&&
                 P_FluidPlasmaProjectile(thing,&plasma);
-            Image &sourceImage=bloodyArt&&abyssalProfile==4?bloodySoulImage(lump,artwork,spriteKey):charged?plasmaEnergyImage(artwork,plasma.profile,spriteKey):artwork;
+            Image &sourceImage=bloodyArt&&abyssalProfile==4?bloodySoulImage(lump,artwork,spriteKey):charged?plasmaEnergyImage(artwork,plasma.profile,spriteKey):P_DropItemsHellfire(thing)&&P_HellfireEnabled()?plasmaEnergyImage(artwork,FP_THERMAL,spriteKey):artwork;
             const bool oilRupture=thing->type==MT_MISC77&&thing->sprite==SPR_BEXP&&thing->state==&states[S_BEXP5]&&
                 thing->health==0&&(thing->flags&MF_NOBLOOD);
             Image &baseImage = charred ? charredImage(sourceImage,spriteKey,spriteKey) :
@@ -1246,7 +1247,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 ? burningWoodImage(baseImage,spriteKey,static_cast<unsigned>(fire.stage),fire.frame,spriteKey)
                 : !self && infernoTreeCharred(thing) ? charredImage(baseImage,spriteKey,spriteKey) : baseImage;
             Image &skinImage = (&treeImage==&baseImage && !self && !death.ragdoll && settings.monsterSkinDamage && thing->health>0 && thing->info &&
-                                !P_CombatCharred(thing) && !thing->player && P_BiologicalEffectsAllowed(thing))
+                                !charred && !thermalBody && !P_HellfireRemaining(thing) && !thing->player && P_BiologicalEffectsAllowed(thing))
                 ? monsterSkinImage(thing->type,lump,baseImage,thing->health,thing->info->spawnhealth,spriteKey)
                 : treeImage;
             // Terminal-state eligibility and age come from the corpse tracker.
@@ -1530,6 +1531,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 drawDemonImmersion(*thing, lump, sourceImage, image, &sectors[i], camera, fraction,
                                    x, y, left, right, top, bottom, rx, ry, flipImage);
             finish(vertices, first);
+            if(collar&&thermalBody&&!self&&!ragdoll&&!reaction&&!acidCorpse&&!putrid&&!(thing->flags&MF_SHADOW))
+                drawHellfireBodyMelt(thing,camera,image,spriteKey,flipImage,rx,ry,vertices,first);
         };
         if (!self)
             emit(batches, rotation, camera.right[0], camera.right[1], true);
@@ -1615,7 +1618,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         if(component<0||component==regionComponent)return false;
         if(!thing->info||!(thing->info->flags&MF_COUNTKILL)||thing->health!=thing->info->spawnhealth||
            (thing->flags&(MF_SPECIAL|MF_NOBLOCKMAP|MF_SPAWNCEILING))||
-           P_CombatCharred(thing)||P_HazardAcidCorpse(thing)||P_HazardLavaCorpse(thing)||visibleEyeInjuryActive(thing))return false;
+           (P_CombatCharred(thing)||P_HellfireCharred(thing)||hellfireBodyMeltActive(thing))||P_HazardAcidCorpse(thing)||P_HazardLavaCorpse(thing)||visibleEyeInjuryActive(thing))return false;
         switch(thing->type){
         case MT_POSSESSED:case MT_SHOTGUY:case MT_CHAINGUY:case MT_TROOP:
         case MT_SERGEANT:case MT_SHADOWS:case MT_BRUISER:case MT_KNIGHT:
@@ -1688,7 +1691,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         const double reach=std::max(extent*rightScale, double(shadowReach()));
         const Bounds bounds{{item.x-reach,item.y-reach,item.z},{item.x+reach,item.y+reach,item.z}};
         if(!doom_actor_visibility::outsideRegion(bounds,envelope))return false;
-        if(voxelMonster(*thing)||corpseReaction(thing)||P_CombatCharred(thing)||P_HazardAcidCorpse(thing)||
+        if(voxelMonster(*thing)||corpseReaction(thing)||(P_CombatCharred(thing)||P_HellfireCharred(thing)||hellfireBodyMeltActive(thing))||P_HazardAcidCorpse(thing)||
            P_HazardLavaCorpse(thing)||infernoTreeCharred(thing)||woundViewRequired(thing)||corpseDecayStage(thing))return false;
         BodyPose pose{}; WoundSpot spot;
         DeathView death={thing->sprite,thing->frame,thing->angle,false,1,0,{}};

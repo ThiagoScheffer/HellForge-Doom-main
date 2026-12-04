@@ -49,6 +49,7 @@ rcsid[] = "$Id: p_setup.c,v 1.5 1997/02/03 22:45:12 b1 Exp $";
 
 #include "doomdef.h"
 #include "p_local.h"
+#include "p_ammunition.h"
 #include "am_map.h"
 #include "p_encounter.h"
 #include "p_digwall.h"
@@ -896,6 +897,7 @@ P_SetupLevel
     P_WeakpointClear();P_WeakpointInitFeedingHooks();
     P_InitThinkers ();
     P_AbyssalReset();
+    P_HellfireClear();
     P_DropItemsReset();
 
     // if working with a devlopment map, reload it

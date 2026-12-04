@@ -71,6 +71,9 @@ bool fluidAmmoAssetsAvailable() {
     }
     return available!=0;
 }
+bool fluidHellfireAssetsAvailable(){
+    static const bool available=[](){if(!M_CheckParm((char*)"-fluidweapons"))return false;try{loadFluidTextures();return doomfluid::hellfireAssetsPresent([](const char *frame){return !fluidTextures->image(frame).pixels.empty();});}catch(const std::exception &){return false;}}();return available;
+}
 bool fluidPlasmaAssetsAvailable() {
     static const bool available=[] {
         if (!M_CheckParm((char*)"-fluidweapons")) return false;
@@ -133,6 +136,7 @@ void updateFluidAmmoPresentation(const player_t *player) {
 void fluidWeaponShot(mobj_t*origin,int weapon,int flash) {
     queueWeaponKick(origin,weapon,flash);
     muzzleFlash(origin,weapon,flash);
+    if(origin&&origin->player&&weapon==wp_supershotgun&&P_FluidAmmoSelected(origin->player)==FA_HELLFIRE)hellfireDischarge(origin);
     if(fluidEnabled())fluidIndoorSmoke(origin,weapon);
     if(weapon==wp_missile)fluidRocketLaunch(origin);
     if(fluidEnabled()&&origin==players[displayplayer].mo){
@@ -148,7 +152,7 @@ void fluidWeaponShot(mobj_t*origin,int weapon,int flash) {
             if (p_fluid_plasma_sound) playFluidSound("PlasmaChargeRelease",92);
 #endif
         }
-        fluidAnimation.shot(weapon,strength,P_FluidAmmoUsingSlug(origin->player)?FA_SLUG:FA_BUCKSHOT);
+        fluidAnimation.shot(weapon,strength,P_FluidAmmoSelected(origin->player));
         if(weapon==wp_pistol)fluidAnimation.ammoEmpty(players[displayplayer].ammo[am_clip]==0);
     }
 }
@@ -193,7 +197,7 @@ void snapshotWeaponPositions() {
         fluidAnimation.effects(settings.fluidFiringSmoke,settings.fluidReloadSmoke,settings.fluidHotSmoke,
             settings.fluidSawSmoke,settings.fluidSawBlood,settings.fluidIdleGestures);
         fluidAnimation.barrelSmokeDuration(settings.fluidSmokeDuration);
-        const bool ownsAlt=(P_FluidAmmoEnabled()&&weaponType==wp_shotgun)||P_FluidPlasmaOwnsAlt(&player);
+        const bool ownsAlt=P_FluidAmmoOwnsAlt(&player)||P_FluidPlasmaOwnsAlt(&player);
         fp_presentation_t plasma{};
         const bool hasPlasma=P_FluidPlasmaPresentation(&player,&plasma)!=0;
         const bool plasmaBusy=hasPlasma&&plasma.phase!=FP_IDLE;
@@ -303,7 +307,7 @@ static Image &weaponImage(int lump,bool relit) {
     return images.emplace(key,upload(source.width,source.height,source.pixels.data(),source.left,source.top,
         emission.data())).first->second;
 }
-static Image &fluidImage(const std::string&name,bool relit,int bloodTint=-1,bool slugArtwork=false) try {
+static Image &fluidImage(const std::string&name,bool relit,int bloodTint=-1,bool slugArtwork=false,bool hellfireArtwork=false) try {
     static std::array<float,7> gloveSettings{};
     std::array<float,7> current={(float)settings.fluidGloves,settings.fluidGloveRed,settings.fluidGloveGreen,settings.fluidGloveBlue,settings.fluidShadeRed,settings.fluidShadeGreen,settings.fluidShadeBlue};
     if(current!=gloveSettings) {
@@ -312,7 +316,8 @@ static Image &fluidImage(const std::string&name,bool relit,int bloodTint=-1,bool
         gloveSettings=current;
     }
     const bool slug=slugArtwork&&name=="SHTCA0"&&p_fluid_ammo_artwork&&P_FluidAmmoEnabled();
-    const std::string cacheName=name+(bloodTint>=0?"#"+std::to_string(bloodTint):"")+(slug?"#slug":"");
+    const bool hellfire=hellfireArtwork&&name=="SHTCA0"&&p_fluid_ammo_artwork&&P_HellfireEnabled();
+    const std::string cacheName=name+(bloodTint>=0?"#"+std::to_string(bloodTint):"")+(slug?"#slug":hellfire?"#hellfire":"");
     auto found=fluidImageKeys.find(cacheName);
     int key=found==fluidImageKeys.end()?fluidImageKeys.emplace(cacheName,-2000000-(int)fluidImageKeys.size()).first->second:found->second;
     auto cached=images.find(key);
@@ -327,6 +332,10 @@ static Image &fluidImage(const std::string&name,bool relit,int bloodTint=-1,bool
                 const byte *rgb=palette+3*pixels[p];
                 if(rgb[1]==rgb[2] && rgb[0]>rgb[1]*2)pixels[p]=table[pixels[p]];
             }
+        }
+        if(hellfire){
+            const auto *palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
+            for(size_t p=0;p<pixels.size();p+=2){const byte *rgb=palette+3*pixels[p];if(rgb[1]==rgb[2]&&rgb[0]>rgb[1]*2){int best=0,dist=1000000;for(int j=0;j<256;++j){int dr=int(palette[j*3])-rgb[0],dg=int(palette[j*3+1])-rgb[0]/2,db=int(palette[j*3+2])-rgb[0]/8;int d=dr*dr+dg*dg+db*db;if(d<dist){dist=d;best=j;}}pixels[p]=byte(best);}}
         }
         int translation=doomfluid::spriteTranslation(name);
         bool pistolPalette=translation==2;
@@ -511,7 +520,7 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
         // the normal sprite path still applies sector and dynamic world light.
         bool relit=settings.weaponLighting&&!bright&&!modded;
         int lump=firstspritelump+sf.lump[0];
-        Image &baseImage=modded?fluidImage(fluid[i].sprite,relit,fluid[i].bloodTint,fluid[i].slugArtwork):weaponImage(lump,relit);
+        Image &baseImage=modded?fluidImage(fluid[i].sprite,relit,fluid[i].bloodTint,fluid[i].slugArtwork,fluid[i].hellfireArtwork):weaponImage(lump,relit);
         int energyKey=modded&&fluid[i].plasmaProfile>=0?-600000-fluid[i].sprite[4]:0;
         Image &image=energyKey?plasmaEnergyImage(baseImage,fluid[i].plasmaProfile,energyKey):baseImage;
         doomweapon::Transform position;position.x=units(psp.sx);position.y=units(psp.sy);

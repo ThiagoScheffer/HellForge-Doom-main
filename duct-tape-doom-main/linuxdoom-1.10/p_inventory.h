@@ -13,7 +13,7 @@ enum { EQUIPMENT_NIGHT_AMPLIFIER=1, EQUIPMENT_COUNT=1 };
 enum { EQUIPMENT_TOGGLE=1, EQUIPMENT_MODE=2 };
 typedef struct { uint16_t energy; uint8_t level, active, mode; } equipment_state_t;
 typedef struct { uint8_t id,maxLevel; uint16_t recharge,capacity; } equipment_definition_t;
-typedef struct { int type,health,maxHealth,abyssalId,abyssalAbilities,rewardOrigin; } equipment_target_t;
+typedef struct { int type,health,maxHealth,abyssalId,abyssalAbilities,rewardOrigin,rewardHellfire,hellfireBurn,hellfireBlind; } equipment_target_t;
 int P_InventoryScan(const player_t *player,float yaw,float pitch,equipment_target_t *out);
 void P_InventoryFocus(int focused);
 void P_InventoryConfigure(int enabled,int adaptive,int spectral);

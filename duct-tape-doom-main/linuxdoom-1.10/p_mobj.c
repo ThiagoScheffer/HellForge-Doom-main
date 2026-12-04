@@ -40,6 +40,7 @@ rcsid[] = "$Id: p_mobj.c,v 1.5 1997/02/03 22:45:12 b1 Exp $";
 
 #include "doomdef.h"
 #include "p_local.h"
+#include "p_ammunition.h"
 #include "am_map.h"
 #include "p_encounter.h"
 #include "p_solid.h"
@@ -727,6 +728,7 @@ static void P_RemoveMobjWithGoreEvent(mobj_t *mobj, int event)
 {
 	AM_UnregisterKeyMobj(mobj);
     P_DropItemsForget(mobj);
+    P_HellfireForget(mobj);
     P_AbyssalForget(mobj);
     ED_Forget(mobj);
     WA_Remove(mobj);

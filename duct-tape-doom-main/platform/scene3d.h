@@ -347,6 +347,10 @@ struct Settings {
     int fluidWeapons=1,fluidSounds=1,fluidMonsters=1;
     int fluidAmmunition=0,fluidAmmoHud=1,fluidAmmoNotices=1,fluidAmmoArtwork=1,fluidAmmoSound=1;
     float fluidSlugChance=5;
+    int hellfireEnabled=1,hellfireBlind=1,hellfireVisuals=1,hellfireChar=1,hellfireSteam=1,hellfireDrop=0;
+    float hellfireCapacity=12,hellfireChance=5,hellfireBurn=5,hellfireBlindDuration=2;
+    int infernalFX=1,infernalQuality=1,infernalSurface=1,infernalHeat=1,infernalStyle=2;
+    float infernalDensity=40,infernalTurbulence=45,infernalSmoke=20,infernalEmission=40;
     bool fluidAmmoAssets=false;
     int fluidPlasma=0,fluidPlasmaProfile=2,fluidPlasmaHud=1;
     int fluidPlasmaFx=1,fluidPlasmaSound=1,fluidPlasmaPixels=1,plasmaProfileKey=0;
@@ -480,7 +484,7 @@ extern std::vector<TranslucentWorldBatch> translucentWorld;
 extern std::map<int,std::vector<Vertex>> transferredSkies;
 extern std::vector<Vertex> mistVertices,particleVertices,heatVertices;
 // HDR-only rubble emission, depth tested before the bloom blur.
-extern std::vector<Vertex> rubbleEmissionVertices;
+extern std::vector<Vertex> rubbleEmissionVertices,infernalEmissionVertices;
 // Liquid crests (splash rings, shore ripples): brighten what is under them by
 // one plus their color (crestPipeline).
 extern std::vector<Vertex> crestVertices;

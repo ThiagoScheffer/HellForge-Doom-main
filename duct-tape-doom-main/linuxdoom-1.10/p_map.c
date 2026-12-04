@@ -43,6 +43,7 @@ static const char
 
 #include "doomdef.h"
 #include "p_local.h"
+#include "p_ammunition.h"
 #include "p_gameplay_effects.h"
 #include "p_solid.h"
 #include "p_inventory.h"
@@ -1288,6 +1289,14 @@ static boolean PTR_ShootPlane(fixed_t frac)
 static fixed_t solidFraction;
 static float solidPoint[6];
 static int solidOwner;
+int (*R_HellfireWallImpact)(line_t *,int,fixed_t,fixed_t,fixed_t);
+void (*R_HellfireBodyImpact)(const mobj_t *,float,float,float);
+static int la_thermalWall;
+static int thermalWallContact(line_t *line,int side,fixed_t x,fixed_t y,fixed_t z)
+{
+    if (la_damage<=0 || !R_HellfireWallImpact || !P_HellfireTraceActive(shootthing)) return 0;
+    return R_HellfireWallImpact(line,side,x,y,z);
+}
 int p_critical_trace = 0;
 int (*P_CriticalBegin)(mobj_t *, fixed_t, fixed_t, fixed_t, fixed_t, fixed_t, fixed_t, fixed_t) = NULL;
 int (*P_CriticalThing)(mobj_t *, critical_hit_t *) = NULL;
@@ -1322,12 +1331,15 @@ boolean PTR_ShootTraverse(intercept_t *in)
 
     if (SV_Active() && in->frac >= solidFraction && solidFraction < FRACUNIT)
     {
-        if (SV_MapMode() && in->isaline && R_WallImpact &&
+        if (SV_MapMode() && in->isaline &&
             FixedMul(in->frac - solidFraction, attackrange) <= 2 * FRACUNIT)
-            R_WallImpact(in->d.line, P_PointOnLineSide(trace.x, trace.y, in->d.line),
-                         trace.x + FixedMul(trace.dx, in->frac),
-                         trace.y + FixedMul(trace.dy, in->frac),
-                         shootz + FixedMul(aimslope, FixedMul(attackrange, in->frac)));
+        {
+            int side=P_PointOnLineSide(trace.x,trace.y,in->d.line);
+            fixed_t hx=trace.x+FixedMul(trace.dx,in->frac),hy=trace.y+FixedMul(trace.dy,in->frac);
+            fixed_t hz=shootz+FixedMul(aimslope,FixedMul(attackrange,in->frac));
+            la_thermalWall=thermalWallContact(in->d.line,side,hx,hy,hz);
+            if (!la_thermalWall && R_WallImpact) R_WallImpact(in->d.line,side,hx,hy,hz);
+        }
         if (SV_MapMode() && in->isaline && in->d.line->special &&
             FixedMul(in->frac - solidFraction, attackrange) <= 2 * FRACUNIT)
             P_ShootSpecialLine(shootthing, in->d.line);
@@ -1432,7 +1444,10 @@ boolean PTR_ShootTraverse(intercept_t *in)
                                   shootz + FixedMul(aimslope, FixedMul(in->frac, attackrange)));
         // Spawn bullet puffs.
         P_SpawnPuff(x, y, z);
-        if (R_WallImpact)
+        la_thermalWall=thermalWallContact(li,P_PointOnLineSide(trace.x,trace.y,li),
+            trace.x+FixedMul(trace.dx,in->frac),trace.y+FixedMul(trace.dy,in->frac),
+            shootz+FixedMul(aimslope,FixedMul(in->frac,attackrange)));
+        if (!la_thermalWall && R_WallImpact)
             R_WallImpact(li, P_PointOnLineSide(trace.x, trace.y, li), x, y, z);
 
         // don't go any farther
@@ -1465,6 +1480,22 @@ boolean PTR_ShootTraverse(intercept_t *in)
 
         if (thingbottomslope > aimslope)
             return true; // shot under the thing
+    }
+
+    if (P_HellfireTraceActive(shootthing))
+    {
+        const int before=th->health;
+        const float radius=th->radius>0?(float)th->radius:FRACUNIT;
+        const float height=th->height>0?(float)th->height:FRACUNIT;
+        const float hx=((float)trace.x+FixedMul(trace.dx,in->frac)-th->x)/radius;
+        const float hy=((float)trace.y+FixedMul(trace.dy,in->frac)-th->y)/radius;
+        const float hz=((float)shootz+FixedMul(aimslope,FixedMul(in->frac,attackrange))-th->z)/height;
+        if (P_HellfireTraceHit(shootthing,th,la_damage))
+        {
+            if (R_HellfireBodyImpact && th->health<before && !th->player &&
+                th->thinker.function.acv!=(actionf_v)(-1)) R_HellfireBodyImpact(th,hx,hy,hz);
+            la_hit=th;return false;
+        }
     }
 
     // hit thing
@@ -1636,6 +1667,7 @@ void P_LineAttack(mobj_t *t1,
                                                       (x2 - x1) / (float)FRACUNIT, (y2 - y1) / (float)FRACUNIT, FixedMul(slope, distance) / (float)FRACUNIT, solidPoint, &solidOwner));
     la_hit = NULL;
     la_endfrac = FRACUNIT;
+    la_thermalWall=0;
     p_critical_trace = criticalBullet && damage > 0 && t1->player && !netgame && !demoplayback && !demorecording && P_CriticalBegin && P_CriticalThing && P_CriticalBegin(t1, x1, y1, shootz, x2 - x1, y2 - y1, slope, distance);
     const unsigned reactiveSequence = ++reactiveTraceSequence;
     ++reactiveTraceDepth;
@@ -1664,7 +1696,7 @@ void P_LineAttack(mobj_t *t1,
             boolean handled = false;
             if (floorHit && R_PlaneImpact)
                 handled = R_PlaneImpact(room, false, hx, hy, hz);
-            else if (R_SolidBulletImpact)
+            else if (!la_thermalWall && R_SolidBulletImpact)
                 R_SolidBulletImpact(solidPoint[0], solidPoint[1], solidPoint[2], solidPoint[3], solidPoint[4], solidPoint[5]);
             if (!handled)
                 P_SpawnPuff(hx, hy, hz);
@@ -1687,6 +1719,13 @@ void P_LineAttack(mobj_t *t1,
                 FixedMul(slope, distance), end, damage, organicOnly);
     }
     --reactiveTraceDepth;
+    if (reactiveTraceDepth == 0 && damage > 0) {
+        fixed_t end=la_endfrac<reactiveSkyFraction?la_endfrac:reactiveSkyFraction;
+        if(end<0)end=0;else if(end>FRACUNIT)end=FRACUNIT;
+        P_HellfireRecordTrace(t1,x1,y1,shootz,
+            x1+FixedMul(x2-x1,end),y1+FixedMul(y2-y1,end),
+            shootz+FixedMul(aimslope,FixedMul(end,attackrange)),la_hit!=NULL||end<FRACUNIT);
+    }
     if (P_ShotTraced && damage)
         P_ShotTraced(t1, la_hit, x1, y1, shootz, x1 + FixedMul(x2 - x1, la_endfrac), y1 + FixedMul(y2 - y1, la_endfrac), shootz + FixedMul(aimslope, FixedMul(la_endfrac, attackrange)));
 }

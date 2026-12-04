@@ -16,6 +16,7 @@ int P_DropItemsDeath(struct mobj_s *source,struct mobj_s *target);
 void P_DropItemsTick(void);
 void P_DropItemsForget(struct mobj_s *actor);
 int P_DropItemsOrigin(const struct mobj_s *item);
+int P_DropItemsHellfire(const struct mobj_s *item);
 const char *P_DropItemsName(int type);
 typedef void (*dropitems_visit_t)(const struct mobj_s *item,int rarity,int age,void *data);
 void P_DropItemsVisit(dropitems_visit_t visit,void *data);
