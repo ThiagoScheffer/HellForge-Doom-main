@@ -11,7 +11,10 @@ extern "C" {
 const wcf_definition_t *P_WcfDefinition(unsigned id);
 int P_WcfAssetPath(unsigned id,char *out,size_t capacity);
 void P_WcfConfigure(int enabled,uint32_t available);
-int P_WcfGrantPickup(player_t *p,int host,const mobj_t *pickup);
+void P_WcfPickupChance(int percent);
+unsigned P_WcfPickupVariant(const mobj_t *pickup);
+int P_WcfAcquire(player_t *p,int host,unsigned id,int hadHost);
+unsigned P_WcfHostVariant(const player_t *p,unsigned host);
 unsigned P_WcfActive(const player_t *p);
 const char *P_WcfSprite(const player_t *p);
 int P_WcfSelectionTick(player_t *p);

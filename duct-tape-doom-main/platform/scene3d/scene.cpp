@@ -590,6 +590,7 @@ void applySettings() {
     const bool wcfOn=settings.accelerated&&settings.wcfEnabled&&Game_WadKind()==DOOM_WAD_DOOM;
     uint32_t wcfConfigured=0;
     if(wcfOn)for(unsigned id=1;id<32;++id)if(settings.wcfModules[id]&&P_WcfDefinition(id))wcfConfigured|=UINT32_C(1)<<id;
+    P_WcfPickupChance(int(std::lround(settings.wcfPickupChance)));
     P_WcfConfigure(wcfOn,wcfConfigured?wcfAssetMask()&wcfConfigured:0);
     R_WcfWeaponSound=[](const char*logical)->int{
         return settings.fluidSounds&&ModSounds_Has(logical)&&I_StartNamedSound(logical,snd_SfxVolume,128,128,64)>0;

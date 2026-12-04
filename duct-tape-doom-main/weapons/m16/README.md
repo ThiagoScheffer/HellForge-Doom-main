@@ -1,7 +1,7 @@
-# Vanilla M16 — WCF module 1
+# Vanilla M16 — WCF module 1 (1.1)
 
-Host: native Chaingun (key 4), shared bullets. Unlocks from an eligible map-placed Chaingun pickup when WCF and this module are enabled. Original and M16 can be selected without dropping either. Native firing state, damage, ammo behavior and original game callbacks remain authoritative. This presentation-first port maps the existing host firing states to the supplied three distinct firing images, plus idle. M16AE0 and M16FIREB are preserved in the archive but not currently used. The optional sound uses the existing named-sound bank; if unavailable or the existing enhanced sound option is off, native audio plays.
+Host: native Chaingun (key 4), native bullet reserve. Original map-placed Chainguns are deterministically classified as M16 with the configured WCF probability (default 25%). Stock and M16 acquisition are independent; the native host bit is a compatibility carrier. Both can be selected after collecting both. Existing WCF 1.0 unlocks migrate as both owned.
 
-The original package uses DECORATE with randomized animation/attack branches and a custom puff. These are deliberately not ported in 1.0. The original world pickup icon is reused by the modern HUD, not a new map actor. This keeps the complexity Low for the first foundation module.
+Presentation uses all five supplied first-person frames (A idle, B/C/D firing, E recovery), original pickup artwork in the world, modern HUD and remembered variant on the weapon wheel. Sprite-local flash masks reuse existing emission rendering. The optional original firing sound is unchanged; the unused alternate OGG is retained. Fluid Weapons firing smoke is reused when enabled. Gameplay, stock firing cadence and native ammo grant remain unchanged; this is not an exact DECORATE port.
 
-Assets were copied byte-for-byte from the supplied VanillaM16.zip inner vm16.pk3 (six PNGs and two OGGs). Filenames are normalized and SNDINFO references the full audio path; DECORATE is omitted. See CREDITS.md and ASSET_SHA256.txt. No explicit redistribution permission supplied; verify before publishing.
+Original six PNG and two OGG payloads are unchanged from 1.0. No new package required. See CREDITS.md and ASSET_SHA256.txt; redistribution permission must be verified before publication.

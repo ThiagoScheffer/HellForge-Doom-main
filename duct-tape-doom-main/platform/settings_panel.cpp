@@ -887,6 +887,9 @@ namespace doom3d
         for(unsigned id=1;id<32;++id)if(const auto *module=P_WcfDefinition(id))
             weaponModules.options.push_back(check(module->settingKey,module->menuTitle,&s.wcfModules[id],module->help,
                 [](const Settings &d){return d.accelerated&&d.wcfEnabled;}));
+        weaponModules.options.push_back(slider("wcf_pickup_chance","Alternative map pickups (%)",&s.wcfPickupChance,0,100,1,
+            "Stable map-placement conversion; applies to uncollected original weapon pickups. Stock monster drops unchanged.",
+            [](const Settings &d){return d.accelerated&&d.wcfEnabled;}));
         tabs.push_back({"Weapon Categories", {std::move(weaponModules)}});
         // Independent pages use the existing tab navigation, persistence and draft.
         auto allowed = +[](const Settings &) -> bool

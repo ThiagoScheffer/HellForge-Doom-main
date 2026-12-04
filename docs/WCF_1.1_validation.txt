@@ -1,0 +1,26 @@
++ gcc -std=gnu11 -fsyntax-only -Ilinuxdoom-1.10 -Iplatform linuxdoom-1.10/p_user.c
++ gcc -std=gnu11 -fsyntax-only -Ilinuxdoom-1.10 -Iplatform linuxdoom-1.10/p_inter.c
++ gcc -std=gnu11 -fsyntax-only -Ilinuxdoom-1.10 -Iplatform linuxdoom-1.10/p_pspr.c
++ gcc -std=gnu11 -fsyntax-only -Ilinuxdoom-1.10 -Iplatform linuxdoom-1.10/g_game.c
++ gcc -std=gnu11 -fsyntax-only -Ilinuxdoom-1.10 -Iplatform linuxdoom-1.10/p_saveg.c
+PASS source integration checks (not a full renderer compilation)
++ gcc -std=gnu11 -Ilinuxdoom-1.10 -Iplatform -fsanitize=undefined -fno-sanitize-recover=all tests/weapons/wcf_native_test.c -lm -o /tmp/tmpek_gsojc/native
++ /tmp/tmpek_gsojc/native
+PASS deterministic pickup rate: 50023/200000
+PASS native category state, acquisition, held-key cycle, frame/audio selection, WV01, fallback and lifecycle (200588 assertions)
++ g++ -std=c++17 -fsanitize=undefined -fno-sanitize-recover=all tests/weapons/wcf_asset_adapter_test.cpp -o /tmp/tmpek_gsojc/adapter
++ /tmp/tmpek_gsojc/adapter
+WCF: module 1 unavailable: mock missing archive
+WCF: module 1 unavailable: mock missing frame
+PASS actual WCF renderer adapter: missing resources, per-module cache, offsets and GPU-cache recreation (mock resource/GPU backend)
++ g++ -std=c++17 -fsanitize=undefined -fno-sanitize-recover=all /tmp/tmpek_gsojc/wheel.cpp -o /tmp/tmpek_gsojc/wheel
++ /tmp/tmpek_gsojc/wheel
+PASS production CPU wheel header: module icon, numeric glyph, native fallback (stub stock art/state)
+PASS eight original PNG/OGG payloads byte-for-byte
+PASS normalized PK3, six PNG dimensions/offsets/chunk CRCs and two Ogg Vorbis headers
++ g++ -std=c++17 -fsanitize=undefined -fno-sanitize-recover=all tests/weapons/wcf_sounddefs_test.cpp platform/mod_sounddefs.cpp -o /tmp/tmpek_gsojc/sounddefs
++ /tmp/tmpek_gsojc/sounddefs /tmp/tmpek_gsojc/sndinfo.txt
+PASS production SNDINFO parser resolves namespaced M16 sound
+PASS focused WCF validation
+
+Full renderer syntax attempt: blocked by missing ../../assets/keyhands/images.h (weapon.cpp) and SDL3/SDL.h (geometry.cpp/settings_panel.cpp). No full GPU or gameplay validation.

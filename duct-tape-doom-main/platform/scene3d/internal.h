@@ -171,6 +171,7 @@ void fluidWeaponAux(int alt,int reload);
 bool fluidAmmoAssetsAvailable();
 uint32_t wcfAssetMask();
 Image *wcfImage(unsigned id,const char *name);
+int wcfImageKey(unsigned id,const char *name);
 bool fluidHellfireAssetsAvailable();
 void updateFluidAmmoPresentation(const player_t *player);
 void hellfireDischarge(mobj_t *source);

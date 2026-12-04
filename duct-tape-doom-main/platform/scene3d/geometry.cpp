@@ -1239,7 +1239,10 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         // The quad for one view: that view's frame, facing along its right.
         auto emit = [&](std::map<int, std::vector<Vertex>> &out, unsigned seen, float rx, float ry, bool collar)
         {
-            if (!proton && !protonHeld && !abyssalSprite && !putrid && !reactiveRemnant && !acidCorpse && !lavaCorpse && !death.ragdoll &&
+            const unsigned pickupModule=P_WcfPickupVariant(thing);
+            const auto*pickupDef=P_WcfDefinition(pickupModule);
+            Image*pickupArt=pickupDef?wcfImage(pickupModule,pickupDef->pickup):nullptr;
+            if (!pickupArt && !proton && !protonHeld && !abyssalSprite && !putrid && !reactiveRemnant && !acidCorpse && !lavaCorpse && !death.ragdoll &&
                 drawVoxel(out, *thing, death.sprite, death.frame, death.facing, x, y, z, light, baked, packedStatics, tint, camera)) {
                 // Voxel substitution bypasses the sprite-texture path entirely.
                 // Report it explicitly instead of falsely diagnosing missing age data.
@@ -1296,9 +1299,10 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             Image *residue=acidCorpse&&P_HazardDissolved(thing)?dissolvedCorpseImage(spriteKey):nullptr;
             if((acidCorpse||contactAcid)&&!residue)spriteKey=-1-lump;
             if(putrid)spriteKey=putridKey;
-            Image &image=putrid?*putrid:reactive?*reactive:residue?*residue:(acidCorpse||contactAcid)&&!death.ragdoll?acidCorpseImage(lump,sourceImage,spriteKey):
+            Image &image=pickupArt?*pickupArt:putrid?*putrid:reactive?*reactive:residue?*residue:(acidCorpse||contactAcid)&&!death.ragdoll?acidCorpseImage(lump,sourceImage,spriteKey):
                 acidCoatedImage(thing,uncoatedImage,spriteKey,camera.eye[0],camera.eye[1],flipped(seen),
                                 uncoatedImage.eyeDamageMask.empty() ? nullptr : &sourceImage);
+            if(pickupArt)spriteKey=wcfImageKey(pickupModule,pickupDef->pickup);
             // A traceable renderer hand-off is essential: isolated rule tests
             // cannot prove that the real game selects the new GPU texture.
             if(decay && (!death.ragdoll||putrid) && M_CheckParm((char*)"-decaydebug")) {

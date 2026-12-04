@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Focused WCF validation, no IWAD/SDL3 SDK required. Native and adapter tests are isolated."""
-import argparse, hashlib, io, os, struct, subprocess, tempfile, zipfile, zlib
+import argparse, hashlib, io, os, shutil, struct, subprocess, tempfile, zipfile, zlib
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
@@ -22,11 +22,24 @@ assert 'P_WcfCommit(player);' in (root/'linuxdoom-1.10/p_pspr.c').read_text()
 assert 'if (!P_WcfSelectionTick(player) && (cmd->buttons & BT_CHANGE))' in (root/'linuxdoom-1.10/p_user.c').read_text()
 assert 'module->settingKey,module->menuTitle,&s.wcfModules[id]' in (root/'platform/settings_panel.cpp').read_text()
 assert 'MODE_EQUIPMENT_WEAPON' in (root/'platform/scene3d/weapon.cpp').read_text()
+assert 'P_WcfPickupVariant(pickup)' in (root/'linuxdoom-1.10/p_inter.c').read_text()
+assert 'P_WcfPickupVariant(thing)' in (root/'platform/scene3d/geometry.cpp').read_text()
+assert 'if(pickupArt)spriteKey=wcfImageKey' in (root/'platform/scene3d/geometry.cpp').read_text()
+assert 'float wcfPickupChance=25.f' in (root/'platform/scene3d.h').read_text()
+assert 'P_WcfPickupChance(int(std::lround(settings.wcfPickupChance)))' in (root/'platform/scene3d/scene.cpp').read_text()
 print('PASS source integration checks (not a full renderer compilation)',flush=True)
 with tempfile.TemporaryDirectory() as d:
     tmp=Path(d)
     exe=tmp/'native';run(cc,'-std=gnu11','-Ilinuxdoom-1.10','-Iplatform',*flags,'tests/weapons/wcf_native_test.c','-lm','-o',exe);run(exe)
     exe=tmp/'adapter';run(cxx,'-std=c++17',*flags,'tests/weapons/wcf_asset_adapter_test.cpp','-o',exe);run(exe)
+    # The stock wheel artwork is not in the uploaded source archives. A
+    # minimal transparent Doom patch isolates the actual CPU wheel header.
+    (tmp/'platform/scene3d').mkdir(parents=True);(tmp/'assets/weaponwheel').mkdir(parents=True)
+    shutil.copyfile(root/'platform/scene3d/weapon_wheel.h',tmp/'platform/scene3d/weapon_wheel.h')
+    shutil.copyfile(root/'tests/weapons/wcf_wheel_adapter_test.cpp',tmp/'wheel.cpp')
+    shutil.copyfile(root/'weapons/weapon_definition.h',tmp/'weapon_definition.h')
+    (tmp/'assets/weaponwheel/red_alt.h').write_text('static const unsigned char emptyPatch[]={1,0,1,0,0,0,0,0,12,0,0,0,255};\nstatic const unsigned char*wheelArt[2][9]={{'+','.join(['emptyPatch']*9)+'},{'+','.join(['emptyPatch']*9)+'}};\n')
+    exe=tmp/'wheel';run(cxx,'-std=c++17',*flags,tmp/'wheel.cpp','-o',exe);run(exe)
     expected={'m16aa0':(119,91,-73,-98),'m16ab0':(119,101,-73,-92),'m16ac0':(132,113,-63,-88),'m16ad0':(119,102,-73,-92),'m16ae0':(119,91,-73,-101),'m16va0':(54,16,25,16)}
     with zipfile.ZipFile(root/'weapons/m16/assets.pk3') as z:
         assert z.testzip() is None

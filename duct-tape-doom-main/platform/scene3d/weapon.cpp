@@ -17,6 +17,7 @@ int P_FluidShotDamage(void);
 #include "i_sound.h"
 }
 
+#include "../../weapons/presentation.h"
 namespace doom3d {
 static doomfluid::Weapons fluidAnimation;
 static doomweapon::WeaponSwitch fluidSwitch;
@@ -139,6 +140,11 @@ void fluidWeaponShot(mobj_t*origin,int weapon,int flash) {
     muzzleFlash(origin,weapon,flash);
     if(origin&&origin->player&&weapon==wp_supershotgun&&P_FluidAmmoSelected(origin->player)==FA_HELLFIRE)hellfireDischarge(origin);
     if(fluidEnabled())fluidIndoorSmoke(origin,weapon);
+    // The module's artwork has a single centered muzzle; reuse the existing
+    // cosmetic puff path instead of running the host's layered animation.
+    const auto*module=origin&&origin->player?P_WcfDefinition(P_WcfActive(origin->player)):nullptr;
+    if(fluidEnabled()&&module&&module->firingSmoke&&origin==players[displayplayer].mo)
+        fluidFiringSmoke(origin->player,weapon,0.f,0.f,.5f,60.f,0.f);
     if(weapon==wp_missile)fluidRocketLaunch(origin);
     if(fluidEnabled()&&origin==players[displayplayer].mo&&!P_WcfActive(origin->player)){
         float strength=.5f;int damage=P_FluidShotDamage();

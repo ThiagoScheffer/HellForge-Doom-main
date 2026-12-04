@@ -406,10 +406,12 @@ P_GiveWeapon
 }
 
 static int giveWeaponWithCategory(player_t *p,mobj_t *pickup,weapontype_t host,boolean dropped,const char*message){
+    int hadHost=p->weaponowned[host];
+    unsigned module=P_WcfPickupVariant(pickup);
     int gave=P_GiveWeapon(p,host,dropped);
-    int module=P_WcfGrantPickup(p,host,pickup);
+    int acquired=P_WcfAcquire(p,host,module,hadHost);
     const wcf_definition_t*d=P_WcfDefinition(module);
-    if(!gave&&!d)return 0;
+    if(!gave&&!acquired)return 0;
     p->message=(char*)(d?d->unlockMessage:message);
     return 1;
 }

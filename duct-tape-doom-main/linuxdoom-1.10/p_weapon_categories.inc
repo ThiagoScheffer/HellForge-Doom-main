@@ -11,11 +11,13 @@
    independently unlocked and selected. No extra native weapon states. */
 typedef struct {
     uint32_t owned;
+    uint16_t moduleOnly; /* native host bit is routing, not independent stock ownership */
     uint8_t selected[NUMWEAPONS],requestHost,requestId,lastKey;
 } wcf_player_t;
 static wcf_player_t wcf_players[MAXPLAYERS];
 static int wcf_enabled;
 static uint32_t wcf_available;
+static unsigned wcf_pickupChance=25;
 int (*R_WcfWeaponSound)(const char *logical)=NULL;
 const wcf_definition_t *P_WcfDefinition(unsigned id){return WCF_Find(id);}
 int P_WcfAssetPath(unsigned id,char *out,size_t capacity){
@@ -37,16 +39,38 @@ static unsigned wcfSelected(const player_t*p,const wcf_player_t*s,unsigned host)
     const wcf_definition_t*d;unsigned id;
     if(!s||!wcfAllowed()||host>=NUMWEAPONS||!p->weaponowned[host])return 0;
     id=s->selected[host];d=WCF_Find(id);
-    return d&&d->host==host&&(s->owned&wcf_available&WCF_Bit(id))?id:0;
+    if(d&&d->host==host&&(s->owned&wcf_available&WCF_Bit(id)))return id;
+    if(s->moduleOnly&(1u<<host))for(id=1;id<32;++id){
+        d=WCF_Find(id);if(d&&d->host==host&&(s->owned&wcf_available&WCF_Bit(id)))return id;
+    }
+    return 0;
 }
 unsigned P_WcfActive(const player_t *p){return p?wcfSelected(p,wcfPlayer(p),(unsigned)p->readyweapon):0;}
-int P_WcfGrantPickup(player_t *p,int host,const mobj_t *pickup){
-    wcf_player_t*s=wcfPlayer(p);unsigned i;int granted=0;
-    if(!s||!wcfAllowed()||host<0||host>=NUMWEAPONS||!pickup||
-       (pickup->flags&MF_DROPPED)||pickup->spawnpoint.type<=0||!p->weaponowned[host])return 0;
-    for(i=0;i<WCF_COUNT;++i){const wcf_definition_t*d=&wcf_definitions[i];uint32_t bit=WCF_Bit(d->id);
-        if(d->host==host&&(wcf_available&bit)&&!(s->owned&bit)){s->owned|=bit;granted=d->id;break;}}
-    return granted;
+unsigned P_WcfHostVariant(const player_t*p,unsigned host){return p?wcfSelected(p,wcfPlayer(p),host):0;}
+void P_WcfPickupChance(int percent){wcf_pickupChance=percent<0?0:percent>100?100:(unsigned)percent;}
+static uint32_t wcfHash(uint32_t h,uint32_t v){h^=v;h*=UINT32_C(16777619);return h;}
+unsigned P_WcfPickupVariant(const mobj_t*pickup){
+    uint32_t h=UINT32_C(2166136261);unsigned i,n=0,eligible[31];
+    if(!wcfAllowed()||!pickup||!(pickup->flags&MF_SPECIAL)||(pickup->flags&MF_DROPPED))return 0;
+    for(i=0;i<WCF_COUNT;++i){const wcf_definition_t*d=&wcf_definitions[i];
+        if(d->pickupActor==(int)pickup->type&&d->pickupMapType==pickup->spawnpoint.type&&(wcf_available&WCF_Bit(d->id)))eligible[n++]=d->id;}
+    if(!n)return 0;
+    h=wcfHash(h,(uint32_t)gameepisode);h=wcfHash(h,(uint32_t)gamemap);
+    h=wcfHash(h,(uint16_t)pickup->spawnpoint.x);h=wcfHash(h,(uint16_t)pickup->spawnpoint.y);
+    h=wcfHash(h,(uint16_t)pickup->spawnpoint.angle);h=wcfHash(h,(uint16_t)pickup->spawnpoint.type);
+    h^=h>>16;h*=UINT32_C(0x7feb352d);h^=h>>15;h*=UINT32_C(0x846ca68b);h^=h>>16;
+    return h%100<wcf_pickupChance?eligible[(h/100)%n]:0;
+}
+/* Called only after the stock pickup path has granted the host and its normal ammo.
+   A native pickup still counts when ammo is full and only the module was owned. */
+int P_WcfAcquire(player_t*p,int host,unsigned id,int hadHost){
+    wcf_player_t*s=wcfPlayer(p);const wcf_definition_t*d=WCF_Find(id);uint32_t bit=WCF_Bit(id);
+    if(!s||host<0||host>=NUMWEAPONS||!p->weaponowned[host])return 0;
+    if(!id){int fresh=(s->moduleOnly&(1u<<host))!=0;s->moduleOnly&=~(1u<<host);return fresh;}
+    if(!wcfAllowed()||!d||d->host!=host||!(wcf_available&bit)||(s->owned&bit))return 0;
+    s->owned|=bit;
+    if(!hadHost){s->moduleOnly|=1u<<host;s->selected[host]=(uint8_t)id;}
+    return 1;
 }
 /* Intercept only a category containing a usable extension. All stock-only
    keys retain the original Doom logic, including SSG and Berserk rules. */
@@ -64,12 +88,18 @@ int P_WcfSelectionTick(player_t *p){
     if(gamemode==shareware)nativeOwned&=~((UINT32_C(1)<<wp_plasma)|(UINT32_C(1)<<wp_bfg));
     n=WCF_Choices(category,nativeOwned,s->owned&wcf_available,choices);
     for(i=0;i<n;++i)if(choices[i].id)hasModule=1;
+    if(hasModule){unsigned write=0;for(i=0;i<n;++i){
+        unsigned h=choices[i].host;
+        if(!choices[i].id&&(s->moduleOnly&(1u<<h))&&wcfSelected(p,s,h))continue;
+        choices[write++]=choices[i];
+    }n=write;}
     if(!hasModule)return 0;
     if(!pressed||!P_FluidAmmoInputAllowed()||p->pendingweapon!=wp_nochange)return 1;
     host=(unsigned)p->readyweapon;id=wcfSelected(p,s,host);
     for(i=0;i<n;++i)if(choices[i].host==host&&choices[i].id==id)break;
     if(i<n){i=(i+1)%n;host=choices[i].host;id=choices[i].id;}
     else{host=choices[0].host;id=wcfSelected(p,s,host);}
+    if(host==(unsigned)p->readyweapon&&id==P_WcfActive(p))return 1;
     s->requestHost=(uint8_t)host;s->requestId=(uint8_t)id;
     p->pendingweapon=(weapontype_t)host;
     return 1;
@@ -88,7 +118,7 @@ const char *P_WcfSprite(const player_t *p){
     if(!d)return NULL;
     st=p->psprites[ps_weapon].state;
     if(!st)return NULL;
-    for(i=0;i<2;++i)if(st==&states[d->attack[i]]){phase=(2u*((unsigned)p->refire%3u)+i)%3u;return d->fire[phase];}
+    for(i=0;i<2;++i)if(st==&states[d->attack[i]]){if(i==1&&d->recovery&&p->psprites[ps_weapon].tics==1)return d->recovery;phase=(2u*((unsigned)p->refire%3u)+i)%3u;return d->fire[phase];}
     return d->idle;
 }
 int P_WcfPlaySound(const player_t*p){const wcf_definition_t*d=WCF_Find(P_WcfActive(p));return d&&R_WcfWeaponSound&&R_WcfWeaponSound(d->sound);}
@@ -97,37 +127,42 @@ void P_WcfReset(void){int i;for(i=0;i<MAXPLAYERS;++i)P_WcfReborn(i);}
 void P_WcfLevelChanged(void){int i;for(i=0;i<MAXPLAYERS;++i){wcfClearRequest(&wcf_players[i]);wcf_players[i].lastKey=0;}}
 /* WV01 footer. Unknown ownership bits are retained, but unavailable modules
    resolve to the native host. Explicit bytes; player_t layout is unchanged. */
-enum{WCF_HEADER=7,WCF_RECORD=4+NUMWEAPONS+2,WCF_PAYLOAD=MAXPLAYERS*WCF_RECORD,WCF_BYTES=WCF_HEADER+WCF_PAYLOAD};
+enum{WCF_HEADER=7,WCF_OLD_RECORD=4+NUMWEAPONS+2,WCF_OLD_PAYLOAD=MAXPLAYERS*WCF_OLD_RECORD,WCF_OLD_BYTES=WCF_HEADER+WCF_OLD_PAYLOAD,WCF_RECORD=WCF_OLD_RECORD+2,WCF_PAYLOAD=MAXPLAYERS*WCF_RECORD,WCF_BYTES=WCF_HEADER+WCF_PAYLOAD};
 size_t P_WcfSave(unsigned char*out){
     unsigned i,j;unsigned char*r;if(!out)return WCF_BYTES;
-    memcpy(out,"WV01",4);out[4]=1;out[5]=WCF_PAYLOAD&255;out[6]=WCF_PAYLOAD>>8;r=out+WCF_HEADER;
+    memcpy(out,"WV01",4);out[4]=2;out[5]=WCF_PAYLOAD&255;out[6]=WCF_PAYLOAD>>8;r=out+WCF_HEADER;
     for(i=0;i<MAXPLAYERS;++i,r+=WCF_RECORD){wcf_player_t*s=&wcf_players[i];
         for(j=0;j<4;++j)r[j]=(unsigned char)(s->owned>>(8*j));
         memcpy(r+4,s->selected,NUMWEAPONS);r[4+NUMWEAPONS]=s->requestHost;r[5+NUMWEAPONS]=s->requestId;
         /* Static initialization before the first reset is also a valid empty record. */
         if(!s->owned){r[4+NUMWEAPONS]=WCF_NO_HOST;r[5+NUMWEAPONS]=0;}
+        r[WCF_OLD_RECORD]=s->moduleOnly&255;r[WCF_OLD_RECORD+1]=s->moduleOnly>>8;
     }return WCF_BYTES;
 }
 static int wcfValidSelection(uint32_t owned,unsigned host,unsigned id){const wcf_definition_t*d=WCF_Find(id);return !id||(id<32&&(owned&WCF_Bit(id))&&(!d||d->host==host));}
 size_t P_WcfLoad(const unsigned char*data,size_t length){
-    const unsigned char*r,*record;unsigned i,j;size_t n;wcf_player_t loaded[MAXPLAYERS];
+    const unsigned char*r,*record=NULL;unsigned i,j,stride;size_t n,bytes=0;wcf_player_t loaded[MAXPLAYERS];
     P_WcfReset();if(!data)return 0;
-    record=length>=WCF_BYTES?data+length-WCF_BYTES:NULL;
-    if(!record||memcmp(record,"WV01",4)){
-        for(n=length<WCF_BYTES-1?length:WCF_BYTES-1;n>=WCF_HEADER;--n){r=data+length-n;if(!memcmp(r,"WV01",4)&&r[4]==1&&(r[5]|r[6]<<8)==WCF_PAYLOAD)return n;}return 0;
+    for(n=length<WCF_BYTES?length:WCF_BYTES;n>=WCF_HEADER;--n){
+        r=data+length-n;if(memcmp(r,"WV01",4))continue;
+        if(r[4]==2&&(r[5]|r[6]<<8)==WCF_PAYLOAD){if(n!=WCF_BYTES)return n;record=r;bytes=n;break;}
+        if(r[4]==1&&(r[5]|r[6]<<8)==WCF_OLD_PAYLOAD){if(n!=WCF_OLD_BYTES)return n;record=r;bytes=n;break;}
+        if(n==WCF_BYTES||n==WCF_OLD_BYTES)return n;
     }
-    if(record[4]!=1||(record[5]|record[6]<<8)!=WCF_PAYLOAD)return WCF_BYTES;
+    if(!record)return 0;
+    stride=record[4]==2?WCF_RECORD:WCF_OLD_RECORD;
     memset(loaded,0,sizeof(loaded));r=record+WCF_HEADER;
-    for(i=0;i<MAXPLAYERS;++i,r+=WCF_RECORD){wcf_player_t*s=&loaded[i];
+    for(i=0;i<MAXPLAYERS;++i,r+=stride){wcf_player_t*s=&loaded[i];
         for(j=0;j<4;++j)s->owned|=(uint32_t)r[j]<<(8*j);
-        if(s->owned&1)return WCF_BYTES;
-        for(j=0;j<NUMWEAPONS;++j){if(!wcfValidSelection(s->owned,j,r[4+j]))return WCF_BYTES;s->selected[j]=r[4+j];}
+        if(s->owned&1)return bytes;
+        if(stride==WCF_RECORD){s->moduleOnly=r[WCF_OLD_RECORD]|(r[WCF_OLD_RECORD+1]<<8);if(s->moduleOnly&~((1u<<NUMWEAPONS)-1u))return bytes;}
+        for(j=0;j<NUMWEAPONS;++j){if(!wcfValidSelection(s->owned,j,r[4+j]))return bytes;s->selected[j]=r[4+j];}
         s->requestHost=r[4+NUMWEAPONS];s->requestId=r[5+NUMWEAPONS];
-        if(s->requestHost==WCF_NO_HOST){if(s->requestId)return WCF_BYTES;}
-        else if(s->requestHost>=NUMWEAPONS||!wcfValidSelection(s->owned,s->requestHost,s->requestId))return WCF_BYTES;
+        if(s->requestHost==WCF_NO_HOST){if(s->requestId)return bytes;}
+        else if(s->requestHost>=NUMWEAPONS||!wcfValidSelection(s->owned,s->requestHost,s->requestId))return bytes;
         if(s->requestHost!=WCF_NO_HOST&&s->requestHost!=(unsigned)players[i].pendingweapon)wcfClearRequest(s);
         /* Consume the current held selector after restoring a mid-switch save. */
         if(players[i].cmd.buttons&BT_CHANGE)s->lastKey=1+((players[i].cmd.buttons&BT_WEAPONMASK)>>BT_WEAPONSHIFT);
     }
-    memcpy(wcf_players,loaded,sizeof(loaded));return WCF_BYTES;
+    memcpy(wcf_players,loaded,sizeof(loaded));return bytes;
 }
