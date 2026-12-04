@@ -38,7 +38,7 @@ static void settingsPersistenceFrame(){
         bool pending=worldPending;worldPending=true;
         constexpr int layer=SCREENWIDTH*SCREENHEIGHT;
         std::vector<unsigned> source(layer,0xffffffffu);
-        auto atlas=hudPixels(source.data());
+        auto atlas=hudPixels(source.data(),SCREENWIDTH,SCREENHEIGHT);
         check(std::none_of(atlas.begin(),atlas.begin()+2*layer,[](unsigned pixel){return pixel>>24;}),"HUD-only skips both standard HUD layers");
         const auto left=speedrunAtlasPanels[0],right=speedrunAtlasPanels[1];
         check(left.width>0&&right.width>0&&left.x+left.width<=right.x,"split HUD packs two disjoint atlas regions");
@@ -46,7 +46,7 @@ static void settingsPersistenceFrame(){
         auto player=hudScreenPosition(1920,1080,1440,right.width,right.height,3,-100,5,false,true);
         check(map.x+map.w<=960&&player.x>=960&&player.y>map.y,"extreme offsets keep the columns on separate sides");
         settings.speedrunHealth=settings.speedrunArmor=settings.speedrunAmmo=0;
-        hudPixels(source.data());
+        hudPixels(source.data(),SCREENWIDTH,SCREENHEIGHT);
         check(speedrunAtlasPanels[1].width==0,"an empty player column leaves no panel behind");
         worldPending=pending;
     }else if(settingsCase=="--settings-layout-write"){

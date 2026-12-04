@@ -382,11 +382,12 @@ static unsigned lastCorruptionSerial=0;
 static bool unifiedHudSelected() {
     return settings.accelerated&&(settings.hudStyle!=0||(settings.immersiveVisor&&Game_WadKind()==DOOM_WAD_DOOM));
 }
-static bool visorAllowed() {
-    return settings.accelerated&&settings.immersiveVisor&&Game_WadKind()==DOOM_WAD_DOOM&&
+static bool equipmentViewAllowed() {
+    return settings.accelerated&&Game_WadKind()==DOOM_WAD_DOOM&&
         gamestate==GS_LEVEL&&terrorPlayer()&&!terrorDetachedView()&&!automapactive&&!menuactive&&
         !I_Render3DSettingsOpen()&&!demoplayback&&!demorecording&&!wheelActive;
 }
+static bool visorAllowed() {return settings.immersiveVisor&&equipmentViewAllowed();}
 static bool visorMessagesVisible() {
     return worldPending&&visorAllowed()&&!speedrunOnlyHud(settings)&&!Arcade_MenuOpen();
 }
@@ -613,7 +614,7 @@ void applySettings() {
     R_ConfirmedImpact=settings.accelerated&&settings.kineticFeedback?kineticContact:nullptr;
     R_VisorImpact=settings.accelerated&&settings.immersiveVisor&&settings.visorBlood?visorImpact:nullptr;
     HU_CenterMessages=+[]()->int{return visorMessagesVisible();};
-    P_InventoryConfigure(settings.accelerated&&settings.immersiveVisor&&settings.equipmentInventory&&Game_WadKind()==DOOM_WAD_DOOM,
+    P_InventoryConfigure(settings.accelerated&&settings.equipmentInventory&&Game_WadKind()==DOOM_WAD_DOOM,
         equipmentAdaptive(),settings.equipmentSpectral);
     if(!settings.immersiveVisor)visorFilm={};
     if(!settings.accelerated||!settings.blood||!advancedGoreMode(settings)||!settings.goreFragments)clearGiblets();
@@ -1201,10 +1202,15 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
     // A carried torch's colormap (Game_Torch) becomes real light (lights.cpp).
     float torchFlame;
     camera.effects[2]=Game_Torch(&torchFlame)?0:players[displayplayer].fixedcolormap;
-    if(worldPending&&visorAllowed()&&P_InventoryEnabled()) {
+    if(worldPending&&equipmentViewAllowed()&&P_InventoryEnabled()) {
         int vision=P_InventoryVision(&players[displayplayer]);
         camera.equipmentVision[0]=float(vision);
         camera.equipmentVision[1]=equipmentAdaptive()?1.f:0.f;
+        const auto &p=players[displayplayer];
+        if(vision>0&&!p.powers[pw_invulnerability]) {
+            if(!equipmentAdaptive())camera.effects[2]=1.f;
+            else if(!p.powers[pw_infrared]&&camera.effects[2]==1.f)camera.effects[2]=0.f;
+        }
     }
     camera.effects[3]=settings.spriteFilter;camera.materials[0]=settings.emissive;
     unsigned features=(settings.detail?FEATURE_SURFACE_DETAIL:0)|(settings.retroReflections?FEATURE_RETRO_REFLECTIONS:0)|
@@ -1897,22 +1903,25 @@ static const char *equipmentMonsterName(int type) {
     case MT_VILE:return "ARCH-VILE";default:return "MONSTER";
     }
 }
-static void equipmentHud(unsigned *out) {
-    if(!visorMessagesVisible()||!P_InventoryEnabled()||displayplayer!=consoleplayer)return;
+static void equipmentHud(unsigned *out,int renderW,int renderH) {
+    if(!worldPending||!equipmentViewAllowed()||speedrunOnlyHud(settings)||Arcade_MenuOpen()||!P_InventoryEnabled()||displayplayer!=consoleplayer)return;
     const auto &p=players[consoleplayer];auto item=P_InventoryState(&p,EQUIPMENT_NIGHT_AMPLIFIER);
     if(!item.level||!p.mo)return;
-    auto pixel=[&](int x,int y,unsigned color){if(x>=0&&x<SCREENWIDTH&&y>=0&&y<SCREENHEIGHT)out[y*SCREENWIDTH+x]=color;};
+    const HudCanvas hud{out};
     auto panel=[&](const char *label,int center,int y,float fraction,unsigned color){
-        int width=int(std::strlen(label))*4, left=std::clamp(center-width/2,3,std::max(3,SCREENWIDTH-width-3));
-        for(int row=y-2;row<y+9;++row)for(int x=left-3;x<left+width+2;++x)pixel(x,row,0xd0141820u);
-        for(int n=0;label[n];++n)if(const char *bits=hudGlyph(label[n]))
-            for(int r=0;r<5;++r)for(int c=0;c<3;++c)if(bits[r*3+c]=='1')pixel(left+n*4+c,y+r,color);
-        for(int x=0;x<width;++x)pixel(left+x,y+7,x<width*std::clamp(fraction,0.f,1.f)?color:0xff41444au);
+        const int columns=std::max(1,std::min(76,(SCREENWIDTH-8)/4));
+        const std::string_view value(label);
+        const auto clipped=value.substr(0,columns);
+        int width=modernAmmoTextWidth(clipped),left=std::clamp(center-width/2,3,std::max(3,SCREENWIDTH-width-3));
+        if(y<viewwindowy||y+9>std::min(SCREENHEIGHT,viewwindowy+viewheight))return;
+        hud.rect(left-3,y-1,width+6,10,0xd0141010u);
+        hud.text(clipped,left,y,color);
+        hud.rect(left,y+7,width,1,0xff41444au);
+        hud.rect(left,y+7,int(width*std::clamp(fraction,0.f,1.f)),1,color);
     };
     char text[80];int seconds=(item.energy+TICRATE-1)/TICRATE;
-    std::snprintf(text,sizeof(text),"MK-%s %s %02d:%02d",item.level==2?"II":"I",item.active?(item.mode==2?"SCAN":"ON"):"OFF",seconds/60,seconds%60);
+    std::snprintf(text,sizeof(text),"MK-%s %s %02d:%02d",item.level==2?"II":"I",P_InventoryMode(&p)==2?"SCAN":P_InventoryMode(&p)==1?"ON":item.active?"SUSPENDED":"OFF",seconds/60,seconds%60);
     const int bottom=std::min(SCREENHEIGHT,viewwindowy+viewheight);
-    const HudCanvas hud{out};
     const unsigned color=item.level==2?0xffe3b2c9u:0xffb3dec4u;
     const int width=modernAmmoTextWidth(text),left=(SCREENWIDTH-width)/2;
     const char *message=HU_CurrentMessage();
@@ -1920,13 +1929,14 @@ static void equipmentHud(unsigned *out) {
     hud.text(text,left,statusY,color);
     hud.rect(left,statusY+5,width,1,0xff41444au);
     hud.rect(left,statusY+5,int(width*std::clamp(item.energy/(240.f*TICRATE),0.f,1.f)),1,color);
-    constexpr int scannerY=79,scannerDetailY=90;
-    if(!settings.equipmentScanner||P_InventoryMode(&p)!=2)return;
+    const auto lowerScannerY=[&](int rows){return doom_equipment::scannerY(viewwindowx,viewwindowy,scaledviewwidth,viewheight,
+        renderW,renderH,settings.widescreen,visorAllowed(),rows);};
     float gameLook=0;float look=Game_LookPitch(&gameLook)?gameLook:pitch;
     if(!settings.look)look=0;
     float yaw=float(double(p.mo->angle)*(2.0*doomPi/4294967296.0));
     static int lastTic=-1;static unsigned lastLevel=0;static float lastYaw=0,lastPitch=0;
     static fixed_t lastX=0,lastY=0,lastZ=0;static equipment_target_t target{};
+    if(!settings.equipmentScanner||P_InventoryMode(&p)!=2){lastTic=-1;target={};return;}
     if(lastTic!=gametic||lastLevel!=r_levelserial||lastYaw!=yaw||lastPitch!=look||lastX!=p.mo->x||lastY!=p.mo->y||lastZ!=p.viewz){
         lastTic=gametic;lastLevel=r_levelserial;lastYaw=yaw;lastPitch=look;lastX=p.mo->x;lastY=p.mo->y;lastZ=p.viewz;
         P_InventoryScan(&p,yaw,look,&target);
@@ -1939,31 +1949,42 @@ static void equipmentHud(unsigned *out) {
             const int tier=std::clamp(origin->rarity,0,3);
             std::snprintf(text,sizeof(text),"%s %s",rarities[tier],target.rewardHellfire&&P_HellfireEnabled()?"HELLFIRE SHELLS":P_DropItemsName(target.type));
             const bool right=settings.equipmentScannerPosition==1;
-            panel(text,right?SCREENWIDTH-68:SCREENWIDTH/2,right?std::max(viewwindowy+10,bottom-43):scannerY,1.f,colors[tier]);
-            if(!right){std::snprintf(text,sizeof(text),"FROM %s",origin->name);panel(text,SCREENWIDTH/2,scannerDetailY,1.f,colors[tier]);}
+            int y=right?std::max(viewwindowy+10,bottom-43):lowerScannerY(2);
+            const bool showOrigin=!right&&y>=0;
+            if(y<0&&!right)y=lowerScannerY(1);
+            if(y<0)return;
+            panel(text,right?SCREENWIDTH-68:SCREENWIDTH/2,y,1.f,colors[tier]);
+            if(showOrigin){std::snprintf(text,sizeof(text),"FROM %s",origin->name);panel(text,SCREENWIDTH/2,y+11,1.f,colors[tier]);}
         }return;
     }
     if(target.health<=0)return;
     const auto *abyssal=settings.abyssalScanner?P_AbyssalDefinition(target.abyssalId):nullptr;
     if(abyssal){const char *rarity[]={"COMMON","RARE","UNIQUE","LEGENDARY"};std::snprintf(text,sizeof(text),"%s %s: %d/%d HP",abyssal->name,rarity[std::clamp(abyssal->rarity,0,3)],target.health,target.maxHealth);}
     else std::snprintf(text,sizeof(text),"%s: %d/%d HP",equipmentMonsterName(target.type),target.health,target.maxHealth);
+    if(modernAmmoTextWidth(text)>SCREENWIDTH-8)std::snprintf(text,sizeof(text),"HP %d/%d",target.health,target.maxHealth);
     const bool ammo=settings.equipmentScannerPosition==1;
-    panel(text,ammo?SCREENWIDTH-68:SCREENWIDTH/2,ammo?std::max(viewwindowy+10,bottom-43):scannerY,
-          target.health/float(std::max(1,target.maxHealth)),abyssal?0xffe3b2c9u:0xffdfc6b8u);
-    if(!ammo&&(target.hellfireBlind||target.hellfireBurn)){panel(target.hellfireBlind?"HELLFIRE / BLIND":"HELLFIRE",SCREENWIDTH/2,scannerDetailY,1.f,0xffef7950u);}
-    else if(abyssal&&target.abyssalId==ABYSSAL_GHOUL&&!ammo) {
-        const bool raise=target.abyssalAbilities&ABYSSAL_MASS_RESURRECTION,summon=target.abyssalAbilities&ABYSSAL_PORTAL_SUMMONING;
-        if(raise||summon)panel(raise?(summon?"RAISE 3 / SUMMON":"RAISE 3"):"SUMMON",SCREENWIDTH/2,scannerDetailY,1.f,0xffe3b2c9u);
-    } else if(abyssal&&target.abyssalId==ABYSSAL_BLOODY_LOST_SOUL&&!ammo) {
-        panel((target.abyssalAbilities&ABYSSAL_CORRUPTED_SHOT)?"NIGHT / CORRUPTED BLOOD":"NOCTURNAL ENTITY",SCREENWIDTH/2,scannerDetailY,1.f,0xffe3b2c9u);
-    } else if(abyssal&&target.abyssalId==ABYSSAL_HELL_REVENANT&&!ammo) {
-        panel((target.abyssalAbilities&ABYSSAL_FURY)?"NIGHTMARE FURY / INFERNAL FIRE":"NOCTURNAL / INFERNAL FIRE",SCREENWIDTH/2,scannerDetailY,1.f,0xffe3b2c9u);
-    } else if(abyssal&&target.abyssalId==ABYSSAL_DEMON_MARINE&&!ammo) {
-        panel("RAIN ENTITY / PLASMA RIFLE",SCREENWIDTH/2,scannerDetailY,1.f,0xffb3e5c1u);
-    } else if(abyssal&&(target.abyssalAbilities&(ABYSSAL_EXPLOSIVE_IMMUNITY|ABYSSAL_CONTACT_FIRE))) {
-        const bool immune=target.abyssalAbilities&ABYSSAL_EXPLOSIVE_IMMUNITY,fire=target.abyssalAbilities&ABYSSAL_CONTACT_FIRE;
-        if(!ammo)panel(immune?(fire?"BLAST IMMUNE / FIRE":"BLAST IMMUNE"):"ABYSSAL FIRE",SCREENWIDTH/2,scannerDetailY,1.f,0xffe3b2c9u);
+    const char *detail=nullptr;unsigned detailColor=0xffe3b2c9u;
+    if(!ammo){
+        if(target.hellfireBlind||target.hellfireBurn){detail=target.hellfireBlind?"HELLFIRE / BLIND":"HELLFIRE";detailColor=0xffef7950u;}
+        else if(abyssal&&target.abyssalId==ABYSSAL_GHOUL){
+            const bool raise=target.abyssalAbilities&ABYSSAL_MASS_RESURRECTION,summon=target.abyssalAbilities&ABYSSAL_PORTAL_SUMMONING;
+            if(raise||summon)detail=raise?(summon?"RAISE 3 / SUMMON":"RAISE 3"):"SUMMON";
+        }else if(abyssal&&target.abyssalId==ABYSSAL_BLOODY_LOST_SOUL)
+            detail=(target.abyssalAbilities&ABYSSAL_CORRUPTED_SHOT)?"NIGHT / CORRUPTED BLOOD":"NOCTURNAL ENTITY";
+        else if(abyssal&&target.abyssalId==ABYSSAL_HELL_REVENANT)
+            detail=(target.abyssalAbilities&ABYSSAL_FURY)?"NIGHTMARE FURY / INFERNAL FIRE":"NOCTURNAL / INFERNAL FIRE";
+        else if(abyssal&&target.abyssalId==ABYSSAL_DEMON_MARINE){detail="RAIN ENTITY / PLASMA RIFLE";detailColor=0xffb3e5c1u;}
+        else if(abyssal&&(target.abyssalAbilities&(ABYSSAL_EXPLOSIVE_IMMUNITY|ABYSSAL_CONTACT_FIRE))){
+            const bool immune=target.abyssalAbilities&ABYSSAL_EXPLOSIVE_IMMUNITY,fire=target.abyssalAbilities&ABYSSAL_CONTACT_FIRE;
+            detail=immune?(fire?"BLAST IMMUNE / FIRE":"BLAST IMMUNE"):"ABYSSAL FIRE";
+        }
     }
+    int y=ammo?std::max(viewwindowy+10,bottom-43):lowerScannerY(detail?2:1);
+    if(y<0&&!ammo&&detail){detail=nullptr;y=lowerScannerY(1);}
+    if(y<0)return;
+    panel(text,ammo?SCREENWIDTH-68:SCREENWIDTH/2,y,
+          target.health/float(std::max(1,target.maxHealth)),abyssal?0xffe3b2c9u:0xffdfc6b8u);
+    if(detail)panel(detail,SCREENWIDTH/2,y+11,1.f,detailColor);
 }
 static void abyssalStatusHud(unsigned *out) {
     if(!worldPending||!settings.abyssalVisuals||displayplayer!=consoleplayer)return;
@@ -1975,7 +1996,7 @@ static void abyssalStatusHud(unsigned *out) {
     for(int y=top-2;y<top+7;++y)for(int x=left-2;x<left+int(std::strlen(text))*4+2;++x)pixel(x,y,0xd020142bu);
     for(int n=0;text[n];++n)if(const char *bits=hudGlyph(text[n]))for(int r=0;r<5;++r)for(int c=0;c<3;++c)if(bits[r*3+c]=='1')pixel(left+n*4+c,top+r,0xffe5b4e5u);
 }
-std::vector<unsigned> hudPixels(const unsigned *pixels) {
+std::vector<unsigned> hudPixels(const unsigned *pixels,int renderW,int renderH) {
     float podiumRect[4];
     if(Arcade_PodiumRect(podiumRect)&&!arcadePodiumTexture){
         SDL_Surface *png=SDL_LoadPNG_IO(SDL_IOFromConstMem(arcade_podium_png,sizeof(arcade_podium_png)),true);
@@ -2026,7 +2047,7 @@ std::vector<unsigned> hudPixels(const unsigned *pixels) {
             modernHud(overlay.data()+layerSize,unifiedHudSelected(),visor);
             combatWidgets(overlay.data(),true,false,visor);
             if(visor)visorHeader(overlay.data());
-            equipmentHud(overlay.data());
+            equipmentHud(overlay.data(),renderW,renderH);
             abyssalStatusHud(overlay.data());
         }
         classicPlasmaHud(overlay.data());
@@ -2269,7 +2290,7 @@ extern "C" void I_TestSmoothActor(mobj_t *actor){
 #endif
 int I_Render3DWheelOpen(void){return wheelActive;}
 int I_Render3DEquipmentKey(int scancode){
-    if(!scancode||!visorAllowed()||!P_InventoryEnabled()||paused||
+    if(!scancode||!equipmentViewAllowed()||!P_InventoryEnabled()||paused||
        scancode==settings.peekLeft||scancode==settings.peekRight||scancode==settings.plasmaProfileKey)return 0;
     const auto item=P_InventoryState(&players[consoleplayer],EQUIPMENT_NIGHT_AMPLIFIER);
     if(item.level&&scancode==settings.equipmentKey)return EQUIPMENT_TOGGLE;

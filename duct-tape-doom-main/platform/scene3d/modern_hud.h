@@ -3,6 +3,7 @@
 #define DOOM_MODERN_HUD_H
 #include <string_view>
 #include "../hud_screen_position.h"
+#include "../equipment_hud_policy.h"
 #include "../../linuxdoom-1.10/p_ammunition.h"
 extern "C" {
 #include "../../linuxdoom-1.10/d_deh.h"
@@ -603,12 +604,12 @@ inline void combatWidgets(unsigned *out,bool fixed=false,bool localPanel=false,b
     }
     if(fixed&&(settings.combatMessages||ammoNotices)){
         combat_notice_t notices[3];int count=P_HudNotices(notices);
-        int y=visor?visorCombatY:28;
+        int y=doom_equipment::stackStart(visor);
         for(int i=0;i<count;++i) {
             const std::string_view label=notices[i].text;
             constexpr size_t columns=76;
             HudCanvas{out}.message(label,y,notices[i].color,background,columns);
-            y+=label.size()>columns?15:8;
+            y+=doom_equipment::noticeAdvance(label.size());
         }
     }
 }

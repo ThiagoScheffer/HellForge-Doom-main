@@ -542,7 +542,8 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
                 seamLightAt(camera.eye[0],camera.eye[1],player->mo->subsector->sector,lighting(player->mo->subsector->sector))));
         screenQuad(weapon,x/160-1,1-y/100,image.width/160.0f,image.height/100.0f,u0,0,u1,image.height,light,
             MODE_SCREEN|MODE_SPRITE|(invisible?MODE_FUZZ:0u)|(relit?MODE_RELIT|(flipped?MODE_FLIPPED:0u):0u)|
-            (image.emission.empty()?0u:MODE_WEAPON_EMISSION));
+            (image.emission.empty()?0u:MODE_WEAPON_EMISSION)|
+            ((!modded||(!fluid[i].additive&&fluid[i].sprite!="NSHSA0"))?MODE_EQUIPMENT_WEAPON:0u));
         // In the stock renderer only the actual flash layer is eligible.
         // The mod's bright additive layers are authored flash/charge art;
         // reflected muzzle highlights and the generated soft quad stay out.
@@ -640,7 +641,7 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
             flowLightAt(camera.eye[0],camera.eye[1],player->mo->subsector->sector,
             seamLightAt(camera.eye[0],camera.eye[1],player->mo->subsector->sector,lighting(player->mo->subsector->sector))));
         screenQuad(hand,.08f-w*.5f,1-(viewwindowy+viewheight)/100.f+h*keyHandVisible,w,h,0,0,image.width,image.height,light,
-            MODE_SCREEN|MODE_SPRITE|(invisible?MODE_FUZZ:0u)|(relit?MODE_RELIT:0u));
+            MODE_SCREEN|MODE_SPRITE|MODE_EQUIPMENT_WEAPON|(invisible?MODE_FUZZ:0u)|(relit?MODE_RELIT:0u));
         StaticSample statics;auto baked=bakedLightAt(camera.eye[0],camera.eye[1],camera.eye[2],player->mo->subsector->sector,&statics);
         unsigned tint=packedLampTint(statics,light);unsigned mask[2]={};
         float low[3],high[3];for(int c=0;c<3;++c){float at=camera.eye[c]+camera.forward[c]*10-camera.up[c]*5;low[c]=at-12;high[c]=at+12;}

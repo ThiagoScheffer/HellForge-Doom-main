@@ -592,7 +592,7 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
         }
     }
     if(!paletteLUT||((settings.palette||(settings.reflections&&settings.retroReflections))&&worldPending))updatePaletteLUT(palette);
-    std::vector<unsigned> overlay=hudPixels(pixels);
+    std::vector<unsigned> overlay=hudPixels(pixels,w,h);
     FrameView view=prepareFrame(w,h,sample?&*sample:nullptr);Uniforms &camera=view.camera;
     // Keep the world renderer usable if the optional optical sampler fails.
     // Clear the shader mode as well as the CPU policy: no stale mip reads.

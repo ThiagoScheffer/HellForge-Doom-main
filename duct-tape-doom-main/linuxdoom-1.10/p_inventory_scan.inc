@@ -31,7 +31,7 @@ static boolean eqScanTraverse(intercept_t *in) {
             if(origin){eqScan.result.type=mo->type;eqScan.result.rewardOrigin=origin;eqScan.result.rewardHellfire=P_DropItemsHellfire(mo);return false;}
         }
         if(mo==eqScan.viewer||!(mo->flags&(MF_SOLID|MF_SHOOTABLE))||z<mo->z||(int64_t)z>(int64_t)mo->z+mo->height)return true;
-        if(!mo->player&&mo->health>0&&((mo->flags&MF_COUNTKILL)||mo->type==MT_SKULL||P_AbyssalId(mo))&&!(mo->flags&MF_SHADOW)&&mo->info){
+        if(!mo->player&&(mo->flags&MF_SHOOTABLE)&&mo->health>0&&((mo->flags&MF_COUNTKILL)||mo->type==MT_SKULL||mo->type==MT_SHADOWS||P_AbyssalId(mo))&&(!(mo->flags&MF_SHADOW)||mo->type==MT_SHADOWS)&&mo->info){
             eqScan.result.type=mo->type;eqScan.result.health=mo->health;eqScan.result.maxHealth=mo->info->spawnhealth;
             eqScan.result.hellfireBurn=P_HellfireRemaining(mo);eqScan.result.hellfireBlind=P_HellfireBlind(mo);
             eqScan.result.abyssalId=P_AbyssalId(mo);

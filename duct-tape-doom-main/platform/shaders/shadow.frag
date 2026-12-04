@@ -12,9 +12,25 @@ float shadowCoverage(vec2 uv) {
     if(any(lessThan(uv,vec2(0)))||any(greaterThanEqual(uv,size))) return 0.0;
     return textureLod(image,uv/size,0.0).g;
 }
+float auraCoverage(vec2 uv) {
+    if(any(lessThan(uv,vec2(0)))||any(greaterThanEqual(uv,vSun)))return 0.0;
+    return shadowCoverage(uv);
+}
 void main() {
 #ifdef DECAL
     if((vMode&2048u)!=0u){outColor=rockHeat();return;}
+    if((vMode&MODE_SPECTRAL_AURA)!=0u){
+        float center=auraCoverage(vUV),halo=0.0;
+        // Two soft rings, original image bounds (not a packed normal atlas).
+        for(int i=0;i<8;++i){
+            float angle=float(i)*.7853981634;
+            vec2 dir=vec2(cos(angle),sin(angle));
+            halo+=auraCoverage(vUV+dir*2.0)*.075+auraCoverage(vUV+dir*4.5)*.05;
+        }
+        float opacity=halo*(1.0-center)*vLight;
+        if(opacity<.008)discard;
+        outColor=vec4(vTint,opacity);return;
+    }
     float alpha=shadowCoverage(vUV);
     if((vMode&MODE_INFERNAL_FX)!=0u){
         alpha=mix(alpha,shadowCoverage(vUV+vSun),clamp(float(vStatic)/65535.0,0.0,1.0));

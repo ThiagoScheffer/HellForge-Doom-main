@@ -865,6 +865,28 @@ ALL ELEMENTS NEED TO BE CLEAR FOR PLAYER TO READ AND SEE.
 
 
 
+### Live vision and scanner
+
+Live vision and scanner: REWORK
+
+BUG: WHEN ENABLE - PLAYER HAD IS DARK
+BUG: MK-II WHEN ENABLE no differences are applied - we need rework on it completely.
+MK-II must: 
+show monster life similiar to critical hit we add under the texts depending on the order of appear on screen we stack if player point at monster  while enabled mk-ii
+
+it must make monster that are bleeding a bit more visible - similar to effect of ultraviolet light on blood.
+it must make spectro monsters more visible - we can add a soft red aura effect arount it - so it can be reused on other things later.
+new: backpacks have a 15% chance to find a MK-II version.
+tests passed
+fixes needed:
+SCANNER POSITION move to: currently is at middle of screen - not good design - intrusive for player aim - we move it to bottom part  of visor - center screen a bit above visor KEYS and visor mask so it will match the visor and will be lower and aligned.
+
+update: backpack - fully restore time always if player have the item.
+
+
+
+
+
 
 
 

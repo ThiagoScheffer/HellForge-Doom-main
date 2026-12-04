@@ -610,7 +610,7 @@ void runLoading(int width,int height,LoadingShow show);
 struct SpeedrunAtlasPanel { int x=0,width=0,height=0; };
 extern std::array<SpeedrunAtlasPanel,2> speedrunAtlasPanels;
 inline bool speedrunOnlyHud(const Settings &s) {return s.accelerated&&s.speedrunHUD&&s.speedrunOnly;}
-std::vector<unsigned> hudPixels(const unsigned *pixels);
+std::vector<unsigned> hudPixels(const unsigned *pixels,int renderW,int renderH);
 extern GpuTextureRef keyHandTextures[6];
 extern float keyHandAspect[6],keyHandVisible,keyWeaponDrop;
 extern int keyHandIndex;

@@ -836,6 +836,11 @@ P_TouchSpecialThing
 	player->message = DEH_String (GOTBACKPACK);
 	P_FluidAmmoNotifyPickup(player, P_FluidAmmoGive(player, 30));
     P_HellfireNotifyPickup(player,P_HellfireGive(player,6));
+    switch(P_InventoryBackpack(player,special)) {
+    case EQUIPMENT_BACKPACK_ACQUIRED: player->message="BACKPACK: SPECTRAL AMPLIFIER MK-II ACQUIRED"; break;
+    case EQUIPMENT_BACKPACK_RECHARGED: player->message="BACKPACK: SPECTRAL AMPLIFIER FULLY RECHARGED"; break;
+    default: break;
+    }
 	break;
 	
 	// weapons

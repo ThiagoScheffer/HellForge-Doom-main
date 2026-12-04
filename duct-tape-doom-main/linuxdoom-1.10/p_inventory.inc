@@ -1,5 +1,6 @@
 /* Included by p_user.c so existing native build manifests need no new TU. */
 #include "p_inventory.h"
+#include "p_inventory_policy.h"
 #include "i_lan.h"
 #include "m_arcade.h"
 #include <string.h>
@@ -37,6 +38,25 @@ int P_InventoryGive(player_t *p,int id) {
     energy=(unsigned)s->energy+equipmentDefs[j].recharge;
     s->energy=(uint16_t)(energy>equipmentDefs[j].capacity?equipmentDefs[j].capacity:energy);
     return 1;
+}
+/* All collected backpacks refill owned equipment. Only original map pickups
+   can discover or upgrade MK-II (stable per-map roll, no gameplay RNG). */
+int P_InventoryBackpack(player_t *p,const mobj_t *pickup){
+    int i=equipmentPlayer(p),owned,discover;equipment_state_t *s;
+    if(!P_InventoryEnabled()||i<0||!pickup)return EQUIPMENT_BACKPACK_NONE;
+    s=&equipment[i][0];owned=s->level>0;
+    discover=s->level<2&&!(pickup->flags&MF_DROPPED)&&pickup->spawnpoint.type>0&&
+        EQ_BackpackRoll(gameepisode,gamemap,pickup->spawnpoint.x,pickup->spawnpoint.y,pickup->spawnpoint.angle);
+    if(discover){
+        s->level=2;s->mode=2;
+        s->energy=owned?equipmentDefs[0].capacity:equipmentDefs[0].recharge;
+        return EQUIPMENT_BACKPACK_ACQUIRED;
+    }
+    if(owned&&s->energy<equipmentDefs[0].capacity){
+        s->energy=equipmentDefs[0].capacity;
+        return EQUIPMENT_BACKPACK_RECHARGED;
+    }
+    return EQUIPMENT_BACKPACK_NONE;
 }
 int P_InventoryMode(const player_t *p) {
     equipment_state_t s=P_InventoryState(p,EQUIPMENT_NIGHT_AMPLIFIER);

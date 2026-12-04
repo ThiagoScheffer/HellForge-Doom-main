@@ -1,0 +1,43 @@
++ gcc -std=gnu11 -fsyntax-only -Ilinuxdoom-1.10 -Iplatform linuxdoom-1.10/p_user.c
++ gcc -std=gnu11 -fsyntax-only -Ilinuxdoom-1.10 -Iplatform linuxdoom-1.10/p_map.c
++ gcc -std=gnu11 -fsyntax-only -Ilinuxdoom-1.10 -Iplatform linuxdoom-1.10/p_inter.c
++ gcc -std=gnu11 -Ilinuxdoom-1.10 -fsanitize=undefined -fno-sanitize-recover=all tests/equipment_rework_inventory_test.c -lm -o /tmp/tmpktv3vb26/inventory
++ /tmp/tmpktv3vb26/inventory
+Backpack distribution: 29935/200000 (14.967%)
+PASS native inventory state, input, energy, lifecycle and EQ01 serialization
+8511 checks
++ gcc -std=gnu11 -Ilinuxdoom-1.10 -fsanitize=undefined -fno-sanitize-recover=all tests/equipment_rework_scanner_test.c -lm -o /tmp/tmpktv3vb26/scanner
++ /tmp/tmpktv3vb26/scanner
+PASS scanner traversal fixture: Spectre, Abyssal health, reward metadata, visible, hidden, dead, wrong mode, pitch, solid wall, open portal, closed portal, masked midtexture and SOLID cutoff
++ g++ -std=c++17 -Iplatform -fsanitize=undefined -fno-sanitize-recover=all tests/equipment_rework_hud_test.cpp -lm -o /tmp/tmpktv3vb26/hud
++ /tmp/tmpktv3vb26/hud
+PASS combat-stack positions and wrapped notice advance
++ /opt/pyvenv/bin/python tests/equipment_rework_shader_test.py
+OpenGL: 4.5 (Core Profile) Mesa 25.0.7-2 llvmpipe (LLVM 19.1.7, 256 bits)
+world.frag () PASS 
+world.frag ('METAL',) PASS 
+world.frag ('OPAQUE',) PASS 
+world.frag ('OPAQUE', 'METAL') PASS 
+world.frag ('CUTOUT',) PASS 
+world.frag ('CUTOUT', 'METAL') PASS 
+world.frag ('COVERAGE',) PASS 
+world.frag ('COVERAGE', 'METAL') PASS 
+shadow.frag () PASS 
+shadow.frag ('METAL',) PASS 
+shadow.frag ('DECAL',) PASS 
+shadow.frag ('DECAL', 'METAL') PASS 
+emission.frag () PASS 
+emission.frag ('METAL',) PASS 
+emission.frag ('OPTICAL_GLOW',) PASS 
+emission.frag ('OPTICAL_GLOW', 'METAL') PASS 
+present.frag () PASS 
+present.frag ('METAL',) PASS 
+present.frag ('OPTICAL_GLOW',) PASS 
+present.frag ('OPTICAL_GLOW', 'METAL') PASS 
+PASS: 20 adapted GLSL variants
+PASS executed weapon floor, adaptive lift, semantic biological tint, active bleed and red Spectre relief; hard-sprite guards
+PASS executed DECAL silhouette aura: red outer coverage, weaker far edge, no opaque interior and unchanged classic decal opacity
+PASS focused equipment rework validation
+Full renderer syntax attempt: blocked at platform/scene3d/internal.h:66, missing SDL3/SDL.h.
+Baseline: 525 source archive entries verified byte-for-byte. No preceding production patch reapplied.
+Native scanner fixture uses ordered synthetic intercepts and a stub SOLID trace; actual game map traversal and GPU integration not validated.

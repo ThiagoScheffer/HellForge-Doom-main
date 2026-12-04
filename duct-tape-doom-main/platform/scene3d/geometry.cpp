@@ -1002,6 +1002,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
     // also its quad for the glass mirror (mirrorBatches), from the same light:
     // seen from the mirrored eye, so its frame shows the side facing the glass,
     // and facing the mirrored camera. The player's own sprite gets only that one.
+    static unsigned spectralAuraCount=0;
     static void addThing(mobj_t *thing, int i, const Uniforms &camera, float fraction, const Flash *beam, std::vector<Caster> &casters,
                          const MirrorView *mirror, const ThingLighting &lit)
     {
@@ -1170,8 +1171,10 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         bool soft = !ghoulArt && !bloodyArt && !indexedArt && settings.softSprites && ((thing->flags & MF_MISSILE) || ((thing->flags & MF_NOBLOCKMAP) && (thing->flags & MF_NOGRAVITY)));
         if (soft)
             mode |= MODE_SOFT | sectorMode(&sectors[i]);
-        else if (!self && thing->health>0 && ((thing->flags&MF_COUNTKILL)||thing->type==MT_SKULL) && !(thing->flags&MF_SHADOW))
+        else if (!self && !thing->player && thing->health>0 && ((thing->flags&MF_COUNTKILL)||thing->type==MT_SKULL||thing->type==MT_SHADOWS) && (!(thing->flags&MF_SHADOW)||thing->type==MT_SHADOWS)) {
             mode |= MODE_SPECTRAL_MONSTER;
+            if(camera.equipmentVision[0]>1.5f&&P_BiologicalEffectsAllowed(thing)&&P_WeakpointBleeding(thing))mode|=MODE_SPECTRAL_BLEED;
+        }
         if(!soft&&settings.emissive&&monsterHandFire(*thing,death.sprite,death.frame))
             mode|=MODE_MONSTER_HAND_FIRE;
         const bool abyssalSprite=!soft&&(abyssalProfile==1||ghoulArt||bloodyArt||indexedArt);
@@ -1518,6 +1521,22 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             else
                 quad(vertices, {x + rx * left, y + ry * left, top, u0, 0, light, m}, {x + rx * right, y + ry * right, top, u1, 0, light, m},
                      {x + rx * right, y + ry * right, bottom, u1, (float)image.height, light, m}, {x + rx * left, y + ry * left, bottom, u0, (float)image.height, light, m});
+            // Reusable depth-tested silhouette aura, separate from optical emission.
+            if(collar&&camera.equipmentVision[0]>1.5f&&thing->type==MT_SHADOWS&&thing->health>0&&
+               !self&&!posed&&!wounded&&!ragdoll&&!death.fall.active&&roll==0.f&&spectralAuraCount<32&&
+               image.width>0&&image.height>0) {
+                ++spectralAuraCount;
+                constexpr float pad=6.f;
+                const float ux=pad*(right-left)/image.width,uz=pad*(top-bottom)/image.height;
+                auto vertex=[&](float across,float height,float u,float v){
+                    Vertex q{x+rx*across-camera.forward[0]*.12f,y+ry*across-camera.forward[1]*.12f,height,
+                             u,v,.70f,MODE_SPECTRAL_AURA};
+                    q.red=.95f;q.green=.075f;q.blue=.13f;q.sunU=float(image.width);q.sunV=float(image.height);return q;
+                };
+                const float ul=flipImage?image.width+pad:-pad,ur=flipImage?-pad:image.width+pad;
+                quad(effectBatches[-1-spriteKey],vertex(left-ux,top+uz,ul,-pad),vertex(right+ux,top+uz,ur,-pad),
+                     vertex(right+ux,bottom-uz,ur,image.height+pad),vertex(left-ux,bottom-uz,ul,image.height+pad));
+            }
             if(roll!=0)
             {
                 const doom_decor::SpriteRoll rotation{pivot,pivotDown,std::sin(roll),std::cos(roll)};
@@ -1793,6 +1812,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
     void geometry(const Uniforms &camera, float fraction, performance::Frame *trace)
     {
         MP_AUTO(MP_GEOMETRY);
+        spectralAuraCount=0;
         const bool visibilityTrace=M_CheckParm((char*)"-profileworldvisibility")!=0;
         // Default-on policy for the ordered hierarchy and measured M2/M3/M3.1 optimizations.
         // Positive legacy flags remain accepted; explicit opt-outs win.

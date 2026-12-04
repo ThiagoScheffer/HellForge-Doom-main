@@ -19,6 +19,8 @@ void P_InventoryFocus(int focused);
 void P_InventoryConfigure(int enabled,int adaptive,int spectral);
 int P_InventoryEnabled(void);
 int P_InventoryGive(player_t *player,int id);
+enum { EQUIPMENT_BACKPACK_NONE=0, EQUIPMENT_BACKPACK_ACQUIRED=1, EQUIPMENT_BACKPACK_RECHARGED=2 };
+int P_InventoryBackpack(player_t *player,const mobj_t *pickup);
 equipment_state_t P_InventoryState(const player_t *player,int id);
 int P_InventoryMode(const player_t *player); /* active selected mode, independent of spectral display */
 int P_InventoryVision(const player_t *player); /* 0 off, 1 amplified, 2 spectral */

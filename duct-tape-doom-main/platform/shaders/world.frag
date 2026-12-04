@@ -14,6 +14,7 @@ layout(depth_less) out float gl_FragDepth;
 #endif
 #include "common.glsl"
 #include "abyssal.glsl"
+#include "equipment_vision.glsl"
 layout(set=2,binding=0) uniform sampler2D image;
 layout(set=2,binding=1) uniform sampler2D palette;
 layout(set=2,binding=2) uniform sampler2D nextImage;
@@ -580,21 +581,13 @@ void main() {
                 open*c.haze.w*0.6*(1.0-exp(-max(vDistance-256.0,0.0)/1400.0)));
         }
     }
-    if(c.equipmentVision.x>0.0&&(vMode&(MODE_SCREEN|MODE_FUZZ))==0u&&!wetPrint) {
-        if(c.equipmentVision.y>0.0&&c.effects.z==0.0){
-            float l=dot(max(color.rgb,vec3(0)),vec3(.2126,.7152,.0722));
-            float gain=(1.0-smoothstep(.15,.72,l))*.60;
-            color.rgb=max(color.rgb,albedo*gain);
-        }
-        if(c.equipmentVision.x>1.5) {
-            bool pitch=blood&&vLampTint==SPECTRAL_PITCH_TAG;
-            bool biological=(blood&&vLampTint==SPECTRAL_BLOOD_TAG)||wound;
-            bool monster=sprite&&(vMode&(MODE_SOFT|MODE_WOUND))==0u&&(vMode&MODE_SPECTRAL_MONSTER)!=0u;
-            if(blood&&vLampTint==SPECTRAL_CORRUPTED_TAG)color.rgb=mix(color.rgb,vec3(.72,.08,.23)*(.55+.45*max(albedo.r,max(albedo.g,albedo.b))),.80);
-            else if(pitch)color.rgb=mix(color.rgb,vec3(.33,.10,.57)*(.65+.35*max(albedo.r,max(albedo.g,albedo.b))),.80);
-            else if(biological)color.rgb=mix(color.rgb,vec3(.63,.25,.88)*(.45+.55*max(albedo.r,max(albedo.g,albedo.b))),.80);
-            else if(monster){float l=dot(max(albedo,vec3(0)),vec3(.2126,.7152,.0722));color.rgb=max(color.rgb,vec3(.36,.56,.67)*(.25+.75*l));}
-        }
+    bool equipmentOn=c.equipmentVision.x>0.0&&c.effects.z!=32.0;
+    bool spectral=equipmentOn&&c.equipmentVision.x>1.5;
+    bool spectralActor=equipmentSpectralActor(vMode);
+    bool spectralSpectre=spectral&&spectralActor&&(vMode&MODE_FUZZ)!=0u;
+    bool spectralBleed=spectral&&spectralActor&&(vMode&MODE_SPECTRAL_BLEED)!=0u;
+    if(equipmentOn&&c.equipmentVision.y>0.0&&c.effects.z==0.0&&(vMode&(MODE_SCREEN|MODE_FUZZ))==0u&&!wetPrint) {
+        color.rgb=equipmentAdaptiveLift(color.rgb,albedo);
     }
     if((vMode&MODE_SCREEN)==0u) {
         vec4 fog=fogAlong(vWorld);
@@ -603,7 +596,19 @@ void main() {
     // Eye adaptation: a stepped exposure while the view settles to new light.
     if(c.effects.z==0.0) color.rgb*=c.fx.x;
     if(c.effects.z==32.0) color.rgb=1.0-color.rgb;
-    if((vMode&MODE_FUZZ)!=0u) {if(!frostedFuzz)color.rgb*=0.3;color.a=0.65;}
+    if((vMode&MODE_FUZZ)!=0u) {
+        if(spectralSpectre){color.rgb=equipmentSpectre(color.rgb,albedo);color.a=.78;}
+        else {if(!frostedFuzz)color.rgb*=0.3;color.a=0.65;}
+    }
+    // A separate post-exposure albedo floor prevents the first-person hand
+    // and weapon from being crushed by dark sector tint or eye adaptation.
+    if(equipmentOn&&sprite&&(vMode&(MODE_SCREEN|MODE_EQUIPMENT_WEAPON|MODE_FUZZ))==(MODE_SCREEN|MODE_EQUIPMENT_WEAPON))
+        color.rgb=equipmentWeaponLift(color.rgb,albedo);
+    if(spectral&&(vMode&(MODE_SCREEN|MODE_FUZZ))==0u&&!wetPrint){
+        bool biological=(blood&&(vLampTint==SPECTRAL_BLOOD_TAG||vLampTint==SPECTRAL_CORRUPTED_TAG||vLampTint==SPECTRAL_PITCH_TAG))||wound;
+        if(biological)color.rgb=equipmentBlood(color.rgb,albedo,wound?SPECTRAL_BLOOD_TAG:vLampTint);
+        else if(spectralBleed)color.rgb=equipmentBleeding(color.rgb,albedo);
+    }
     if(c.style.x>0.0&&c.effects.z==0.0&&(vMode&MODE_SOFT)==0u) {
         // Gentle warm finish and 6-bit-like color detail; no scanlines or blur.
         color.rgb*=vec3(1.025,1.0,0.965);

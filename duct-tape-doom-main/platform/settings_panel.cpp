@@ -86,7 +86,7 @@ namespace doom3d
             o.title=mode?"Switch amplifier mode":"Activate stored equipment";
             o.flag=mode?&s.equipmentModeKey:&s.equipmentKey;
             o.tip="Press Enter and an unused key. Delete clears.";
-            o.enabled=[](const Settings &d){return d.accelerated&&d.immersiveVisor&&d.equipmentInventory;};return o;
+            o.enabled=[](const Settings &d){return d.accelerated&&d.equipmentInventory;};return o;
         }
         const char *solidMapText(const char *mapped, const char *legacy)
         {
@@ -953,7 +953,7 @@ namespace doom3d
             return option;
         };
         const auto visorAvailable=[](const Settings &d){return d.accelerated&&d.immersiveVisor;};
-        const auto equipAvailable=[](const Settings &d){return d.accelerated&&d.immersiveVisor&&d.equipmentInventory;};
+        const auto equipAvailable=[](const Settings &d){return d.accelerated&&d.equipmentInventory;};
         tabs.push_back({"Abyssal",{{"Abyssal Creatures",{
             check("abyssal_enabled","Enable Abyssal Creatures",&s.abyssalCreatures,"Experimental native variants. Applies at the next map/restart; saved encounters retain their saved gameplay policy. Single-player DOOM only."),
             check("abyssal_dark_soul","DarkLostSoul (Rare)",&s.abyssalDarkSoul,"Revenants can release a rare purple Lost Soul. Applies next map.",[](const Settings &d){return d.abyssalCreatures!=0;}),
@@ -1035,11 +1035,11 @@ namespace doom3d
             slider("visor_drying","Drying time (seconds)",&s.visorDrySeconds,1,10,1,"Time to dry a fully wet visor in shelter.",visorAvailable)
         }}}});
         tabs.push_back({"Equipment",{{"Stored equipment",{
-            check("equipment_inventory","Stored Night Amplifier",&s.equipmentInventory,"Optional gameplay change: collect and activate PVISA0 devices. Single-player Doom only.",visorAvailable),
+            check("equipment_inventory","Stored Night Amplifier",&s.equipmentInventory,"Optional gameplay change: collect PVISA0 devices; map backpacks have a 15% chance to contain MK-II. Every backpack fully recharges an owned amplifier. Single-player Doom only.",[](const Settings &d){return d.accelerated!=0;}),
             choice("equipment_mode","Amplifier rendering",&s.equipmentMode,{"Auto","Adaptive","Classic"},{0,1,2},"Auto uses adaptive vision with Enhanced illumination; otherwise the original power colormap.",equipAvailable),
-            check("equipment_spectral","MK-II spectral vision",&s.equipmentSpectral,"Highlights visible biological material and monsters.",equipAvailable),
-            check("equipment_scanner","MK-II health scanner",&s.equipmentScanner,"Shows the currently acquired visible monster's health.",equipAvailable),
-            choice("equipment_scanner_position","Scanner position",&s.equipmentScannerPosition,{"Top center","Above ammo"},{0,1},"Position of the target readout.",equipAvailable),
+            check("equipment_spectral","MK-II spectral vision",&s.equipmentSpectral,"Highlights bleeding monsters and biological traces in violet; reveals Spectres with a soft red aura.",equipAvailable),
+            check("equipment_scanner","MK-II health scanner",&s.equipmentScanner,"Displays live target health above the lower visor sill, clear of the aiming area.",equipAvailable),
+            choice("equipment_scanner_position","Scanner position",&s.equipmentScannerPosition,{"Lower center","Above ammo"},{0,1},"Center just above the visor sill and keys, or place above ammunition.",equipAvailable),
             equipmentBinding(s,false),equipmentBinding(s,true)
         }}}});
         tabs.push_back({"Controls", {{"Corner peeking", {check("corner_peek", "Corner peeking", &s.cornerPeek, "Hold the left/right peek keys to lean around a corner with a gentle 12-degree view tilt; release to return. Walls stop the camera. Shots originate from the collision-checked leaning view, keeping the crosshair centered. Disabled in demos and multiplayer.", [](const Settings &d)
