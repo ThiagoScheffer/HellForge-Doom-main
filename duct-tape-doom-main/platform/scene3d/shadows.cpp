@@ -7,11 +7,27 @@
 #include "pickup_contact.h"
 
 namespace doom3d {
+bool projectedPickupShadow(const mobj_t &thing) {
+    if(!thing.info||!(thing.flags&MF_SPECIAL)||!(thing.info->flags&MF_SPECIAL)||
+       (thing.flags&(MF_MISSILE|MF_CORPSE|MF_SPAWNCEILING|MF_NOGRAVITY|MF_FLOAT)))return false;
+    switch(thing.sprite) {
+    case SPR_BON1:case SPR_BON2:case SPR_MEDI:case SPR_CELP:
+    case SPR_CELL:case SPR_BPAK:case SPR_ROCK:case SPR_BROK:return true;
+    default:return false;
+    }
+}
+
+ShadowLight celestialSpriteShadow(float x,float y,float z,float exposure) {
+    if(exposure<=0.f||sunDirection[2]<=.04f)return {};
+    return {x+sunDirection[0]*1000.f,y+sunDirection[1]*1000.f,z+sunDirection[2]*1000.f,exposure*.60f};
+}
+
 // A small neutral contact patch, not a projected sprite silhouette. One
 // shared RG8 mask uses the existing shadow batch and depth-tested pass.
 void addPickupContactShadow(const mobj_t &thing,const Image &image,float x,float y,float z,const Uniforms &camera,float localLight) {
     using namespace pickup_contact;
-    if(!thing.info||!(thing.flags&MF_SPECIAL)||!(thing.info->flags&MF_SPECIAL)||
+    if(!settings.itemShadows||settings.itemShadowStrength<=0.f||
+       !thing.info||!(thing.flags&MF_SPECIAL)||!(thing.info->flags&MF_SPECIAL)||
        (thing.flags&(MF_MISSILE|MF_CORPSE|MF_SPAWNCEILING|MF_NOGRAVITY|MF_FLOAT))||
        camera.effects[2]!=0||image.width<=0||image.height<=0)return;
     const float distance=std::hypot(x-camera.eye[0],y-camera.eye[1]);
@@ -22,7 +38,7 @@ void addPickupContactShadow(const mobj_t &thing,const Image &image,float x,float
     const size_t index=sector-sectors;
     if(index>=sectorFloors.size()||index>=sectorMist.size()||sector->floorpic==skyflatnum||sectorMist[index].liquid)return;
     const float floor=floorZ(sector);
-    const float alpha=opacity(std::max(lighting(sector),localLight),z-floor,distance);
+    const float alpha=opacity(std::max(lighting(sector),localLight),z-floor,distance)*settings.itemShadowStrength;
     if(alpha<.015f)return;
     const float r=radius(float(image.width),float(image.height),units(thing.radius));
     const std::array<Point,4> footprint={Point{x-r,y-r},Point{x+r,y-r},Point{x+r,y+r},Point{x-r,y+r}};
@@ -65,9 +81,14 @@ void addPickupContactShadow(const mobj_t &thing,const Image &image,float x,float
 // The strongest visible shot or projectile supplies a world-space light here.
 // Contact shadows stay separate and remain after the transient shadow fades.
 void addEnemyShadow(const mobj_t &thing,const Image &image,int lump,bool flip,
-                    float x,float y,float z,const Uniforms &camera,const ShadowLight *light,bool anyThing,const RagdollCard *card) {
+                    float x,float y,float z,const Uniforms &camera,const ShadowLight *light,bool anyThing,const RagdollCard *card,
+                    bool celestial) {
     MP_AUTO(MP_SHADOW);
-    if(!anyThing&&!(thing.info->flags&MF_COUNTKILL)&&Game_ThingRole(thing.type)!=GAME_THING_UNCOUNTED_MONSTER) return;
+    const bool pickup=!anyThing&&projectedPickupShadow(thing);
+    if(!anyThing&&!pickup&&!(thing.info->flags&MF_COUNTKILL)&&Game_ThingRole(thing.type)!=GAME_THING_UNCOUNTED_MONSTER)return;
+    if(pickup&&(!light||!settings.itemShadows||settings.itemShadowStrength<=0.f||
+       std::hypot(x-camera.eye[0],y-camera.eye[1])>=pickup_contact::maxDistance))return;
+    const bool glass=pickup&&thing.sprite==SPR_BON1&&image.accentMaskKey!=0;
     float u0=0,v0=0,u1=image.width,v1=image.height;
     if(card) {
         if(card->u1<=card->u0||card->v1<=card->v0)return;
@@ -75,27 +96,36 @@ void addEnemyShadow(const mobj_t &thing,const Image &image,int lump,bool flip,
         float centre=(u0+u1)*0.5f-card->half;
         x+=camera.right[0]*centre;y+=camera.right[1]*centre;z=card->top-v1;
     }
-    const sector_t *sector=card?R_PointInSubsector((fixed_t)(x*FRACUNIT),(fixed_t)(y*FRACUNIT))->sector:thing.subsector->sector;
+    const sector_t *sector=(card||celestial||pickup)?R_PointInSubsector((fixed_t)(x*FRACUNIT),(fixed_t)(y*FRACUNIT))->sector:
+        thing.subsector->sector;
     if(sector->floorpic==skyflatnum) return;
     float floor=floorZ(sector),height=std::max(0.0f,z-floor);
     float opacity=0.28f*lighting(sector)/(1.0f+height/48.0f);
-    if(opacity<0.015f) return;
     float width=std::clamp(units(thing.radius)*2.0f,doom_sprite_frustum::shadowWidthMin,doom_sprite_frustum::shadowWidthMax)*std::min(doom_sprite_frustum::shadowScaleMax,1.0f+height/160.0f);
+    if(pickup)width=std::clamp(float(image.width),4.f,doom_sprite_frustum::shadowWidthMax);
     // A settled corpse lies on the floor. Projecting its gameplay collision
     // height from low pool lights stretched it into long rectangular bands.
     bool prone=(thing.flags&MF_CORPSE)&&thing.tics==-1;
     float baseLength=width*(prone?0.2f:doom_sprite_frustum::shadowContactLength);
-    float casterHeight=prone?std::min(4.0f,image.height*0.15f):units(thing.height);
+    float casterHeight=prone?std::min(4.0f,image.height*0.15f):pickup?float(image.height):
+        celestial?std::max(units(thing.height),float(image.top)):units(thing.height);
     float length=baseLength,start=-length*0.35f;
     Point across={camera.right[0],camera.right[1]},away={-across.y,across.x};
     if(light) {
         float dx=x-light->x,dy=y-light->y,distance=std::hypot(dx,dy);
+        if(glass&&!celestial&&std::hypot(distance,light->z-z)>=64.f)return;
         if(distance>1.0f&&light->z>z+8.0f) {
             away={dx/distance,dy/distance};across={away.y,-away.x};
-            length=std::clamp(distance*casterHeight/(light->z-z),baseLength,prone?width:doom_sprite_frustum::shadowLengthMax);
-            start=0;opacity=std::clamp(light->strength*0.55f,0.0f,0.65f);
+            const float slope=distance/(light->z-z);
+            const float reach=pickup?std::min(64.f,doom_sprite_frustum::shadowLengthMax):prone?width:doom_sprite_frustum::shadowLengthMax;
+            start=celestial?std::min(height*slope,reach*.5f):0.f;
+            length=std::clamp(slope*casterHeight,std::min(baseLength,reach-start),reach-start);
+            opacity=std::clamp(light->strength*.55f,0.f,pickup?.48f:.65f);
         }
+        else if(celestial||pickup)return;
     }
+    if(pickup)opacity*=settings.itemShadowStrength;
+    if(opacity<.015f)return;
     auto point=[&](float u,float v) {return Point{x+across.x*u+away.x*v,y+across.y*u+away.y*v};};
     std::array<Point,4> footprint={point(-width/2,start),point(width/2,start),
                                   point(width/2,start+length),point(-width/2,start+length)};
@@ -104,7 +134,7 @@ void addEnemyShadow(const mobj_t &thing,const Image &image,int lump,bool flip,
         bounds[0]=std::min(bounds[0],p.x);bounds[1]=std::min(bounds[1],p.y);
         bounds[2]=std::max(bounds[2],p.x);bounds[3]=std::max(bounds[3],p.y);
     }
-    auto &out=shadowBatches[lump];
+    auto &out=glass?decalBatches[-1-image.accentMaskKey]:shadowBatches[lump];
     for(int leaf:sectorFloors[sector-sectors]) {
         const auto &b=floorBounds[leaf];
         if(b[2]<bounds[0]||b[0]>bounds[2]||b[3]<bounds[1]||b[1]>bounds[3]) continue;
@@ -122,7 +152,9 @@ void addEnemyShadow(const mobj_t &thing,const Image &image,int lump,bool flip,
             float u=(dx*across.x+dy*across.y)/width+0.5f;
             float v=1.0f-((dx*away.x+dy*away.y)-start)/length;
             // Twice the blood's lift, so shadows fall on top of blood decals.
-            return Vertex{p.x,p.y,floor+2*decalLift(p.x,p.y,camera),u0+(flip?1-u:u)*(u1-u0),v0+v*(v1-v0),opacity,0};
+            Vertex vertex{p.x,p.y,floor+2*decalLift(p.x,p.y,camera),u0+(flip?1-u:u)*(u1-u0),v0+v*(v1-v0),opacity,0};
+            if(glass){vertex.red=.025f;vertex.green=.10f;vertex.blue=.52f;}
+            return vertex;
         };
         for(size_t n=1;n+1<polygon.size();++n)
             for(Point p:{polygon[0],polygon[n],polygon[n+1]}) out.push_back(vertex(p));
@@ -152,7 +184,11 @@ static std::vector<WallPoint> clipWallPolygon(const std::vector<WallPoint> &poly
 void flashlightSilhouette(const mobj_t &thing,const Image &image,int lump,bool flip,float x,float y,float z,const Uniforms &camera,const Flash &beam,const RagdollCard *card,float roll,float pivot,float pivotDown) {
     if(card&&(card->u1<=card->u0||card->v1<=card->v0))return;
     const float *lamp=beam.position;
-    float cz=card?card->top-(card->v0+card->v1)*0.5f:z+units(thing.height)*0.5f;
+    const bool pickup=projectedPickupShadow(thing);
+    const bool glass=pickup&&thing.sprite==SPR_BON1&&image.accentMaskKey!=0;
+    float cz=card?card->top-(card->v0+card->v1)*.5f:
+        pickup?z+image.top-image.height*.5f:z+units(thing.height)*.5f;
+    if(glass&&std::hypot(x-lamp[0],y-lamp[1],cz-lamp[2])>=64.f)return;
     float dx=x-lamp[0],dy=y-lamp[1],horizontal=std::hypot(dx,dy);
     if(horizontal<16)return;
     float ex=x-camera.eye[0],ey=y-camera.eye[1],ez=cz-camera.eye[2],distance=std::sqrt(ex*ex+ey*ey+ez*ez);
@@ -162,6 +198,7 @@ void flashlightSilhouette(const mobj_t &thing,const Image &image,int lump,bool f
     if(!firstSolidWall(x,y,cz,ux,uy,slope,384,hit)||!wallSpan(lines[hit.line],hit.side,hit.section,span))return;
     float reach=flashAt(x+ux*(hit.t-2),y+uy*(hit.t-2),cz+slope*(hit.t-2),beam)/beam.strength;
     float opacity=std::min(0.6f,reach*1.4f)*std::clamp(1.25f-lighting(sides[lines[hit.line].sidenum[hit.side]].sector),0.3f,1.0f);
+    if(pickup)opacity*=settings.itemShadowStrength;
     if(opacity<0.03f)return;
     float sx=span.b.x-span.a.x,sy=span.b.y-span.a.y,len=std::hypot(sx,sy);if(len<1)return;
     float tx=sx/len,ty=sy/len,nx=ty,ny=-tx;
@@ -183,7 +220,7 @@ void flashlightSilhouette(const mobj_t &thing,const Image &image,int lump,bool f
         grid[k]={(qx-span.a.x)*tx+(qy-span.a.y)*ty,lamp[2]+pz*scale,u0+(flip?1-(float)i/columns:(float)i/columns)*(u1-u0),v0+(float)j/rows*(v1-v0)};
     }
     float lift=2*decalLift(span.a.x+tx*len*0.5f,span.a.y+ty*len*0.5f,camera)+0.6f; // Above wall blood.
-    auto &out=decalBatches[lump];
+    auto &out=decalBatches[glass?-1-image.accentMaskKey:lump];
     unsigned mode=MODE_HARD_SILHOUETTE|(settings.stippledShadows?MODE_STIPPLED:0);
     for(int j=0;j<rows;++j)for(int i=0;i<columns;++i) {
         int k[4]={j*(columns+1)+i,j*(columns+1)+i+1,(j+1)*(columns+1)+i+1,(j+1)*(columns+1)+i};
@@ -191,7 +228,11 @@ void flashlightSilhouette(const mobj_t &thing,const Image &image,int lump,bool f
         std::vector<WallPoint> cell={grid[k[0]],grid[k[1]],grid[k[2]],grid[k[3]]};
         cell=clipWallPolygon(cell,false,0,true);cell=clipWallPolygon(cell,false,len,false);
         cell=clipWallPolygon(cell,true,span.bottom,true);cell=clipWallPolygon(cell,true,span.top,false);
-        auto vertex=[&](const WallPoint &p){return Vertex{span.a.x+tx*p.s+nx*lift,span.a.y+ty*p.s+ny*lift,p.z,p.u,p.v,opacity,mode};};
+        auto vertex=[&](const WallPoint &p){
+            Vertex v{span.a.x+tx*p.s+nx*lift,span.a.y+ty*p.s+ny*lift,p.z,p.u,p.v,opacity,mode};
+            if(glass){v.red=.025f;v.green=.10f;v.blue=.52f;}
+            return v;
+        };
         for(size_t n=1;n+1<cell.size();++n)for(size_t m:{size_t(0),n,n+1})out.push_back(vertex(cell[m]));
     }
 }

@@ -268,6 +268,8 @@
   <option key="stippled_shadows" title="Stippled shadow edges" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="flashlight_shadows" title="Flashlight silhouettes" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="player_shadow" title="Player shadow" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="item_shadows" title="Item shadows" category="Advanced" kind="check" choices="0=Off|1=On" />
+  <option key="item_shadow_strength" title="Item shadow strength" category="Advanced" kind="slider" min="0" max="1" step="0.05" />
   <option key="environmental_footprints" title="Environmental Footprints" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="footprint_water" title="Wet water footprints" category="Advanced" kind="check" choices="0=Off|1=On" />
   <option key="footprint_blood" title="Blood texture footprints" category="Advanced" kind="check" choices="0=Off|1=On" />

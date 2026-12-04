@@ -620,10 +620,18 @@ Ground-bound pickups now receive a soft contact patch scaled to sprite/actor
 size and local illumination. One shared 32×32 RG8 mask uses the existing shadow
 batch; floor-polygon clipping and interpolated sector heights prevent obvious
 spill over ledges and support moving floors. Floating, ceiling, liquid, sky-floor
-and fixed-colormap cases are excluded. This is not a new directional cast shadow
-or gameplay effect. Existing mirror passes do not include this batch. Focused
-rain interval, mask, size and clipped-geometry tests passed; actual rendering and
-large-map performance remain to be validated.
+and fixed-colormap cases are excluded. Existing mirror passes omit the contact
+batch.
+
+Monsters with direct celestial exposure now project floor shadows. Health and
+armor bonuses, medkits, backpacks, rockets, rocket boxes, cells and cell packs
+also project shadows from the sun and local lights. Use **F4 → Lighting → Global
+illumination** to toggle **Item shadows** or adjust their strength.
+
+Health vial sprites use translucent blue glass that catches nearby light and
+projects a blue tint. The nukage barrel liquid, medkit cross and selected armor
+and cell LEDs receive soft emissive accents. The LEDs vary with their frame or
+game time, and the nearest accents cast a small amount of colored light.
 
 ## Enhanced Stealth and Species Effects
 

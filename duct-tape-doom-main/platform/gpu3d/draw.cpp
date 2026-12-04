@@ -574,7 +574,10 @@ void drawWorld(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,SDL_GPUGrap
     }
     if(sprites)drawVoxels(command,pass,voxelDraws,world==reflectWorldPipeline);
     SDL_BindGPUGraphicsPipeline(pass,world==reflectWorldPipeline?reflectTranslucentPipeline:translucentPipeline);bindWorld(pass,reflection);
-    for(const auto &batch:translucentWorld){bindSurface(command,pass,batch.texture,3);drawVertices(pass,batch.vertices);}
+    for(const auto &batch:translucentWorld) {
+        if(batch.vertices.empty()||(!sprites&&(batch.vertices.front().mode&MODE_SPRITE)))continue;
+        bindSurface(command,pass,batch.texture,3);drawVertices(pass,batch.vertices);
+    }
     float noBlend[36]={};SDL_PushGPUFragmentUniformData(command,3,noBlend,sizeof(noBlend));
 }
 void drawOverlays(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const FrameView &view,

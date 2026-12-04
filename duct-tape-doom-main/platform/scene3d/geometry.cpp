@@ -1110,22 +1110,42 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 lit.sunVisibility*lit.sunCloudTransmission*camera.sun[3]});
             addPickupContactShadow(*thing,image,x,y,z,camera,localLight);
         }
-        if (!reaction && !self && !acidCorpse && !ragdoll)
+        const bool castsShadow=!reaction&&!self&&!acidCorpse&&!ragdoll&&camera.effects[2]==0;
+        const bool pickupShadow=settings.itemShadows&&settings.itemShadowStrength>0.f&&projectedPickupShadow(*thing);
+        const auto sunShadow=celestialSpriteShadow(x,y,z,lit.sunVisibility*lit.sunCloudTransmission*camera.sun[3]);
+        if(castsShadow) {
             addEnemyShadow(*thing, shadowImage, shadowLump, flipped(rotation), x, y, z, camera, nullptr, false, shadowCard);
-        if (!putrid && !reaction && !self && !acidCorpse && !ragdoll && beam && !(thing->flags & (MF_MISSILE | MF_NOBLOCKMAP | MF_SPECIAL)) && (thing->flags & (MF_SOLID | MF_SHOOTABLE)) && !(death.frame & FF_FULLBRIGHT))
+            if(sunShadow.strength>.025f)
+                addEnemyShadow(*thing,shadowImage,shadowLump,flipped(rotation),x,y,z,camera,&sunShadow,false,shadowCard,true);
+        }
+        const bool solidCaster=!(thing->flags&(MF_MISSILE|MF_NOBLOCKMAP|MF_SPECIAL))&&
+            (thing->flags&(MF_SOLID|MF_SHOOTABLE))&&!(death.frame&FF_FULLBRIGHT);
+        if (!putrid&&castsShadow&&beam&&(solidCaster||pickupShadow))
             casters.push_back({thing, remnant?remnant:&image, remnant?-1-remnantKey:lump,
                 (bool)flipped(rotation), x, y, z, std::hypot(x - camera.eye[0], y - camera.eye[1])});
         auto pulse = lit.pulse, beamLight = lit.beam, baked = lit.baked;
         const auto &shadowLights = lit.shadows;
         const auto &statics = lit.statics;
-        if (!reaction && !self && !acidCorpse && !ragdoll)
-            for (const auto &light : shadowLights.lights)
-                if (light.strength > 0.025f)
+        if(castsShadow) {
+            if(pickupShadow) {
+                const ShadowLight *strongest=nullptr;
+                for(const auto &source:shadowLights.lights) {
+                    if(thing->sprite==SPR_BON1&&image.accentMaskKey&&
+                       std::hypot(source.x-x,source.y-y,source.z-z)>=64.f)continue;
+                    if(source.strength>.025f&&(!strongest||source.strength>strongest->strength))strongest=&source;
+                }
+                if(strongest)
+                    addEnemyShadow(*thing,shadowImage,shadowLump,flipped(rotation),x,y,z,camera,strongest,false,shadowCard);
+            } else for (const auto &light : shadowLights.lights)
+                if(light.strength>.025f)
                     addEnemyShadow(*thing, shadowImage, shadowLump, flipped(rotation), x, y, z, camera, &light, false, shadowCard);
+        }
         float light = lighting(&sectors[i], death.frame & FF_FULLBRIGHT);
         unsigned mode = MODE_SPRITE | (thing->flags & MF_SHADOW ? MODE_FUZZ : 0);
         // Per-pixel lighting from silhouette normals (flipped with a mirrored frame, below).
-        if (settings.detail && !(death.frame & FF_FULLBRIGHT))
+        // The translucent vial uses the point-sampled sprite lighting payload.
+        if (settings.detail && !(death.frame & FF_FULLBRIGHT) &&
+            !(image.accentMaskKey&&thing->sprite==SPR_BON1))
             mode |= MODE_RELIT;
         // Airborne blood shines like the floor blood (needs the normals of MODE_RELIT).
         if (settings.bloodShine && Game_ThingRole(thing->type) == GAME_THING_BLOOD && (mode & MODE_RELIT))
@@ -1428,11 +1448,17 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                     quad(batch, {card.x + rx * l, card.y + ry * l, t, 0, 0, light, cm}, {card.x + rx * r, card.y + ry * r, t, s, 0, light, cm},
                          {card.x + rx * r, card.y + ry * r, b, s, s, light, cm}, {card.x + rx * l, card.y + ry * l, b, 0, s, light, cm});
                     finish(batch, from);
-                    if (collar && !reaction)
+                    if (collar && !reaction&&camera.effects[2]==0)
                     {
                         const Image &shadow = images.at(card.key);
                         int shadowLump = -1 - card.key; // the shadow renderer resolves images by -1-lump
                         addEnemyShadow(*thing, shadow, shadowLump, false, card.x, card.y, z, camera, nullptr, false, &card);
+                        const float centerZ=card.top-(card.v0+card.v1)*.5f;
+                        const auto *sector=R_PointInSubsector((fixed_t)(card.x*FRACUNIT),(fixed_t)(card.y*FRACUNIT))->sector;
+                        const auto sun=celestialSpriteShadow(card.x,card.y,z,sunVisibilityAt(card.x,card.y,centerZ,sector)*
+                            sunCloudTransmissionAt(card.x,card.y,centerZ)*camera.sun[3]);
+                        if(sun.strength>.025f)
+                            addEnemyShadow(*thing,shadow,shadowLump,false,card.x,card.y,z,camera,&sun,false,&card,true);
                         for (const auto &nearLight : shadowLights.lights)
                             if (nearLight.strength > 0.025f)
                                 addEnemyShadow(*thing, shadow, shadowLump, false, card.x, card.y, z, camera, &nearLight, false, &card);
@@ -1463,11 +1489,24 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                     quad(batch,{fx+rx*l,fy+ry*l,t,u,0,light,fm},{fx+rx*r,fy+ry*r,t,v,0,light,fm},
                          {fx+rx*r,fy+ry*r,b,v,float(art.height),light,fm},{fx+rx*l,fy+ry*l,b,u,float(art.height),light,fm});
                     finish(batch,from);
-                    if(collar&&!reaction)addEnemyShadow(*thing,art,fallbackLump,flip,fx,fy,fz,camera);
+                    if(collar&&!reaction&&camera.effects[2]==0) {
+                        addEnemyShadow(*thing,art,fallbackLump,flip,fx,fy,fz,camera);
+                        if(sunShadow.strength>.025f)
+                            addEnemyShadow(*thing,art,fallbackLump,flip,fx,fy,fz,camera,&sunShadow,false,nullptr,true);
+                    }
                 }
                 return;
             }
-            auto &vertices = out[spriteKey];
+            const auto accent=image.accentMaskKey?spriteAccent(lump):SpriteAccent::None;
+            const bool vial=accent==SpriteAccent::Vial;
+            std::vector<Vertex> *destination;
+            if(vial&&collar) {
+                const float dx=x-camera.eye[0],dy=y-camera.eye[1];
+                translucentWorld.push_back({spriteKey,dx*dx+dy*dy,{}});
+                destination=&translucentWorld.back().vertices;
+            }
+            else destination=&out[spriteKey];
+            auto &vertices=*destination;
             size_t first = vertices.size();
             const BloodSourceScope woundTint(wounded?monsterBloodTint(thing):0);
             if (!putrid && death.fall.rig)
@@ -1531,6 +1570,36 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 drawDemonImmersion(*thing, lump, sourceImage, image, &sectors[i], camera, fraction,
                                    x, y, left, right, top, bottom, rx, ry, flipImage);
             finish(vertices, first);
+            if(collar&&accent!=SpriteAccent::None&&!reactive&&!charred&&camera.effects[2]==0) {
+                auto gleam=spriteAccentLight(accent,fraction);
+                if(vial) {
+                    const float centerZ=(top+bottom)*.5f;
+                    float close=0.f;
+                    for(unsigned n=0;n<flashes.count;++n) {
+                        const auto &f=flashes.lights[n];
+                        if(fogOnly[n]||lightSources[n]==thing)continue;
+                        const float distance=std::hypot(x-f.position[0],y-f.position[1],centerZ-f.position[2]);
+                        if(distance<64.f)close=std::max(close,flashAt(x,y,centerZ,f)*(1.f-distance/64.f));
+                    }
+                    for(const auto &f:shadowLights.lights) {
+                        const float distance=std::hypot(x-f.x,y-f.y,centerZ-f.z);
+                        if(distance<64.f)close=std::max(close,f.strength*(1.f-distance/64.f));
+                    }
+                    gleam.strength=.45f*std::min(close,1.f);
+                }
+                if(gleam.strength>.015f&&(vial||settings.emissive)) {
+                    auto &overlay=effectAddBatches[-1-image.accentMaskKey];
+                    for(size_t n=first;n<vertices.size();++n) {
+                        Vertex v=vertices[n];
+                        v.x-=camera.forward[0]*.12f;
+                        v.y-=camera.forward[1]*.12f;
+                        v.z-=camera.forward[2]*.12f;
+                        v.mode=0;v.light=gleam.strength;
+                        v.red=gleam.color[0];v.green=gleam.color[1];v.blue=gleam.color[2];
+                        overlay.push_back(v);
+                    }
+                }
+            }
             if(collar&&thermalBody&&!self&&!ragdoll&&!reaction&&!acidCorpse&&!putrid&&!(thing->flags&MF_SHADOW))
                 drawHellfireBodyMelt(thing,camera,image,spriteKey,flipImage,rx,ry,vertices,first);
         };
@@ -1934,8 +2003,6 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                         ready?regionSelection.retainedLines:-1,ready?regionFlatCandidates.size():size_t(0),regionMs);
                 }
             }
-            std::stable_sort(translucentWorld.begin(), translucentWorld.end(), [](const auto &a, const auto &b)
-                             { return a.distance > b.distance; });
             uint64_t wallEnd=traceDamage?SDL_GetTicksNS():0;
             buildDigMesh();
             uint64_t digEnd=traceDamage?SDL_GetTicksNS():0;
@@ -2248,6 +2315,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         // Avoid the extra metadata copy when the regional path is unavailable.
         if(smartActorPrep&&smartActors&&actorRegionReady)processActors(presentationJobs);
         else processActors(lightingJobs);
+        std::stable_sort(translucentWorld.begin(),translucentWorld.end(),[](const auto &a,const auto &b)
+                         { return a.distance>b.distance; });
         drawSalivaDrops(camera);
         timing(7);
         profileAdd(profile.frame.spritesMs, spritesStart);

@@ -295,6 +295,18 @@ bool monsterHandFire(const mobj_t &thing,int sprite,int frame) {
     return thing.health>0&&!(thing.flags&MF_SHADOW)&&(frame&FF_FRAMEMASK)<8&&
         ((thing.type==MT_BRUISER&&sprite==SPR_BOSS)||(thing.type==MT_KNIGHT&&sprite==SPR_BOS2));
 }
+SpriteAccentLight spriteAccentLight(SpriteAccent accent,float fraction) {
+    const float time=(leveltime+fraction)/TICRATE;
+    switch(accent) {
+    case SpriteAccent::Vial:return {{.15f,.42f,1.f},0.f};
+    case SpriteAccent::Nukage:return {{.22f,1.f,.16f},.32f};
+    case SpriteAccent::Medkit:return {{1.f,.065f,.025f},.24f};
+    case SpriteAccent::Armor:return {{.16f,1.f,.24f},.31f};
+    case SpriteAccent::CellPack:return {{1.f,.57f,.09f},.17f+.19f*(.5f+.5f*std::sin(time*5.f))};
+    case SpriteAccent::Cell:return {{.19f,1.f,.24f},.14f+.18f*(.5f+.5f*std::sin(time*7.f))};
+    default:return {};
+    }
+}
 bool opticalSpriteSource(const mobj_t &thing,int sprite,int frame) {
     if(thing.player||(thing.flags&(MF_COUNTKILL|MF_SHADOW)))return false;
     if(thing.flags&MF_SPECIAL)return glowingPickup(sprite);
@@ -534,9 +546,16 @@ void collectFlashes(float fraction,const Uniforms &camera) {
     // Live WAD missile objects supply continuous light, including their bright
     // impact frames. Keep the nearest eight so rapid fire has a bounded cost.
     struct Candidate {mobj_t *thing;float distance;};
-    std::vector<Candidate> projectiles,barrels,decorations,teleports,keys,handFires;
+    std::vector<Candidate> projectiles,barrels,decorations,teleports,keys,handFires,accents;
     for(auto &entry:burstBarrels)entry.second=false;
     for(int i=0;i<numsectors;++i) for(mobj_t *thing=sectors[i].thinglist;thing;thing=thing->snext) {
+        if(settings.emissive&&camera.effects[2]==0&&
+           ((thing->type==MT_BARREL&&thing->sprite==SPR_BAR1)||
+            ((thing->flags&MF_SPECIAL)&&(thing->sprite==SPR_MEDI||thing->sprite==SPR_CELP||
+             thing->sprite==SPR_CELL||(thing->sprite==SPR_BON2&&(thing->frame&FF_FRAMEMASK)==2))))) {
+            const float distance=std::hypot(units(thing->x)-camera.eye[0],units(thing->y)-camera.eye[1]);
+            if(distance<256.f)accents.push_back({thing,distance});
+        }
         if(settings.emissive&&monsterHandFire(*thing,thing->sprite,thing->frame)) {
             const float distance=std::hypot(units(thing->x)-camera.eye[0],units(thing->y)-camera.eye[1]);
             if(distance<512.f)handFires.push_back({thing,distance});
@@ -705,6 +724,30 @@ void collectFlashes(float fraction,const Uniforms &camera) {
     lightKind=I_RENDER3D_LIGHT_SHOT;
     collectBfgAftershockLights();
     collectGreenImpactFireLights(camera);
+    std::sort(accents.begin(),accents.end(),[](const Candidate &a,const Candidate &b){return a.distance<b.distance;});
+    lightKind=I_RENDER3D_LIGHT_DECORATION;
+    int accentLights=0;
+    for(const auto &candidate:accents) {
+        if(accentLights==4||flashes.count>=maxLights)break;
+        const auto &thing=*candidate.thing;
+        if(thing.sprite>=numsprites)continue;
+        const auto &sprite=sprites[thing.sprite];
+        const int frame=thing.frame&FF_FRAMEMASK;
+        if(frame>=sprite.numframes)continue;
+        const int lump=firstspritelump+sprite.spriteframes[frame].lump[0];
+        const auto accent=spriteAccent(lump);
+        if(accent==SpriteAccent::None||accent==SpriteAccent::Vial)continue;
+        const auto &image=lumpImage(lump,false);
+        if(!image.accentMaskKey)continue;
+        const auto glow=spriteAccentLight(accent,fraction);
+        float x,y,z;
+        interpolatedPosition(thing,fraction,x,y,z);
+        const float height=std::max(3.f,image.top-image.accentCenterV);
+        const float fade=std::min(1.f,(256.f-candidate.distance)/64.f);
+        appendLight(x,y,z+height,accent==SpriteAccent::Nukage?54.f:36.f,glow.strength*.48f*fade,
+                    glow.color,&thing,.35f);
+        ++accentLights;
+    }
 }
 float flashAt(float x,float y,float z,const Flash &f) {
     return doom_flash_at(x,y,z,&f,lightBlockers.data());

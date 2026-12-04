@@ -1103,6 +1103,65 @@ Image &wallImage(int index) {
     if(image.leaded)return withLeadedRelief(image);
     return withRelief(image,image.opaque&&!animated?wallTiles:nullptr);
 }
+SpriteAccent spriteAccent(int lump) {
+    const char *name=lumpinfo[lump].name;
+    if(!memcmp(name,"BON1",4)&&name[4]>='A'&&name[4]<='D'&&name[5]=='0'&&!name[6])return SpriteAccent::Vial;
+    if(!memcmp(name,"BAR1",4)&&(name[4]=='A'||name[4]=='B')&&name[5]=='0'&&!name[6])return SpriteAccent::Nukage;
+    if(!memcmp(name,"MEDIA0",7))return SpriteAccent::Medkit;
+    if(!memcmp(name,"BON2C0",7))return SpriteAccent::Armor;
+    if(!memcmp(name,"CELPA0",7))return SpriteAccent::CellPack;
+    if(!memcmp(name,"CELLA0",7))return SpriteAccent::Cell;
+    return SpriteAccent::None;
+}
+
+struct SpriteAccentMask { int key=0; float centerV=0.f; };
+
+static SpriteAccentMask buildSpriteAccent(int w,int h,std::vector<byte> &pixels,const byte *palette,SpriteAccent accent) {
+    std::vector<byte> mask(pixels.size());
+    float weight=0.f,centerV=0.f;
+    for(int y=0;y<h;++y)for(int x=0;x<w;++x) {
+        const size_t i=2*(size_t(y)*w+x);
+        if(!pixels[i+1])continue;
+        const int index=pixels[i];
+        const byte *rgb=palette+3*index;
+        const bool green=rgb[1]>rgb[0]+25&&rgb[1]>rgb[2]+25;
+        int coverage=0;
+        switch(accent) {
+        case SpriteAccent::Vial:
+            if(rgb[2]>rgb[0]+10&&rgb[2]>rgb[1]+10)coverage=255;
+            break;
+        case SpriteAccent::Nukage:
+            if(y<h/8&&green)coverage=rgb[1];
+            break;
+        case SpriteAccent::Medkit:
+            if(rgb[0]>=100&&rgb[1]*3<rgb[0]&&rgb[2]*3<rgb[0])coverage=255;
+            break;
+        case SpriteAccent::Armor:
+            if(green&&rgb[1]>=67)coverage=std::min(255,int(rgb[1])*2);
+            break;
+        case SpriteAccent::CellPack:
+            if(index>=162&&index<=167&&rgb[0]>rgb[1]&&rgb[1]>rgb[2])coverage=rgb[0];
+            break;
+        case SpriteAccent::Cell:
+            if(green&&rgb[1]>=100)coverage=255;
+            break;
+        default:break;
+        }
+        if(!coverage)continue;
+        mask[i+1]=byte(coverage);
+        weight+=coverage;
+        centerV+=(y+.5f)*coverage;
+    }
+    if(weight<=0.f)return {};
+    auto layer=upload(w,h,mask.data(),0,0,nullptr,nullptr,nullptr,false,false);
+    if(!layer.texture)return {};
+    const int key=allocateGeneratedImageKey();
+    images.emplace(key,std::move(layer));
+    if(accent==SpriteAccent::Vial)
+        for(size_t i=1;i<pixels.size();i+=2)if(mask[i])pixels[i]=169;
+    return {key,centerV/weight};
+}
+
 Image &lumpImage(int lump,bool flat) {
     int key=-1-lump; auto found=images.find(key); if(found!=images.end()) return found->second;
     loadingTick();
@@ -1159,7 +1218,11 @@ Image &lumpImage(int lump,bool flat) {
         if(!doom_stock_eyes(name,w,h,pixels.data(),eyes))eyes=doom_sprite_eyes(w,h,pixels.data(),palette);
         for(size_t i=0;i<eyes.size();++i)if(eyes[i]) {normals[2*i]=255;normals[2*i+1]=(byte)(192+eyes[i]*63/255);}
     }
+    const auto accent=spriteAccent(lump);
+    const auto accentMask=accent==SpriteAccent::None?SpriteAccentMask{}:buildSpriteAccent(w,h,pixels,palette,accent);
     Image image=upload(w,h,pixels.data(),SHORT(patch->leftoffset),SHORT(patch->topoffset),nullptr,normals.data());
+    image.accentMaskKey=accentMask.key;
+    image.accentCenterV=accentMask.centerV;
     image.glowWeight=doom_sprite_glow(pixels.data(),(size_t)w*h,palette,image.glow.data());
     image.glowHeight=doom_sprite_glow_height(pixels.data(),w,h,palette,image.glow.data());
     return images.emplace(key,std::move(image)).first->second;

@@ -538,9 +538,16 @@ void worldVisibilityShutdown();
 
 // shadows.cpp
 struct RagdollCard;
+enum class SpriteAccent { None, Vial, Nukage, Medkit, Armor, CellPack, Cell };
+struct SpriteAccentLight { std::array<float,3> color{}; float strength=0.f; };
+SpriteAccent spriteAccent(int lump);
+SpriteAccentLight spriteAccentLight(SpriteAccent accent,float fraction);
+bool projectedPickupShadow(const mobj_t &thing);
+ShadowLight celestialSpriteShadow(float x,float y,float z,float exposure);
 void addPickupContactShadow(const mobj_t &thing,const Image &image,float x,float y,float z,const Uniforms &camera,float localLight);
 void addEnemyShadow(const mobj_t &thing,const Image &image,int lump,bool flip,
-                    float x,float y,float z,const Uniforms &camera,const ShadowLight *light=nullptr,bool anyThing=false,const RagdollCard *card=nullptr);
+                    float x,float y,float z,const Uniforms &camera,const ShadowLight *light=nullptr,bool anyThing=false,const RagdollCard *card=nullptr,
+                    bool celestial=false);
 void flashlightSilhouette(const mobj_t &thing,const Image &image,int lump,bool flip,float x,float y,float z,const Uniforms &camera,const Flash &beam,const RagdollCard *card=nullptr,float roll=0,float pivot=0,float pivotDown=0);
 
 // decoration_ambience.cpp

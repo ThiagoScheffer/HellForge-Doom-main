@@ -267,6 +267,8 @@ struct Settings {
     int wornPlates=1; // Plain metal plates (Game_WornPlate) show years of use: grime in the seams, dull blotches, scuffs near the floor.
     int windowStreaks=1; // Dark rain runs down the outside walls below windows, rusty on metal; inside too once rain blows through a broken one.
     int playerShadow=1; // The player's own sprite shadow from the sun or a strong light.
+    int itemShadows=1;
+    float itemShadowStrength=1.f;
     int doorLight=1; // Light from a bright room spills through a door as it opens.
     int movingRelight=1; // Baked lamp light, sun and local sky access refresh around moving sectors.
     int texelLight=1; // Baked light, sun and bounce blend per texture pixel instead of hard map cells.
@@ -422,6 +424,8 @@ struct WallAmbienceRegion {
     bool chainedBaron=false;
 };
 struct Image {
+    int accentMaskKey=0;
+    float accentCenterV=0.f;
     // R8 optical-only sprite mask, or a wall mask with eye texels removed.
     GpuTextureRef opticalMask;
     bool opticalMaskAttempted=false, opticalWallFiltered=false;
