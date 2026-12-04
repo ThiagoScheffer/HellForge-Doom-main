@@ -192,7 +192,7 @@ bool severeMonster(int type) {
     }
 }
 void emitSevereHit(const wp_severe_burst_t &burst,bool visual=true) {
-    P_HudNotify(HUD_SEVERE_CRITICAL,"SEVERE CRITICAL",0xFFFF4444u,3,88,burst.seed);
+    P_HudNotify(HUD_SEVERE_CRITICAL,"CRITICAL HIT",0xFFFF4444u,3,88,burst.seed);
     if(visual&&P_SevereBloodBurst)P_SevereBloodBurst(&burst);
 }
 struct DamageContext {const wp_damage_event_t *event;bool consumed;DamageContext *previous;};

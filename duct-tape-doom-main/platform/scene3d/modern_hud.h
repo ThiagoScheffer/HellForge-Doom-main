@@ -4,8 +4,8 @@
 #include <string_view>
 #include "../hud_screen_position.h"
 #include "../../linuxdoom-1.10/p_ammunition.h"
-#include "../../assets/weaponwheel/red_alt.h"
 extern "C" {
+#include "../../linuxdoom-1.10/d_deh.h"
 #include "../../linuxdoom-1.10/hu_stuff.h"
 int ST_FaceIndex(void); int Arcade_MenuOpen(void); extern int arcade_active;
 }
@@ -82,13 +82,13 @@ struct HudCanvas {
                 pixels[yy*SCREENWIDTH+xx]=color;
     }
 
-    void text(std::string_view label,int x,int y,unsigned color,int height=5) const {
+    void text(std::string_view label,int x,int y,unsigned color) const {
         for(unsigned char c:label) {
             if(c!=' ') {
                 const char *bits=hudGlyph(c>='a'&&c<='z'?char(c-'a'+'A'):char(c));
                 if(!bits)bits=hudGlyph('?');
-                for(int row=0;row<height;++row)for(int col=0;col<3;++col)
-                    if(bits[(row*4/(height-1))*3+col]=='1')rect(x+col,y+row,1,1,color);
+                for(int row=0;row<5;++row)for(int col=0;col<3;++col)
+                    if(bits[row*3+col]=='1')rect(x+col,y+row,1,1,color);
             }
             x+=4;
         }
@@ -186,8 +186,8 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
     const auto &p=players[displayplayer];
     const HudCanvas hud{out};
     const auto rect=[&](int x,int y,int w,int h,unsigned color){hud.rect(x,y,w,h,color);};
-    const auto right=[&](std::string_view s,int x,int y,unsigned color,int height=5){
-        hud.text(s,x-modernAmmoTextWidth(s),y,color,height);
+    const auto right=[&](std::string_view s,int x,int y,unsigned color){
+        hud.text(s,x-modernAmmoTextWidth(s),y,color);
     };
     const unsigned white=0xffedf3f3u,cyan=0xff68e6e9u,muted=0xffa4b8bdu,red=0xffff686du;
     if(!unified){ // Preserve classic mode's existing corner map statistics.
@@ -208,15 +208,17 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
         };
         return 0xff000000u|channel(rgb[0])<<16|channel(rgb[1])<<8|channel(rgb[2]);
     };
-    const auto art=[&](const char *name,int x,int y,int maxW,int maxH,IconTone tone=IconTone::Original){
+    const auto art=[&](const char *name,int x,int y,int maxW,int maxH,
+                       IconTone tone=IconTone::Original,bool alignRight=false){
         int lump=W_CheckNumForName((char*)name);if(lump<0)return false;
         const auto &img=lumpImage(lump,false);if(img.width<=0||img.height<=0)return false;
         const float s=std::min(float(maxW)/img.width,float(maxH)/img.height);
         const int w=std::max(1,int(std::round(img.width*s))),h=std::max(1,int(std::round(img.height*s)));
+        const int left=x+(alignRight?maxW-w:(maxW-w)/2),top=y+(maxH-h)/2;
         for(int yy=0;yy<h;++yy)for(int xx=0;xx<w;++xx){
             const int sx=(2*xx+1)*img.width/(2*w),sy=(2*yy+1)*img.height/(2*h);
             const size_t at=(sy*img.width+sx)*2;if(at+1>=img.pixels.size()||!img.pixels[at+1])continue;
-            rect(x+(maxW-w)/2+xx,y+(maxH-h)/2+yy,1,1,color(img.pixels[at],tone));
+            rect(left+xx,top+yy,1,1,color(img.pixels[at],tone));
         }
         return true;
     };
@@ -246,42 +248,39 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
         else if(variant<3)snprintf(name,sizeof(name),"STFST%d%d",pain,variant);
         else if(variant<5)snprintf(name,sizeof(name),variant==3?"STFTR%d0":"STFTL%d0",pain);
         else snprintf(name,sizeof(name),variant==5?"STFOUCH%d":variant==6?"STFEVL%d":"STFKILL%d",pain);
-        const int y=visor?179:183;
-        if(const unsigned char *patch=ST_HelmetFace(face))patchArt(patch,2,y,13,15);
-        else art(name,2,y,13,15);
+        const int x=visor?3:2,y=visor?178:183;
+        const int width=visor?21:13,height=visor?20:15;
+        if(const unsigned char *patch=ST_HelmetFace(face))patchArt(patch,x,y,width,height);
+        else art(name,x,y,width,height);
     }
-    // Circular health instrument: percentage is explicit, ring saturates at 100.
-    const int cx=visor?28:26,cy=visor?187:190;
-    const float fill=std::clamp(p.health,0,100)/100.f;
     if(visor) {
-        // The 320x200 atlas is displayed at 4:3. Compensate for its tall pixels.
-        for(int y=-9;y<=9;++y)for(int x=-11;x<=11;++x) {
-            const float dy=y*1.2f,r=std::hypot(float(x),dy);
-            if(r>11.4f)continue;
-            unsigned pixel=0xff0e1a20u;
-            if(r>=10.4f||(r>=7.6f&&r<8.6f))pixel=0xff417780u;
-            if(r>=8.9f&&r<10.4f) {
-                const float turn=std::atan2(float(x),-dy)/(2.f*float(doomPi))+1.f;
-                const float angle=turn-std::floor(turn);
-                if(std::abs(std::remainder(angle*8.f,1.f))>.07f)
-                    pixel=angle<fill?health:0xff34484du;
-            }
-            rect(cx+x,cy+y,1,1,pixel);
+        constexpr unsigned green=0xff83edb0u,blue=0xff78b2f5u,orange=0xffffb15au;
+        unsigned armorColor=white;
+        if(p.armorpoints>0&&p.armortype!=0) {
+            if(p.armortype==deh_blue_armor_class)armorColor=blue;
+            else if(p.armortype==deh_green_armor_class)armorColor=green;
         }
-    }else for(int y=-8;y<=8;++y)for(int x=-8;x<=8;++x){
-        const float r=std::sqrt(float(x*x+y*y));if(r<6.5f||r>8.4f)continue;
-        float turn=std::atan2(float(x),float(-y))/6.2831853f;if(turn<0)turn+=1;
-        if(r<7.5f&&std::fmod(turn*12.f,1.f)>.83f)continue;
-        rect(cx+x,cy+y,1,1,turn<fill?health:0xff34484du);
+        const unsigned healthColor=p.health<30?red:p.health<50?orange:p.health>100?blue:white;
+        hud.text("AR "+std::to_string(std::max(0,p.armorpoints)),27,188,armorColor);
+        hud.text("HP "+std::to_string(std::max(0,p.health)),27,194,healthColor);
+    }else {
+        constexpr int cx=26,cy=190;
+        const float fill=std::clamp(p.health,0,100)/100.f;
+        for(int y=-8;y<=8;++y)for(int x=-8;x<=8;++x){
+            const float r=std::sqrt(float(x*x+y*y));if(r<6.5f||r>8.4f)continue;
+            float turn=std::atan2(float(x),float(-y))/6.2831853f;if(turn<0)turn+=1;
+            if(r<7.5f&&std::fmod(turn*12.f,1.f)>.83f)continue;
+            rect(cx+x,cy+y,1,1,turn<fill?health:0xff34484du);
+        }
+        const int hp=std::clamp(p.health,0,999);
+        hud.centered(std::to_string(hp)+(hp<100?"%":""),cx,cy-2,health);
+        constexpr int armorX=36,armorY=194;
+        hud.text("AR",armorX,armorY-6,muted);
+        right(std::to_string(std::clamp(p.armorpoints,0,999)),armorX+22,armorY-6,white);
+        rect(armorX,armorY,22,2,0xff314047u);
+        rect(armorX,armorY,std::clamp(p.armorpoints,0,100)*22/100,2,cyan);
+        if(p.armorpoints>100)rect(armorX,armorY+3,std::min(p.armorpoints-100,100)*22/100,1,cyan);
     }
-    const int hp=std::clamp(p.health,0,999);
-    hud.centered(std::to_string(hp)+(visor||hp<100?"%":""),cx,cy-2,health);
-    const int armorX=visor?42:36,armorY=visor?193:194;
-    hud.text("AR",armorX,armorY-6,muted,visor?4:5);
-    right(std::to_string(std::clamp(p.armorpoints,0,999)),armorX+22,armorY-6,white,visor?4:5);
-    rect(armorX,armorY,22,2,0xff314047u);
-    rect(armorX,armorY,std::clamp(p.armorpoints,0,100)*22/100,2,cyan);
-    if(p.armorpoints>100)rect(armorX,armorY+3,std::min(p.armorpoints-100,100)*22/100,1,cyan);
     // Center: active powerups and keys are separate fixed slots, no fake inventory.
     const char *powers[]={"PINVA0","PSTRA0","PINSA0","SUITA0","PMAPA0","PVISA0"};
     const char *keys[]={"BKEYA0","YKEYA0","RKEYA0","BSKUA0","YSKUA0","RSKUA0"};
@@ -314,32 +313,38 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
     const char *weaponNames[]={"FIST","PISTOL","SHOTGUN","CHAINGUN","ROCKET","PLASMA","BFG9000","CHAINSAW","SUPER SG"};
     const char *visorWeaponNames[]={"FIST","PISTOL","SHOTGUN","CHAINGUN","ROCKET LAUNCHER","PLASMA RIFLE","BFG 9000","CHAINSAW","SUPER SHOTGUN"};
     const char *weaponArt[]={"PUNGA0","PISGA0","SHOTA0","MGUNA0","LAUNA0","PLASA0","BFUGA0","CSAWA0","SGN2A0"};
+    const char *weaponViewArt[]={"PUNGA0","PISGA0","SHTGA0","CHGGA0","MISGA0","PLSGA0","BFGGA0","SAWGA0","SHT2A0"};
     const int w=int(p.readyweapon);const bool valid=w>=0&&w<NUMWEAPONS;
     const int ammo=valid?weaponinfo[w].ammo:am_noammo;std::string title="MELEE",value="--";unsigned ac=white;
     if(ammo>=0&&ammo<NUMAMMO){const char *types[]={"BULLETS",visor?"BUCKSHOT":"SHELLS","CELLS","ROCKETS"};title=types[ammo];value=std::to_string(p.ammo[ammo])+"/"+std::to_string(p.maxammo[ammo]);}
     fa_hud_t ah{};fp_presentation_t ph{};bool charge=false;
     std::string alternate;
-    if(P_FluidAmmoGetHud(&p,&ah)){title=ah.selected==FA_HELLFIRE?"HELLFIRE":ah.selected==FA_SLUG?"SLUG":"BUCKSHOT";value=std::to_string(ah.reserve)+"/"+std::to_string(ah.maximum);alternate="+"+std::to_string(ah.alternateReserve);if(!visor&&modernAmmoTextWidth(alternate+" "+value)<=52)value=alternate+" "+value;if(p_fluid_ammo_hud)ac=ah.selected==FA_HELLFIRE?0xffef7950u:ah.selected==FA_SLUG?0xff78b2f5u:white;}
+    if(P_FluidAmmoGetHud(&p,&ah)) {
+        title=ah.selected==FA_HELLFIRE?"HELLFIRE":ah.selected==FA_SLUG?"SLUG":"BUCKSHOT";
+        value=std::to_string(ah.reserve)+"/"+std::to_string(ah.maximum);
+        alternate="+"+std::to_string(ah.alternateReserve);
+        if(!visor&&modernAmmoTextWidth(alternate+" "+value)<=52)value=alternate+" "+value;
+        if(p_fluid_ammo_hud)ac=ah.selected==FA_HELLFIRE?0xffef7950u:ah.selected==FA_SLUG?0xff78b2f5u:white;
+    }
     else if(p_fluid_plasma_hud&&P_FluidPlasmaPresentation(&p,&ph)){title=ph.activeProfile==FP_ION?"ION":"THERMAL";ac=ph.activeProfile==FP_ION?0xff81baffu:0xfff38d4au;charge=ph.phase==FP_CHARGING||ph.phase==FP_RELEASE_PENDING;}
     if(charge)title+=" "+std::to_string(ph.cellCost);
     if(visor) {
-        constexpr int edge=316,counterY=181;
-        right(title,edge,counterY,ac);
-        if(ammo!=am_noammo)
-            right(value,edge-modernAmmoTextWidth(title)-4,counterY,white);
+        constexpr int edge=316,iconY=178,iconW=44,iconH=9,nameY=188,counterY=194;
         if(valid) {
-            constexpr int iconX=276,iconY=187,iconW=40,iconH=7;
-            if(w==wp_fist||w==wp_pistol||!art(weaponArt[w],iconX,iconY,iconW,iconH,IconTone::Bright))
-                patchArt(wheelArt[0][w],iconX,iconY,iconW,iconH,IconTone::Bright);
-            right(visorWeaponNames[w],edge,194,white);
+            if(!art(weaponArt[w],edge-iconW,iconY,iconW,iconH,IconTone::Bright,true))
+                art(weaponViewArt[w],edge-iconW,iconY,iconW,iconH,IconTone::Bright,true);
+            const std::string_view name=visorWeaponNames[w];
+            right(name,edge,nameY,white);
+            if(ah.alternateReserve>0)
+                right(alternate,edge-modernAmmoTextWidth(name)-6,nameY,muted);
         }
-        if(!alternate.empty()&&ah.alternateReserve>0)right(alternate,274,187,muted);
+        right(ammo==am_noammo?title:value+" "+title,edge,counterY,ac);
     }else {
         right(title,318,177,ac);right(value,318,183,white);
         if(valid){art(weaponArt[w],278,189,39,5,IconTone::Silhouette);right(weaponNames[w],318,194,white);}
     }
     if(charge&&ph.maximumAge>0) {
-        const int x=visor?266:267,y=visor?186:188,w=50;
+        const int x=visor?266:267,y=visor?187:188,w=50;
         const int limit=int(int64_t(w)*std::clamp(ph.affordableMaximum,0,ph.maximumAge)/ph.maximumAge);
         const int progress=int(int64_t(w)*std::clamp(ph.age,0,ph.maximumAge)/ph.maximumAge);
         rect(x,y,w,1,0xff344047u);rect(x,y,limit,1,0xff545765u);rect(x,y,progress,1,ac);
