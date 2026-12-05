@@ -523,17 +523,21 @@ if(DOOM_BUILD_SDL)
     endfunction()
     # Sound in the map for the SDL mixer: room reverb, muffling, the map reads they share, sample playback,
     # and the made-up sounds: impacts and the ambience read from the map's textures.
-    # Native HELLFORGE WAVs are source assets; generate a private byte table
-    # in the build tree, and rebuild it whenever either WAV changes.
-    set(HELLFORGE_SOUND_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/assets/hellforgesounds/plasma")
+    # Native HELLFORGE audio assets are embedded in a private build-tree table.
+    set(HELLFORGE_SOUND_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/assets/hellforgesounds")
     set(HELLFORGE_SOUND_DATA "${CMAKE_CURRENT_BINARY_DIR}/generated/hellforge_sounds_data.inc")
     add_custom_command(OUTPUT "${HELLFORGE_SOUND_DATA}"
         COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${HELLFORGE_SOUND_DATA}"
             "-DASSET_DIR=${HELLFORGE_SOUND_ASSETS}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedHellforgeSounds.cmake"
         DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedHellforgeSounds.cmake"
-            "${HELLFORGE_SOUND_ASSETS}/PlasmaChargeLoop.wav"
-            "${HELLFORGE_SOUND_ASSETS}/PlasmaChargeFiring.wav"
+            "${HELLFORGE_SOUND_ASSETS}/plasma/PlasmaChargeLoop.wav"
+            "${HELLFORGE_SOUND_ASSETS}/plasma/PlasmaChargeFiring.wav"
+            "${HELLFORGE_SOUND_ASSETS}/itens/ProtonTrap-arming.ogg"
+            "${HELLFORGE_SOUND_ASSETS}/itens/ProtonTrap-activated.ogg"
+            "${HELLFORGE_SOUND_ASSETS}/itens/ProtonTrap-armed-ready.ogg"
+            "${HELLFORGE_SOUND_ASSETS}/itens/ProtonTrap-armed-waiting.ogg"
+            "${HELLFORGE_SOUND_ASSETS}/itens/ProtonTrap-finished.ogg"
         VERBATIM)
     add_library(doom_native_sounds STATIC platform/native_sounds.cpp "${HELLFORGE_SOUND_DATA}")
     target_include_directories(doom_native_sounds PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")

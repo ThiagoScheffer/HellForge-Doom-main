@@ -941,8 +941,21 @@ fix: when user using invisiblity powerup - if user actave flashlight monster can
 
 improve: Proton Trap - expand range to catches more, add sound fx
 
-chaingun,rifles,m16 add weapon small recoil feedback to increase immersion
+improve2: Proton Trap - monsters catched by the rays need to be pulled to the center of the trap with stronge force.
+monster trapped by the ray also will glow as being desintegrated - similiar to NullPoint Rifle - effect.
 
+
+
+chaingun,rifles,m16 add weapon small recoil feedback to increase immersion 
+
+
+ArcWire Rifle - improve animation and effect: first second it shoot from the weapon: the energy balls and wire effect is all together at point of the gun - concentrate all damage at close range, and it opens the wire  energy arcs when go further away
+also improve monster damge effect - it will let a termite burn on skin like a fire line, also on walls.
+for lower tier monsters like zombies and imps, it will gib them as it cut it through and the body effect will be like a Exothermic Reaction,  glowing burned flesh for before it becames carbonized.
+
+
+NullPoint Rifle - add emissive light effect to weapon so it will glow and illumitated surroundings, specially at night.
+add weapon idle soundlopp PlasmaIdleLoop
 
 
 https://doom.fandom.com/wiki/Thing_types

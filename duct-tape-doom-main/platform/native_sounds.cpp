@@ -21,6 +21,11 @@ extern "C" void NativeSounds_Init(void) {
     initialized = true;
     load(HF_SOUND_PLASMA_LOOP, PlasmaChargeLoop, sizeof PlasmaChargeLoop, "PlasmaChargeLoop");
     load(HF_SOUND_PLASMA_FIRING, PlasmaChargeFiring, sizeof PlasmaChargeFiring, "PlasmaChargeFiring");
+    load(HF_SOUND_PROTON_ARMING, ProtonTrapArming, sizeof ProtonTrapArming, "ProtonTrapArming");
+    load(HF_SOUND_PROTON_READY, ProtonTrapReady, sizeof ProtonTrapReady, "ProtonTrapReady");
+    load(HF_SOUND_PROTON_WAITING, ProtonTrapWaiting, sizeof ProtonTrapWaiting, "ProtonTrapWaiting");
+    load(HF_SOUND_PROTON_ACTIVATED, ProtonTrapActivated, sizeof ProtonTrapActivated, "ProtonTrapActivated");
+    load(HF_SOUND_PROTON_FINISHED, ProtonTrapFinished, sizeof ProtonTrapFinished, "ProtonTrapFinished");
 }
 extern "C" int NativeSounds_Get(int id, hf_sound_view *out) {
     if (!out) return 0;

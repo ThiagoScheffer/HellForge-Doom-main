@@ -39,6 +39,8 @@
 #ifdef HELLFORGE_NATIVE_AUDIO
 #include "p_fluid_plasma.h"
 #include "native_sounds.h"
+#include "p_special_items.h"
+static int proton_sound(int cue, const mobj_t *origin);
 extern boolean paused, menuactive;
 #endif
 
@@ -395,6 +397,7 @@ void I_InitSound(void)
     NativeSounds_Init();
     NativeSounds_Get(HF_SOUND_PLASMA_LOOP,&plasma_loop);
     NativeSounds_Get(HF_SOUND_PLASMA_FIRING,&plasma_firing);
+    P_ProtonSound=proton_sound;
     I_FluidPlasmaReleaseSound=play_plasma_release;
     I_FluidPlasmaStopSound=stop_plasma_charge;
 #endif
@@ -406,6 +409,7 @@ void I_ShutdownSound(void)
 {
     Game_TraceShots(NULL);
 #ifdef HELLFORGE_NATIVE_AUDIO
+    P_ProtonSound=NULL;
     I_FluidPlasmaReleaseSound=NULL;
     I_FluidPlasmaStopSound=NULL;
 #endif
@@ -563,6 +567,30 @@ static int start_sample(sample_t sample, float volume, int separation, int pitch
     return handle;
 }
 #ifdef HELLFORGE_NATIVE_AUDIO
+static int proton_sound(int cue, const mobj_t *origin)
+{
+    static const int ids[] = {HF_SOUND_PROTON_READY, HF_SOUND_PROTON_WAITING,
+                              HF_SOUND_PROTON_ACTIVATED, HF_SOUND_PROTON_FINISHED, HF_SOUND_PROTON_ARMING};
+    hf_sound_view view;
+    const mobj_t *listener = players[consoleplayer].mo;
+    if (!origin || !listener || cue < 0 || cue >= 5 || !NativeSounds_Get(ids[cue], &view)) return 0;
+    float x=origin->x/(float)FRACUNIT, y=origin->y/(float)FRACUNIT;
+    float dx=x-listener->x/(float)FRACUNIT, dy=y-listener->y/(float)FRACUNIT;
+    float distance=listener_distance(x,y);
+    float angle=atan2f(dy,dx)-listener->angle*(2*SDL_PI_F/4294967296.0f);
+    int separation=128-(int)(96*sinf(angle)*SDL_min(distance/64,1.0f));
+    float cutoff=Occlusion_Cutoff(origin->x,origin->y,origin->z,muffle_walls,muffle_distance);
+    sample_t sample={NULL,view.frames,view.rate,view.pcm,view.channels};
+    int handle=start_sample(sample,snd_SfxVolume*distance_gain(distance),separation,128,cutoff,
+                            Beyond_Share(&beyond,x,y),1,1,0,0);
+    if (handle) {
+        SDL_LockAudioStream(stream);
+        mix_channel_t *channel=find(handle);
+        if (channel) { channel->placed=1; channel->x=x; channel->y=y; channel->reach=1; }
+        SDL_UnlockAudioStream(stream);
+    }
+    return handle;
+}
 static int play_plasma_release(void)
 {
     stop_plasma_charge(0);

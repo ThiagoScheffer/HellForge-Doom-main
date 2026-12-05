@@ -19,6 +19,10 @@ int main() {
         hf_sound_view loop{},firing{},same{};
         check(NativeSounds_Get(HF_SOUND_PLASMA_LOOP,&loop)&&loop.rate==44100&&loop.channels==1&&loop.frames>32,"invalid embedded loop");
         check(NativeSounds_Get(HF_SOUND_PLASMA_FIRING,&firing)&&firing.rate==44100&&firing.channels==2&&firing.frames>32,"invalid embedded firing");
+        for(int id=HF_SOUND_PROTON_READY;id<=HF_SOUND_PROTON_ARMING;++id) {
+            hf_sound_view trap{};
+            check(NativeSounds_Get(id,&trap)&&trap.frames>32&&trap.rate>0&&trap.channels>=1&&trap.channels<=2,"invalid embedded Proton Trap audio");
+        }
         NativeSounds_Init();
         check(NativeSounds_Get(HF_SOUND_PLASMA_LOOP,&same)&&same.pcm==loop.pcm,"duplicate initialization rebuilt cache");
         check(std::abs(loop.pcm[0]-loop.pcm[loop.frames-1])<.005f,"prepared loop boundary is discontinuous");
