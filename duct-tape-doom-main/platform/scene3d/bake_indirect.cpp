@@ -340,7 +340,7 @@ void bakeAmbient() {
     const bool hasSky=refreshSkyLevel();
     BakeCache cache("ambient",{cacheChannel(flatLightCells,(size_t)mapWidth*mapHeight*8+3,(size_t)mapWidth*mapHeight*2),
         cacheWallChannel(wallBakeCells,atlasHeight,3,1,true)},[&](BakeKeyHash &hash) {
-            hash.text("sky-access-apertures-v1");hash.value(hasSky);
+            hash.text("sky-access-apertures-v2-wall-coherent");hash.value(hasSky);
         });
     if(!cache.restore()) {
         std::vector<uint8_t> skyFlats(numsectors);

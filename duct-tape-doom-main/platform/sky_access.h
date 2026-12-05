@@ -100,5 +100,44 @@ inline std::array<float,2> gatherSkyAccess(const BakeMap &map,bool hasSky,int se
     if(std::abs(normal[2])<=.5f)sky*=2.f;
     return {std::clamp(sky,0.f,1.f),open/12.f};
 }
+
+// Wall-only sky quadrature. A vertical receiver has a symmetric cosine
+// hemisphere; only its upper half is needed for diffuse sky. Sampling that
+// half directly includes the previous 2x vertical compensation. A fixed
+// stratified pattern in the wall's tangent frame is independent of atlas
+// packing, strip index, sample position and worker order. Coplanar walls
+// with matching normals therefore use matching directions.
+using WallSkyDirections=std::array<std::array<float,3>,12>;
+inline WallSkyDirections wallSkyDirections(const float normal[3]) {
+    WallSkyDirections directions{};
+    constexpr int rays=12;
+    for(int n=0;n<rays;++n) {
+        // Coprime permutation stratifies both dimensions without a
+        // sample-local rotation or a direction exactly on the horizon.
+        cosineDirection(normal,(n+.5f)/rays,((n*5%rays)+.5f)/(2.f*rays),directions[n].data());
+    }
+    return directions;
+}
+inline std::array<float,2> gatherWallSkyAccess(const BakeMap &map,bool hasSky,int sector,
+    float x,float y,float z,const float normal[3],uint32_t legacySeed,const WallSkyDirections &directions) {
+    const auto &s=map.sectors[sector];
+    if(s.ceiling-s.floor<=2.f)return {0.f,0.f};
+    z=std::clamp(z,s.floor+1.f,s.ceiling-1.f);
+    // Keep the original per-cell AO distribution. Openness saturates at
+    // 64 units, so tracing farther cannot affect its value. This also
+    // avoids repeating the old aperture search for a discarded sky value.
+    const float open=gatherSkyAccess(map,false,sector,x,y,z,normal,legacySeed)[1];
+    if(!hasSky)return {0.f,open};
+    float sky=0.f;
+    for(const auto &direction:directions)
+        sky+=traceRay(map,sector,x,y,z,direction.data(),INFINITY,SkyCeiling::escape);
+    sky/=directions.size();
+    // Same bounded narrow-aperture fallback and overlap policy, in the
+    // compensated vertical domain. Do not add overlapping estimates.
+    if(!s.sky&&sky<.5f)
+        sky=std::max(sky,2.f*apertureSkyAccess(map,sector,x,y,z,normal));
+    return {std::clamp(sky,0.f,1.f),open};
+}
+
 }
 #endif

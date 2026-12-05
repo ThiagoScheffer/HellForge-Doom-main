@@ -79,21 +79,37 @@ void sampleAmbientRegion(const BakeMap &map,bool hasSky,const std::vector<uint8_
         int columns=(strip.width+step-1)/step,rows=(strip.height+step-1)/step;
         std::vector<Value> coarse((size_t)columns*rows);
         const float normal[3]={strip.dy,-strip.dx,0};
+        const WallSkyDirections directions=hasSky?wallSkyDirections(normal):WallSkyDirections{};
         for(int cy=0;cy<rows;++cy)for(int cx=0;cx<columns;++cx) {
             int column=std::min(cx*step+step/2,strip.width-1),row=std::min(cy*step+step/2,strip.height-1);
             float along=std::clamp((column+.5f)/strip.scale,.5f,strip.length-.5f);
             float z=std::min(strip.low+(row+.5f)/strip.scale,strip.high);
-            coarse[(size_t)cy*columns+cx]=gatherSkyAccess(map,hasSky,strip.sector,
+            coarse[(size_t)cy*columns+cx]=gatherWallSkyAccess(map,hasSky,strip.sector,
                 strip.ax+strip.dx*along+strip.dy*.5f,strip.ay+strip.dy*along-strip.dx*.5f,z,
-                normal,(uint32_t)index*7919u+cy*131u+cx);
+                normal,(uint32_t)index*7919u+cy*131u+cx,directions);
         }
+        // The last coarse anchor may be clamped to the strip edge. Use
+        // its actual position for sky reconstruction, not a fictitious
+        // uniformly spaced endpoint. Leave legacy AO interpolation intact.
+        auto skyCoordinate=[step](float original,int cell,int extent,int count) {
+            if(count<=1)return original;
+            const int penultimate=(count-2)*step+step/2;
+            const int last=std::min((count-1)*step+step/2,extent-1);
+            if(last<penultimate+step&&cell>=penultimate)
+                return count-2.f+std::clamp((cell-penultimate)/(float)std::max(1,last-penultimate),0.f,1.f);
+            return original;
+        };
         for(int row=0;row<strip.height;++row)for(int column=0;column<strip.width;++column) {
             float gx=std::clamp((column-step/2)/(float)step,0.f,columns-1.f),gy=std::clamp((row-step/2)/(float)step,0.f,rows-1.f);
             int x0=std::min((int)gx,columns-1),y0=std::min((int)gy,rows-1),x1=std::min(x0+1,columns-1),y1=std::min(y0+1,rows-1);
             float fx=gx-x0,fy=gy-y0;Value value;
-            for(int c=0;c<2;++c)
-                value[c]=(coarse[(size_t)y0*columns+x0][c]*(1-fx)+coarse[(size_t)y0*columns+x1][c]*fx)*(1-fy)+
-                         (coarse[(size_t)y1*columns+x0][c]*(1-fx)+coarse[(size_t)y1*columns+x1][c]*fx)*fy;
+            value[1]=(coarse[(size_t)y0*columns+x0][1]*(1-fx)+coarse[(size_t)y0*columns+x1][1]*fx)*(1-fy)+
+                     (coarse[(size_t)y1*columns+x0][1]*(1-fx)+coarse[(size_t)y1*columns+x1][1]*fx)*fy;
+            gx=skyCoordinate(gx,column,strip.width,columns);gy=skyCoordinate(gy,row,strip.height,rows);
+            x0=(int)gx;y0=(int)gy;x1=std::min(x0+1,columns-1);y1=std::min(y0+1,rows-1);
+            fx=gx-x0;fy=gy-y0;
+            value[0]=(coarse[(size_t)y0*columns+x0][0]*(1-fx)+coarse[(size_t)y0*columns+x1][0]*fx)*(1-fy)+
+                     (coarse[(size_t)y1*columns+x0][0]*(1-fx)+coarse[(size_t)y1*columns+x1][0]*fx)*fy;
             wallWrite(index,column,row,packSkyAccess(value[0],value[1]));
         }
     });

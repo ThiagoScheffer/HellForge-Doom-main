@@ -963,7 +963,23 @@ Ak47 - single press shooting 2 projects - make 1 per shot press.
 
 
 
-Patrol Mechanic improvements: when monster on patrol if it hear a nearby shoot or monster dying it will go investigate
+(future)Patrol Mechanic improvements: when monster on patrol if it hear a nearby shoot or monster dying it will go investigate
+
+
+
+
+Immersion Moving Sun:
+First option: Dynamic Stellar Sky
+We have a day night system - now we need to better connect it to sky moviment
+So sun will move across sky to increate immersion
+
+Second: Only move Sun position when player change Map - so it gives a impression that current position map is changing the world around.
+
+Add Shooting stars at night - can happen 2-4 random times.
+
+
+
+
 
 https://doom.fandom.com/wiki/Thing_types
 https://www.doomwiki.org/wiki/DeHackEd#Code_pointers

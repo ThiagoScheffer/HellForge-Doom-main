@@ -177,8 +177,9 @@ SectorLit sectorLighting(vec3 normal,bool mapped,uint sector,uint bakeFlags) {
             float enclosed=outdoorShape(sector).x;
             // Preserve the authored sector-light baseline and its sheltered
             // contrast. Only the independent diffuse RGB is added later.
-            float shaded=light-round(light*0.25*(1.0-visible)*16.0)/16.0;
-            light=round(mix(shaded,light,enclosed)*16.0)/16.0;
+            // Diffuse visibility is already reconstructed from the bake;
+            // do not turn it into extra sector-light brightness plateaus.
+            light*=1.0-0.25*(1.0-visible)*(1.0-enclosed);
             skyShare=skyCast*visible*(1.0-enclosed)*0.65;
         }
     }

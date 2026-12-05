@@ -14,7 +14,7 @@ getstr=fn(G,'glGetString',C.c_char_p,[U]);print('OpenGL:',getstr(0x1F02).decode(
 create=fn(G,'glCreateShader',U,[U]);source=fn(G,'glShaderSource',None,[U,I,C.POINTER(C.c_char_p),C.POINTER(I)]);compile=fn(G,'glCompileShader',None,[U]);getiv=fn(G,'glGetShaderiv',None,[U,U,C.POINTER(I)]);getlog=fn(G,'glGetShaderInfoLog',None,[U,I,C.POINTER(I),P]);
 root=Path(__file__).resolve().parent.parent
 base=Path(os.environ.get('HF_BASELINE_PLATFORM',root/'platform'))/'shaders'
-patch=root/'platform/shaders'
+patch=root/'candidate/shaders'
 def flatten(file, parent=None):
     if parent and (parent/file).exists(): p=parent/file
     else:p=(patch/file) if (patch/file).exists() else base/file
