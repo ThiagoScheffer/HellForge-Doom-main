@@ -126,6 +126,7 @@ struct Burst {
     float presentation=0.f;
     Artwork featuredArtwork=Artwork::Automatic;
     FeaturedPieceSet featuredPieces{};
+    bool thermal=false; // ArcWire cosmetic heat; does not change collision
 };
 
 struct Visual {
@@ -145,6 +146,7 @@ struct Visual {
     WallAnchor anchor{};
     Artwork artwork=Artwork::Automatic;
     corpse_environment::Reaction reaction{};
+    bool thermal=false;float ageSeconds=0.f;
 };
 
 using VisualFn = void (*)(void *context, const Visual &visual);
@@ -210,6 +212,7 @@ private:
         float attachedAt=0,attachedUntil=0,squash=0,sag=0;
         Artwork artwork=Artwork::Automatic;
         corpse_environment::Reaction reaction{};
+        bool thermal=false;
     };
     std::array<Piece, MaxPieces> pieces_{};
     std::array<std::uint64_t, 32> recentEvents_{};

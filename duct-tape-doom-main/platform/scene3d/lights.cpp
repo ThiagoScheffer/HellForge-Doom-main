@@ -523,6 +523,34 @@ void collectFlashes(float fraction,const Uniforms &camera) {
         if(std::hypot(x-view.eye[0],y-view.eye[1])>850.f)return;
         appendLight(x,y,z,arc?104.f:float(v->radius),arc?.8f:1.4f*(1.f-v->age/18.f),arc?std::array<float,3>{1.f,.34f,.06f}:std::array<float,3>{.6f,.22f,1.f},nullptr,.75f);
     },(void*)&camera);
+    // Four nearest thermal contacts, shared by body and wall marks. The
+    // emissive decal itself remains visible after the dynamic-light budget fills.
+    if(settings.emissive&&settings.gunImpacts&&camera.effects[2]==0){
+        struct Candidate {float x,y,z,heat,dist;};
+        struct ThermalLights {const Uniforms *view;std::array<Candidate,4> items{};int count=0;
+            void add(float x,float y,float z,float heat){
+                float d=std::hypot(x-view->eye[0],y-view->eye[1]);if(heat<=0.f||d>850.f)return;
+                Candidate c{x,y,z,heat,d};int at=count;
+                if(at==4){if(d>=items[3].dist)return;at=3;}else ++count;
+                while(at>0&&items[at-1].dist>d){items[at]=items[at-1];--at;}items[at]=c;
+            }
+        } ctx{&camera};
+        P_WcfArcVisitBodies(+[](const mobj_t *a,const wcf_arc_body *m,void *opaque){
+            auto &ctx=*static_cast<ThermalLights*>(opaque);
+            ctx.add(units(a->x),units(a->y),units(a->z)+units(a->height)*m->height,std::clamp(1.f-m->age/(4.f*TICRATE),0.f,1.f));
+        },&ctx);
+        P_WcfArcVisitWalls(+[](const wcf_arc_wall *m,void *opaque){
+            auto &ctx=*static_cast<ThermalLights*>(opaque);
+            if(m->age>=7*TICRATE||m->line<0||m->line>=numlines)return;
+            WallSpan span;if(!wallSpan(lines[m->line],m->side,m->section,span,true))return;
+            float dx=span.b.x-span.a.x,dy=span.b.y-span.a.y,len=std::hypot(dx,dy);if(len<.01f)return;
+            float x=units(m->x),y=units(m->y),z=span.anchor+units(m->relativeZ);
+            float u=((x-span.a.x)*dx+(y-span.a.y)*dy)/len;
+            if(!goreWallSupport({m->line,m->side,m->section},span,u,z))return;
+            ctx.add(x+dy/len*3.f,y-dx/len*3.f,z,std::clamp(1.f-m->age/(7.f*TICRATE),0.f,1.f));
+        },&ctx);
+        for(int i=0;i<ctx.count;i++){const auto &c=ctx.items[i];appendLight(c.x,c.y,c.z,32.f+32.f*c.heat,.45f*c.heat,{1.f,.28f,.035f},nullptr,.75f);}
+    }
     if(settings.emissive&&settings.abyssalVisuals) {
         struct AbyssalCandidate {const mobj_t *actor;float distance;int kind,ticks;};
         struct AbyssalLights {const Uniforms *camera;std::array<AbyssalCandidate,4> nearest{};int count=0;} list{&camera};

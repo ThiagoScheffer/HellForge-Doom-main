@@ -22,6 +22,15 @@ void P_WcfEnergyTrace(mobj_t *source,mobj_t *hit,fixed_t x,fixed_t y,fixed_t z,f
 void P_WcfEnergyDeath(mobj_t *source,mobj_t *target);
 int P_WcfEnergyDissolving(const mobj_t *a);
 float P_WcfEnergyDissolve(const mobj_t *a);
+/* ArcWire thermal contacts are native bounded records, independent of Hellfire. */
+typedef struct {float localX,localY,height;int age,gib;} wcf_arc_body;
+typedef struct {int line,side,section,age;fixed_t x,y,relativeZ,halfWidth;} wcf_arc_wall;
+int P_WcfArcBody(const mobj_t *a,wcf_arc_body *out);
+int P_WcfArcGibDeath(const mobj_t *source,const mobj_t *target);
+void P_WcfArcForgetBody(const mobj_t *a);
+void P_WcfArcVisitWalls(void (*visit)(const wcf_arc_wall *,void *),void *opaque);
+void P_WcfArcVisitBodies(void (*visit)(const mobj_t *,const wcf_arc_body *,void *),void *opaque);
+extern void (*R_ArcWireGib)(const mobj_t *,fixed_t,fixed_t,fixed_t);
 void P_WcfEnergyForget(mobj_t *a);
 void P_WcfEnergyReset(void);
 size_t P_WcfEnergySave(unsigned char *out);

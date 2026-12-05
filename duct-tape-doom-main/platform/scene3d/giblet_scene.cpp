@@ -431,7 +431,8 @@ Vertex gibletVertex(Vec3 p,float u,float v,const SpriteLighting &light,float mat
 void drawVisual(void *context,const Visual &v) {
     const auto &camera=*static_cast<const Uniforms*>(context);
     const float charAmount=v.reaction.medium==corpse_environment::Medium::Lava?v.reaction.progress*2.f:0.f;
-    const float materialDarkening=1.f-.76f*std::clamp(charAmount,0.f,1.f);
+    const float thermalAge=std::clamp(v.ageSeconds/4.f,0.f,1.f);
+    const float materialDarkening=1.f-.80f*std::clamp(std::max(charAmount,v.thermal?thermalAge:0.f),0.f,1.f);
     if(v.attachment==Attachment::Wall) {
         WallSpan span;
         Vec3 contact{},normal{};
@@ -494,6 +495,12 @@ void drawVisual(void *context,const Visual &v) {
     };
     // Both sprite poses use the same transparent, depth-tested texture batch.
     quad(batches[atlasKey],vertex(0,0),vertex(1,0),vertex(1,1),vertex(0,1));
+    if(v.thermal&&settings.emissive&&thermalAge<1.f){
+        auto hot=[&](float u,float t){Vertex q=vertex(u,t);q.mode=MODE_ARC_THERMAL|MODE_ARC_GIB|MODE_THERMAL_BODY_HOT;
+            q.statics=unsigned(std::lround(thermalAge*65535.f));q.light=.85f;q.red=1.f;q.green=1.f;q.blue=float(v.variant)/8.f;
+            q.sunU=0.f;q.sunV=0.f;q.x-=camera.forward[0]*.10f;q.y-=camera.forward[1]*.10f;q.z-=camera.forward[2]*.10f;return q;};
+        quad(effectAddBatches[-1-atlasKey],hot(0,0),hot(1,0),hot(1,1),hot(0,1));
+    }
     ++metrics.quads;
     if(debug)if(auto *budget=eventBudget(v.eventId))++budget->draws;
 }
@@ -552,6 +559,18 @@ int emitGiblets(const Burst &request,int wallBudget,GoreBurstReport &report) {
     }
     report.path=count?"textured":"piece_budget";
     return count;
+}
+// Invoked once after a confirmed ArcWire low-tier native death.
+void arcWireGibBurst(const mobj_t *a,fixed_t fx,fixed_t fy,fixed_t fz){
+    if(!a||!enabled())return;
+    Burst request{};request.origin={units(fx),units(fy),units(fz)};
+    const float angle=a->angle*(2.f*doomPi/4294967296.f);
+    request.direction={std::cos(angle),std::sin(angle),.2f};
+    request.kind=Kind::HeavyTissue;request.pieces=8;request.radial=true;request.intensity=1.15f;
+    request.thermal=true;request.eligible=true;request.mapKillCount=totalkills;request.floorMarks=0;
+    request.extraFloorMarks=0;request.cosmeticSeed=hash32(uint32_t(fx)^hash32(uint32_t(fy))^uint32_t(leveltime));
+    request.eventId=(uint64_t(0x41524357u)<<32)|request.cosmeticSeed;
+    GoreBurstReport report;emitGiblets(request,0,report);
 }
 void forgetGibletBlood(CorpseLifetime lifetime) {
     for(auto &budget:markBudgets)if(budget.lifetime==lifetime) {

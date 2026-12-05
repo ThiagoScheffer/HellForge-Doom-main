@@ -106,6 +106,7 @@ static void drawGreenImpactFires(const Uniforms &camera);
 #include "fluid_effects.inc"
 #include "monster_projectiles.inc"
 #include "hellfire_impacts.inc"
+#include "arcwire_thermal.inc"
 #include "vile_effects.inc"
 #include "revenant_soul.inc"
 #include "environment_reactions.inc"
@@ -665,6 +666,7 @@ void buildImpacts(const Uniforms &camera) {
     debris.erase(std::remove_if(debris.begin(),debris.end(),[&](const Debris &p){return now-p.born>p.life||now<p.born;}),debris.end());
     drawImpactParticles(camera);
     drawFluidEffects(camera);
+    drawArcWireThermal(camera);
     P_ProtonVisit(+[](const mobj_t *a,int state,void *opaque){
         const auto &view=*static_cast<const Uniforms*>(opaque);
         const float x=units(a->x),y=units(a->y),z=units(a->z);
@@ -707,16 +709,36 @@ void buildImpacts(const Uniforms &camera) {
             auto vert=[&](const std::array<float,3>&p,float sign,float u){Vertex q{p[0]+rx*sign,p[1]+ry*sign,p[2]+rz*sign,u,32,alpha,0};q.red=tint[0];q.green=tint[1];q.blue=tint[2];return q;};
             quad(effectAddBatches[monsterGlowImage()],vert(from,-1,0),vert(from,1,64),vert(to,1,64),vert(to,-1,0));
         };
-        auto sprite=[&](unsigned id,const char*name,const std::array<float,3>&p,float size){
+        auto sprite=[&](unsigned id,const char*name,const std::array<float,3>&p,float size,float opacity=.85f){
             auto *im=wcfImage(id,name);if(!im)return;
-            auto vert=[&](float sx,float sy,float u,float t){Vertex q{p[0]+view.right[0]*sx+view.up[0]*sy,p[1]+view.right[1]*sx+view.up[1]*sy,p[2]+view.right[2]*sx+view.up[2]*sy,u,t,.85f,0};q.red=1;q.green=1;q.blue=1;return q;};
+            auto vert=[&](float sx,float sy,float u,float t){Vertex q{p[0]+view.right[0]*sx+view.up[0]*sy,p[1]+view.right[1]*sx+view.up[1]*sy,p[2]+view.right[2]*sx+view.up[2]*sy,u,t,opacity,0};q.red=1;q.green=1;q.blue=1;return q;};
             quad(effectAddBatches[-1-wcfImageKey(id,name)],vert(-size,size,0,0),vert(size,size,float(im->width),0),vert(size,-size,float(im->width),float(im->height)),vert(-size,-size,0,float(im->height)));
         };
         if(arc){
             static const char*live[]={"HLFLA0","HLFLB0","HLFLC0","HLFLD0"};static const char*impact[]={"HLFDA0","HLFDB0","HLFDC0","HLFDD0"};
             const bool flying=v->kind==WCF_ARC_LIVE;
-            if(flying){ribbon(a,b,4.f,color,.48f);ribbon(a,b,.8f,{1.f,.87f,.60f},1.f);}
-            for(auto &p:{a,b}){sprite(7,(flying?live:impact)[v->age%4],p,flying?7.f:12.f);drawHellfireGlow(view,{p[0],p[1],p[2]},16,16,0,color,.5f,true,false);}
+            const float width=std::hypot(std::hypot(b[0]-a[0],b[1]-a[1]),b[2]-a[2]);
+            const float open=std::clamp((width-8.f)/32.f,0.f,1.f);
+            std::array<float,3> center{(a[0]+b[0])*.5f,(a[1]+b[1])*.5f,(a[2]+b[2])*.5f};
+            if(flying&&open<1.f){
+                sprite(7,live[v->age%4],center,10.f*(1.f-.35f*open),.85f*(1.f-open));
+                drawHellfireGlow(view,{center[0],center[1],center[2]},22,22,0,color,.7f*(1.f-open),true,false);
+            }
+            if(flying&&open>.01f){
+                // A small animated vertical arc stays within the native swept
+                // filament tolerance. Both endpoints remain exactly on the nodes.
+                auto from=a;
+                for(int j=1;j<=5;++j){float t=j/5.f;
+                    std::array<float,3> to{a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t};
+                    if(j<5)to[2]+=std::sin(t*3.14159265f)*std::sin(t*9.f+gameSeconds()*18.f)*2.f*open;
+                    ribbon(from,to,4.f,color,.48f*open);ribbon(from,to,.8f,{1.f,.87f,.60f},open);from=to;
+                }
+            }
+            if(!flying||open>.15f)for(auto &pos:{a,b}){
+                sprite(7,(flying?live:impact)[v->age%4],pos,flying?7.f:12.f,flying?.85f*open:.85f);
+                drawHellfireGlow(view,{pos[0],pos[1],pos[2]},16,16,0,color,flying?.5f*open:.5f,true,false);
+            }
+
         }else{
             const float age=float(v->age)/18.f;
             if(v->age<4){ribbon(a,b,4.f,color,.6f);ribbon(a,b,.8f,{.94f,.82f,1.f},.95f);}

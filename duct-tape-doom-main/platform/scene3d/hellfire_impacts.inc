@@ -36,6 +36,7 @@ void forgetHellfireBodyMelt(const mobj_t *a){hellfireBodyMelts.erase(a);}
 static bool hellfireBodyEnabled(){return settings.accelerated&&p_hellfire_visuals&&p_hellfire_char&&P_HellfireEnabled()&&gamestate==GS_LEVEL;}
 static bool hellfireBodyAlive(const HellfireBodyMelt &m){return leveltime>=m.born&&leveltime-m.born<hellfireBodyLife;}
 bool hellfireBodyMeltActive(const mobj_t *a){
+    if(settings.accelerated&&settings.gunImpacts&&P_WcfArcBody(a,nullptr))return true;
     if(hellfireBodyMelts.empty()||hellfireBodyLevel!=r_levelserial||!hellfireBodyEnabled())return false;
     auto it=hellfireBodyMelts.find(a);return it!=hellfireBodyMelts.end()&&hellfireBodyAlive(it->second);
 }
@@ -63,28 +64,36 @@ void drawHellfireBodyMelt(const mobj_t *a,const Uniforms &camera,const Image &im
     if(!hellfireBodyMeltActive(a)||key>=0||first>=geometry.size()||image.width<=0||image.height<=0)return;
     // Reuse the actual drawn triangles (including pose and wound cuts). Shader
     // samples the same texture's coverage. No separate floating body decal.
-    const auto &mark=hellfireBodyMelts.find(a)->second;
+    wcf_arc_body arc{};
+    const bool arcMark=settings.gunImpacts&&P_WcfArcBody(a,&arc);
+    HellfireBodyMelt mark;
+    if(arcMark){mark.localX=arc.localX;mark.localY=arc.localY;mark.height=arc.height;
+        mark.seed=float(hash32(uint32_t(a->type)*7919u+uint32_t(arc.height*65535.f))&65535u)/65535.f;
+        mark.born=leveltime-arc.age;
+    }else mark=hellfireBodyMelts.find(a)->second;
     float angle=a->angle*(2.f*doomPi/4294967296.f),cs=std::cos(angle),sn=std::sin(angle);
     float dx=mark.localX*cs-mark.localY*sn,dy=mark.localX*sn+mark.localY*cs;
     float u=std::clamp(.5f+.30f*(dx*rx+dy*ry),.12f,.88f);
     if(flipped)u=1.f-u;
     float v=1.f-mark.height;
-    const float age=std::clamp((leveltime-mark.born+std::clamp(renderFraction,0.f,1.f))/hellfireBodyLife,0.f,1.f);
+    const float life=arcMark?4.f*TICRATE:float(hellfireBodyLife);
+    const float age=std::clamp((leveltime-mark.born+std::clamp(renderFraction,0.f,1.f))/life,0.f,1.f);
     const unsigned phase=unsigned(std::lround(age*65535.f));
-    const float radiusX=std::clamp(16.f/image.width,.08f,.33f),radiusY=std::clamp(14.f/image.height,.10f,.40f);
+    const float radiusX=arcMark?.68f:std::clamp(16.f/image.width,.08f,.33f),radiusY=arcMark?.075f:std::clamp(14.f/image.height,.10f,.40f);
     const float glow=std::clamp(settings.infernalEmission/100.f,0.f,1.f);
+    const bool hotLayer=settings.emissive&&glow>0&&age<(arcMark?1.f:.40f);
     const size_t count=geometry.size()-first;
     // A single body mark per actor, bounded generated geometry. Complex
     // ragdoll/voxel meshes do not use this sprite overlay.
-    const size_t cost=count*(settings.emissive&&glow>0&&age<.40f?2:1);
+    const size_t cost=count*(hotLayer?2:1);
     if(count>4096||hellfireBodyVertices+cost>12288)return;
     hellfireBodyVertices+=cost;
     auto &base=effectBatches[-1-key];auto &hot=effectAddBatches[-1-key];
     for(size_t i=first;i<geometry.size();++i){
-        Vertex b=geometry[i];b.mode=MODE_THERMAL_BODY_MELT;
+        Vertex b=geometry[i];b.mode=MODE_THERMAL_BODY_MELT|(arcMark?MODE_ARC_THERMAL:0u)|(arcMark&&arc.gib?MODE_ARC_GIB:0u);
         b.x-=camera.forward[0]*.18f;b.y-=camera.forward[1]*.18f;b.z-=camera.forward[2]*.18f;
         b.sunU=u;b.sunV=v;b.statics=phase;b.red=radiusX;b.green=radiusY;b.blue=mark.seed;b.light=.92f;
         base.push_back(b);
-        if(settings.emissive&&glow>0&&age<.40f){b.mode|=MODE_THERMAL_BODY_HOT;b.light=.55f+.45f*glow;hot.push_back(b);}
+        if(hotLayer){b.mode|=MODE_THERMAL_BODY_HOT;b.light=.55f+.45f*glow;hot.push_back(b);}
     }
 }

@@ -1043,7 +1043,10 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         const bool contactLava=reaction&&reaction->medium==corpse_environment::Medium::Lava;
         const bool acidCorpse=!reaction&&P_HazardAcidCorpse(thing);
         const bool lavaCorpse=!reaction&&P_HazardLavaCorpse(thing);
-        const bool charred=lavaCorpse||P_CombatCharred(thing)||P_HellfireCharred(thing);
+        wcf_arc_body arcMark{};
+        const bool arcThermal=settings.gunImpacts&&P_WcfArcBody(thing,&arcMark);
+        const bool arcGib=arcThermal&&arcMark.gib;
+        const bool charred=lavaCorpse||P_CombatCharred(thing)||P_HellfireCharred(thing)||(arcGib&&arcMark.age>=4*TICRATE);
         const bool thermalBody=hellfireBodyMeltActive(thing);
         const int decay= !reaction && !self && !thing->player && !charred && !acidCorpse
             ? corpseDecayStage(thing) : 0;
@@ -1055,7 +1058,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             putrid=putridCorpseImage(thing->type,green,putridKey);
         }
         DeathView death = {thing->sprite, thing->frame, thing->angle, false, 1, 0, {}};
-        bool directed = !self && !acidCorpse && deathView(*thing, fraction, death);
+        bool directed = !self && !acidCorpse && !arcGib && deathView(*thing, fraction, death);
         if(reaction&&!death.ragdoll) {
             death.fall={};
             death.bend=0.f;
@@ -1260,7 +1263,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             const unsigned pickupModule=P_WcfPickupVariant(thing);
             const auto*pickupDef=P_WcfDefinition(pickupModule);
             Image*pickupArt=pickupDef?wcfImage(pickupModule,pickupDef->pickup):nullptr;
-            if (!pickupArt && !proton && !protonHeld && !abyssalSprite && !putrid && !reactiveRemnant && !acidCorpse && !lavaCorpse && !death.ragdoll &&
+            if (!pickupArt && !proton && !protonHeld && !abyssalSprite && !arcThermal && !putrid && !reactiveRemnant && !acidCorpse && !lavaCorpse && !death.ragdoll &&
                 drawVoxel(out, *thing, death.sprite, death.frame, death.facing, x, y, z, light, baked, packedStatics, tint, camera)) {
                 // Voxel substitution bypasses the sprite-texture path entirely.
                 // Report it explicitly instead of falsely diagnosing missing age data.

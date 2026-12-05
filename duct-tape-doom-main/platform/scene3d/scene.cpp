@@ -775,6 +775,7 @@ void applySettings() {
     R_BloodHit=settings.accelerated?bloodHit:nullptr;
     R_GoreHit=settings.accelerated?goreAfterHit:nullptr;
     R_GoreShotEnd=settings.accelerated?goreFinishShot:nullptr;
+    R_ArcWireGib=settings.accelerated?arcWireGibBurst:nullptr;
     R_GoreForget=+[](const mobj_t *thing,int event) {
         if(event==GORE_ACTOR_REMOVED||event==GORE_ACTOR_RENEWED){reactiveDecorationForget(thing);forgetHellfireBodyMelt(thing);}
         corpseLifecycleEvent(thing,event);
@@ -935,7 +936,7 @@ void sceneShutdown() {
     R_VisorImpact=nullptr;visorFilm={};P_InventoryConfigure(0,0,0);
     P_WcfConfigure(0,0);R_WcfWeaponSound=nullptr;
     R_ConfirmedImpact=nullptr;resetWeaponKick();resetKineticImpacts();
-    R_BeforeLevelReset=nullptr;R_AcceleratedView=nullptr;R_BeforeTic=nullptr;R_MuzzleFlash=nullptr;R_WallImpact=nullptr;R_HellfireWallImpact=nullptr;R_HellfireBodyImpact=nullptr;R_RocketImpact=nullptr;R_DoorRocketImpact=nullptr;R_BFGHit=nullptr;R_DoorMotion=nullptr;R_DoorDamage=nullptr;R_CraterCrumble=nullptr;R_SurfaceChip=nullptr;R_SolidBulletImpact=nullptr;R_RubbleImpact=nullptr;R_DamageHit=nullptr;R_BloodHit=nullptr;R_GoreHit=nullptr;R_GoreShotEnd=nullptr;R_GoreForget=nullptr;R_PlaneImpact=nullptr;R_ShotPassed=nullptr;r_uncapped=0;v_overlayactive=0;
+    R_BeforeLevelReset=nullptr;R_AcceleratedView=nullptr;R_BeforeTic=nullptr;R_MuzzleFlash=nullptr;R_WallImpact=nullptr;R_HellfireWallImpact=nullptr;R_HellfireBodyImpact=nullptr;R_RocketImpact=nullptr;R_DoorRocketImpact=nullptr;R_BFGHit=nullptr;R_DoorMotion=nullptr;R_DoorDamage=nullptr;R_CraterCrumble=nullptr;R_SurfaceChip=nullptr;R_SolidBulletImpact=nullptr;R_RubbleImpact=nullptr;R_DamageHit=nullptr;R_BloodHit=nullptr;R_GoreHit=nullptr;R_GoreShotEnd=nullptr;R_ArcWireGib=nullptr;R_GoreForget=nullptr;R_PlaneImpact=nullptr;R_ShotPassed=nullptr;r_uncapped=0;v_overlayactive=0;
     lightBlockers.clear();flashes={};oldThings.clear();oldHeights.clear();
     clearLevelGeometry();
     P_GoreBlast=nullptr;

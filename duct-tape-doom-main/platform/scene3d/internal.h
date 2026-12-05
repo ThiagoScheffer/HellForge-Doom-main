@@ -975,6 +975,7 @@ GoreBurstReport goreBurst(const mobj_t &target,float x,float y,float z,float dx,
 int emitGiblets(const hellforge::giblets::Burst &request,int wallBudget,GoreBurstReport &report);
 void emitReactiveDecorationFragments(float x,float y,float z,float dx,float dy,int count,uint32_t seed);
 void forgetGibletBlood(CorpseLifetime lifetime);
+void arcWireGibBurst(const mobj_t *,fixed_t,fixed_t,fixed_t);
 void prepareGiblets();
 void clearGiblets();
 void tickGiblets(size_t bloodDrops,int proceduralFragments);

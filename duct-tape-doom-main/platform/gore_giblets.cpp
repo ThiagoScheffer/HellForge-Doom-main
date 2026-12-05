@@ -135,7 +135,8 @@ int System::emit(const Burst &request) {
         free->angularSpeed = between(rng,-11.0f,11.0f)*(1.f-.40f*response);
         free->age = 0;
         free->lifespan = request.brief?1.2f:m.lifetime + between(rng,-0.3f,0.5f);
-        free->brief=request.brief;
+        free->brief=request.brief;free->thermal=request.thermal;
+        if(free->thermal)free->lifespan=std::max(5.f,free->lifespan);
         free->kind = kind;
         free->artwork = artwork;
         free->tint = request.tint;
@@ -314,7 +315,7 @@ void System::forEachVisual(VisualFn draw, void *context) const {
         draw(context, {p.p,p.kind,p.tint,p.size,p.rotation,
                        std::clamp(p.age/p.lifespan,0.0f,1.0f),p.variant,p.resting,
                        p.contact,p.normal,p.surface,p.eventId,p.attachment,
-                       p.attachment==Attachment::Wall?p.age-p.attachedAt:0.f,p.squash,p.sag,p.anchor,p.artwork,p.reaction});
+                       p.attachment==Attachment::Wall?p.age-p.attachedAt:0.f,p.squash,p.sag,p.anchor,p.artwork,p.reaction,p.thermal,p.age});
     }
 }
 

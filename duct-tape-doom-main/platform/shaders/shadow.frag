@@ -37,6 +37,38 @@ void main() {
         if(alpha<0.004)discard;
         outColor=vec4(vTint,alpha*vLight);return;
     }
+    if((vMode&MODE_ARC_THERMAL)!=0u){
+        // ArcWire is a narrow, broken incision; native sprite coverage remains
+        // authoritative. World-wall quads have already been clipped to support.
+        bool wall=(vMode&MODE_ARC_WALL)!=0u;
+        bool gib=(vMode&MODE_ARC_GIB)!=0u;
+        bool hot=(vMode&MODE_THERMAL_BODY_HOT)!=0u;
+        float age=clamp(float(vStatic)/65535.0,0.0,1.0);
+        float heat=1.0-smoothstep(.04,1.0,age);
+        vec2 q=wall?(vUV/64.0*2.0-1.0):(vUV/vec2(textureSize(image,0))-vSun)/max(vTint.xy,vec2(.025));
+        float seed=vTint.z*6.2831853;
+        float ripple=.16*sin(q.x*11.0+seed)+.09*sin(q.x*23.0-seed);
+        float d=abs(q.y-ripple);
+        float taper=1.0-smoothstep(.78,1.0,abs(q.x));
+        float line=(1.0-smoothstep(.12,.72,d))*taper;
+        float core=(1.0-smoothstep(.025,.25,d))*taper;
+        // Coarse anchored pixel noise for irregular incandescent tissue.
+        vec2 cell=floor(vUV*.55);
+        float n=fract(sin(dot(cell,vec2(12.9898,78.233))+seed)*43758.5453);
+        float tissue=smoothstep(.18,.78,n);
+        float mask=gib?(.45+.55*tissue):line;
+        float coverage=wall?1.0:alpha;
+        if(coverage<.02||mask<.004)discard;
+        if(hot){
+            float h=gib?tissue:core;
+            vec3 c=mix(vec3(.94,.09,.012),vec3(1.0,.94,.53),h*heat);
+            outColor=vec4(c,coverage*mask*heat*(.4+.6*h)*vLight);
+        }else{
+            vec3 c=mix(vec3(.025,.018,.014),vec3(.25,.055,.012),heat);
+            outColor=vec4(c,coverage*mask*vLight*(gib?(.48+.45*age):.91));
+        }
+        return;
+    }
     if((vMode&MODE_THERMAL_BODY_MELT)!=0u){
         // Original sprite RG coverage is authoritative. The new mark is
         // evaluated in its UV space so it follows the native pose/animation.

@@ -70,7 +70,7 @@ int P_AbyssalCanRaise(const mobj_t *a){return ghPresent(a)&&a->health<=0&&(a->fl
 int P_AbyssalRaiseCorpse(mobj_t *a){mobjinfo_t *info=a->info;int raised;
     S_StartSound(a,sfx_slop);raised=P_SetMobjState(a,info->raisestate);
     if(!raised)return 0;
-    a->height*=4;a->flags=info->flags;P_WeakpointForget(a);P_HellfireForget(a);a->health=info->spawnhealth;ED_OriginalRevived(a);a->target=NULL;
+    a->height*=4;a->flags=info->flags;P_WeakpointForget(a);P_HellfireForget(a);P_WcfArcForgetBody(a);a->health=info->spawnhealth;ED_OriginalRevived(a);a->target=NULL;
     if(R_GoreForget)R_GoreForget(a,GORE_ACTOR_RENEWED);return 1;
 }
 static int ghAlreadyRaised(const mobj_t *a){unsigned i;for(i=0;i<gh.raiseCount;++i)if(gh.raised[i]==a)return 1;return 0;}

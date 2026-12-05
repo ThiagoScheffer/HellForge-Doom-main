@@ -978,7 +978,7 @@ P_KillMobj
     }
 
     P_PhotoEvent(4,target);
-    if (target->health < -target->info->spawnhealth 
+    if ((target->health < -target->info->spawnhealth || P_WcfArcGibDeath(source,target))
 	&& target->info->xdeathstate)
     {
 	P_PhotoEvent(16,target);

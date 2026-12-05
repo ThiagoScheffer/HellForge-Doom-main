@@ -20,6 +20,9 @@
 #define MODE_MIRROR_FLOOR    32u   // a liquid floor sampling the reflection pass
 #define MODE_INFERNAL_FX     32u   // decal pass only: interpolate adjacent atlas frames using vSun/vStatic
 #define MODE_THERMAL_BODY_MELT 64u // decal pass only: localized molten mark on sprite coverage
+#define MODE_ARC_THERMAL (1u<<17) // decal pass only: linear thermite contact
+#define MODE_ARC_GIB (1u<<18) // decal pass only: whole heated fragment
+#define MODE_ARC_WALL (1u<<19) // decal pass only: clipped wall scar
 #define MODE_THERMAL_BODY_HOT 128u // decal pass only: additive layer of the molten mark
 #define MODE_PICKUP          64u   // pickups: a soft pulse and some bloom
 #define MODE_EXCAVATED_FLAT  128u  // non-sprite: crater retains its parent floor/ceiling bake
