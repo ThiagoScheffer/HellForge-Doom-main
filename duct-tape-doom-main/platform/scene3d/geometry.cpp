@@ -1420,12 +1420,15 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                    prepareOpticalSpriteMask(image,nullptr,rocket))
                     m|=MODE_OPTICAL_GLOW_SOURCE;
             }
+            const float flareWeight=(&out==&batches&&!self&&!soft&&!bloodyArt&&!charred&&!reactive&&!residue&&!putrid&&!ragdoll&&!posed&&!death.fall.rig&&!acidCorpse&&!contactAcid&&!oilRupture)?lensSpriteWeight(*thing,death.sprite):0.f;
+            if(flareWeight>0.f&&prepareOpticalSpriteMask(image)&&image.lensAnchor.weight>0.f)m|=MODE_LENS_SOURCE;
             if (!putrid && collar && !self && !acidCorpse && !ragdoll)
                 woundView(thing, players[displayplayer].mo, baseImage, flipped(seen), x, y, fittedFeet - sink, top, bottom, rx, ry, posed ? &pose : nullptr, (int)seen);
             // Wound holes (wounds.cpp): texels shot through, and their rims.
             std::vector<byte> holes;
             bool wounded = !protonHeld && !putrid && !reaction && !self && !acidCorpse && !ragdoll && woundMask(*thing, baseImage, flipped(seen), rx, ry, holes);
             const std::vector<byte> *cut = wounded ? &holes : nullptr;
+            if(wounded)m&=~MODE_LENS_SOURCE;
             auto finish = [&](std::vector<Vertex> &batch, size_t from)
             {
                 for (size_t n = from; n < batch.size(); ++n)
@@ -1591,6 +1594,12 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                     caster.z=top-image.top;
                     caster.roll=roll;caster.pivot=pivot;caster.pivotDown=pivotDown;
                 }
+            }
+            if((m&MODE_LENS_SOURCE)&&!wounded&&vertices.size()>=first+6) {
+                const float across=left+(right-left)*(flipImage?1.f-image.lensAnchor.u/image.width:image.lensAnchor.u/image.width);
+                float a=across,d=(top-bottom)*image.lensAnchor.v/image.height;
+                if(roll!=0.f){const doom_decor::SpriteRoll rotation{pivot,pivotDown,std::sin(roll),std::cos(roll)};rotation.apply(a,d);}
+                recordLensSprite(*thing,death.sprite,{x+rx*a,y+ry*a,top-d},flareWeight);
             }
             if(art&&collar)
                 queueDecorationCritter(*thing,*art,baseImage,x,y,top,rx,ry,roll,pivotDown,flipped(seen));

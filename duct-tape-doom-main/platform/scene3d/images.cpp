@@ -449,6 +449,8 @@ static PatchEmission correctPatchEmission(const std::vector<ImmersivePatch> &pat
 // shader ABI stay untouched; this sidecar is keyed by the composed wall ID.
 static std::unordered_map<int,doom_material_light::ArtworkEmission> artworkEmission;
 static size_t artworkBytes=0;
+static size_t lensWallBytes=0;
+static constexpr size_t maxLensWallBytes=2u*1024u*1024u;
 static uint64_t artworkSerial=0;
 const doom_material_light::ArtworkEmission *wallArtworkEmission(int texture) {
     const auto found=artworkEmission.find(texture);
@@ -1032,7 +1034,12 @@ Image &wallImage(int index) {
     int w,h; R_TextureDimensions(index,&w,&h);
     if(w<1||h<1||w>8192||h>8192) I_Error((char*)"Unsupported texture dimensions");
     const auto patches=immersivePatches(index);
-    std::vector<short> owners(patches.empty()?0:(size_t)w*h);
+    char lensName[9]; R_TextureName(index,lensName);
+    const bool namedTexture=std::strcmp(lensName,"T14_5")==0;
+    std::vector<int> namedParts;
+    for(int part=0;;++part){char patchName[9];int bounds[4];if(R_TexturePatchPlacement(index,part,patchName,bounds)<0)break;
+        if(std::strcmp(patchName,"T14_5")==0)namedParts.push_back(part);}
+    std::vector<short> owners(patches.empty()&&namedParts.empty()?0:(size_t)w*h);
     std::vector<byte> pixels((size_t)w*h*2);
     R_CopyIndexedTextureOwners(index,pixels.data(),owners.empty()?nullptr:owners.data());
     preservePressedSkullFaces(patches,owners,w,h,pixels);
@@ -1094,6 +1101,56 @@ Image &wallImage(int index) {
         }
     }
     buildArtworkEmission(index,name,image,patches,owners,mask,pixels.data(),originalEmissionWeight);
+    if(const auto *art=wallArtworkEmission(index))for(const auto &region:art->regions)
+        image.lensRegionWeight=std::max(image.lensRegionWeight,doom_lens::eligibility(region.kind,image.emissionCoverage));
+    // T14_5 may be a texture name or one patch inside a composite texture.
+    // Restrict to pixels still owned by that patch after compositing. Never
+    // modify world emission, the original palette, or the bake policy.
+    if((namedTexture||!namedParts.empty())&&!image.switchIndicator&&!image.liquidEmitter&&
+       !image.wallEyes&&size_t(w)*h<=128u*1024u&&size_t(w)*h<=maxLensWallBytes-lensWallBytes) {
+        std::vector<byte> optical(size_t(w)*h);
+        const auto *pal=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
+        for(size_t i=0;i<optical.size();++i){
+            if(!namedTexture&&std::find(namedParts.begin(),namedParts.end(),int(owners[i]))==namedParts.end())continue;
+            if(!pixels[2*i+1])continue;
+            if(!image.opticalWallMask.empty())optical[i]=image.opticalWallMask[i];
+            else if(!image.emission.empty())optical[i]=image.emission[i];
+        }
+        // Explicitly approved named fixture only: if no authored mask exists,
+        // use the same luminous-artwork predicate as verified lamp sprites.
+        if(!explicitHash&&std::none_of(optical.begin(),optical.end(),[](byte v){return v!=0;}))
+            for(size_t i=0;i<optical.size();++i){
+                if(!namedTexture&&std::find(namedParts.begin(),namedParts.end(),int(owners[i]))==namedParts.end())continue;
+                if(!pixels[2*i+1])continue;
+                const byte *rgb=pal+3*pixels[2*i];
+                optical[i]=(byte)std::lround(255.f*opticalGlowPixelWeight(rgb[0]/255.f,rgb[1]/255.f,rgb[2]/255.f,1.f,true,false));
+            }
+        image.lensWallAnchor=doom_lens::luminousAnchor(optical,w,h);
+        if(image.lensWallAnchor.weight>0.f) {
+            // Reuse texture upload API; this separate small mask is flare-only.
+            image.lensWallMask=gpuCreateTexture(GpuFormat::R8,w,h,optical.data(),w);
+            image.lensNamedFixture=bool(image.lensWallMask);
+            if(image.lensNamedFixture)lensWallBytes+=optical.size();
+        }
+        if(M_CheckParm((char*)"-lensflareaudit"))fprintf(stderr,"Lens T14_5 texture %s: mask=%d anchor=(%.1f,%.1f) weight=%.3f\n",name,int(image.lensNamedFixture),image.lensWallAnchor.u,image.lensWallAnchor.v,image.lensWallAnchor.weight);
+    }
+    // For a mixed parent, use only explicitly eligible artwork regions.
+    if(!image.lensNamedFixture&&image.lensRegionWeight>0.f&&
+       doom_lens::eligibility(image.lightMaterial,image.emissionCoverage)<=0.f&&
+       !image.switchIndicator&&!image.liquidEmitter&&!image.wallEyes&&
+       size_t(w)*h<=128u*1024u&&size_t(w)*h<=maxLensWallBytes-lensWallBytes) {
+        std::vector<byte> optical(size_t(w)*h);
+        if(const auto *art=wallArtworkEmission(index))for(const auto &region:art->regions)
+            if(doom_lens::eligibility(region.kind,image.emissionCoverage)>0.f)for(const auto &p:region.texels)
+                if(p.x<w&&p.y<h)optical[size_t(p.y)*w+p.x]=std::max(optical[size_t(p.y)*w+p.x],p.value);
+        image.lensWallAnchor=doom_lens::luminousAnchor(optical,w,h);
+        if(image.lensWallAnchor.weight>0.f){image.lensWallMask=gpuCreateTexture(GpuFormat::R8,w,h,optical.data(),w);if(image.lensWallMask)lensWallBytes+=optical.size();}
+    }
+    if(!image.lensWallMask&&lensWallEligibility(image)>0.f&&!image.emission.empty()) {
+        const auto &eligible=image.opticalWallMask.empty()?image.emission:image.opticalWallMask;
+        image.lensWallAnchor=doom_lens::luminousAnchor(eligible,w,h);
+    }
+    if(settings.lensFlare&&settings.emissiveLensFlare&&lensWallEligibility(image)>0.f)prepareOpticalWallMask(image);
     if(glowing)image.emissionScale=tunedEmissionScale(name);
     // Optional diagnostic: report the actual composed texture, not just its patch name.
     if(M_CheckParm((char*)"-signalsourceaudit")) {
@@ -1274,7 +1331,7 @@ void uploadOpticalMask(Image &image,const std::vector<byte> &mask) {
 }
 }
 
-void resetOpticalMasks() {opticalMaskBytes=0;}
+void resetOpticalMasks() {opticalMaskBytes=0;lensWallBytes=0;}
 
 void prepareOpticalWallMask(Image &image) {
     if(!image.opticalWallFiltered||image.opticalMaskAttempted)return;
@@ -1301,6 +1358,7 @@ bool prepareOpticalSpriteMask(Image &image,const byte *voxelTexels,bool rocket) 
         if(voxelTexels&&voxelTexels[2*i+1])continue; // Authored KVX eye face.
         mask[i]=(byte)std::lround(weights[image.pixels[2*i]]*image.pixels[2*i+1]);
     }
+    image.lensAnchor=doom_lens::luminousAnchor(mask,image.width,image.height);
     uploadOpticalMask(image,mask);
     return bool(image.opticalMask);
 }

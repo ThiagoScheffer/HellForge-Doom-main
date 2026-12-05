@@ -1679,6 +1679,9 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
     if(profile.enabled) {recordProfile();profileAdd(profile.frame.prepareMs,prepareStart);}
     view.uiX=uiX;view.uiY=uiY;view.uiWidth=uiWidth;view.uiHeight=uiHeight;
     view.worldX=worldX;view.worldY=worldY;view.worldW=worldW;view.worldH=worldH;
+    if(worldPending&&settings.accelerated&&settings.lensFlare&&!menuactive&&!automapactive&&
+       !I_Render3DSettingsOpen()&&!wcfScopeViewAllowed()&&camera.effects[2]==0.f&&camera.equipmentVision[0]==0.f)
+        collectLensFlares(view);
     view.chromaticDisplacement=chromaticDisplacement(fraction);
     view.visorActive=worldPending&&visorAllowed()&&!wcfScopeViewAllowed();
     if(view.visorActive){

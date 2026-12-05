@@ -530,6 +530,10 @@ std::vector<SurfaceLight> mergedSurfaceLights(std::vector<SurfaceLight> tiles);
 void collectFlatLights();
 void trackWallLightMaterial(int side,const side_t &surface);
 void collectSurfaceLights();
+void collectLensFlares(FrameView &view);
+float lensSpriteWeight(const mobj_t &thing,int sprite);
+void recordLensSprite(const mobj_t &thing,int sprite,const std::array<float,3>& position,float weight);
+
 void wallLights(const line_t &line,int side,Point a,Point b,float bottom,float top,int tex,float anchor,int span);
 // The merge cell (mergeSurfaceLights key) a tile's light joins.
 SurfaceLightKey surfaceCellOf(const SurfaceLight &tile);

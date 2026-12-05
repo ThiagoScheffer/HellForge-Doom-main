@@ -979,6 +979,10 @@ Add Shooting stars at night - can happen 2-4 random times.
 
 
 
+make dualberetta fullauto like pistol
+replace m16
+
+rewriting our own weapon wheel
 
 
 https://doom.fandom.com/wiki/Thing_types

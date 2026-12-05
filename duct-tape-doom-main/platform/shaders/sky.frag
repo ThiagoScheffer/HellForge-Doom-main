@@ -279,18 +279,21 @@ void main() {
     float rise=ray.z/horizontal;
     float dystopianFootprint=0.0;
     if(dystopian.x>0.0)dystopianFootprint=max(length(dFdx(ray)),length(dFdy(ray)));
+    bool lensExtraction=dystopianPass.x>5.5;
     bool solarExtraction=dystopianPass.x>3.5;
     bool eclipseExtraction=dystopianPass.x>1.5&&!solarExtraction;
     bool opticalExtraction=eclipseExtraction||solarExtraction;
     bool broadExtraction=(eclipseExtraction&&dystopianPass.x>2.5)||dystopianPass.x>4.5;
-    bool outsideSolar=solarExtraction&&(dot(ray,skySunDirection())<.94||c.equipmentVision.z<=0.0);
+    bool outsideSolar=solarExtraction&&(lensExtraction?
+        (dot(ray,skySunDirection())<cos(.035)||c.fx2.w<=0.0):
+        (dot(ray,skySunDirection())<.94||c.equipmentVision.z<=0.0));
     bool enhanced=skyEnvironment.z>0.0&&c.eclipseLight.x>.5;
     bool outsideCorona=!enhanced||dot(ray,bloodEclipseCenter(eclipseRidge>0.0))<.86;
     // The half-resolution bloom path runs only the same architectural model,
     // not the expensive original cloud, storm and terrain compositors.
     if((dystopianPass.x>0.5&&dystopianPass.x<1.5)||(eclipseExtraction&&outsideCorona)||(solarExtraction&&outsideSolar)) {
         vec3 emission=vec3(0.0);
-        if(!broadExtraction&&dystopian.x>0.0&&dystopianOptions.x>0.5&&c.effects.z==0.0) {
+        if(!lensExtraction&&!broadExtraction&&dystopian.x>0.0&&dystopianOptions.x>0.5&&c.effects.z==0.0) {
             float footprint=dystopianPass.y>.5?dystopianFootprint*.5:dystopianFootprint;
             DystopianSample scene=dystopianScene(ray,angle,rise,footprint,atmosphereZenith.w>0.0?atmosphereHorizon.rgb:vec3(.30,.25,.20));
             float snow=(c.style.w<=-3.0&&c.style.w>-5.0)?clamp(c.haze.w,0.0,1.0):0.0;
@@ -770,6 +773,16 @@ void main() {
     airDistance=min(airDistance,length(vWorld-c.eye.xyz));
 #endif
     vec4 fog=fogAlong(c.eye.xyz+ray*2000.0,true,opticalExtraction?0.0:airDistance);
+    if(lensExtraction) {
+        // Disc only, using exactly the composed sky/cloud/HD-scene mask.
+        // Negative alpha distinguishes celestial coverage from fixture depth.
+        float disc=smoothstep(cos(.024),cos(.016),dot(ray,skySunDirection()));
+        bool visible=!eclipse&&!(useAtmosphere&&celestialOptions.y>0.0);
+        float visibility=visible?disc*clamp(coronaVisibility,0.0,1.0)*
+            (1.0-skyLunarShare())*clamp(c.fx2.w,0.0,1.0)*fog.a:0.0;
+        outColor=visibility>0.0?vec4(max(c.sun.rgb,vec3(0.0))*visibility,-1.0):vec4(0.0);
+        return;
+    }
     if(solarExtraction) {
         // The visible solar disc is suppressed by the same Moon/Mars and
         // eclipse rules as skyVisibleSun; scenery and clouds mask extraction.

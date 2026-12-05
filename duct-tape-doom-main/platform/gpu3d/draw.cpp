@@ -80,7 +80,7 @@ static void bindSkyImages(SDL_GPURenderPass *pass,const Image &art,SDL_GPUTextur
 static void bindSceneSky(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,int texture,int opticalPass);
 // The same sky fragments are reused with an emission-only uniform and the
 // existing depth-masked optical bloom pass.
-bool drawSkyOptical(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const Uniforms &camera,bool broad) {
+bool drawSkyOptical(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const Uniforms &camera,bool broad,bool lensMask) {
     auto eclipseArt=[&](const Image &art) {
         return camera.eclipseLight[0]>.5f&&(art.skyArtwork==SkyArtwork::Inferno||art.skyArtwork==SkyArtwork::BloodHell);
     };
@@ -93,7 +93,7 @@ bool drawSkyOptical(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const 
     const float gaze=camera.forward[0]*std::cos(camera.fx2[2])*horizontal+
         camera.forward[1]*std::sin(camera.fx2[2])*horizontal+camera.forward[2]*std::sin(camera.outdoor[3]);
     const bool solar=camera.equipmentVision[2]>0.f&&camera.fx2[3]>0.f&&gaze>.55f;
-    auto eligible=[&](const Image &art){return eclipseArt(art)||architecture(art)||solar;};
+    auto eligible=[&](const Image &art){return lensMask||eclipseArt(art)||architecture(art)||solar;};
     bool visible=eligible(wallImage(skytexture));
     if(!visible)for(const auto &batch:transferredSkies)
         if(!batch.second.empty()&&eligible(wallImage(batch.first))){visible=true;break;}
@@ -101,6 +101,7 @@ bool drawSkyOptical(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const 
     pushWorldUniforms(command,camera);
     auto bind=[&](int texture) {
         const Image &art=wallImage(texture);
+        if(lensMask){bindSceneSky(command,pass,texture,6);return;}
         if(eclipseArt(art)){bindSceneSky(command,pass,texture,broad?3:2);return;}
         if(solar){bindSceneSky(command,pass,texture,broad?5:4);return;}
         SkyUniforms u{};
@@ -160,10 +161,10 @@ static void uploadVoxels(SDL_GPUCommandBuffer *command) {
  }
  if(M_CheckParm((char*)"-profilevoxels"))fprintf(stderr,"Voxel GPU: %zu instances, %zu resident meshes, %zu bytes resident, %zu bytes uploaded\n",voxelDraws.size(),voxelBuffers.size(),voxelBufferBytes,uploaded);
 }
-void drawVoxels(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const std::vector<VoxelInstance>&list,bool reflected,bool depth,bool emission,bool opticalGlow){
+void drawVoxels(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const std::vector<VoxelInstance>&list,bool reflected,bool depth,bool emission,bool opticalGlow,bool lensMask){
  for(const auto &v:list){
   auto i=voxelBuffers.find(v.meshKey);if(i==voxelBuffers.end())continue;
-  if(depth)bindImage(pass,images.at(v.imageKey).texture,nearestClamp);else bindSurface(command,pass,v.imageKey,emission?0:3,!emission,opticalGlow);
+  if(depth)bindImage(pass,images.at(v.imageKey).texture,nearestClamp);else bindSurface(command,pass,v.imageKey,emission?0:3,!emission,opticalGlow,lensMask);
   static_assert(sizeof(VoxelInstance)==104,"Voxel uniform layout");
   SDL_PushGPUVertexUniformData(command,reflected?2:1,v.origin,96);
   SDL_GPUBufferBinding binding={i->second.buffer,0};SDL_BindGPUVertexBuffers(pass,0,&binding,1);
@@ -323,7 +324,7 @@ void bindOpticalMasks(SDL_GPURenderPass *pass,const Image *image,const Image *ne
     };
     SDL_BindGPUFragmentSamplers(pass,5,masks,2);
 }
-void bindSurface(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,int key,Uint32 blendSlot,bool world,bool opticalGlow) {
+void bindSurface(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,int key,Uint32 blendSlot,bool world,bool opticalGlow,bool lensMask) {
     SurfaceBinding binding=surfaceBinding(key);
     SDL_GPUTextureSamplerBinding image={gpu(binding.image->texture),linearRepeat},next={gpu(binding.next->texture),linearRepeat};
     SDL_BindGPUFragmentSamplers(pass,0,&image,1);
@@ -363,12 +364,30 @@ void bindSurface(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,int key,U
         };
         const float current=halo(*binding.image),nextHalo=halo(*binding.next);
         blend[3]=current+(nextHalo-current)*std::clamp(binding.blend,0.f,1.f);
+        if(lensMask) {
+            // A negative value is reserved for the fixture-only scratch pass.
+            auto eligible=[](const Image &im){return lensWallEligibility(im)>0.f;};
+            blend[3]=eligible(*binding.image)?-1.f:0.f;
+            blend[7]=eligible(*binding.next)?1.f:0.f;
+        }
     }
     blend[2]=binding.image->signalLED?1.f:0.f;
     if(opticalGlow) {
-        bindOpticalMasks(pass,binding.image,binding.next);
-        blend[4]=binding.image->opticalWallFiltered;
-        blend[5]=binding.next->opticalWallFiltered;
+        if(lensMask){
+            prepareOpticalWallMask(*binding.image);if(binding.next!=binding.image)prepareOpticalWallMask(*binding.next);
+            SDL_GPUTextureSamplerBinding masks[]={
+                {binding.image->lensWallMask?gpu(binding.image->lensWallMask):binding.image->opticalMask?gpu(binding.image->opticalMask):dummyBake,linearRepeat},
+                {binding.next->lensWallMask?gpu(binding.next->lensWallMask):binding.next->opticalMask?gpu(binding.next->opticalMask):dummyBake,linearRepeat}};
+            SDL_BindGPUFragmentSamplers(pass,5,masks,2);
+            blend[4]=bool(binding.image->lensWallMask)||binding.image->opticalWallFiltered;
+            blend[5]=bool(binding.next->lensWallMask)||binding.next->opticalWallFiltered;
+            if(blend[4]&&!binding.image->lensWallMask&&!binding.image->opticalMask)blend[3]=0.f;
+            if(blend[5]&&!binding.next->lensWallMask&&!binding.next->opticalMask)blend[7]=0.f;
+        }else{
+            bindOpticalMasks(pass,binding.image,binding.next);
+            blend[4]=binding.image->opticalWallFiltered;
+            blend[5]=binding.next->opticalWallFiltered;
+        }
         blend[6]=binding.next->signalLED;
         SDL_PushGPUFragmentUniformData(command,blendSlot,blend,8*sizeof(float));
         return;

@@ -21,6 +21,7 @@ extern "C" {
 #include "celestial_lighting.h"
 #include "material_light_policy.h"
 #include "optical_glow.h"
+#include "lens_flare.h"
 #include "i_render3d.h"
 
 struct SDL_Window;
@@ -116,6 +117,10 @@ struct Settings {
     float solarDazzleIntensity=65.f;
     int solarReflectedGlare=1;
     float solarReflectionIntensity=55.f;
+    int lensFlare=1,solarLensFlare=1,emissiveLensFlare=1,lensFlareStyle=0,lensFlareSources=3;
+    float solarLensIntensity=65.f,emissiveLensIntensity=35.f,lensFlareStreak=30.f,lensFlareGhost=50.f;
+    int lensArchitecture=1,lensDecoration=1,lensItems=1,lensFire=0;
+    float lensArchitectureIntensity=75.f,lensDecorationIntensity=65.f,lensItemIntensity=25.f;
     int fogLightBudget=4;
     int voxelModels=1,voxelEyes=1;
     int keyPickupHands=1;
@@ -448,6 +453,11 @@ struct Image {
     GpuTextureRef opticalMask;
     bool opticalMaskAttempted=false, opticalWallFiltered=false;
     std::vector<byte> opticalWallMask;
+    // Optical-only metadata: never participates in light bake or world emission.
+    GpuTextureRef lensWallMask;
+    doom_lens::Anchor lensAnchor{},lensWallAnchor{};
+    bool lensNamedFixture=false;
+    float lensRegionWeight=0.f;
     bool opaque=true; SkyArtwork skyArtwork=SkyArtwork::Unknown; uint64_t skyPalette=0,skyFingerprint=0; unsigned livingProfile=0,livingVariant=0; std::array<int,4> livingBounds{}; std::vector<byte> pixels; GpuTextureRef texture,glassFrame,relief; int width=0,height=0,left=0,top=0; std::array<float,3> glow={1,1,1}; float glowWeight=0,glowHeight=0.85f; std::array<float,3> emissionColor={}; float emissionWeight=0,emissionCoverage=0,emissionU=0,emissionV=0; std::vector<byte> emission,screens,eyeDamageMask; std::vector<WallAmbienceRegion> wallAmbience; bool wallEyes=false; std::array<float,3> average={},brightest={}; bool averaged=false,brightened=false; bool leaded=false,liquidEmitter=false,switchIndicator=false;
     doom_material_light::Kind lightMaterial=doom_material_light::Kind::None;
     uint64_t explicitEmissionHash=0;
@@ -548,6 +558,8 @@ struct FrameView {
     Uniforms camera;
     float uiX,uiY,uiWidth,uiHeight,worldX,worldY,worldW,worldH;
     OpticalPassPolicy optical;
+    // Full-image UV, strength and source-specific visibility probe geometry.
+    std::array<doom_lens::Projected,doom_lens::slots> lensSources{};
     float chromaticDisplacement;
     float visor[4],visorFilm[4]; // curve, edge, water, blood; time, blood age, seed, enabled + crimson film
     float visorLiquid[4],visorWetState[4],visorStainPos[4][4],visorStainData[4][4];
@@ -561,6 +573,7 @@ struct FrameView {
 // Living Surface profile above bit 4 (surfaceBinding in scene3d/scene.cpp).
 // For a profiled nonliquid, frameMean.rgb and cycleMean.r hold the patch rectangle; cycleMean.g holds its variant.
 void prepareOpticalWallMask(Image &image);
+float lensWallEligibility(const Image &image);
 struct SurfaceBinding { Image *image,*next; float blend; std::array<float,4> frameMean{},cycleMean{}; bool poolBloom=false; std::array<float,4> wallEyeViewer{}; };
 struct SpriteDraw { const Image *image; std::vector<Vertex> vertices; bool additive=false; };
 

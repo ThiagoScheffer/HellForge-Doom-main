@@ -11,6 +11,9 @@ layout(set=2,binding=4) uniform sampler2D photoDepth;
 layout(set=2,binding=5) uniform sampler2D visorAtlas;
 #ifdef OPTICAL_GLOW
 layout(set=2,binding=6) uniform sampler2D opticalGlow;
+layout(set=2,binding=7) uniform sampler2D lensVisibility;
+#else
+layout(set=2,binding=6) uniform sampler2D lensVisibility;
 #endif
 layout(std140,set=3,binding=2) uniform Photo {
     vec4 photo;
@@ -24,9 +27,12 @@ layout(std140,set=3,binding=2) uniform Photo {
     vec4 visorWetState; // time, last liquid supply, reserved, reserved
     vec4 visorStainPos[4];
     vec4 visorStainData[4];
+    vec4 lensConfig; // style, streak, ghost, maximum visible artificial sources
+    vec4 lensSources[13]; // viewport UV, gain, celestial flag
 };
 layout(location=0) out vec4 outColor;
 #include "visor.glsl"
+#include "lens_flare.glsl"
 float photoZ(vec2 uv){float d=textureLod(photoDepth,uv,0).r;return c.projection.z*c.projection.w/(c.projection.w-d*(c.projection.w-c.projection.z));}
 float hudCoverage(vec2 screenUV) {
     // hudTexture is a 320x600 atlas: base HUD = top third, docked
@@ -206,6 +212,28 @@ void main() {
             float veil=solarVeilStrength(meter,hudMask);
             vec3 tint=mix(vec3(1.0),c.sun.rgb/max(max(c.sun.r,c.sun.g),max(c.sun.b,.001)),.38);
             color.rgb=mix(color.rgb,tint,veil);
+        }
+    }
+    // Source-specific optical ghosts are composited before visor glass and
+    // protected instruments. This has no effect on world-lighting caches.
+    if(lensConfig.w>0.0&&all(greaterThan(extent,vec2(1.0)))&&
+       all(greaterThanEqual(pixel,sceneRect.xy))&&all(lessThan(pixel,sceneRect.zw))&&
+       (visorFilm.w>.5||!coversOverlay(pixel))) {
+        float hudMask=coverage<0.0?hudCoverage(vUV):coverage;
+        if(hudMask<1.0) {
+            vec2 lensUV=((glass?sceneUV:vUV)*size-sceneRect.xy)/extent;
+            vec3 flare=vec3(0.0);int visibleFixtures=0;
+            for(int i=0;i<13;++i) {
+                vec4 source=lensSources[i];if(source.z<=0.0)continue;
+                if(i>0&&visibleFixtures>=int(lensConfig.w))break;
+                vec4 meter=texelFetch(lensVisibility,ivec2(i,0),0);
+                if(meter.a<=0.0||max(meter.r,max(meter.g,meter.b))<=.0001)continue;
+                if(i>0)++visibleFixtures;
+                flare+=lensOptics(lensUV,source.xy,extent.x/extent.y,
+                    meter.rgb*source.z,source.w>.5,lensConfig.xyz);
+            }
+            flare=min(flare,vec3(1.15))*(1.0-clamp(hudMask,0.0,1.0));
+            color.rgb=1.0-(1.0-color.rgb)*exp(-flare);
         }
     }
     if(c.materials.w>0.0) color.rgb=texelFetch(paletteLUT,ivec3(round(saturate(color.rgb)*31.0)),0).rgb;

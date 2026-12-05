@@ -9,7 +9,8 @@ std::vector<VoxelInstance> voxelDraws,voxelMirrorDraws;
 namespace {
 std::unique_ptr<doommod::Archive> voxelArchive;
 bool attempted=false;
-struct Entry {std::string file;float angle=0;std::unique_ptr<doomvoxel::Model> model;int key=0;};
+struct VoxelFlareAnchor {std::array<float,3> p{};float score=0;};
+struct Entry {std::array<VoxelFlareAnchor,6> flareAnchors{};bool flarePrepared=false;std::string file;float angle=0;std::unique_ptr<doomvoxel::Model> model;int key=0;};
 std::map<std::string,Entry> voxelEntries;
 unsigned voxelMap=~0u;bool registered=false;
 size_t meshBytes=0;
@@ -119,6 +120,28 @@ bool drawVoxel(std::map<int,std::vector<Vertex>> &out,const mobj_t &thing,int sp
       mode|=MODE_OPTICAL_GLOW_SOURCE;
   float dx=camera.eye[0]-x,dy=camera.eye[1]-y;
   const float localEye[3]={cs*dx+sn*dy+m.pivot[0],sn*dx-cs*dy+m.pivot[1],m.pivot[2]-(camera.eye[2]-z)};
+  const float flareWeight=&out==&batches?lensSpriteWeight(thing,sprite):0.f;
+  if(flareWeight>0.f&&prepareOpticalSpriteMask(images.at(imageKey),m.texels.data(),false)) {
+   if(!entry.flarePrepared){
+    entry.flarePrepared=true;
+    const auto *pal=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
+    const auto &im=images.at(imageKey);
+    for(const auto &f:m.faces){if(f.eye)continue;
+     auto &a=entry.flareAnchors[2*f.axis+(f.sign>0)];
+     for(int v=0;v<f.h;++v)for(int u=0;u<f.w;++u){
+      size_t pixel=size_t(f.ty+v)*im.width+f.tx+u;if(pixel*2+1>=im.pixels.size()||m.texels[pixel*2+1])continue;
+      const byte *rgb=pal+3*im.pixels[pixel*2];
+      float e=opticalGlowPixelWeight(rgb[0]/255.f,rgb[1]/255.f,rgb[2]/255.f,im.pixels[pixel*2+1]/255.f,true,false);
+      if(e<=a.score)continue;a.score=e;a.p=f.p;a.p[(f.axis+1)%3]+=u+.5f;a.p[(f.axis+2)%3]+=v+.5f;
+     }
+    }
+   }
+   float best=0.f;std::array<float,3> pos{};
+   for(int k=0;k<6;++k){const auto &a=entry.flareAnchors[k];if(a.score<=best||(localEye[k/2]-a.p[k/2])*(k%2?1:-1)<=0)continue;
+    best=a.score;const auto &p=a.p;float lx=p[0]-m.pivot[0],ly=m.pivot[1]-p[1];pos={x+cs*lx-sn*ly,y+sn*lx+cs*ly,z+m.pivot[2]-p[2]};
+   }
+   if(best>0.f){mode|=MODE_LENS_SOURCE;recordLensSprite(thing,sprite,pos,flareWeight);}
+  }
   if(!M_CheckParm((char*)"-cpuvoxels")){
    VoxelInstance instance={entry.key,imageKey,{x,y,z,0},{m.pivot[0],m.pivot[1],m.pivot[2],light},{cs,sn,0,0},
     {full?0:baked[0],full?0:baked[1],full?0:baked[2],0},{localEye[0],localEye[1],localEye[2],0},{mode,statics,tint,0}};

@@ -1,6 +1,7 @@
 /* Light from glowing wall and floor textures, grouped into tiles that
    see each other. */
 #include "internal.h"
+#include "../../linuxdoom-1.10/p_special_items.h"
 #include "../material_light_coverage.h"
 #include "wall_emission_history.h"
 #include <tuple>
@@ -13,10 +14,44 @@ static std::vector<SurfaceLight> switchLights;
 // Signal LEDs pulse independently of sector flicker; never bake their light.
 static std::vector<SurfaceLight> signalLights;
 static std::vector<SurfaceLight> artworkLiveLights;
+float surfaceEye[3];
+// Individual physical sources, never merged light centroids. Reset at each world build.
+static std::vector<doom_lens::Source> lensCandidates;
+static std::array<doom_lens::Key,doom_lens::slots-1> lastLensKeys{};
+static size_t lastLensCount=0;
+float lensWallEligibility(const Image &image) {
+    if(image.switchIndicator||image.liquidEmitter||image.leaded)return 0.f;
+    if(image.lensNamedFixture)return .85f;
+    float weight=doom_lens::eligibility(image.lightMaterial,image.emissionCoverage);
+    // Mixed artwork: a qualified region is not vetoed by its parent kind.
+    weight=std::max(weight,image.lensRegionWeight);
+    return weight;
+}
+static void recordLensSource(const SurfaceLight &light,const Image &image,doom_material_light::Kind kind,int sector) {
+    if(!settings.lensFlare||!settings.emissiveLensFlare||!settings.lensArchitecture||image.switchIndicator||image.liquidEmitter||image.leaded||
+       light.shine<=0.f||lensCandidates.size()>=4096)return;
+    const float weight=doom_lens::eligibility(kind,image.emissionCoverage);
+    if(weight<=0.f)return;
+    std::array<float,3> pos={light.x,light.y,light.z};
+    // Environmental emitters are offset from their surfaces; project the actual artwork.
+    if(light.key[0]==0&&sector>=0&&sector<numsectors)
+        pos[2]=sectorHeight(&sectors[sector],light.facing==1);
+    else if(light.key[0]==1&&light.key[1]>=0&&light.key[1]<numlines) {
+        const auto &line=lines[light.key[1]];
+        const float dx=units(line.dx),dy=units(line.dy),len=std::hypot(dx,dy);
+        const float side=light.key[2]? -1.f:1.f;
+        if(len>0.f){pos[0]-=side*dy/len*DOOM_PANEL_OFFSET;pos[1]+=side*dx/len*DOOM_PANEL_OFFSET;
+            if(side*(dy*(surfaceEye[0]-pos[0])-dx*(surfaceEye[1]-pos[1]))<0.f)return;}
+    }
+    const float dx=pos[0]-surfaceEye[0],dy=pos[1]-surfaceEye[1],dz=pos[2]-surfaceEye[2];
+    if(dx*dx+dy*dy+dz*dz>1024.f*1024.f)return;
+    // The optical mask measures visible emission. Do not attenuate by the
+    // unrelated environmental light radius, crowding or sector light level.
+    lensCandidates.push_back({light.key,pos,weight,1.f,false,2.5f});
+}
 static size_t artworkSourceCount=0;
 static bool artworkLimitReported=false;
 static std::unordered_map<SurfaceLightKey,int,SurfaceLightKeyHash> surfaceGroups; // Lookup only; tile grouping order is explicit.
-float surfaceEye[3];
 SurfaceLightSelection surfaceSelection;
 uint64_t surfaceLightTime;
 struct FlatLightSample { Point point; int u,v,component=0;float fraction=1;int bulb=-1; };
@@ -407,6 +442,7 @@ static void surfaceLight(const SurfaceLightKey &key,int sector,float x,float y,f
         light.color={1.f,.23f,.15f};
         if(lampFlickers(sector,image)){light.flickerSector=sector;light.shine=lampShine(sector);}
         surfaceLights.push_back(light);
+        recordLensSource(light,image,image.lightMaterial,sector);
         return;
     }
     if(image.switchIndicator) {
@@ -470,6 +506,7 @@ static void surfaceLight(const SurfaceLightKey &key,int sector,float x,float y,f
         light.strength*=image.emissionScale;
         surfaceLights.push_back(light);
     }
+    recordLensSource(light,image,image.lightMaterial,sector);
 #ifdef DOOM_TEST_DRIVER
     if(auditMaterials) {
         auto &counts=auditedMaterials[&image];
@@ -613,6 +650,7 @@ void collectFlatLights() {
     signalLights.clear();
     artworkLiveLights.clear();
     artworkSourceCount=0;
+    lensCandidates.clear();
 #ifdef DOOM_TEST_DRIVER
     static const bool audit=M_CheckParm((char*)"-materiallightaudit")!=0;
     auditMaterials=audit&&leveltime>=12&&auditedLevel!=r_levelserial&&bakedLightsActive;
@@ -1037,6 +1075,7 @@ static bool artworkWallLights(const line_t &line,int side,int span,const Image &
         if(region.kind==Kind::Signal)signalLights.push_back(light);
         else if(profile.live)artworkLiveLights.push_back(light);
         else surfaceLights.push_back(light);
+        recordLensSource(light,image,region.kind,sector);
         if(M_CheckParm((char*)"-signalsourceaudit")) {
             static unsigned auditLevel=~0u;
             static std::set<SurfaceLightKey> reported;
@@ -1063,6 +1102,27 @@ void wallLights(const line_t &line,int side,Point a,Point b,float bottom,float t
     float nx=(b.y-a.y)/len,ny=-(b.x-a.x)/len;
     int facing=2+((int)std::lround(std::atan2(ny,nx)/(float)(M_PI/4))+8)%8;
     const int material=texturetranslation[tex];
+    if(settings.lensFlare&&settings.emissiveLensFlare&&settings.lensArchitecture&&image.lensWallAnchor.weight>0.f&&image.width>0&&image.height>0&&
+       (surfaceEye[0]-a.x)*nx+(surfaceEye[1]-a.y)*ny>=0.f) {
+        const float opticalWeight=lensWallEligibility(image);
+        const float cu=image.lensWallAnchor.u,cv=image.lensWallAnchor.v;
+        const int u0=int(std::ceil((u-cu)/image.width)),u1=int(std::floor((u+len-cu)/image.width));
+        const int v0=int(std::ceil((anchor-top-cv)/image.height)),v1=int(std::floor((anchor-bottom-cv)/image.height));
+        int considered=0;
+        for(int uu=u0;uu<=u1&&considered<128;++uu)for(int vv=v0;vv<=v1&&considered<128;++vv) {
+            ++considered;
+            const SurfaceLightKey tile={1,int(&line-lines),side,uu,vv,span};
+            const SurfaceLightKey whole={3,int(&line-lines),side,span,0,0};
+            const int sector=int(sides[line.sidenum[side]].sector-sectors);
+            if(sourceDrivenLighting(settings)?fixtureShotOut(tile):(tileDark(tile)||tileDark(whole)))continue;
+            if(lampOut(sector,image))continue;
+            const float t=(cu+uu*image.width-u)/len;
+            std::array<float,3> pos={a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,anchor-cv-vv*image.height};
+            const float dx=pos[0]-surfaceEye[0],dy=pos[1]-surfaceEye[1],dz=pos[2]-surfaceEye[2];
+            if(dx*dx+dy*dy+dz*dz>1024.f*1024.f||lensCandidates.size()>=4096)continue;
+            if(opticalWeight>0.f)lensCandidates.push_back({tile,pos,opticalWeight,1.f,false,2.f});
+        }
+    }
     if(const auto *regions=wallArtworkEmission(material))
         if(artworkWallLights(line,side,span,image,material,*regions,a,b,u,len,bottom,top,anchor,nx,ny,facing))return;
     if(image.emissionWeight<=0)return;
@@ -1138,7 +1198,82 @@ void wallLights(const line_t &line,int side,Point a,Point b,float bottom,float t
         }
     }
 }
+float lensSpriteWeight(const mobj_t &thing,int sprite) {
+    if(!settings.lensFlare||!settings.emissiveLensFlare||!settings.emissive||thing.player||
+       (thing.flags&(MF_COUNTKILL|MF_SHADOW|MF_MISSILE|MF_CORPSE)))return 0.f;
+    if(thing.flags&MF_SPECIAL) {
+        if(!settings.lensItems||P_ProtonState(&thing))return 0.f;
+        float w=0.f;
+        switch(sprite){case SPR_SOUL:w=.25f;break;case SPR_MEGA:w=.30f;break;case SPR_PINV:w=.35f;break;
+        case SPR_PINS:case SPR_PVIS:case SPR_PMAP:case SPR_ARM1:case SPR_ARM2:case SPR_CELL:case SPR_CELP:w=.15f;break;default:break;}
+        return w*std::clamp(settings.lensItemIntensity*.01f,0.f,1.f);
+    }
+    if(!decorationLight(thing))return 0.f;
+    float w=0.f;
+    switch(sprite){case SPR_TLMP:w=.85f;break;case SPR_TLP2:w=.75f;break;case SPR_COLU:w=.55f;break;
+    case SPR_TBLU:case SPR_TGRN:case SPR_TRED:case SPR_SMBT:case SPR_SMGT:case SPR_SMRT:case SPR_CAND:case SPR_CBRA:case SPR_FCAN:
+        if(settings.lensFire)w=.15f;break;default:break;}
+    return settings.lensDecoration?w*std::clamp(settings.lensDecorationIntensity*.01f,0.f,1.f):0.f;
+}
+void recordLensSprite(const mobj_t &thing,int sprite,const std::array<float,3>& pos,float weight) {
+    if(weight<=0.f||lensCandidates.size()>=4096)return;
+    const float dx=pos[0]-surfaceEye[0],dy=pos[1]-surfaceEye[1],dz=pos[2]-surfaceEye[2];
+    if(dx*dx+dy*dy+dz*dz>1024.f*1024.f)return;
+    lensCandidates.push_back({{5,int(sprite),int(thing.x),int(thing.y),int(thing.z),int(thing.type)},pos,weight,1.f,true,1.75f});
+}
+void collectLensFlares(FrameView &view) {
+    using namespace doom_lens;
+    const auto &c=view.camera;
+    // Work in viewport UV until conversion at GPU submission. The scene may be letterboxed.
+    if(settings.solarLensFlare&&settings.solarLensIntensity>0.f&&c.fx2[3]>0.f&&
+       activeCelestial==CelestialSource::Sun&&atmosphericMoonShare()<1.f) {
+        const float horizontal=std::cos(c.outdoor[3]);
+        std::array<float,3> direction={std::cos(c.fx2[2])*horizontal,std::sin(c.fx2[2])*horizontal,std::sin(c.outdoor[3])};
+        Projected p;
+        if(project(direction,c.right,c.forward,c.up,c.projection,p)) {
+            p.gain=std::clamp(settings.solarLensIntensity*.01f,0.f,1.f)*edgeFade(p.x,p.y);
+            // Nine positions inside the solar disc (angular radius ~.016 rad).
+            p.stepX=.006f*c.projection[0]/std::max(.4f,p.depth);
+            p.stepY=.006f*c.projection[1]/std::max(.4f,p.depth);
+            p.depth=-1.f;view.lensSources[0]=p;
+        }
+    }
+    static std::vector<Projected> best;best.clear();best.reserve(doom_lens::slots-1);
+    const int cap=doom_lens::slots-1; // GPU chooses up to the configured number of visible sources.
+    if(settings.emissive&&settings.emissiveLensFlare&&settings.emissiveLensIntensity>0.f)for(const auto &s:lensCandidates) {
+        const std::array<float,3> d={s.position[0]-c.eye[0],s.position[1]-c.eye[1],s.position[2]-c.eye[2]};
+        Projected p;p.key=s.key;
+        if(!project(d,c.right,c.forward,c.up,c.projection,p)||p.depth<8.f)continue;
+        float distance=std::sqrt(dot(d,d.data()));
+        if(distance>1024.f)continue;
+        const float fade=edgeFade(p.x,p.y)*std::clamp((1024.f-distance)/192.f,0.f,1.f);
+        const float apparent=1.f/(1.f+distance*distance/(360.f*360.f));
+        p.sprite=s.sprite;
+        // The final mask still gates all optical energy. Increase local gain
+        // without raising world-light intensity or changing solar optics.
+        p.gain=(s.sprite?1.f:std::clamp(settings.lensArchitectureIntensity*.01f,0.f,1.f))*1.65f*std::clamp(settings.emissiveLensIntensity*.01f,0.f,1.f)*s.weight*apparent*fade;
+        p.score=p.gain;
+        for(size_t i=0;i<lastLensCount;++i)if(p.key==lastLensKeys[i]){p.score*=1.20f;break;}
+        // Keep probe offsets close to the original luminous region, not the whole lamp group.
+        p.stepX=std::clamp(.5f*s.probeRadius*c.projection[0]/p.depth,.0005f,.018f);
+        p.stepY=std::clamp(.5f*s.probeRadius*c.projection[1]/p.depth,.0005f,.018f);
+        // Avoid multiple ghosts from adjacent tiles representing one visible fixture.
+        bool duplicate=false;
+        for(auto &q:best)if(q.sprite==p.sprite&&std::abs(q.x-p.x)<.025f&&std::abs(q.y-p.y)<.035f&&std::abs(q.depth-p.depth)<16.f){
+            if(better(p,q)){q=p;std::sort(best.begin(),best.end(),better);}duplicate=true;break;}
+        if(!duplicate)insert(best,p,cap);
+    }
+    if(M_CheckParm((char*)"-lensflareaudit")) {
+        static int last=-TICRATE;if(leveltime<last||leveltime-last>=TICRATE){last=leveltime;
+            fprintf(stderr,"Lens candidates=%zu projected=%zu solar=%d\n",lensCandidates.size(),best.size(),int(view.lensSources[0].gain>0.f));
+            for(const auto &p:best)fprintf(stderr," Lens type=%s key=%d:%d uv=(%.3f,%.3f) depth=%.1f gain=%.3f\n",p.sprite?"sprite":"surface",p.key[0],p.key[1],p.x,p.y,p.depth,p.gain);
+        }
+    }
+    lastLensCount=best.size();
+    for(size_t i=0;i<best.size();++i){view.lensSources[i+1]=best[i];lastLensKeys[i]=best[i].key;}
+}
 void clearSurfaceLights() {
+    lensCandidates.clear();lastLensCount=0;
     switchLights.clear();
     signalLights.clear();
     artworkLiveLights.clear();

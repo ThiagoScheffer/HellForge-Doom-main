@@ -12,7 +12,8 @@ SDL_GPUGraphicsPipeline *opaquePipeline,*skyPipeline,*skySurfacePipeline,*reflec
     *settingsPipeline,*glassPipeline,*reflectPrepassPipeline,*presentCrossPipeline;
 SDL_GPUGraphicsPipeline *skyBloomPipeline,*skyBloomSurfacePipeline;
 SDL_GPUGraphicsPipeline *opticalGlowPipeline,*opticalGlowAddPipeline,*presentGlowPipeline;
-SDL_GPUTexture *opticalGlowTexture;
+SDL_GPUTexture *opticalGlowTexture,*lensVisibilityTexture;
+static bool lensTargetAttempted=false;
 static bool opticalTargetAttempted;
 SDL_GPUTexture *multisampleTexture,*colorTexture,*depthTexture,*sceneDepth,*emissionTexture,*emissionDepth,*bloomScratch,*bloomTexture;
 int width,height;
@@ -111,9 +112,9 @@ bool createPipelines() {
     SDL_GPUShader *particle=FRAGMENT_SHADER(particle_frag,0,0,0),*solid=FRAGMENT_SHADER(solid_frag,0,0,0),*hud=FRAGMENT_SHADER(hud_frag,1,0,0);
     SDL_GPUShader *heat=FRAGMENT_SHADER(heat_frag,0,0,0),*glass=FRAGMENT_SHADER(glass_frag,4,1,4);
     SDL_GPUShader *emission=FRAGMENT_SHADER(emission_frag,5,1,2),*blur=FRAGMENT_SHADER(blur_frag,1,0,1);
-    SDL_GPUShader *mist=FRAGMENT_SHADER(mist_frag,2,0,1),*present=FRAGMENT_SHADER(present_frag,6,0,3),*depth=FRAGMENT_SHADER(depth_frag,1,0,0);
+    SDL_GPUShader *mist=FRAGMENT_SHADER(mist_frag,2,0,1),*present=FRAGMENT_SHADER(present_frag,7,0,3),*depth=FRAGMENT_SHADER(depth_frag,1,0,0);
     SDL_GPUShader *glowEmission=FRAGMENT_SHADER(optical_glow_frag,7,1,2);
-    SDL_GPUShader *glowPresent=FRAGMENT_SHADER(present_glow_frag,7,0,3);
+    SDL_GPUShader *glowPresent=FRAGMENT_SHADER(present_glow_frag,8,0,3);
     const auto color=SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,glow=SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
     const auto one=SDL_GPU_SAMPLECOUNT_1,msaa=sampleCount;
     SDL_GPUShader *wv=worldVertexShader,*rv=reflectVertexShader,*sv=screenVertexShader,*kv=skyVertexShader;
@@ -180,9 +181,9 @@ void releasePipelines() {
         release(*p);
 }
 void releaseTargets() {
-    for(SDL_GPUTexture **t:{&multisampleTexture,&colorTexture,&depthTexture,&sceneDepth,&emissionTexture,&emissionDepth,&bloomScratch,&bloomTexture,&opticalGlowTexture})
+    for(SDL_GPUTexture **t:{&multisampleTexture,&colorTexture,&depthTexture,&sceneDepth,&emissionTexture,&emissionDepth,&bloomScratch,&bloomTexture,&opticalGlowTexture,&lensVisibilityTexture})
         release(*t);
-    opticalTargetAttempted=false;
+    opticalTargetAttempted=false; lensTargetAttempted=false;
 }
 
 static SDL_GPUTexture *createOpticalMipTarget(int w,int h) {
@@ -208,6 +209,15 @@ SDL_GPUTexture *opticalGlowOutput(bool bloomActive) {
     return opticalGlowTexture;
 }
 
+SDL_GPUTexture *lensVisibilityOutput() {
+    if(!lensTargetAttempted) {
+        lensTargetAttempted=true;
+        lensVisibilityTexture=createTexture(SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,doom_lens::slots,1,
+            SDL_GPU_TEXTUREUSAGE_COLOR_TARGET|SDL_GPU_TEXTUREUSAGE_SAMPLER);
+        if(!lensVisibilityTexture)fprintf(stderr,"Lens Flare: compact visibility target unavailable: %s\n",SDL_GetError());
+    }
+    return lensVisibilityTexture;
+}
 void allocateTargets(int w,int h) {
     releaseTargets();
     const auto color=SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,glow=SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;

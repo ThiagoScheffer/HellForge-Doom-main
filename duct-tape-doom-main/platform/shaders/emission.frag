@@ -71,6 +71,34 @@ float opticalAlpha(float coverage) {
 void main() {
     bool sprite=(vMode&MODE_SPRITE)!=0u;
     uint material=uint(poolMaterial);
+    // Independent, unblurred lens-source coverage. Alpha is signed source
+    // identity/depth ONLY in this scratch pass, never in normal Bloom/Glow.
+    if(c.equipmentVision.z<-.5) {
+        vec2 at=vUV;
+        vec4 color=indexed(image,palette,at,false,!sprite);
+        if(blend>0.0)color=mix(color,indexed(nextImage,palette,at,false,true),blend);
+        if(color.a<.45)discard;
+        if(sprite&&(vMode&MODE_SCREEN)==0u&&vSun.x==-3.0&&wcfDissolveNoise(vUV)<wcfDissolveThreshold(vSun.y))discard;
+        outColor=vec4(0.0); // Dark geometry and sprites still write depth.
+#ifdef OPTICAL_GLOW
+        float e=0.0;
+        if(sprite) {
+            if((vMode&(MODE_LENS_SOURCE|MODE_SCREEN|MODE_FUZZ|MODE_SOFT|MODE_WOUND))==MODE_LENS_SOURCE&&eyeGlow(image,at)<=0.0) {
+                ivec2 size=textureSize(opticalMask,0);
+                e=texelFetch(opticalMask,clamp(ivec2(floor(at)),ivec2(0),size-1),0).r;
+            }
+        } else if(((material>>1u)&LM_KIND_MASK)==0u&&
+                 (vMode&(MODE_SCREEN|MODE_BLOOD|MODE_DEAD_GLOW|MODE_LAMP_OFF|MODE_STAINED_GLASS))==0u) {
+            float current=materialBloom<-.5?wallMask(image,opticalMask,optical.x,signalLED,at):0.0;
+            float next=optical.w>.5?wallMask(nextImage,nextOpticalMask,optical.y,optical.z,at):0.0;
+            e=mix(current,next,clamp(blend,0.0,1.0))*unpackUnorm4x8(vLampTint).a;
+        }
+        float z=dot(vWorld-c.eye.xyz,c.forward.xyz);
+        if(c.materials.x>0.0&&e>.002&&z>0.0&&z<=1100.0)
+            outColor=vec4(max(color.rgb,vec3(0.0))*clamp(e,0.0,1.0),z/1024.0+(sprite?2.0:0.0));
+#endif
+        return;
+    }
     float poolBloom=float(material&1u);
     vec3 dp1=dFdx(vWorld),dp2=dFdy(vWorld);
     vec2 duv1=dFdx(vUV),duv2=dFdy(vUV);
