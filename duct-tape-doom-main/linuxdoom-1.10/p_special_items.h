@@ -7,6 +7,7 @@ extern "C" {
 #endif
 enum { SPECIAL_PROTON=1, SPECIAL_ITEM_COUNT=1, SPECIAL_DEPLOY=4, SPECIAL_SWITCH=8 };
 enum { PT_PICKUP=1, PT_ARMING, PT_ARMED, PT_CAPTURE, PT_SPENT };
+enum { PT_TARGETS=10 };
 enum { PT_SOUND_READY, PT_SOUND_WAITING, PT_SOUND_ACTIVATED, PT_SOUND_FINISHED, PT_SOUND_ARMING };
 extern int (*P_ProtonSound)(int cue, const mobj_t *origin);
 int P_SpecialEnabled(void);

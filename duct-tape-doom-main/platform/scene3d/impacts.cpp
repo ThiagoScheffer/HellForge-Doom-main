@@ -676,7 +676,7 @@ void buildImpacts(const Uniforms &camera) {
         drawHellfireGlow(view,{x,y,cz},28,28,time*.4f,{1.f,.13f,.025f},.55f,true,false);
         drawHellfireGlow(view,{x,y,cz},16,16,-time*.6f,{1.f,.58f,.08f},.8f,true,false);
         drawHellfireGlow(view,{x,y,cz},7,7,0,{1.f,.9f,.45f},.95f,true,false);
-        for(int j=0;j<4;++j){const mobj_t *m=P_ProtonTarget(a,j);if(!m||m->health<=0)continue;
+        for(int j=0;j<PT_TARGETS;++j){const mobj_t *m=P_ProtonTarget(a,j);if(!m||m->health<=0)continue;
             float tx=units(m->x),ty=units(m->y),tz=units(m->z)+units(m->height)*.5f;
             float px=x,py=y,pz=cz;
             auto &batch=effectAddBatches[monsterGlowImage()];
@@ -686,7 +686,11 @@ void buildImpacts(const Uniforms &camera) {
                 quad(batch,v(px,py,pz,-1.3f,0,32),v(px,py,pz,1.3f,64,32),v(nx,ny,nz,1.3f,64,32),v(nx,ny,nz,-1.3f,0,32));
                 px=nx;py=ny;pz=nz;
             }
-            drawHellfireGlow(view,{tx,ty,tz},5,5,time,{1.f,.86f,.55f},.7f,true,false);
+            const float progress=P_ProtonProgress(m);
+            const float pulse=.7f+.3f*std::sin(time*13.f+j);
+            const float size=std::max(12.f,units(m->height)*(.44f-.22f*progress));
+            drawHellfireGlow(view,{tx,ty,tz},size,size,time*.7f,{1.f,.28f,.035f},.40f*pulse,true,false);
+            drawHellfireGlow(view,{tx,ty,tz},size*.5f,size*.5f,-time,{1.f,.76f,.34f},.48f*pulse,true,false);
         }
     },(void*)&camera);
     P_WcfEnergyVisit(+[](const wcf_energy_visual *v,void *opaque){

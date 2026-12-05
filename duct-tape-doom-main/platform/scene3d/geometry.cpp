@@ -1432,7 +1432,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                     batch[n].blue = pulse[2];
                     batch[n].statics = packedStatics;
                     batch[n].lampTint = tint;
-                    if(protonHeld){const float flash=.18f+.32f*std::pow(.5f+.5f*std::sin(gameSeconds()*17.f),6.f)+protonCrush*.2f;batch[n].light=std::max(batch[n].light,.7f);batch[n].red+=flash;batch[n].green+=flash;batch[n].blue+=flash;}
+                    if(protonHeld){const float flash=.25f+.35f*std::pow(.5f+.5f*std::sin(gameSeconds()*17.f),6.f)+protonCrush*.3f;batch[n].light=std::max(batch[n].light,.85f);batch[n].red+=flash;batch[n].green+=flash*.58f;batch[n].blue+=flash*.3f;}
                     if(ragdoll&&P_CombatCharred(thing)){batch[n].light*=.22f;batch[n].red=batch[n].green=batch[n].blue=0;batch[n].lampTint=(batch[n].lampTint&0xFF000000u)|0x00383838u;}
                     if(contactLava) {
                         const float charAmount=std::min(1.f,consumed*2.f);

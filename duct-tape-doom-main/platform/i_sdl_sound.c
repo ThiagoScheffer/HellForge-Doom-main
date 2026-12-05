@@ -582,7 +582,7 @@ static int proton_sound(int cue, const mobj_t *origin)
     float cutoff=Occlusion_Cutoff(origin->x,origin->y,origin->z,muffle_walls,muffle_distance);
     sample_t sample={NULL,view.frames,view.rate,view.pcm,view.channels};
     int handle=start_sample(sample,snd_SfxVolume*distance_gain(distance),separation,128,cutoff,
-                            Beyond_Share(&beyond,x,y),1,1,0,0);
+                            Beyond_Share(&beyond,x,y),1,cue==PT_SOUND_ACTIVATED?1.6f:1.f,0,0);
     if (handle) {
         SDL_LockAudioStream(stream);
         mix_channel_t *channel=find(handle);
