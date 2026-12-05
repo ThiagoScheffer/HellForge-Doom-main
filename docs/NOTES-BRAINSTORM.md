@@ -963,7 +963,7 @@ Ak47 - single press shooting 2 projects - make 1 per shot press.
 
 
 
-smart AI -  Patrol improvements: when monster on patrol if it hear a nearby shoot or monster dying it will go investigate
+Patrol Mechanic improvements: when monster on patrol if it hear a nearby shoot or monster dying it will go investigate
 
 https://doom.fandom.com/wiki/Thing_types
 https://www.doomwiki.org/wiki/DeHackEd#Code_pointers

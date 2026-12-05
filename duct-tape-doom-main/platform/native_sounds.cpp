@@ -19,6 +19,7 @@ void load(int id, const unsigned char *data, size_t size, const char *name) {
 extern "C" void NativeSounds_Init(void) {
     if (initialized) return;
     initialized = true;
+    load(HF_SOUND_PLASMA_IDLE, PlasmaIdleLoop, sizeof PlasmaIdleLoop, "PlasmaIdleLoop");
     load(HF_SOUND_PLASMA_LOOP, PlasmaChargeLoop, sizeof PlasmaChargeLoop, "PlasmaChargeLoop");
     load(HF_SOUND_PLASMA_FIRING, PlasmaChargeFiring, sizeof PlasmaChargeFiring, "PlasmaChargeFiring");
     load(HF_SOUND_PROTON_ARMING, ProtonTrapArming, sizeof ProtonTrapArming, "ProtonTrapArming");

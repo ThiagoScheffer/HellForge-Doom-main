@@ -531,6 +531,7 @@ if(DOOM_BUILD_SDL)
             "-DASSET_DIR=${HELLFORGE_SOUND_ASSETS}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedHellforgeSounds.cmake"
         DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedHellforgeSounds.cmake"
+            "${HELLFORGE_SOUND_ASSETS}/plasma/PlasmaIdleLoop.ogg"
             "${HELLFORGE_SOUND_ASSETS}/plasma/PlasmaChargeLoop.wav"
             "${HELLFORGE_SOUND_ASSETS}/plasma/PlasmaChargeFiring.wav"
             "${HELLFORGE_SOUND_ASSETS}/itens/ProtonTrap-arming.ogg"

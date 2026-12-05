@@ -17,6 +17,8 @@ int main() {
         check(std::abs(Resample_FloatLoop(stereo,2,2,1,1.9,RESAMPLE_CLEAN)+.4f)<.00001f,"stereo loop crosses channels");
         NativeSounds_Init();
         hf_sound_view loop{},firing{},same{};
+        hf_sound_view idle{};
+        check(NativeSounds_Get(HF_SOUND_PLASMA_IDLE,&idle)&&idle.frames>32&&idle.rate>0&&idle.channels>=1&&idle.channels<=2,"invalid embedded idle loop");
         check(NativeSounds_Get(HF_SOUND_PLASMA_LOOP,&loop)&&loop.rate==44100&&loop.channels==1&&loop.frames>32,"invalid embedded loop");
         check(NativeSounds_Get(HF_SOUND_PLASMA_FIRING,&firing)&&firing.rate==44100&&firing.channels==2&&firing.frames>32,"invalid embedded firing");
         for(int id=HF_SOUND_PROTON_READY;id<=HF_SOUND_PROTON_ARMING;++id) {

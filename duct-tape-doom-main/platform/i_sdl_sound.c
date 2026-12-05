@@ -40,6 +40,7 @@
 #include "p_fluid_plasma.h"
 #include "native_sounds.h"
 #include "p_special_items.h"
+#include "p_wcf_energy.h"
 static int proton_sound(int cue, const mobj_t *origin);
 extern boolean paused, menuactive;
 #endif
@@ -174,6 +175,61 @@ static struct {
     unsigned serial;
 } plasma_voice;
 static hf_sound_view plasma_loop, plasma_firing;
+/* NullPoint owns separate fading voices so changing its state never disturbs
+   the Fluid plasma weapon's charge voice. */
+static hf_sound_view null_idle;
+static struct {
+    hf_sound_view sample;
+    double position, step;
+    float gain, target, delta;
+    int ramp, active;
+} null_voices[2];
+static void update_nullpoint_sound(void)
+{
+    const player_t *player=&players[consoleplayer];
+    const int volume=SDL_clamp(snd_SfxVolume,0,15);
+    int state=-1;
+    if(volume && gamestate==GS_LEVEL && !paused && !menuactive)
+        state=P_WcfNullLight(player);
+    SDL_LockAudioStream(stream);
+    for(int i=0;i<2;++i) {
+        hf_sound_view sample=i?plasma_loop:null_idle;
+        const int selected=sample.pcm && (i ? state>0&&state<=100 : state==0);
+        const float target=selected ? SFX_GAIN*(volume/15.f)*(i?.55f:.35f) : 0.f;
+        if(selected&&!null_voices[i].active) {
+            memset(&null_voices[i],0,sizeof null_voices[i]);
+            null_voices[i].sample=sample;
+            null_voices[i].step=sample.rate/(double)OUTPUT_RATE;
+            null_voices[i].active=1;
+        }
+        if(target!=null_voices[i].target) {
+            null_voices[i].target=target;
+            null_voices[i].ramp=selected?PLASMA_ATTACK_FRAMES:PLASMA_RELEASE_FRAMES;
+            null_voices[i].delta=(target-null_voices[i].gain)/null_voices[i].ramp;
+        }
+    }
+    SDL_UnlockAudioStream(stream);
+}
+static void mix_nullpoint_sound(float *buffer,int count)
+{
+    for(int v=0;v<2;++v) {
+        if(!null_voices[v].active)continue;
+        const hf_sound_view *sample=&null_voices[v].sample;
+        for(int i=0;i<count;++i) {
+            if(null_voices[v].ramp>0) {
+                null_voices[v].gain+=null_voices[v].delta;
+                if(!--null_voices[v].ramp)null_voices[v].gain=null_voices[v].target;
+            }
+            if(!null_voices[v].ramp&&null_voices[v].target==0) {null_voices[v].active=0;break;}
+            float left=Resample_FloatLoop(sample->pcm,sample->frames,sample->channels,0,null_voices[v].position,RESAMPLE_CLEAN);
+            float right=sample->channels==2?Resample_FloatLoop(sample->pcm,sample->frames,2,1,null_voices[v].position,RESAMPLE_CLEAN):left;
+            buffer[2*i]+=left*null_voices[v].gain;
+            buffer[2*i+1]+=right*null_voices[v].gain;
+            null_voices[v].position+=null_voices[v].step;
+            if(null_voices[v].position>=sample->frames)null_voices[v].position=fmod(null_voices[v].position,(double)sample->frames);
+        }
+    }
+}
 static void plasma_gain(float target, int frames)
 {
     if (target == plasma_voice.target_gain) return;
@@ -299,6 +355,7 @@ static void audio(void *userdata, SDL_AudioStream *output, int additional, int t
         }
 #ifdef HELLFORGE_NATIVE_AUDIO
         mix_plasma_charge(buffer,count);
+        mix_nullpoint_sound(buffer,count);
 #endif
         /* Ambience ducks under what the effects play, then fades back. */
         float peak = 0;
@@ -395,6 +452,7 @@ void I_InitSound(void)
     if (!stream) { fprintf(stderr, "Audio unavailable: %s\n", SDL_GetError()); return; }
 #ifdef HELLFORGE_NATIVE_AUDIO
     NativeSounds_Init();
+    NativeSounds_Get(HF_SOUND_PLASMA_IDLE,&null_idle);
     NativeSounds_Get(HF_SOUND_PLASMA_LOOP,&plasma_loop);
     NativeSounds_Get(HF_SOUND_PLASMA_FIRING,&plasma_firing);
     P_ProtonSound=proton_sound;
@@ -416,6 +474,8 @@ void I_ShutdownSound(void)
     SDL_DestroyAudioStream(stream); stream = NULL;
 #ifdef HELLFORGE_NATIVE_AUDIO
     memset(&plasma_voice,0,sizeof plasma_voice);
+    memset(null_voices,0,sizeof null_voices);
+    memset(&null_idle,0,sizeof null_idle);
     memset(&plasma_loop,0,sizeof plasma_loop);
     memset(&plasma_firing,0,sizeof plasma_firing);
     NativeSounds_Clear();
@@ -434,6 +494,7 @@ void I_UpdateSound(void)
     if (!stream) return;
 #ifdef HELLFORGE_NATIVE_AUDIO
     update_plasma_charge();
+    update_nullpoint_sound();
 #endif
     if (gametic != ambient)
     {
