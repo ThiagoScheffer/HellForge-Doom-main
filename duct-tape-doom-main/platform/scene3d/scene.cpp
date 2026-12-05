@@ -1556,7 +1556,8 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
             trace->preparation[performance::Relight]+=float((diag-traceBakeStart)/1e6);
         }
         camera.bake[1]=settings.bounce&&bounceKey>=0?bounceStrength:0;
-        camera.bake[3]=camera.bake[1]>0?settings.bounceTint:0;
+        camera.bake[3]=camera.bake[1]>0?packSolarBounceControls(settings.bounceTint,settings.solarBounceIntensity,
+            activeCelestial==CelestialSource::Sun,atmosphericMoonShare()):0.f;
         // The first ambient bake may have completed after geometry. Publish
         // the current sky level for world shading and reflection probes.
         camera.fx2[1]=atmosphericSkyLevel();

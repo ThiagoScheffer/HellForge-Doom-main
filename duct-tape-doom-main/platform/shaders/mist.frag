@@ -10,9 +10,60 @@ float heightFogTau(float oz,float pz,float distance,float density,float falloff,
     float f=x<1e-3?1.0-x*0.5+x*x/6.0:(1.0-exp(-x))/x;
     return density*distance*exp(clamp(-falloff*(min(oz,pz)-reference),-80.0,80.0))*f;
 }
+// Analytic slab intersection in the oblique aperture coordinates. Ray
+// parameter is view depth, so sceneZ clips the interval without another read.
+bool solarSlab(float o,float d,float extent,inout float lo,inout float hi) {
+    if(abs(d)<1e-6)return o>=0.0&&o<extent;
+    float a=-o/d,b=(extent-o)/d;
+    lo=max(lo,min(a,b));hi=min(hi,max(a,b));return hi>lo;
+}
+vec3 solarCoordinates(vec3 p,vec3 u,vec3 v,vec3 axis,vec3 normal,float inv) {
+    float t=dot(p,normal)*inv;vec3 q=p-axis*t;
+    return vec3(dot(q,u),dot(q,v),t);
+}
+bool solarInterval(vec3 o,vec3 d,vec2 size,float extent,vec2 endSlope,inout float lo,inout float hi) {
+    if(!solarSlab(o.x,d.x,size.x,lo,hi)||!solarSlab(o.y,d.y,size.y,lo,hi)||!solarSlab(o.z,d.z,768.0,lo,hi))return false;
+    // Axial t <= intercept + du*u + dv*v, a single half-space.
+    float endO=o.z-dot(endSlope,o.xy)-extent,endD=d.z-dot(endSlope,d.xy);
+    if(abs(endD)<1e-6){if(endO>0.0)return false;}
+    else {float at=-endO/endD;if(endD>0.0)hi=min(hi,at);else lo=max(lo,at);}
+    if(hi<=lo)return false;
+    return true;
+}
+void solarVolume(float sceneZ) {
+    vec3 ray=c.forward.xyz+c.right.xyz*(vWorld.x/c.projection.x)+c.up.xyz*(vWorld.y/c.projection.y);
+    vec3 u=vec3(vUV,0),v=(vLampTint&16u)!=0u?vec3(-u.y,u.x,0):vec3(0,0,1);
+    vec3 sun=sunDirectionFromAngles(c.fx2.z,c.outdoor.w),axis=-sun,n=cross(u,v);
+    float dn=dot(axis,n);if(abs(dn)<.001)discard;
+    vec3 o=solarCoordinates(c.eye.xyz-vTint,u,v,axis,n,1.0/dn);
+    vec3 d=solarCoordinates(ray,u,v,axis,n,1.0/dn);
+    float lo=max(0.0,c.projection.z),hi=sceneZ;
+    float extent=uintBitsToFloat(vStatic);
+    vec2 endSlope=uintBitsToFloat(vLightMask);
+    if(!solarInterval(o,d,vSun,extent,endSlope,lo,hi))discard;
+    float middle=(lo+hi)*.5;vec3 q=o+d*middle;
+    float edge=1.0;
+    // Fade exterior edges only. Subdivision boundaries remain energy coherent.
+    float ew=min(3.0,vSun.x*.25),eh=min(3.0,vSun.y*.25);
+    if((vLampTint&1u)!=0u)edge*=smoothstep(0.0,ew,q.x);
+    if((vLampTint&2u)!=0u)edge*=smoothstep(0.0,ew,vSun.x-q.x);
+    if((vLampTint&4u)!=0u)edge*=smoothstep(0.0,eh,q.y);
+    if((vLampTint&8u)!=0u)edge*=smoothstep(0.0,eh,vSun.y-q.y);
+    vec3 world=c.eye.xyz+ray*middle;
+    float rayScale=length(ray),distance=middle*rayScale;
+    float path=(hi-lo)*rayScale;
+    float phase=1.0;
+    if((vLampTint&32u)!=0u){float g=.35;phase=(1.0-g*g)/pow(1.0+g*g-2.0*g*dot(ray/rayScale,sun),1.5);}
+    float noise=textureLod(cloud,vec2(dot(world.xy,vec2(.7071)),world.z-c.fog.w*12.25)/112.0,0.0).r;
+    float transmission=exp(-heightFogTau(c.eye.z,world.z,distance,c.fog.x,c.fog.y,c.fog.z));
+    // Bounded single-scattering integral, no per-pixel ray marching.
+    float alpha=(1.0-exp(-path*.0018))*vLight*phase*edge*(.90+.20*noise)*.26;
+    outColor=vec4(c.sun.rgb*c.fx.x*transmission,clamp(alpha,0.0,.65));
+}
 void main() {
     float d=texelFetch(depth,ivec2(gl_FragCoord.xy),0).r;
     float sceneZ=c.projection.z*c.projection.w/(c.projection.w-d*(c.projection.w-c.projection.z));
+    if((vMode&(MODE_SUNBEAM|MODE_SCREEN))==(MODE_SUNBEAM|MODE_SCREEN)){solarVolume(sceneZ);return;}
     vec3 delta=vWorld-c.eye.xyz;
     float layerZ=dot(delta,c.forward.xyz);
     // Both branches already reject fragments at or behind opaque depth.

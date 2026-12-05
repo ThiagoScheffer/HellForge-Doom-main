@@ -78,6 +78,7 @@ void bakeBounce() {
         "3D atmospheric cycle: omitting solar bounce (auxiliary atlas unavailable).\n":
         "3D celestial bounce: auxiliary atlas unavailable; using static combined bounce.\n");
     const bool includeSun=sun&&(split||!cycleReference);
+    const bool enhancedSolar=split&&activeCelestial==CelestialSource::Sun;
     const size_t flatBounceOffset=(size_t)mapWidth*mapHeight*8;
     const size_t flatBounceCount=(size_t)mapWidth*mapHeight*2;
     if(!split&&!flatSolarGlassCells.empty()) {
@@ -117,7 +118,7 @@ void bakeBounce() {
         split?cacheWallChannel(wallSolarGlassCells,atlasHeight,0,3,true):CacheField{nullptr,0,4,3}},[&](BakeKeyHash &hash) {
         // Bounce now consumes visibility-only wall alpha and applies the
         // actual directional cosine at the traced hit surface.
-        hash.text("celestial-bounce-split-v1");
+        hash.text(enhancedSolar?"celestial-bounce-split-v2-coherent-solar":"celestial-bounce-split-v1");
         hash.fields(sun,lights,split,sunEnergy);
         if(cycleReference)hash.text("atmospheric-cycle-stable-reference-v1");
         auto albedo=[&](const auto &colors) {
@@ -136,7 +137,7 @@ void bakeBounce() {
     });
     const bool transient=lights&&reactiveLampBakeModified();
     if(transient||!cache.restore()) {
-    auto radiance=[&](const BakeHit &hit,float out[6]) {
+    auto radiance=[&](const BakeHit &hit,float out[6],bool solarOnly=false) {
         if(hit.kind==BakeHit::thing)return; // Decorations stay dark.
         const uint8_t *light=nullptr,*glass=nullptr;float visible=0;const std::array<float,3> *albedo=nullptr;
         if(hit.kind==BakeHit::wall) {
@@ -162,27 +163,46 @@ void bakeBounce() {
             light=flatCell(ceiling?ceilingLight:floorLight,cell);
             if(solarGlassLayerActive)glass=&flatSolarGlassCells[4*(cell+(ceiling?(size_t)mapWidth*mapHeight:0))];
             visible=ceiling?0:contactCells[4*cell+2]/255.0f*std::max(0.0f,sunDirection[2]);
+            if(solarOnly) {
+                if((ceiling?sectors[hit.sector].ceilingpic:sectors[hit.sector].floorpic)==skyflatnum)return;
+                // A coarse cell belonging to another sector cannot supply
+                // solar energy through a wall. Resolve only this edge case.
+                if(seamCells[cell].own!=hit.sector) {
+                    visible=ceiling?0.f:sunVisibility(bakeMap,hit.sector,hit.x,hit.y,hit.z+1.f,sunDirection)*std::max(0.f,sunDirection[2]);
+                    glass=nullptr; // unrelated sector's transmitted light
+                    light=nullptr;
+                }
+            }
         }
         // The surface shows its static light within the headroom its sector
         // leaves (fillHeadroom), as world.frag draws it.
         float lamp[3]={},transmission[3]={};
         if(lights)for(int c=0;c<3;++c) {
-            lamp[c]=light[c]/255.0f*2;
+            lamp[c]=light?light[c]/255.0f*2:0.f;
             if(sun&&glass)transmission[c]=decodeSolarTransmission(glass[c]);
         }
-        splitBounceRadiance(albedo->data(),lamp,transmission,sunEnergy.data(),visible,
+        const auto solarColor=solarOnly?solarBounceColor(*albedo):*albedo;
+        splitBounceRadiance(solarColor.data(),lamp,transmission,sunEnergy.data(),visible,
                             lights?lighting(&sectors[hit.sector],false,true,false):0.f,split,out);
     };
-    auto gather=[&](int sector,float x,float y,float z,const float normal[3],uint32_t seed,float out[6]) {
+    auto gather=[&](int sector,float x,float y,float z,const float normal[3],uint32_t seed,float out[6],const SolarBounceDirections &solarDirections) {
         // Same 16 rays as 2.7: accumulate both sources in a single traversal.
         seed=seed*2654435761u;seed^=seed>>15;float rotation=(seed&1023)/1024.0f;
         std::fill(out,out+6,0.f);
-        for(int n=0;n<16;++n) {
+        if(!enhancedSolar||lights)for(int n=0;n<16;++n) {
             float direction[3],hitLight[6]={};BakeHit hit;
             cosineDirection(normal,((n&3)+0.5f)/4,std::fmod(((n>>2)+0.5f)/4+rotation,1.0f),direction);
             if(traceRay(bakeMap,sector,x,y,z,direction,512,SkyCeiling::escape,&hit)||hit.kind==BakeHit::none)continue;
             radiance(hit,hitLight);
-            for(int c=0;c<(split?6:3);++c)out[c]+=hitLight[c]/16;
+            for(int c=0;c<(split&&!enhancedSolar?6:3);++c)out[c]+=hitLight[c]/16;
+        }
+        // Separate deterministic solar quadrature preserves every lamp
+        // sample. No second traversal on maps without a lamp contribution.
+        if(enhancedSolar)for(const auto &direction:solarDirections) {
+            float hitLight[6]={};BakeHit hit;
+            if(traceRay(bakeMap,sector,x,y,z,direction.data(),512,SkyCeiling::escape,&hit)||hit.kind==BakeHit::none)continue;
+            radiance(hit,hitLight,true);
+            for(int c=3;c<6;++c)out[c]+=hitLight[c]/16.f;
         }
     };
     // Unrounded (8 bits at half scale): bounce also colors the sector light
@@ -201,13 +221,14 @@ void bakeBounce() {
     std::vector<std::array<float,6>> samples((size_t)blocksX*blocksY*2);
     std::vector<int> sampleSector((size_t)blocksX*blocksY,noSector);
     static const float up[3]={0,0,1},down[3]={0,0,-1};
+    const auto solarUp=solarBounceDirections(up),solarDown=solarBounceDirections(down);
     auto flatSample=[&](int sector,int x,int y,bool ceiling,float out[6]) {
         std::fill(out,out+6,0.f);
         int pic=ceiling?sectors[sector].ceilingpic:sectors[sector].floorpic;
         if(pic==skyflatnum)return;
         const BakeSector &s=bakeMap.sectors[sector];
         gather(sector,mapOrigin[0]+(x+0.5f)*mapCell,mapOrigin[1]+(y+0.5f)*mapCell,ceiling?s.ceiling-1:s.floor+1,
-               ceiling?down:up,(uint32_t)(y*mapWidth+x)*2+ceiling,out);
+               ceiling?down:up,(uint32_t)(y*mapWidth+x)*2+ceiling,out,ceiling?solarDown:solarUp);
     };
     cache.dispatch(blocksY);
     parallelFor(blocksY,[&](int by) {
@@ -248,14 +269,15 @@ void bakeBounce() {
     parallelFor((int)bakeOrder.size(),[&](int n) {
         const BakeStrip &strip=bakeStrips[bakeOrder[n]];
         const float normal[3]={strip.dy,-strip.dx,0};
+        const auto solarDirections=enhancedSolar?solarBounceDirections(normal):SolarBounceDirections{};
         int columns=(strip.width+step-1)/step,rows=(strip.height+step-1)/step;
         std::vector<std::array<float,6>> coarse((size_t)columns*rows);
         for(int cy=0;cy<rows;++cy)for(int cx=0;cx<columns;++cx) {
             int column=std::min(cx*step+step/2,strip.width-1),row=std::min(cy*step+step/2,strip.height-1);
-            float along=std::clamp((column+0.5f)/strip.scale,0.5f,strip.length-0.5f);
+            float along=strip.length<1.f?strip.length*.5f:std::clamp((column+0.5f)/strip.scale,0.5f,strip.length-0.5f);
             float z=std::min(strip.low+(row+0.5f)/strip.scale,strip.high);
             gather(strip.sector,strip.ax+strip.dx*along+strip.dy*0.5f,strip.ay+strip.dy*along-strip.dx*0.5f,z,normal,
-                   (uint32_t)bakeOrder[n]*7919u+cy*131u+cx,coarse[(size_t)cy*columns+cx].data());
+                   (uint32_t)bakeOrder[n]*7919u+cy*131u+cx,coarse[(size_t)cy*columns+cx].data(),solarDirections);
         }
         for(int row=0;row<strip.height;++row)for(int column=0;column<strip.width;++column) {
             float gx=std::clamp((column-step/2)/(float)step,0.0f,columns-1.0f),gy=std::clamp((row-step/2)/(float)step,0.0f,rows-1.0f);
@@ -264,6 +286,12 @@ void bakeBounce() {
             for(int c=0;c<(split?6:3);++c)
                 value[c]=(coarse[(size_t)y0*columns+x0][c]*(1-fx)+coarse[(size_t)y0*columns+x1][c]*fx)*(1-fy)+
                          (coarse[(size_t)y1*columns+x0][c]*(1-fx)+coarse[(size_t)y1*columns+x1][c]*fx)*fy;
+            if(enhancedSolar) {
+                gx=solarBounceAnchor(gx,column,strip.width,columns,step);gy=solarBounceAnchor(gy,row,strip.height,rows,step);
+                x0=(int)gx;y0=(int)gy;x1=std::min(x0+1,columns-1);y1=std::min(y0+1,rows-1);fx=gx-x0;fy=gy-y0;
+                for(int c=3;c<6;++c)value[c]=(coarse[(size_t)y0*columns+x0][c]*(1-fx)+coarse[(size_t)y0*columns+x1][c]*fx)*(1-fy)+
+                    (coarse[(size_t)y1*columns+x0][c]*(1-fx)+coarse[(size_t)y1*columns+x1][c]*fx)*fy;
+            }
             const size_t offset=4*((size_t)(strip.y+row)*atlasStride+atlasWidth+strip.x+column);
             encode(value,&wallBakeCells[offset],split?&wallSolarGlassCells[offset]:nullptr);
         }

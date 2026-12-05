@@ -26,6 +26,7 @@ float sunElevation=40*doomPi/180,sunDiscElevation=40*doomPi/180,sunShade=0.3f,su
 struct SkyOpening { float edge=0; std::vector<std::pair<const sector_t*,float>> indoor; };
 static std::vector<int> skyOpeningOf;static std::vector<SkyOpening> skyOpenings;
 std::vector<SunShaft> sunShafts;
+std::vector<SolarApertureState> solarApertures;
 
 std::vector<char> beamAir;
 // Sun shadows, baked once per level into the contact map's blue channel and
@@ -38,6 +39,30 @@ std::vector<char> beamAir;
 // Rays see the sector heights in bakeMap.
 static float enclosure(const sector_t *sector,float *light=nullptr);
 static void bakeShafts();
+static size_t solarVolumeCount() {
+    size_t count=0;for(const auto &a:solarApertures)count+=a.volumes.size();return count;
+}
+void markSolarAperturesDirty(int sector) {
+    if(activeCelestial!=CelestialSource::Sun||solarApertures.empty())return;
+    float x0=INFINITY,y0=INFINITY,x1=-INFINITY,y1=-INFINITY;
+    for(int i:bakeMap.sectors[sector].lines) {
+        const auto &l=bakeMap.lines[i];x0=std::min({x0,l.ax,l.bx});y0=std::min({y0,l.ay,l.by});
+        x1=std::max({x1,l.ax,l.bx});y1=std::max({y1,l.ay,l.by});
+    }
+    if(x0>x1)return;
+    for(auto &state:solarApertures)if(solarApertureAffected(bakeMap,state.aperture,sunAzimuth,x0,y0,x1,y1)) {
+        ++state.revision;state.dirty=true;
+    }
+}
+void captureSolarApertureJobs(std::vector<SolarApertureJob> &jobs) {
+    jobs.clear();
+    for(size_t i=0;i<solarApertures.size();++i)if(solarApertures[i].dirty)
+        jobs.push_back({i,solarApertures[i].revision,solarApertures[i].aperture,{}});
+}
+void applySolarApertureJobs(std::vector<SolarApertureJob> &jobs) {
+    for(auto &job:jobs)if(job.index<solarApertures.size())applySolarAperture(solarApertures[job.index],job);
+    jobs.clear();
+}
 static void findSkyOpenings();
 // A floor cell's sun visibility (0-255), or -1 for void and sky floors.
 int sunCell(const BakeMap &map,size_t i,const float direction[3]) {
@@ -64,7 +89,7 @@ void bakeSun() {
     finishRelight();
     invalidateSunActorVisibility();
     sunBaked=true;sunLevel=0;celestialDaylightScale=1.f;activeSolarVariant=0;
-    sunShafts.clear();beamAir.clear();
+    sunShafts.clear();solarApertures.clear();beamAir.clear();
     activeCelestial=CelestialSource::Sun;
     if(contactCells.empty())return;
     std::vector<float> skyLights;
@@ -217,9 +242,9 @@ void bakeSun() {
     for(int c=0;c<3;++c)sunDirection[c]=direction[c];
     // An authored hidden ordinary sun has no shafts. Explicit lunar and
     // eclipse sources use their own radiance and direction.
-    if(sunLevel>0)bakeShafts();else sunShafts.clear();
+    if(sunLevel>0)bakeShafts();else {sunShafts.clear();solarApertures.clear();}
     fprintf(stderr,"3D sun: source %d, yaw %.0f degrees, %.0f up, %zu sunbeams, %zu wall strips in %dx%d, %s; stage %.0f ms.\n",
-        int(activeCelestial),yaw*180/doomPi,elevation*180/doomPi,sunShafts.size(),bakeOrder.size(),atlasWidth,atlasHeight,cache.outputSource(),(SDL_GetTicksNS()-start)/1e6);
+        int(activeCelestial),yaw*180/doomPi,elevation*180/doomPi,sunShafts.size()+solarVolumeCount(),bakeOrder.size(),atlasWidth,atlasHeight,cache.outputSource(),(SDL_GetTicksNS()-start)/1e6);
 }
 // Sunbeams: about one per 24 units of sunlit floor in beam air (beamAir),
 // jittered within its block so the beams never line up in rows. Each runs
@@ -231,7 +256,7 @@ void bakeSun() {
 // through (a window, or the edge of a cave mouth or overhang) is wider than
 // 128 units, gone at 320.
 static void bakeShafts() {
-    sunShafts.clear();
+    sunShafts.clear();solarApertures.clear();
     if(skyOpeningOf.size()!=(size_t)numsectors)findSkyOpenings();
     std::vector<double> openingArea(skyOpenings.size());
     for(size_t i=0;i<seamCells.size();++i) {
@@ -245,11 +270,16 @@ static void bakeShafts() {
     // Openings onto open ground: lines with beam air on one side and open sky
     // on the other, through a gap at least 24 high, joined into chains where
     // they share a vertex. A chain's length is how wide the opening is.
-    auto opensOut=[&](const line_t &line) {
+    auto topologyOut=[&](const line_t &line) {
         if(!line.frontsector||!line.backsector)return false;
         int f=(int)(line.frontsector-sectors),k=(int)(line.backsector-sectors);
         if(indoor[f]==indoor[k]||!bakeMap.sectors[indoor[f]?k:f].sky)return false;
-        return std::min(bakeMap.sectors[f].ceiling,bakeMap.sectors[k].ceiling)-std::max(bakeMap.sectors[f].floor,bakeMap.sectors[k].floor)>=24;
+        return true;
+    };
+    auto opensOut=[&](const line_t &line) {
+        if(!topologyOut(line))return false;
+        const int f=(int)(line.frontsector-sectors),k=(int)(line.backsector-sectors);
+        return std::min(bakeMap.sectors[f].ceiling,bakeMap.sectors[k].ceiling)-std::max(bakeMap.sectors[f].floor,bakeMap.sectors[k].floor)>=(activeCelestial==CelestialSource::Sun?4.f:24.f);
     };
     std::vector<int> root(numvertexes);
     for(int v=0;v<numvertexes;++v)root[v]=v;
@@ -257,6 +287,48 @@ static void bakeShafts() {
     for(int i=0;i<numlines;++i)if(opensOut(lines[i]))root[chainOf((int)(lines[i].v1-vertexes))]=chainOf((int)(lines[i].v2-vertexes));
     std::vector<float> chainLength(numvertexes);
     for(int i=0;i<numlines;++i)if(opensOut(lines[i]))chainLength[chainOf((int)(lines[i].v1-vertexes))]+=std::hypot(units(lines[i].dx),units(lines[i].dy));
+    if(activeCelestial==CelestialSource::Sun) {
+        std::vector<int> portals;
+        for(int i=0;i<numlines;++i)if(topologyOut(lines[i]))portals.push_back(i);
+        // Reserve half the budget for ceiling holes when present. No new
+        // visibility texture or persistent cache; regenerate on level bake.
+        const bool holes=std::any_of(bakeMap.sectors.begin(),bakeMap.sectors.end(),[&](const BakeSector &s){
+            return s.sky&&indoor[&s-bakeMap.sectors.data()];});
+        const size_t portalBudget=holes?solarVolumeBudget/2:solarVolumeBudget;
+        const size_t share=std::max<size_t>(1,std::min<size_t>(128,portalBudget/std::max<size_t>(1,portals.size())));
+        size_t allocated=0;
+        for(int i:portals) {
+            if(allocated+share>portalBudget)break;
+            allocated+=share;
+            const auto &line=lines[i];const int f=(int)(line.frontsector-sectors),b=(int)(line.backsector-sectors);
+            const float width=opensOut(line)?chainLength[chainOf((int)(line.v1-vertexes))]:std::hypot(units(line.dx),units(line.dy));
+            const float t=std::clamp((width-128.f)/192.f,0.f,1.f),contrast=1.f-t*t*(3.f-2.f*t);
+            if(contrast>.05f)solarApertures.push_back({{indoor[f]?f:b,i,0,0,0,contrast,share},{},1,false});
+        }
+        // Ceiling apertures: tiled in world space, accepted only when all
+        // four corners lie in the actual sky sector (not merely its AABB).
+        if(holes) {
+            const int step=std::max(1,(int)std::lround(16.f/mapCell));
+            const float w=step*mapCell;
+            for(int y=0;y+step<=mapHeight&&allocated<solarVolumeBudget;y+=step)
+                for(int x=0;x+step<=mapWidth&&allocated<solarVolumeBudget;x+=step) {
+                    const int sector=seamCells[(size_t)(y+step/2)*mapWidth+x+step/2].own;
+                    if(sector==noSector||!indoor[sector]||!bakeMap.sectors[sector].sky)continue;
+                    const float px=mapOrigin[0]+x*mapCell,py=mapOrigin[1]+y*mapCell;
+                    bool inside=true;
+                    for(float dy:{.125f,w-.125f})for(float dx:{.125f,w-.125f})
+                        if(R_PointInSubsector((fixed_t)((px+dx)*FRACUNIT),(fixed_t)((py+dy)*FRACUNIT))->sector!=&sectors[sector])inside=false;
+                    if(!inside)continue;
+                    ++allocated;
+                    solarApertures.push_back({{sector,-1,px,py,w,1,1},{},1,false});
+                }
+        }
+        parallelFor((int)solarApertures.size(),[&](int i) {
+            auto &state=solarApertures[i];SolarApertureJob job={(size_t)i,state.revision,state.aperture,{}};
+            rebuildSolarAperture(bakeMap,sunDirection,job);applySolarAperture(state,job);
+        });
+        return;
+    }
     // The width of the opening a beam leaves through from sector last into
     // open sector out near (x,y): the chain of the nearest line between them.
     auto openingWidth=[&](int last,int out,float x,float y) {
@@ -487,6 +559,6 @@ float seamLightAt(float x,float y,const sector_t *sector,float fallback) {
     if(cell.own!=own||cell.neighbor==noSector)return fallback;
     return fallback+(lighting(&sectors[cell.neighbor])-fallback)*(cell.weight&255)/510.0f;
 }
-void sunNewLevel() {activeSolarVariant=0;invalidateSunActorVisibility();activeCelestial=CelestialSource::Sun;sunLevel=0;celestialDaylightScale=1.f;sunBaked=false;skyOpeningOf.clear();skyOpenings.clear();sunShafts.clear();beamAir.clear();}
+void sunNewLevel() {activeSolarVariant=0;invalidateSunActorVisibility();activeCelestial=CelestialSource::Sun;sunLevel=0;celestialDaylightScale=1.f;sunBaked=false;skyOpeningOf.clear();skyOpenings.clear();sunShafts.clear();solarApertures.clear();beamAir.clear();}
 void sunShutdown() {sunNewLevel();sunLevel=0;}
 } // namespace doom3d

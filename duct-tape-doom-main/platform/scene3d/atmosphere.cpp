@@ -14,6 +14,65 @@ static float sunScatter(float x,float y,float z) {
     float toward=(x*sunDirection[0]+y*sunDirection[1]+z*sunDirection[2])/distance;
     return (1-g*g)/std::pow(1+g*g-2*g*toward,1.5f);
 }
+// Project a conservative screen rectangle for each bounded prism. The
+// fragment shader intersects the real volume, not this proxy rectangle.
+static void buildSolarVolumes(const Uniforms &camera) {
+    const float *d=sunDirection,*eye=camera.eye;
+    const float transmission=std::clamp(camera.sun[3],0.f,1.5f)*std::clamp(settings.solarShaftDensity,0.f,100.f)/40.f;
+    if(transmission<=0.f)return;
+    for(const auto &source:solarApertures) {
+        if(source.dirty)continue; // Never display a stale shaft through changed geometry.
+        for(const SolarVolume &s:source.volumes) {
+        const bool horizontal=(s.flags&16u)!=0;
+        // Live aperture limits guard against the worker's quantized snapshot.
+        if(horizontal) {if(std::abs(ceilZ(&sectors[s.sector])-s.z)>1.f)continue;}
+        else {
+            const auto &line=lines[s.portal];
+            const float low=std::max(floorZ(line.frontsector),floorZ(line.backsector));
+            const float high=std::min(ceilZ(line.frontsector),ceilZ(line.backsector));
+            if(s.z<low-.1f||s.z+s.height>high+.1f)continue;
+        }
+        const float vx=horizontal?-s.uy:0.f,vy=horizontal?s.ux:0.f,vz=horizontal?0.f:1.f;
+        const float center[3]={s.x+(s.ux*s.width+vx*s.height-d[0]*s.length)*.5f,
+            s.y+(s.uy*s.width+vy*s.height-d[1]*s.length)*.5f,s.z+(vz*s.height-d[2]*s.length)*.5f};
+        const float distance=std::sqrt((center[0]-eye[0])*(center[0]-eye[0])+(center[1]-eye[1])*(center[1]-eye[1])+(center[2]-eye[2])*(center[2]-eye[2]));
+        const float radius=(s.width+s.height+s.length)*.5f;
+        if(distance>1600.f+radius)continue;
+        const float far=std::clamp((1600.f+radius-distance)/500.f,0.f,1.f);
+        const float strength=s.strength*far*transmission*sunCloudTransmissionAt(center[0],center[1],center[2]);
+        if(strength<.002f)continue;
+        float lo[2]={INFINITY,INFINITY},hi[2]={-INFINITY,-INFINITY};
+        float points[8][3];
+        auto project=[&](const float *q) {
+            if(q[2]<camera.projection[2])return;
+            for(int i=0;i<2;++i) {float v=q[i]*camera.projection[i]/q[2];lo[i]=std::min(lo[i],v);hi[i]=std::max(hi[i],v);}
+        };
+        for(int i=0;i<8;++i) {
+            float u=(i&1)?s.width:0.f,v=(i&2)?s.height:0.f,t=(i&4)?s.length:0.f;
+            float q[3]={s.x+s.ux*u+vx*v-d[0]*t-eye[0],s.y+s.uy*u+vy*v-d[1]*t-eye[1],s.z+vz*v-d[2]*t-eye[2]};
+            for(int k=0;k<3;++k) {const float *axis=k==0?camera.right:k==1?camera.up:camera.forward;points[i][k]=q[0]*axis[0]+q[1]*axis[1]+q[2]*axis[2];}
+            project(points[i]);
+        }
+        // Clip the 12 prism edges against the near plane before projection.
+        for(int i=0;i<8;++i)for(int bit:{1,2,4})if(!(i&bit)) {
+            const float *a=points[i],*b=points[i|bit];const float nearZ=camera.projection[2];
+            if((a[2]<nearZ)==(b[2]<nearZ))continue;
+            const float t=(nearZ-a[2])/(b[2]-a[2]);float q[3]={a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,nearZ};project(q);
+        }
+        for(int i=0;i<2;++i){lo[i]=std::max(-1.f,lo[i]);hi[i]=std::min(1.f,hi[i]);}
+        if(lo[0]>=hi[0]||lo[1]>=hi[1])continue;
+        auto vertex=[&](float x,float y) {
+            Vertex v={x,y,0,s.ux,s.uy,strength,MODE_SCREEN|MODE_SUNBEAM};
+            v.red=s.x;v.green=s.y;v.blue=s.z;v.sunU=s.width;v.sunV=s.height;
+            std::memcpy(&v.statics,&s.endBase,sizeof(float));
+            std::memcpy(&v.lightMask[0],&s.endU,sizeof(float));std::memcpy(&v.lightMask[1],&s.endV,sizeof(float));
+            v.lampTint=s.flags|(settings.sunScatter?32u:0u);
+            return v;
+        };
+        quad(shaftVertices,vertex(lo[0],lo[1]),vertex(hi[0],lo[1]),vertex(hi[0],hi[1]),vertex(lo[0],hi[1]));
+        }
+    }
+}
 // Sunbeam ribbons: each baked shaft as a quad turned about its axis to face
 // the eye, drawn additively after the world without writing depth; mist.frag
 // softens its edges, ends and contact with geometry. Shafts over a floor that
@@ -21,6 +80,7 @@ static float sunScatter(float x,float y,float z) {
 void buildShafts(const Uniforms &camera) {
     shaftVertices.clear();
     if(!settings.sunShafts||!settings.sun||camera.sun[3]<=0||camera.effects[2]!=0)return;
+    if(activeCelestial==CelestialSource::Sun){buildSolarVolumes(camera);return;}
     const float *d=sunDirection,*eye=camera.eye;
     for(const SunShaft &s:sunShafts) {
         if(std::fabs(floorZ(&sectors[s.sector])-s.z)>1)continue;

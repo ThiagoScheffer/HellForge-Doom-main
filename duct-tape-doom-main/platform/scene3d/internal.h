@@ -76,6 +76,8 @@ int P_PicAnimationNext(boolean istexture,int pic,int *next);
 #include "../surface_lighting.h"
 #include "../material_light_regions.h"
 #include "../baked_lighting.h"
+#include "../solar_shafts.h"
+#include "../solar_bounce_sampling.h"
 #include "bake_cache.h"
 #include "../weapon_lighting.h"
 #include "../sprite_eyes.h"
@@ -318,6 +320,10 @@ bool hasSolarGlassWindows();
 void addGlassLight(const BakeMap &map,int sector,float x,float y,float z,const float normal[3],float out[3]);
 void glassLightShutdown();
 extern std::vector<SunShaft> sunShafts;
+extern std::vector<SolarApertureState> solarApertures;
+void markSolarAperturesDirty(int sector);
+void captureSolarApertureJobs(std::vector<SolarApertureJob> &jobs);
+void applySolarApertureJobs(std::vector<SolarApertureJob> &jobs);
 // Sectors whose air sunbeams and sunlit dust show in (bakeShafts): under a
 // ceiling, or in a sky opening that is enclosed and at most 400x400 units in
 // area, a ceiling hole or a walled pocket the light drops into. A courtyard

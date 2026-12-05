@@ -305,6 +305,7 @@ void main() {
     // sides must not switch to a wall atlas or wall-floor contact shadow.
     vec3 bakeNormal=!sprite&&(vMode&MODE_EXCAVATED_FLAT)!=0u?vec3(0,0,normal.z<0.0?-1.0:1.0):normal;
     SectorLit lit=sectorLighting(bakeNormal,mapped,sector,bakeFlags);
+    lit.solarBounce*=floor(c.bake.w/8.0)*0.01;
     float light=lit.light;
     // Weather and wear (world/wear.glsl): streaks and wet ground.
     Wear wear=Wear(0.0,0.0,false,0.0,0.0,0.0,0.0);
@@ -351,7 +352,7 @@ void main() {
     // weapon bring theirs from the CPU (lampTint in baked_lighting.h).
     vec3 lampTint=!sprite&&(vMode&MODE_ROCK)!=0u?vec3(1):unpackUnorm4x8(vLampTint).rgb;
     if(mapped&&c.bake.x>0.0&&c.effects.z==0.0) {
-        vec3 colored=lit.baked.rgb+(lit.bounce+lit.solarBounce)*c.bake.y*c.bake.w;float peak=max(colored.r,max(colored.g,colored.b));
+        vec3 colored=lit.baked.rgb+(lit.bounce+lit.solarBounce)*c.bake.y*mod(c.bake.w,8.0);float peak=max(colored.r,max(colored.g,colored.b));
         if(peak>0.0) lampTint=mix(vec3(1),colored/peak,peak/(peak+lit.shown)*bakeOverloadScale(colored));
     }
     vec3 illumination=vec3(light)*lampTint*mix(vec3(1),c.sun.rgb,lit.sunShare)*mix(vec3(1),c.fx.yzw,lit.skyShare),specular=vec3(0);

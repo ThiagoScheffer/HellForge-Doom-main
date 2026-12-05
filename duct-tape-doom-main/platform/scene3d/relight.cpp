@@ -13,7 +13,7 @@ namespace doom3d {
 // light within reach of every baked light whose radius touches the sector,
 // and the sun on floors and walls up to the distance the sector's opening
 // can throw it. Local sky access and occlusion also refresh; bounce, flow
-// and sunbeam geometry keep the level's start.
+// keeps the level's start; solar aperture volumes refresh in the same worker.
 // One re-bake runs at a time; changes meanwhile wait for the next.
 struct Relight {
     bool diagnostic=false;
@@ -35,6 +35,7 @@ struct Relight {
     std::vector<uint8_t> ambientSkyFlats; // Geometry/material flags captured before launching.
     std::vector<uint8_t> ambientCells; // Two packed bytes per flat cell.
     std::vector<std::vector<uint8_t>> ambientStrips; // Staged alpha only; CPU readers see committed values.
+    std::vector<SolarApertureJob> solarApertureJobs; // Staged aperture geometry, revision checked on publication.
     std::vector<int16_t> sunCells; // Floor sun over sunBounds; -1 unchanged.
     std::vector<size_t> gridList;
     std::vector<StaticCell> gridResults;
@@ -220,6 +221,7 @@ static void startRelight() {
         fprintf(stderr,"Lighting region verification: exact light/sun/ambient strip masks, %zu strips.\n",job.strips.size());
     }
     job.map=bakeMap;
+    captureSolarApertureJobs(job.solarApertureJobs);
     for(int c=0;c<3;++c)job.sunDirection[c]=sunDirection[c];
     const int *sb=job.sunBounds;
     job.sunCells.assign(sb[2]>=0?(size_t)(sb[2]-sb[0]+1)*(sb[3]-sb[1]+1):0,-1);
@@ -290,6 +292,9 @@ static void startRelight() {
             size_t i=job.gridList[n];
             job.gridResults[n]=staticCellAt(job.map,(int)(i%staticWidth),(int)(i/staticWidth));
         });
+        if(!job.cancelling())job.pool->each((int)job.solarApertureJobs.size(),[&](int n){
+            if(!job.cancelling())rebuildSolarAperture(job.map,job.sunDirection,job.solarApertureJobs[n]);
+        });
         if(!job.cancelling()&&job.lights&&!job.gone.empty())measureLoss(job);
         } catch(...) {job.error=std::current_exception();}
         if(job.diagnostic)job.workerMs=(SDL_GetTicksNS()-workerBegin)/1e6;
@@ -300,8 +305,9 @@ void finishRelight(bool apply) {
     Relight &job=relight;
     if(!job.running)return;
     job.worker.join();job.running=false;
-    if(!apply){job.error=nullptr;return;}
+    if(!apply){job.error=nullptr;job.solarApertureJobs.clear();return;}
     if(job.error)std::rethrow_exception(job.error);
+    applySolarApertureJobs(job.solarApertureJobs);
     uint64_t uploadBegin=job.diagnostic?SDL_GetTicksNS():0;
     const int *lb=job.lightBounds,*sb=job.sunBounds;
     if(job.lights&&lb[2]>=0) {
@@ -378,6 +384,7 @@ void relightMovingSectors() {
         float floor=bakeHeight(i,false),ceiling=bakeHeight(i,true);
         if(floor==s.floor&&ceiling==s.ceiling)continue;
         invalidateStaticSamples();s.floor=floor;s.ceiling=ceiling;
+        markSolarAperturesDirty(i);
         if(std::find(relightPending.begin(),relightPending.end(),i)==relightPending.end())relightPending.push_back(i);
     }
     const bool reactivePending=reactiveLampRemovalPending()&&canRelightLights();
@@ -387,7 +394,7 @@ void relightMovingSectors() {
 void stopRelight() {
     if(relight.running){fprintf(stderr,"3D reload: joining active relight worker.\n");fflush(stderr);}
     finishRelight(false);relightPending.clear();brokenPending.clear();
-    relight.map={};relight.gridList.clear();relight.gridResults.clear();
+    relight.map={};relight.solarApertureJobs.clear();relight.gridList.clear();relight.gridResults.clear();
     std::vector<uint8_t>().swap(relight.ambientCells);relight.ambientStrips.clear();relight.ambientSkyFlats.clear();
     stripRegions.reset();stripRegionsLevel=~0u;
 }

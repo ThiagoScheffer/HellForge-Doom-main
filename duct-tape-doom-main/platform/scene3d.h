@@ -152,6 +152,7 @@ struct Settings {
     float windowStrength=1; // How brightly window light shines in (0.5-2).
     int dimLitRooms=1; // Rooms the baked lamps and windows light well lose part of their flat sector light.
     float unlitDarkening=0.25f; // With dimLitRooms: the least share of flat light any indoor room loses (0-0.5).
+    float solarBounceIntensity=60.f; // Separate reflected solar energy, 0..100.
     int bounce=1; // Light bounced from sunlit and lit surfaces, baked at level load.
     float bounceTint=3; // With bounce: how strongly bounced lamp light colors the sector light around it (0-4).
     int caustics=1; // Rippling light from liquids on nearby walls.
@@ -297,6 +298,7 @@ struct Settings {
     int shoreRipples=1; // Liquids ripple a little where they meet walls, each in its own way.
     int sunDisc=1; // A faint sun in the sky where the baked sunlight comes from.
     int sunShafts=1; // Soft sunbeams slanting down through ceiling holes and windows, with the dust motes in them.
+    float solarShaftDensity=40.f; // Natural solar volume density, 0..100.
     int sunScatter=1; // Sunbeams glow brighter seen toward the sun and fainter from behind it.
     int glossyScreens=1; // Monitor glass found in computer textures bulges, refracts the screen behind it and catches light.
     int liveReadouts=1; // The LED readouts painted into computer textures change their cells now and then (doom_screen_readouts).

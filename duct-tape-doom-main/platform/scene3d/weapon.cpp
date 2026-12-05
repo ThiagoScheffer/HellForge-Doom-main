@@ -428,7 +428,7 @@ static void updateWeaponProbe(const Uniforms &camera,sector_t *sector) {
         // No new probe rays or changing the weapon reflection texture layout.
         if(camera.bake[1]>0)for(int c=0;c<3;++c) {
             if(bounce)shown[c]+=decodeSolarTransmission(bounce[c])*camera.bake[1];
-            if(solarBounce)shown[c]+=celestialBounceEnergy(solarBounce[c],camera.sun[c],camera.sun[3],cloud)*camera.bake[1];
+            if(solarBounce)shown[c]+=celestialBounceEnergy(solarBounce[c],camera.sun[c],camera.sun[3],cloud)*camera.bake[1]*solarBounceControlGain(camera.bake[3]);
         }
         const float diffuse=bounce?atmosphericSurfaceFill(unpackSkyVisibility(bounce[3]),sectors[at].ceilingpic==skyflatnum):0.f;
         float cover=glow&&image&&image->emissionWeight>0?image->emissionCoverage:0;
