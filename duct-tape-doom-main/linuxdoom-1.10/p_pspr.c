@@ -1,3 +1,4 @@
+#include "p_wcf_energy.h"
 #include "i_lan.h"
 #include "m_arcade.h"
 #include "p_fluid.h"
@@ -380,10 +381,10 @@ A_WeaponReady
 
     // check for fire
     //  the missile launcher and bfg do not auto fire
-    if (!P_FluidAmmoBlocksAttack(player) && !P_FluidPlasmaBlocksAttack(player) && (player->cmd.buttons & BT_ATTACK))
+    if (!P_WcfEnergySelected(player) && !P_FluidAmmoBlocksAttack(player) && !P_FluidPlasmaBlocksAttack(player) && (player->cmd.buttons & BT_ATTACK))
     {
 	if ( !player->attackdown
-	     || (player->readyweapon != wp_missile
+	     || (!P_WcfSemiAuto(player) && player->readyweapon != wp_missile
 		 && player->readyweapon != wp_bfg) )
 	{
 	    player->attackdown = true;
@@ -416,6 +417,7 @@ void A_ReFire
     if (P_FluidAmmoBlocksAttack(player) || P_FluidPlasmaBlocksAttack(player))
         return;
 
+    if(P_WcfEnergySelected(player)||P_WcfSemiAuto(player)){player->refire=0;P_CheckAmmo(player);return;}
     // check for fire
     //  (if a weaponchange is pending, let it go through instead)
     if ( (player->cmd.buttons & BT_ATTACK) 
@@ -710,6 +712,7 @@ fixed_t		bulletslope;
 // with classicaim they autoaim first and follow the view only with nothing
 // to aim at. Demos and netgames keep vanilla aiming.
 static boolean	bulletfree;
+int P_WcfFreeAim(void){return bulletfree;}
 
 
 void P_BulletSlope (mobj_t*	mo)
@@ -820,10 +823,11 @@ A_FirePistol
     P_BulletSlope (player->mo);
     /* A registered module may use the original fictional single-shot damage.
        All aim/collision and hit processing remain the native game path. */
+    P_WcfShot(player);
     const int moduleDamage=P_WcfGameDamage(player);
     if(moduleDamage>0){fluidShotDamage=moduleDamage;la_freeaim=bulletfree;
         P_BulletAttack(player->mo,player->mo->angle,MISSILERANGE,bulletslope,moduleDamage);
-    }else P_GunShot (player->mo, !player->refire);
+    }else P_GunShot (player->mo, !player->refire && P_WcfActive(player)!=4 && P_WcfActive(player)!=5);
     P_WeakpointEndShot();
     Arcade_EndShot();
     if (R_MuzzleFlash) R_MuzzleFlash(player->mo, player->readyweapon, -1);
@@ -981,7 +985,7 @@ A_FireCGun
     P_WeakpointBeginShot(player->mo,wp_chaingun);
     P_BulletSlope (player->mo);
 	
-    P_GunShot (player->mo, !player->refire);
+    P_GunShot (player->mo, !player->refire && P_WcfActive(player)!=4 && P_WcfActive(player)!=5);
     P_WeakpointEndShot();
     Arcade_EndShot();
     if (R_MuzzleFlash) R_MuzzleFlash(player->mo, player->readyweapon, -1);

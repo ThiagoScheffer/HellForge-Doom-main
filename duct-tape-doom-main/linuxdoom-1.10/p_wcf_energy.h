@@ -1,0 +1,28 @@
+#ifndef P_WCF_ENERGY_H
+#define P_WCF_ENERGY_H
+#include "p_weapon_categories.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
+enum { WCF_ARC_LIVE=1,WCF_ARC_IMPACT,WCF_NULL_FIELD,WCF_NULL_MISS };
+typedef struct {fixed_t x,y,z;} wcf_energy_point;
+typedef struct {int kind,age,power,radius;wcf_energy_point a,b,previousA,previousB;} wcf_energy_visual;
+int P_WcfEnergySelected(const player_t *p);
+void P_WcfEnergyCancelInput(void);
+void P_WcfEnergyPlayerTick(player_t *p);
+void P_WcfEnergyTick(void);
+const char *P_WcfEnergySprite(const player_t *p);
+int P_WcfEnergyCharge(const player_t *p);
+void P_WcfEnergyVisit(void (*visit)(const wcf_energy_visual *,void *),void *opaque);
+void P_WcfEnergyTrace(mobj_t *source,mobj_t *hit,fixed_t x,fixed_t y,fixed_t z,fixed_t ex,fixed_t ey,fixed_t ez,int contact);
+void P_WcfEnergyDeath(mobj_t *source,mobj_t *target);
+int P_WcfEnergyDissolving(const mobj_t *a);
+float P_WcfEnergyDissolve(const mobj_t *a);
+void P_WcfEnergyForget(mobj_t *a);
+void P_WcfEnergyReset(void);
+size_t P_WcfEnergySave(unsigned char *out);
+size_t P_WcfEnergyLoad(const unsigned char *data,size_t len);
+#ifdef __cplusplus
+}
+#endif
+#endif

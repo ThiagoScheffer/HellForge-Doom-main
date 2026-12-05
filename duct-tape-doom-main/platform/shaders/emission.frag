@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
+#include "wcf_dissolve.glsl"
 #include "abyssal.glsl"
 // A separate depth-tested pass selects emission, so ordinary bright artwork
 // and the HUD never become bloom sources. Dark geometry still occludes it.
@@ -74,6 +75,10 @@ void main() {
     }
     vec2 at=liquid.kind!=0u?liquid.uv:vUV;
     vec4 color=indexed(image,palette,at,false,!sprite);
+    if(sprite&&(vMode&MODE_SCREEN)==0u&&vSun.x==-3.0){
+        if(color.a<.45||wcfDissolveNoise(vUV)<wcfDissolveThreshold(vSun.y))discard;
+        outColor=vec4(c.materials.x>0.0?wcfDissolveGlow(vUV,vSun.y):vec3(0.),color.a);return;
+    }
     if(blend>0.0) color=mix(color,indexed(nextImage,palette,at,false,true),blend);
     if(liquid.kind!=0u)color.rgb*=liquid.tone;
     if(abyssalSprite(vMode)) {

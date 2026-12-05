@@ -353,7 +353,8 @@ struct Settings {
     int ambushSightReuse=1;
     int fluidWeapons=1,fluidSounds=1,fluidMonsters=1;
     int wcfEnabled=0;
-    float wcfPickupChance=25.f;
+    float wcfPickupChance=25.f,wcfBackpackChance=25.f;
+    int wcfSniperZoom=4;
     std::array<int,32> wcfModules=[] { std::array<int,32> values{};values.fill(1);values[0]=0;return values; }();
     int fluidAmmunition=0,fluidAmmoHud=1,fluidAmmoNotices=1,fluidAmmoArtwork=1,fluidAmmoSound=1;
     float fluidSlugChance=5;

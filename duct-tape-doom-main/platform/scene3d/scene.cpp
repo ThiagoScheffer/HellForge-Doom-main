@@ -388,6 +388,7 @@ static bool equipmentViewAllowed() {
         gamestate==GS_LEVEL&&terrorPlayer()&&!terrorDetachedView()&&!automapactive&&!menuactive&&
         !I_Render3DSettingsOpen()&&!demoplayback&&!demorecording&&!wheelActive;
 }
+bool wcfScopeViewAllowed(){return worldPending&&equipmentViewAllowed()&&P_WcfScoped(&players[displayplayer]);}
 static bool visorAllowed() {return settings.immersiveVisor&&equipmentViewAllowed();}
 static bool visorMessagesVisible() {
     return worldPending&&visorAllowed()&&!speedrunOnlyHud(settings)&&!Arcade_MenuOpen();
@@ -591,6 +592,7 @@ void applySettings() {
     uint32_t wcfConfigured=0;
     if(wcfOn)for(unsigned id=1;id<32;++id)if(settings.wcfModules[id]&&P_WcfDefinition(id))wcfConfigured|=UINT32_C(1)<<id;
     P_WcfPickupChance(int(std::lround(settings.wcfPickupChance)));
+    P_WcfBackpackChance(int(std::lround(settings.wcfBackpackChance)));
     P_WcfConfigure(wcfOn,wcfConfigured?wcfAssetMask()&wcfConfigured:0);
     R_WcfWeaponSound=[](const char*logical)->int{
         return settings.fluidSounds&&ModSounds_Has(logical)&&I_StartNamedSound(logical,snd_SfxVolume,128,128,64)>0;
@@ -1275,6 +1277,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
     { worldX=0;worldY=0;worldW=w;worldH=h-uiHeight*(1-viewheight/200.0f); }
     float referenceAspect=(4.0f/3)*(scaledviewwidth/320.0f)/(viewheight/200.0f);
     camera.projection[1]=referenceAspect/tan(settings.fov*doomPi/360);
+    if(wcfScopeViewAllowed())camera.projection[1]*=settings.wcfSniperZoom==6?6.f:4.f;
     camera.projection[0]=camera.projection[1]/(worldW/std::max(1.0f,worldH));
     camera.fx2[0]=worldH/200;
     float fraction=1;
@@ -1665,7 +1668,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
     view.uiX=uiX;view.uiY=uiY;view.uiWidth=uiWidth;view.uiHeight=uiHeight;
     view.worldX=worldX;view.worldY=worldY;view.worldW=worldW;view.worldH=worldH;
     view.chromaticDisplacement=chromaticDisplacement(fraction);
-    view.visorActive=worldPending&&visorAllowed();
+    view.visorActive=worldPending&&visorAllowed()&&!wcfScopeViewAllowed();
     if(view.visorActive){
         view.visor[0]=settings.visorCurve?doom_visor::curvature(settings.visorCurvature):0.f;
         view.visor[1]=settings.visorGlass?doom_visor::unit(settings.visorGlassStrength):0.f;

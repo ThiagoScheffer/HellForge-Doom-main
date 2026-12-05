@@ -13,6 +13,7 @@ layout(depth_less) out float gl_FragDepth;
 
 #endif
 #include "common.glsl"
+#include "wcf_dissolve.glsl"
 #include "abyssal.glsl"
 #include "equipment_vision.glsl"
 layout(set=2,binding=0) uniform sampler2D image;
@@ -241,6 +242,11 @@ void main() {
         color.a=texelFetch(image,pixel,0).g*clamp(-vTint.g,0.0,1.0);
     }
     if(color.a<((overlayOpacity||wetPrint)?0.001:0.45)) discard;
+    if(sprite&&(vMode&MODE_SCREEN)==0u&&vSun.x==-3.0){
+        if(wcfDissolveNoise(vUV)<wcfDissolveThreshold(vSun.y))discard;
+        color.rgb=mix(color.rgb,wcfDissolveGlow(vUV,vSun.y),smoothstep(0.,.28,vSun.y));
+        outColor=color;return;
+    }
     vec3 abyssalEmission=vec3(0.0);
     if(abyssalSprite(vMode)) {
         abyssalEmission=abyssalRadiance(color.rgb,vMode);

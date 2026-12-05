@@ -509,6 +509,16 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
     const int invisibility=player->powers[pw_invisibility];
     const bool invisible=invisibility>4*32||(invisibility&8);
     const unsigned variant=P_WcfActive(player);
+    if(wcfScopeViewAllowed())if(auto*optic=wcfImage(variant,"SNPSA0")){
+        // The original lens is designed for Doom pixel aspect. Preserve its center,
+        // extend only opaque wings; no additional world pass or projection state.
+        const float h=float(viewheight),w=std::max(h,h*1.2f*camera.projection[1]/camera.projection[0]);
+        const float center=std::min(h,w),left=(320.f-w)*.5f,mid=(320.f-center)*.5f;
+        std::vector<Vertex> scope;
+        auto slice=[&](float x,float width,float u0,float u1){if(width>0)screenQuad(scope,x/160.f-1.f,1.f-viewwindowy/100.f,width/160.f,h/100.f,u0,0,u1,optic->height,1.f,MODE_SCREEN|MODE_SPRITE);};
+        slice(left,mid-left,0,270);slice(mid,center,270,510);slice(mid+center,mid-left,510,780);
+        draws.push_back({optic,std::move(scope),false});return draws;
+    }
     Image *alternative=variant?wcfImage(variant,P_WcfSprite(player)):nullptr;
     if(!alternative)initializeFluidTextures();
     auto fluid=fluidEnabled()&&!alternative?fluidAnimation.layers(renderFraction,settings.fluidBareHands):std::vector<doomfluid::Layer>{};
@@ -678,7 +688,7 @@ std::vector<SpriteDraw> weaponDraws(const Uniforms &camera) {
 }
 std::vector<Vertex> crosshairVertices(float worldW,float worldH) {
     std::vector<Vertex> cross;
-    if(!worldPending||menuactive)return cross;
+    if(!worldPending||menuactive||wcfScopeViewAllowed())return cross;
     float px=2/worldW,py=2/worldH;
     if(settings.crosshair) {
     screenQuad(cross,-7*px,py,5*px,2*py,0,0,1,1);screenQuad(cross,2*px,py,5*px,2*py,0,0,1,1);

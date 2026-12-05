@@ -1,3 +1,4 @@
+#include "p_wcf_energy.h"
 // Emacs style mode select   -*- C++ -*- 
 //-----------------------------------------------------------------------------
 //
@@ -42,6 +43,7 @@ rcsid[] = "$Id: p_user.c,v 1.3 1997/01/28 22:08:29 b1 Exp $";
 #include "p_inventory.inc"
 #include "p_weapon_categories.inc"
 #include "p_special_items.inc"
+#include "p_wcf_energy.inc"
 
 #include <math.h>
 
@@ -413,6 +415,7 @@ void P_PlayerThink (player_t* player)
 	
     if (player->playerstate == PST_DEAD)
     {
+	P_WcfEnergyCancelInput();
 	P_DeathThink (player);
 	return;
     }
@@ -492,6 +495,8 @@ void P_PlayerThink (player_t* player)
     // cycle psprites
     P_FluidAmmoTick(player);
     P_FluidPlasmaTick(player);
+    P_WcfScopeTick(player);
+    P_WcfEnergyPlayerTick(player);
     P_MovePsprites (player);
     if (R_FluidAmmoPresentation && player == &players[consoleplayer])
         R_FluidAmmoPresentation(player);

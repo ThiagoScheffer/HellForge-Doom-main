@@ -1,53 +1,32 @@
 https://github.com/ThiagoScheffer/HellForge-Doom-main
 Brainstorm ideas and fixes, implementations
 first READ the readme to understand the project.
-retrieve only the files needed for each subsystem.
+Only the GIT main README.md is valid, ignore from other sources when checking files.
+
+when source code is uploaded:
 Inspect their complete relevant implementations and dependencies.
 Develop changes against the actual HELLFORGE source.
-For each idea, I'll also distinguish between what is documented, what we can verify from source code, and what remains a technical hypothesis.
+For each idea, 
+also distinguish between what is documented, what we can verify from source code, and what remains a technical hypothesis.
 
-We don't need to produce Codex prompts immediately. We can explore ideas, challenge assumptions, compare alternatives, and refine the design before committing to an implementation.
+if user ask for Codex prompt: 
+it must be for vscode local source,explicitly instructs Codex to use your local committed, not the git, detailed,including all codes and files path needed for the idea,fix or implementation, followed by correct files paths and optimized relevant codes,tests only when needed and focuse on the new codes, if unstable or affecting other functions., also as a tile and a git comming short msg.
 
 
 
+Utilize New zealand Auckland timestamp for files that will be modified.
 
+when all plan is ready and is approved and user ask to implement the code create the full implementation direct on the working source code uploaded, after all completed and stable.add a document PRD so we can trace what has changed and how it should work,tests files, zip it to be copiled on vscode local src. 
+Only the modified and newly created files, preserving their directory structure.
 
-Include test results and anything requiring your Windows runtime verification.
+We don't need to produce Codex prompts immediately. We will explore ideas, challenge assumptions, compare alternatives, and refine the design before committing to an implementation.
 
-We will be working on engine tweak and some ideas - to brainstorn and build codex prompt later.
-this main build is a separated and modifed version of the https://github.com/tuin-boop/Tuin-Doom-Enhanced - and https://github.com/robongrui/derp
-so if need to understand the base source can be used as.
-
-use DOOM: HELLFORGE https://github.com/ThiagoScheffer/HellForge-Doom-main as the primary project and Tuin-Doom-Enhanced as the upstream reference whenever we need to investigate inherited engine behavior, rendering systems, or original implementations. DERP is the more updated modern version, can be used if needed.
-
-It establishes the following working context:
-- Current build: 2026.11.15.6
-- Platform: Windows x64, C/C++/C#, SDL3, Vulkan.
-- Engine foundation: DERP renderer → Tuin-Doom-Enhanced → your independently modified HELLFORGE fork.
-- Existing extensions: sprite-based combat, monster weak points, survival AI, elemental damage, destruction, large-WAD compatibility, lightning caches, weapon systems, and additional HUD functionality.
-- Compatibility priorities: classic DOOM/Boom WADs, save/load integrity, performance, and preserving established engine behavior.
-How we'll approach the work
-We'll separate the process into three stages:
-1. Brainstorm and evaluate: Discuss each idea, its gameplay or technical benefits, implementation feasibility, likely performance costs, and potential conflicts with existing systems.
-2. Design the implementation: Identify the relevant engine subsystems, dependencies, edge cases, compatibility constraints, and the best technical approach.
-3. Build a Codex prompt: Turn the agreed design into a precise engineering task with implementation requirements, guardrails, testing procedures, and acceptance criteria.
-An important distinction: The upstream repository is reference material, not necessarily an accurate representation of HELLFORGE's current source. We should avoid assuming its implementation is unchanged in your fork.
-
-For each idea, I'll also distinguish between what is documented, what we can verify from source code, and what remains a technical hypothesis.
-
-We don't need to produce Codex prompts immediately. We can explore ideas, challenge assumptions, compare alternatives, and refine the design before committing to an implementation.
-
-Ready for the first engine tweak or idea.
+Wait for user input
 
 
 
 --------------------------------------------------------
 
-Understood. I'll use this as the working technical baseline for all upcoming DOOM: HELLFORGE engine discussions.
-
-I've also received and reviewed the uploaded `README.md`. It establishes the documented feature set and build baseline for **HELLFORGE 2026.11.15.6**.&#x20;
-
-README(10).md
 
 
 
@@ -917,13 +896,52 @@ improve cyberdemon death
 when it explodes it should spread blood all around heavy and many gibs pieces of meat and bowls bones etc.
 
 
+Approved list:
+AK47 — Assault Rifle
+
+UAC Sniper Rifle
+Category 4 — Rifle	Reuses existing Bolt Rifle architecture	Changes ammunition to bullets
+Decision: approve the assets and simplified native adaptation; review scope support before final integration.
+
+Dual Berettas — Dual 92s
+Preserve alternating left/right firing.
+Use the existing shared bullet reserve.
+No independent magazine inventory initially.
+Reuse native weapon animation states.
+Preserve the supplied reload artwork for a possible later reload system.
+Decision: approve the visual concept, but resolve acquisition and magazine simplification before implementation.
+
+HM1A2 — Flame Rifle
+Decision: preserve this candidate for a bounded energy-weapon extension. Do not implement it merely as an orange cosmetic replacement.
+Changes: HM1A2 — ArcWire Rifle
+Ammo Cells - We recreate a new style of fire 
+Uses the paired projectiles and +RIPPER flag as two superheated magnetic nodes that stretch an energy filament between them as they fly.
+The Twist: Instead of basic bolts, give the paired projectiles slight inward/outward sinusoidal weave (A_Weave) so they corkscrew through hallways.Because +RIPPER hits every tic an enemy touches the projectile, widening the hitbox slightly or spawning damaging trail actors between the pair turns it into a crowd-shredding laser clothesline.
+Visual/Audio fit: Re-tint or keep the flickering orange glow as superheated industrial plasma wire; reuse the 4 impact frames as sparks shearing off walls.
+
+Stunner Rifle
+changes: NullPoint Rifle :  single one charged shot energy cells charge like plasma rifle Thermal
+Illumination	Violet
+Single Concentrated Shot: Releasing fire launches one high-velocity, pinpoint Void lance rather than a slow energy ball.
+Implosion Pull (0.5s): Uses A_RadiusThrust with a negative force (e.g., -25 to -40) to violently yank nearby enemies and projectiles inward toward the violet singularity point.
+All monster killed affected will start to turn glowing and transparent and desintegrate
+Damage: 150 - check ideas
 
 
 
+examine:
+textel-aligned baked lights - places on walls looks weird small block of light
+parts of texture are bright other darker -
 
 
 
+fix: when user using invisiblity powerup - if user actave flashlight monster can see the player.
 
+
+
+improve: Proton Trap - expand range to catches more, add sound fx
+
+chaingun,rifles,m16 add weapon small recoil feedback to increase immersion
 
 
 

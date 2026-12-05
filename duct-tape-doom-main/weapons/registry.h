@@ -5,9 +5,14 @@
 #include "weapon_definition.h"
 #include "m16/definition.h"
 #include "bolt_rifle/definition.h"
+#include "ak47/definition.h"
+#include "dual_berettas/definition.h"
+#include "uac_sniper/definition.h"
+#include "arcwire/definition.h"
+#include "nullpoint/definition.h"
 /* Retired module ID 3: Cranium Shaker. Never reuse. */
 #define WCF_RETIRED_CRANIUM_ID 3
-static const wcf_definition_t wcf_definitions[]={WCF_M16_DEFINITION,WCF_BOLT_RIFLE_DEFINITION};
+static const wcf_definition_t wcf_definitions[]={WCF_M16_DEFINITION,WCF_BOLT_RIFLE_DEFINITION,WCF_AK47_DEFINITION,WCF_DUAL_BERETTAS_DEFINITION,WCF_UAC_SNIPER_DEFINITION,WCF_ARCWIRE_DEFINITION,WCF_NULLPOINT_DEFINITION};
 #define WCF_COUNT (sizeof(wcf_definitions)/sizeof(wcf_definitions[0]))
 static inline const wcf_definition_t *WCF_Find(unsigned id){
     unsigned i;for(i=0;i<WCF_COUNT;++i)if(wcf_definitions[i].id==id)return &wcf_definitions[i];return 0;

@@ -497,6 +497,13 @@ void collectFlashes(float fraction,const Uniforms &camera) {
         appendLight(units(a->x),units(a->y),units(a->z)+(state==PT_CAPTURE?20.f:6.f),radius,strength,
             state==PT_PICKUP?std::array<float,3>{1.f,.07f,.04f}:std::array<float,3>{1.f,.34f,.06f},a,.75f);
     },(void*)&camera);
+    if(settings.emissive&&camera.effects[2]==0)P_WcfEnergyVisit(+[](const wcf_energy_visual*v,void*opaque){
+        const auto&view=*static_cast<const Uniforms*>(opaque);
+        bool arc=v->kind==WCF_ARC_LIVE||v->kind==WCF_ARC_IMPACT;if(!arc&&v->kind!=WCF_NULL_FIELD)return;
+        float x=arc?(units(v->a.x)+units(v->b.x))*.5f:units(v->b.x),y=arc?(units(v->a.y)+units(v->b.y))*.5f:units(v->b.y),z=arc?(units(v->a.z)+units(v->b.z))*.5f:units(v->b.z);
+        if(std::hypot(x-view.eye[0],y-view.eye[1])>850.f)return;
+        appendLight(x,y,z,arc?104.f:float(v->radius),arc?.8f:1.4f*(1.f-v->age/18.f),arc?std::array<float,3>{1.f,.34f,.06f}:std::array<float,3>{.6f,.22f,1.f},nullptr,.75f);
+    },(void*)&camera);
     if(settings.emissive&&settings.abyssalVisuals) {
         struct AbyssalCandidate {const mobj_t *actor;float distance;int kind,ticks;};
         struct AbyssalLights {const Uniforms *camera;std::array<AbyssalCandidate,4> nearest{};int count=0;} list{&camera};

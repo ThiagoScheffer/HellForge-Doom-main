@@ -1013,6 +1013,24 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         bool self = thing == players[displayplayer].mo && !director_view_active;
         if ((self && !mirror) || thing->sprite < 0 || thing->sprite >= numsprites)
             return;
+        const float nullDissolve=P_WcfEnergyDissolve(thing);
+        if(nullDissolve>0.f){
+            if(nullDissolve>=1.f)return;
+            const auto &spr=sprites[thing->sprite];const int f=thing->frame&FF_FRAMEMASK;
+            if(f>=spr.numframes)return;const auto &sf=spr.spriteframes[f];
+            const float x=units(thing->x),y=units(thing->y),z=units(thing->z);
+            auto dissolveCard=[&](std::map<int,std::vector<Vertex>>&out,const float*eye,const float*right){
+                unsigned rot=sf.rotate?spriteRotation(x-eye[0],y-eye[1],thing->angle):0u;
+                int lump=firstspritelump+sf.lump[rot];auto&im=lumpImage(lump,false);
+                float l=-float(im.left),r=l+im.width,t=z+im.top,b=t-im.height;
+                auto v=[&](float d,float zz,float u,float vv){Vertex q{x+right[0]*d,y+right[1]*d,zz,u,vv,1.f,MODE_SPRITE};q.sunU=-3.f;q.sunV=nullDissolve;return q;};
+                float u0=sf.flip[rot]?float(im.width):0.f,u1=sf.flip[rot]?0.f:float(im.width);
+                quad(out[-1-lump],v(l,t,u0,0),v(r,t,u1,0),v(r,b,u1,float(im.height)),v(l,b,u0,float(im.height)));
+            };
+            if(!self)dissolveCard(batches,camera.eye,camera.right);
+            if(mirror)dissolveCard(mirrorBatches,mirror->eye,mirror->right);
+            return;
+        }
         if (customGunPuff(thing) || liquidProjectileHidden(thing))
             return;
         // Reflected/voxel presentation retains the existing sprite/model path.

@@ -890,6 +890,10 @@ namespace doom3d
         weaponModules.options.push_back(slider("wcf_pickup_chance","Alternative map pickups (%)",&s.wcfPickupChance,0,100,1,
             "Stable map-placement conversion; applies to uncollected original weapon pickups. Stock monster drops unchanged.",
             [](const Settings &d){return d.accelerated&&d.wcfEnabled;}));
+        weaponModules.options.push_back(slider("wcf_dual_backpack_chance","Dual Berettas backpack chance (%)",&s.wcfBackpackChance,0,100,1,
+            "Independent deterministic backpack bonus.",[](const Settings &d){return d.accelerated&&d.wcfEnabled;}));
+        weaponModules.options.push_back(choice("wcf_sniper_zoom","Sniper magnification",&s.wcfSniperZoom,{"4x","6x"},{4,6},
+            "Right mouse toggles the optic; scope lowers for bolt operation.",[](const Settings &d){return d.accelerated&&d.wcfEnabled;}));
         tabs.push_back({"Weapon Categories", {std::move(weaponModules)}});
         // Independent pages use the existing tab navigation, persistence and draft.
         auto allowed = +[](const Settings &) -> bool

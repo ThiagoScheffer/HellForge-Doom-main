@@ -1,3 +1,4 @@
+#include "p_wcf_energy.h"
 #include "p_special_items.h"
 #include "p_abyssal.h"
 #include "p_dropitems.h"
@@ -1727,6 +1728,7 @@ void P_LineAttack(mobj_t *t1,
             x1+FixedMul(x2-x1,end),y1+FixedMul(y2-y1,end),
             shootz+FixedMul(aimslope,FixedMul(end,attackrange)),la_hit!=NULL||end<FRACUNIT);
     }
+    if(damage) P_WcfEnergyTrace(t1,la_hit,x1,y1,shootz,x1+FixedMul(x2-x1,la_endfrac),y1+FixedMul(y2-y1,la_endfrac),shootz+FixedMul(aimslope,FixedMul(la_endfrac,attackrange)),la_hit!=NULL||la_endfrac<FRACUNIT);
     if (P_ShotTraced && damage)
         P_ShotTraced(t1, la_hit, x1, y1, shootz, x1 + FixedMul(x2 - x1, la_endfrac), y1 + FixedMul(y2 - y1, la_endfrac), shootz + FixedMul(aimslope, FixedMul(la_endfrac, attackrange)));
 }

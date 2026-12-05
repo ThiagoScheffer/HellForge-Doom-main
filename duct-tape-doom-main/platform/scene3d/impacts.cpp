@@ -689,6 +689,39 @@ void buildImpacts(const Uniforms &camera) {
             drawHellfireGlow(view,{tx,ty,tz},5,5,time,{1.f,.86f,.55f},.7f,true,false);
         }
     },(void*)&camera);
+    P_WcfEnergyVisit(+[](const wcf_energy_visual *v,void *opaque){
+        const auto &view=*static_cast<const Uniforms*>(opaque);
+        const bool arc=v->kind==WCF_ARC_LIVE||v->kind==WCF_ARC_IMPACT;
+        const std::array<float,3> color=arc?std::array<float,3>{1.f,.32f,.045f}:std::array<float,3>{.62f,.18f,1.f};
+        auto point=[](wcf_energy_point q){return std::array<float,3>{units(q.x),units(q.y),units(q.z)};};
+        auto a=point(v->a),b=point(v->b);
+        if(arc&&v->kind==WCF_ARC_LIVE){auto pa=point(v->previousA),pb=point(v->previousB);for(int i=0;i<3;i++){a[i]=pa[i]+(a[i]-pa[i])*renderFraction;b[i]=pb[i]+(b[i]-pb[i])*renderFraction;}}
+        auto ribbon=[&](const std::array<float,3>&from,const std::array<float,3>&to,float width,std::array<float,3> tint,float alpha){
+            float dx=to[0]-from[0],dy=to[1]-from[1],dz=to[2]-from[2];
+            float rx=dy*view.forward[2]-dz*view.forward[1],ry=dz*view.forward[0]-dx*view.forward[2],rz=dx*view.forward[1]-dy*view.forward[0];
+            float n=std::sqrt(rx*rx+ry*ry+rz*rz);if(n<.001f){rx=view.right[0];ry=view.right[1];rz=view.right[2];n=1.f;}rx*=width/n;ry*=width/n;rz*=width/n;
+            auto vert=[&](const std::array<float,3>&p,float sign,float u){Vertex q{p[0]+rx*sign,p[1]+ry*sign,p[2]+rz*sign,u,32,alpha,0};q.red=tint[0];q.green=tint[1];q.blue=tint[2];return q;};
+            quad(effectAddBatches[monsterGlowImage()],vert(from,-1,0),vert(from,1,64),vert(to,1,64),vert(to,-1,0));
+        };
+        auto sprite=[&](unsigned id,const char*name,const std::array<float,3>&p,float size){
+            auto *im=wcfImage(id,name);if(!im)return;
+            auto vert=[&](float sx,float sy,float u,float t){Vertex q{p[0]+view.right[0]*sx+view.up[0]*sy,p[1]+view.right[1]*sx+view.up[1]*sy,p[2]+view.right[2]*sx+view.up[2]*sy,u,t,.85f,0};q.red=1;q.green=1;q.blue=1;return q;};
+            quad(effectAddBatches[-1-wcfImageKey(id,name)],vert(-size,size,0,0),vert(size,size,float(im->width),0),vert(size,-size,float(im->width),float(im->height)),vert(-size,-size,0,float(im->height)));
+        };
+        if(arc){
+            static const char*live[]={"HLFLA0","HLFLB0","HLFLC0","HLFLD0"};static const char*impact[]={"HLFDA0","HLFDB0","HLFDC0","HLFDD0"};
+            const bool flying=v->kind==WCF_ARC_LIVE;
+            if(flying){ribbon(a,b,4.f,color,.48f);ribbon(a,b,.8f,{1.f,.87f,.60f},1.f);}
+            for(auto &p:{a,b}){sprite(7,(flying?live:impact)[v->age%4],p,flying?7.f:12.f);drawHellfireGlow(view,{p[0],p[1],p[2]},16,16,0,color,.5f,true,false);}
+        }else{
+            const float age=float(v->age)/18.f;
+            if(v->age<4){ribbon(a,b,4.f,color,.6f);ribbon(a,b,.8f,{.94f,.82f,1.f},.95f);}
+            if(v->kind==WCF_NULL_FIELD){float r=float(v->radius)*(1.f-age)*.72f;
+                sprite(8,"STPRA0",b,8.f+12.f*(1.f-age));drawHellfireGlow(view,{b[0],b[1],b[2]},36*(1.f-age)+7,36*(1.f-age)+7,age*3,color,.65f,true,false);
+                for(int i=0;i<12;++i){float a0=i*6.2831853f/12+age*1.6f;std::array<float,3> p{b[0]+r*std::cos(a0),b[1]+r*std::sin(a0),b[2]+r*.3f*std::sin(a0*2)};std::array<float,3> q{b[0]+(p[0]-b[0])*.72f,b[1]+(p[1]-b[1])*.72f,b[2]+(p[2]-b[2])*.72f};ribbon(p,q,.55f,color,.6f*(1.f-age));}
+            }
+        }
+    },(void*)&camera);
     drawInfernalFX(camera);
     drawSurfaceGlows();
     drawDoorShields(now);

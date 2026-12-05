@@ -338,6 +338,9 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
     }
     else if(p_fluid_plasma_hud&&P_FluidPlasmaPresentation(&p,&ph)){title=ph.activeProfile==FP_ION?"ION":"THERMAL";ac=ph.activeProfile==FP_ION?0xff81baffu:0xfff38d4au;charge=ph.phase==FP_CHARGING||ph.phase==FP_RELEASE_PENDING;}
     if(charge)title+=" "+std::to_string(ph.cellCost);
+    const int nullCharge=P_WcfEnergyCharge(&p);
+    if(variant==8){ac=0xffc68bf6u;title=nullCharge?"NULL "+std::to_string(nullCharge)+"%":"CELLS";}
+    if(variant==7)ac=0xfff59b54u;
     if(visor) {
         constexpr int edge=316,iconY=178,iconW=44,iconH=9,nameY=188,counterY=194;
         if(valid) {
@@ -353,6 +356,7 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
         right(title,318,177,ac);right(value,318,183,white);
         if(valid){art(weaponArt[w],278,189,39,5,IconTone::Silhouette,false,moduleIcon);right(module?module->name:weaponNames[w],318,194,white);}
     }
+    if(nullCharge){const int x=visor?266:267,y=visor?187:188;rect(x,y,50,1,0xff344047u);rect(x,y,nullCharge/2,1,ac);}
     if(charge&&ph.maximumAge>0) {
         const int x=visor?266:267,y=visor?187:188,w=50;
         const int limit=int(int64_t(w)*std::clamp(ph.affordableMaximum,0,ph.maximumAge)/ph.maximumAge);

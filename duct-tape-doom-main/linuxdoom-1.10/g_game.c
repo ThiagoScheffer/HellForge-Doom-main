@@ -1,3 +1,4 @@
+#include "p_wcf_energy.h"
 #include "p_special_items.h"
 #include "p_abyssal.h"
 #include "p_dropitems.h"
@@ -1362,6 +1363,7 @@ void G_DoLoadGame (void)
     P_UnArchiveWorld ();
     P_UnArchiveThinkers ();
     P_UnArchiveSpecials ();
+    if(length>save_p-savebuffer)length-=(int)P_WcfEnergyLoad(save_p,(size_t)(length-(save_p-savebuffer)));
     if(length>save_p-savebuffer)length-=(int)P_WcfLoad(save_p,(size_t)(length-(save_p-savebuffer)));
     else P_WcfReset();
     if(length>save_p-savebuffer)length-=(int)P_SpecialLoad(save_p,(size_t)(length-(save_p-savebuffer)));
@@ -1440,7 +1442,7 @@ void G_DoSaveGame (void)
 	sprintf (name,SAVEGAMENAME"%d.dsg",savegameslot);
     description = savedescription;
 
-    size_t capacity = P_WcfSave(NULL)+P_SpecialSave(NULL)+P_DropItemsSave(NULL)+P_AbyssalSave(NULL)+P_InventorySave(NULL)+P_FluidPlasmaSave(NULL)+P_FluidAmmoSave(NULL)+ED_Save(NULL)+P_BoomSave(NULL)+P_IncendiarySave(NULL)+P_AcidSave(NULL)+P_WeakpointSave(NULL)+P_ArenaSave(NULL)+P_SaveGameBufferSize()+NOTICE_SAVE_BYTES+8+numsectors+P_GlobalDigSaveSize()+SV_SaveSize();
+    size_t capacity = P_WcfEnergySave(NULL)+P_WcfSave(NULL)+P_SpecialSave(NULL)+P_DropItemsSave(NULL)+P_AbyssalSave(NULL)+P_InventorySave(NULL)+P_FluidPlasmaSave(NULL)+P_FluidAmmoSave(NULL)+ED_Save(NULL)+P_BoomSave(NULL)+P_IncendiarySave(NULL)+P_AcidSave(NULL)+P_WeakpointSave(NULL)+P_ArenaSave(NULL)+P_SaveGameBufferSize()+NOTICE_SAVE_BYTES+8+numsectors+P_GlobalDigSaveSize()+SV_SaveSize();
     save_p = savebuffer = calloc(1, capacity);
     if (!savebuffer) I_Error("Could not allocate savegame buffer");
 
@@ -1484,6 +1486,7 @@ void G_DoSaveGame (void)
     save_p += P_DropItemsSave(save_p);
     save_p += P_SpecialSave(save_p);
     save_p += P_WcfSave(save_p);
+    save_p += P_WcfEnergySave(save_p);
     length = save_p - savebuffer;
     if ((size_t)length > capacity)
 	I_Error ("Savegame buffer overrun");

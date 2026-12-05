@@ -1,4 +1,4 @@
-# Weapon Categories Framework (WCF) 1.4
+# Weapon Categories Framework (WCF) 1.5
 
 Static native-host modules, not a general-purpose inventory or script interpreter. See AGENTS.md for the mandatory Low/Medium complexity admission gate.
 
@@ -23,3 +23,7 @@ WV01 v2 is 75 bytes for four players, eight bytes larger than v1. It retains own
 ## Developer test
 
 `python tests/validate_weapon_categories.py --ubsan` optionally accepts `--original /path/VanillaM16.zip`. Tests exercise the production native included controller and isolated asset/wheel adapters; complete SDL rendering and audio require the full project locally. The optional `--bolt-original` flag compares imported bytes against the original archive. New tests link actual native psprite state stepping with mocked action callbacks, and use mocked texture/GPU backends. Future modules must be registered once in registry.h, use a native host and existing ammo, and include pickup class/placement type and any bounded sprite-specific presentation profile in their own definition. High-complexity weapons remain excluded.
+
+## WCF 1.5 approved extension
+
+IDs 4–8: AK47, Dual Berettas (backpack bonus), UAC Sniper (scope), ArcWire (paired native energy filament), NullPoint (charged lance/implosion). See the overlay README for parameters and test limitations. Existing ID 3 remains retired. WV01 v3 adds alternating parity; WE01 records paid energy effects.

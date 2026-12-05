@@ -1,3 +1,4 @@
+#include "p_wcf_energy.h"
 /* Ghoul: independent map-scoped Legendary encounter, sharing the AB01 services.
  * Native simulation only; all presentation consumers are read-only. */
 enum { GH_WAKE=88, GH_RITUAL=63, GH_PORTAL=49, GH_RAISES=12,
@@ -63,7 +64,7 @@ static void ghVisit(abyssal_visual_visit_t visit,void *data){unsigned i;if(!ghVi
     if(ghPresent(gh.fire))visit(gh.fire,AB_VIS_CRIMSON_FIRE,0,data);
 }
 static int ghDistance(const mobj_t *a,const mobj_t *b,unsigned range){int64_t dx=((int64_t)a->x-b->x)/FRACUNIT,dy=((int64_t)a->y-b->y)/FRACUNIT;return dx*dx+dy*dy<=(int64_t)range*range;}
-int P_AbyssalCanRaise(const mobj_t *a){return ghPresent(a)&&a->health<=0&&(a->flags&MF_CORPSE)&&a->tics==-1&&(a->flags&MF_COUNTKILL)&&!(a->flags&(MF_ARENA|MF_ARENAOLD))&&a->info&&a->info->raisestate>S_NULL&&a->info->raisestate<NUMSTATES&&!P_AbyssalId(a)&&!P_AbyssalSummoned(a)&&!P_HazardAcidCorpse(a);}
+int P_AbyssalCanRaise(const mobj_t *a){return ghPresent(a)&&a->health<=0&&(a->flags&MF_CORPSE)&&a->tics==-1&&(a->flags&MF_COUNTKILL)&&!(a->flags&(MF_ARENA|MF_ARENAOLD))&&a->info&&a->info->raisestate>S_NULL&&a->info->raisestate<NUMSTATES&&!P_AbyssalId(a)&&!P_AbyssalSummoned(a)&&!P_HazardAcidCorpse(a)&&!P_WcfEnergyDissolving(a);}
 /* Called by ordinary Arch-vile after its original proximity/clearance test, or by
  * Ghoul after full-height revalidation. Keep the original restoration lifecycle. */
 int P_AbyssalRaiseCorpse(mobj_t *a){mobjinfo_t *info=a->info;int raised;

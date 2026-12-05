@@ -1,3 +1,4 @@
+#include "p_wcf_energy.h"
 #include "p_special_items.h"
 #include "p_abyssal.h"
 #include <limits.h>
@@ -730,6 +731,7 @@ static void P_RemoveMobjWithGoreEvent(mobj_t *mobj, int event)
 {
 	AM_UnregisterKeyMobj(mobj);
     P_SpecialForget(mobj);
+    P_WcfEnergyForget(mobj);
     P_DropItemsForget(mobj);
     P_HellfireForget(mobj);
     P_AbyssalForget(mobj);

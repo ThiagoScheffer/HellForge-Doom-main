@@ -1,3 +1,4 @@
+#include "p_wcf_energy.h"
 #include "p_special_items.h"
 #include "p_abyssal.h"
 #include "p_dropitems.h"
@@ -857,6 +858,7 @@ P_TouchSpecialThing
     default: break;
     }
     P_SpecialBackpack(player,special);
+    P_WcfBackpack(player,special);
 	break;
 	
 	// weapons
@@ -918,6 +920,7 @@ P_KillMobj
 {
     mobj_t*	mo;
 
+    P_WcfEnergyDeath(source,target);
     const int rewardHandled=P_DropItemsDeath(source,target);
     P_AbyssalDied(target);
     if (R_RevenantDeath && target->type == MT_UNDEAD && !P_AbyssalId(target) && !(target->flags & MF_CORPSE))

@@ -1,5 +1,6 @@
 extern "C" {
 #include "p_fluid_plasma.h"
+#include "p_weapon_categories.h"
 #include "p_ammunition.h"
 #include "p_fluid.h"
 #include "doomstat.h"
@@ -63,10 +64,10 @@ int P_FluidPlasmaEnabled(void) {
 }
 int P_FluidPlasmaOwnsAlt(const player_t *player) {
     return player == &players[consoleplayer] && player->health > 0 &&
-        player->readyweapon == wp_plasma && P_FluidPlasmaEnabled();
+        player->readyweapon == wp_plasma && !P_WcfActive(player) && P_FluidPlasmaEnabled();
 }
 int P_FluidPlasmaBlocksAttack(const player_t *player) {
-    return player == &players[consoleplayer] && player->readyweapon == wp_plasma &&
+    return player == &players[consoleplayer] && player->readyweapon == wp_plasma && !P_WcfActive(player) &&
         blocksPrimary(playerCharge[consoleplayer].charge);
 }
 void P_FluidPlasmaClearInput(void) {

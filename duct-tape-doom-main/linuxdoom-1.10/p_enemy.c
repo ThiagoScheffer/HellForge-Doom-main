@@ -1,3 +1,4 @@
+#include "p_wcf_energy.h"
 #include "p_abyssal.h"
 #include "p_encounter.h"
 #include "../platform/monster_profile.h"
@@ -1658,7 +1659,7 @@ boolean PIT_VileCheck (mobj_t*	thing)
     int		maxdist;
     boolean	check;
 	
-    if (!(thing->flags & MF_CORPSE) || P_HazardAcidCorpse(thing))
+    if (!(thing->flags & MF_CORPSE) || P_HazardAcidCorpse(thing) || P_WcfEnergyDissolving(thing))
 	return true;	// not a monster
     
     if (thing->tics != -1)

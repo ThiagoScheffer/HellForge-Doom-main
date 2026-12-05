@@ -9,9 +9,9 @@
 #include <string.h>
 #define PT_CAP 512
 #define PT_TICS (6*TICRATE)
-#define PT_RADIUS 160
+#define PT_RADIUS 450 //updated to be better effective
 #define PT_CARRY 2
-#define PT_TARGETS 4
+#define PT_TARGETS 10 //updated to be better effective
 static struct { unsigned char count[SPECIAL_ITEM_COUNT+1],selected; } spPlayers[MAXPLAYERS];
 typedef struct { mobj_t *actor,*target[PT_TARGETS]; unsigned state,owner,tics; } pt_record;
 static pt_record ptRecords[PT_CAP];

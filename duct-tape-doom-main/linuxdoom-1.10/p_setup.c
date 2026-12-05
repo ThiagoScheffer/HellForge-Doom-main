@@ -1,3 +1,4 @@
+#include "p_wcf_energy.h"
 #include "p_special_items.h"
 #include "p_abyssal.h"
 #include "p_dropitems.h"
@@ -901,6 +902,7 @@ P_SetupLevel
     P_HellfireClear();
     P_DropItemsReset();
     P_SpecialLevelReset();
+    P_WcfEnergyReset();
 
     // if working with a devlopment map, reload it
     W_Reload ();			

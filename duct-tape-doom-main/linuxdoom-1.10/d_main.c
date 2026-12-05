@@ -50,6 +50,7 @@ static const char rcsid[] = "$Id: d_main.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 #include "p_ammunition.h"
 #include "p_inventory.h"
 #include "p_fluid_plasma.h"
+#include "p_weapon_categories.h"
 
 #include "dstrings.h"
 #include "sounds.h"
@@ -191,6 +192,7 @@ void D_ProcessEvents (void)
 	    P_FluidAmmoInput(ev->data1, 0);
         P_FluidPlasmaCancel(&players[consoleplayer]);
 	    P_FluidPlasmaInput(ev->data1, 0);
+        P_WcfAltInput(ev->data1,0);
 	    continue;
 	}
 	if (ev->type == ev_mouse)
@@ -198,6 +200,7 @@ void D_ProcessEvents (void)
             const int allowed = P_FluidAmmoInputAllowed();
             P_FluidAmmoInput(ev->data1 & 2, allowed);
             P_FluidPlasmaInput(ev->data1 & 2, allowed);
+            P_WcfAltInput(ev->data1 & 2,allowed);
         }
         if (ev->type == ev_equipment) { if(ev->data1==SPECIAL_DEPLOY||ev->data1==SPECIAL_SWITCH)P_SpecialInput(ev->data1);else P_InventoryInput(ev->data1); continue; }
         if (ev->type == ev_plasma_profile)
@@ -212,6 +215,7 @@ void D_ProcessEvents (void)
             P_InventoryClearInput(); P_SpecialClearInput();
             P_FluidAmmoClearRequest();
             P_FluidPlasmaClearInput();
+            P_WcfAltInput(0,0);
             if (!paused) P_FluidPlasmaCancel(&players[consoleplayer]);
         }
     }

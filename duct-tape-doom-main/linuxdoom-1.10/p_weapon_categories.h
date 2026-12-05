@@ -29,6 +29,13 @@ int P_WcfPlaySound(const player_t *p);
 int P_WcfAttackState(const player_t *p,int nativeState);
 int P_WcfStateTics(const player_t *p,int state,int nativeTics);
 int P_WcfGameDamage(const player_t *p);
+void P_WcfBackpack(player_t *p,const mobj_t *pickup);
+void P_WcfBackpackChance(int percent);
+void P_WcfShot(player_t *p);
+int P_WcfSemiAuto(const player_t *p);
+void P_WcfAltInput(int down,int allowed);
+void P_WcfScopeTick(player_t *p);
+int P_WcfScoped(const player_t *p);
 void P_WcfTickSound(const player_t *p);
 #ifdef __cplusplus
 }
