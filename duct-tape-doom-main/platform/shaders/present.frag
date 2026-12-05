@@ -92,33 +92,38 @@ vec3 applyChromaticAberration(vec2 screenUV,vec2 sceneUV,vec3 original,float cov
 float opticalLastMip(sampler2D signal) {
     return float(max(textureQueryLevels(signal)-1,0));
 }
-float opticalSuppression(sampler2D signal,float last,float limit) {
-    vec3 mean=max(textureLod(signal,vec2(0.5),last).rgb,vec3(0.0));
+float opticalSuppression(sampler2D signal,float last,float limit,out float solarMean) {
+    vec4 measured=textureLod(signal,vec2(0.5),last);
+    solarMean=max(measured.a,0.0);
+    vec3 mean=max(measured.rgb,vec3(0.0));
     float most=max(mean.r,max(mean.g,mean.b));
     return most>limit?pow(limit/most,0.75):1.0;
 }
-vec3 bloomSignal(vec2 uv) {
+vec3 bloomSignal(vec2 uv,out float solarMean) {
     float last=opticalLastMip(bloom);
     vec3 local=textureLod(bloom,uv,0.0).rgb;
     // Legacy retains its original blur and gain. Selective gets a second,
     // softer scale from the mip chain already generated for metering.
     float air=clamp(c.atmosphericLight.y,0.0,1.8);
     if(c.materials.y>=1.5)
-        return max(local,vec3(0.0))*(0.8*shutter.y)*opticalSuppression(bloom,last,0.08);
+        return max(local,vec3(0.0))*(0.8*shutter.y)*opticalSuppression(bloom,last,0.08,solarMean);
     vec3 shoulder=textureLod(bloom,uv,min(1.5+air*0.48,last)).rgb;
     return max(mix(local,shoulder,0.30+air*0.12),vec3(0.0))*(1.20*shutter.y*(1.0+0.30*air))*
-           opticalSuppression(bloom,last,0.10);
+           opticalSuppression(bloom,last,0.10,solarMean);
 }
 #ifdef OPTICAL_GLOW
-vec3 broadGlowSignal(vec2 uv) {
+vec3 broadGlowSignal(vec2 uv,out float solarMean) {
     float last=opticalLastMip(opticalGlow);
     float air=clamp(c.atmosphericLight.y,0.0,1.8);
     vec3 nearGlow=textureLod(opticalGlow,uv,min(2.0+air*0.55,last)).rgb;
     vec3 farGlow=textureLod(opticalGlow,uv,min(3.0+air*0.65,last)).rgb;
     return max(nearGlow*0.65+farGlow*0.35,vec3(0.0))*(1.35*shutter.z*(1.0+air))*
-           opticalSuppression(opticalGlow,last,0.06);
+           opticalSuppression(opticalGlow,last,0.06,solarMean);
 }
 #endif
+float solarVeilStrength(float meter,float coverage) {
+    return min(.42,1.0-exp(-12.0*max(meter,0.0)))*(1.0-clamp(coverage,0.0,1.0));
+}
 void main() {
     vec2 sceneUV=vUV;
     vec2 size=vec2(textureSize(image,0));
@@ -178,16 +183,30 @@ void main() {
     if(chromatic.x>0.0001&&photo.x<=0.5)
         color.rgb=applyChromaticAberration(vUV,sceneUV,color.rgb,coverage);
     vec3 optical=vec3(0.0);
-    if(bloomActive)optical=bloomSignal(glass?sceneUV:vUV);
+    float solarBloom=0.0,solarGlow=0.0;
+    if(bloomActive)optical=bloomSignal(glass?sceneUV:vUV,solarBloom);
 #ifdef OPTICAL_GLOW
     // Glow-only aliases the bloom allocation, so never read an inactive channel.
     if(shutter.z>0.0&&(visorFilm.w>.5||!coversOverlay(vUV*vec2(textureSize(image,0)))))
-        optical+=broadGlowSignal(glass?sceneUV:vUV);
+        optical+=broadGlowSignal(glass?sceneUV:vUV,solarGlow);
 #endif
     if(bloomActive||shutter.z>0.0) {
         // Screen-like additive diffusion leaves the original artwork intact.
         optical*=1.0-clamp(coverage,0.0,1.0);
         color.rgb=1.0-(1.0-color.rgb)*exp(-optical);
+    }
+    // Solar-only veiling luminance: use the already fetched optical mean,
+    // never infer visibility from the gaze direction or from other lights.
+    // Both optical channels may contain the same sun: take their maximum.
+    if(c.equipmentVision.z>0.0&&c.effects.z==0.0) {
+        float meter=max(solarBloom*shutter.y,solarGlow*shutter.z);
+        if(meter>0.0&&all(greaterThanEqual(pixel,sceneRect.xy))&&all(lessThan(pixel,sceneRect.zw))&&
+           (visorFilm.w>.5||!coversOverlay(pixel))) {
+            float hudMask=coverage<0.0?hudCoverage(vUV):coverage;
+            float veil=solarVeilStrength(meter,hudMask);
+            vec3 tint=mix(vec3(1.0),c.sun.rgb/max(max(c.sun.r,c.sun.g),max(c.sun.b,.001)),.38);
+            color.rgb=mix(color.rgb,tint,veil);
+        }
     }
     if(c.materials.w>0.0) color.rgb=texelFetch(paletteLUT,ivec3(round(saturate(color.rgb)*31.0)),0).rgb;
     if(glass) {

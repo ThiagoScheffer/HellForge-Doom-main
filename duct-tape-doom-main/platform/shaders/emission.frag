@@ -58,6 +58,16 @@ vec3 spriteOpticalEmission(vec4 color) {
     return color.rgb*e*((vMode&MODE_PICKUP)!=0u?0.45:0.75);
 }
 #endif
+// Alpha in opaque optical draws is a reserved solar-only signal. Additive
+// weapon draws still need their original coverage for source RGB blending;
+// the additive pipeline keeps the destination alpha untouched.
+float opticalAlpha(float coverage) {
+#ifdef OPTICAL_GLOW
+    return optical.w>0.0?coverage:0.0;
+#else
+    return 0.0;
+#endif
+}
 void main() {
     bool sprite=(vMode&MODE_SPRITE)!=0u;
     uint material=uint(poolMaterial);
@@ -77,13 +87,13 @@ void main() {
     vec4 color=indexed(image,palette,at,false,!sprite);
     if(sprite&&(vMode&MODE_SCREEN)==0u&&vSun.x==-3.0){
         if(color.a<.45||wcfDissolveNoise(vUV)<wcfDissolveThreshold(vSun.y))discard;
-        outColor=vec4(c.materials.x>0.0?wcfDissolveGlow(vUV,vSun.y):vec3(0.),color.a);return;
+        outColor=vec4(c.materials.x>0.0?wcfDissolveGlow(vUV,vSun.y):vec3(0.),opticalAlpha(color.a));return;
     }
     if(blend>0.0) color=mix(color,indexed(nextImage,palette,at,false,true),blend);
     if(liquid.kind!=0u)color.rgb*=liquid.tone;
     if(abyssalSprite(vMode)) {
         if(color.a<0.45)discard;
-        outColor=vec4(c.materials.x>0.0&&c.effects.z==0.0?abyssalRadiance(color.rgb,vMode)*.85:vec3(0.0),color.a);
+        outColor=vec4(c.materials.x>0.0&&c.effects.z==0.0?abyssalRadiance(color.rgb,vMode)*.85:vec3(0.0),opticalAlpha(color.a));
         return;
     }
 #ifdef OPTICAL_GLOW
@@ -98,7 +108,7 @@ void main() {
         }
         // Keep true geometric depth for soft sprites to avoid halos from
         // projectiles pushed in front of a wall by the main shading pass.
-        outColor=vec4(spriteOpticalEmission(color),color.a);
+        outColor=vec4(spriteOpticalEmission(color),optical.w>0.0?color.a:0.0);
         return;
     }
     if(color.a<0.45)discard;
@@ -157,5 +167,5 @@ void main() {
     if(liquid.kind!=0u&&c.materials.x>0.0&&c.effects.z==0.0&&
        (vMode&(MODE_DEAD_GLOW|MODE_LAMP_OFF|MODE_STAINED_GLASS))==0u)
         internalGlow=liquid.radiance*unpackUnorm4x8(vLampTint).a*poolHalo*(selective?.55:1.0);
-    outColor=vec4(color.rgb*e*bloomStrength*(1.0-neutralPenalty*neutral)+internalGlow,1);
+    outColor=vec4(color.rgb*e*bloomStrength*(1.0-neutralPenalty*neutral)+internalGlow,0.0);
 }

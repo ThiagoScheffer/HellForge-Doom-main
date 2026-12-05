@@ -61,6 +61,7 @@ struct Vertex { float x,y,z,u,v,light; unsigned mode; float red=0,green=0,blue=0
 // fx: exposure, sky light tint; fx2: render-target pixels per Doom pixel,
 // sky light level (0: off); texFilter: sharp bilinear edge softness in texels, palette mipmaps (0: off);
 // flicker: the current light of the baked flicker groups, group 0 steady.
+// equipmentVision: vision mode, adaptive mode, direct solar dazzle, reflected solar glare.
 struct Uniforms { float eye[4],right[4],forward[4],up[4],projection[4],effects[4],materials[4],flashlightTint[4],fog[4],map[4],water[4],sun[4],bake[4],fx[4],fx2[4],texFilter[4],outdoor[4],haze[4],mood[4],weather[4],style[4],flicker[4][4],atmosphericLight[4],eclipseLight[4],equipmentVision[4]; };
 static_assert(sizeof(Vertex)==64&&sizeof(Uniforms)==448,"Shader buffer layout");
 using Flash=doom_flash_t;
@@ -111,7 +112,10 @@ struct Settings {
     float atmosphericScatterStrength=1.f, atmosphericDiffusionStrength=1.f;
     int opticalGlow=0;
     float opticalGlowIntensity=kDefaultOpticalGlowIntensity;
-    int celestialGlare=1; // Restrained optical halo in the visible sky.
+    int celestialGlare=1; // Solar dazzle, including the visible sky halo.
+    float solarDazzleIntensity=65.f;
+    int solarReflectedGlare=1;
+    float solarReflectionIntensity=55.f;
     int fogLightBudget=4;
     int voxelModels=1,voxelEyes=1;
     int keyPickupHands=1;

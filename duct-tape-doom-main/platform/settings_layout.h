@@ -90,7 +90,7 @@ inline std::pair<const char*,const char*> settingLocation(const Option &o,const 
         return {"World detail","Decorations"};
     if(!strncmp(k,"dystopian_",10))return {"Atmosphere","Dystopian Ambient"};
     if(settingIs(k,{"atmospheric_clock","atmospheric_cycle_minutes","doom2_sky_variant","moonlight",
-                    "mars_sky","sun_disc","immersive_sky","doom2_deep_sky","hell_blood_eclipse","sky_fire_smoke","celestial_glare"}))return {"Atmosphere","Day & night / sky"};
+                    "mars_sky","sun_disc","immersive_sky","doom2_deep_sky","hell_blood_eclipse","sky_fire_smoke","celestial_glare","solar_dazzle_intensity","solar_reflected_glare","solar_reflection_intensity"}))return {"Atmosphere","Day & night / sky"};
     if(settingIs(k,{"sun_shafts","sun_scatter","sky_light","sun_shadows","sun_cloud_shadows"}))return {"Lighting","Natural light"};
     if(settingIs(k,{"item_shadows","item_shadow_strength"}))return {"Lighting","Global illumination"};
     if(settingIs(k,{"optical_bloom","optical_bloom_intensity","optical_glow","optical_glow_intensity","eye_adaptation"}))return {"Lighting","Optical effects"};
@@ -175,7 +175,7 @@ inline std::vector<OptionTab> settingsLayout(std::vector<OptionTab> source) {
             auto rank=[](const Option &o) {
                 const char *k=o.key?o.key:"";
                 const char *order[]={"atmospheric_clock","atmospheric_cycle_minutes","moonlight","doom2_sky_variant",
-                    "immersive_sky","doom2_deep_sky","sun_disc","mars_sky","hell_blood_eclipse","celestial_glare","sky_fire_smoke"};
+                    "immersive_sky","doom2_deep_sky","sun_disc","mars_sky","hell_blood_eclipse","celestial_glare","solar_dazzle_intensity","solar_reflected_glare","solar_reflection_intensity","sky_fire_smoke"};
                 for(int i=0;i<int(sizeof(order)/sizeof(order[0]));++i)if(!strcmp(k,order[i]))return i;
                 return 100;
             };

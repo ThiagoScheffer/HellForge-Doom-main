@@ -417,7 +417,7 @@ static void drawOptical(SDL_GPUCommandBuffer *render,const FrameView &view,const
     int bw=std::max(1,width/2),bh=std::max(1,height/2);
     float sx=(float)bw/width,sy=(float)bh/height;
     SDL_GPUColorTargetInfo glow={};
-    glow.texture=emissionTexture;glow.load_op=SDL_GPU_LOADOP_CLEAR;glow.store_op=SDL_GPU_STOREOP_STORE;glow.clear_color={0,0,0,1};
+    glow.texture=emissionTexture;glow.load_op=SDL_GPU_LOADOP_CLEAR;glow.store_op=SDL_GPU_STOREOP_STORE;glow.clear_color={0,0,0,0}; // Alpha is the isolated solar veiling signal.
     SDL_GPUDepthStencilTargetInfo glowDepth={};
     glowDepth.texture=emissionDepth;glowDepth.clear_depth=1;glowDepth.load_op=SDL_GPU_LOADOP_CLEAR;
     glowDepth.store_op=SDL_GPU_STOREOP_DONT_CARE;glowDepth.stencil_load_op=SDL_GPU_LOADOP_DONT_CARE;glowDepth.stencil_store_op=SDL_GPU_STOREOP_DONT_CARE;

@@ -19,6 +19,7 @@ struct LightBlocker { vec4 line,opening; };
 // flicker: the current light of the baked flicker groups, group 0 steady.
 // atmosphericLight: scattering response, optical diffusion response, wet-film enable, quality (0..2).
 // eclipseLight: presentation (0 classic, 1 enhanced, 2 horror), scatter, corona intensity, animation.
+// equipmentVision: vision mode, adaptive mode, direct solar dazzle strength, reflected solar glare strength.
 #define CAMERA_BLOCK { vec4 eye,right,forward,up,projection,effects,materials,flashlightTint,fog,map,water,sun,bake,fx,fx2,texFilter,outdoor,haze,mood,weather,style; vec4 flicker[4]; vec4 atmosphericLight; vec4 eclipseLight; vec4 equipmentVision; }
 #define FLASH_BLOCK { uint flashCount,flashReserved0,flashReserved1,flashReserved2; Flash lights[63]; }
 // count, then four light indices, then padding (see doom3d::FogLights).

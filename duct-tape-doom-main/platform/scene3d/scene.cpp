@@ -1348,6 +1348,15 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
             const auto disc=doom_cycle::discMix(cycleFrame.day,sunGlow,doom_cycle::lunarWeight(cycleFrame,cycleEnvironment,true));
             camera.fx2[3]=cycleFrame.energy>0.f?disc.gain*beamWeather/cycleFrame.energy:0.f;
         }
+        // The two reserved equipmentVision components carry optical-only solar
+        // strengths. Moon/eclipses and enhanced vision retain their old response.
+        if(sun&&activeCelestial==CelestialSource::Sun&&camera.effects[2]==0.f&&camera.equipmentVision[0]==0.f) {
+            const float solarShare=1.f-std::clamp(atmosphericMoonShare(),0.f,1.f);
+            camera.equipmentVision[2]=settings.celestialGlare&&camera.fx2[3]>0.f&&solarShare>0.f?
+                std::clamp(settings.solarDazzleIntensity*.01f,0.f,1.f):0.f;
+            camera.equipmentVision[3]=settings.solarReflectedGlare?
+                std::clamp(settings.solarReflectionIntensity*.01f,0.f,1.f)*solarShare:0.f;
+        }
         // outdoor: weather-scaled shade/gain, sky color share, and canonical elevation.
         // A negative sky-share marks the master daylight switch OFF without
         // changing the shared Camera uniform or adding a descriptor.

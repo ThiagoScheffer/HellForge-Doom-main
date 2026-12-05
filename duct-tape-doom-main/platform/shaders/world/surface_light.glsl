@@ -4,6 +4,13 @@
 // with bake-only lights), bounce, and dynamic lights with bump detail and
 // gloss, added to pulse; highlights and wet blood glints into specular.
 // glassy surfaces use the glass dome (screenNormal) for their normal.
+float solarReflectionGlare(float directSun,float highlight,float gloss,float facing,float grazing,float strength) {
+    float edge=1.0-saturate(facing);
+    float fresnel=.06+.94*edge*edge*edge*edge*edge;
+    float shoulder=sqrt(max(highlight,0.0));
+    float response=clamp(gloss,0.0,1.0)*(.65*highlight+.35*shoulder)*(.35+.65*fresnel);
+    return min(.55,directSun*response*2.6)*strength*grazing;
+}
 void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool glassy,bool blood,vec4 color,
                   vec3 dp1,vec3 dp2,vec2 duv1,vec2 duv2,LivingShading living,LiquidSurface liquid,float water,float rainFilm,inout vec3 pulse,inout vec3 specular,inout vec3 pickupTint) {
     uint bakeFlags=uint(c.flashlightTint.w);
@@ -136,6 +143,13 @@ void surfaceLight(SectorLit lit,bool mapped,vec3 normal,vec3 screenNormal,bool g
             float highlight=pow(saturate(dot(bumped,halfVector)),frostIce?shininess*0.65:shininess);
             float grazing=saturate(sunFacing*4.0);
             specular+=c.sun.rgb*directSun*highlight*gloss*grazing*(frostIce?0.34:0.45);
+            // Optical reflection is not diffuse light: it follows the same
+            // geometric visibility, weather, material normal and gloss as
+            // the original solar highlight. No contribution in shadow.
+            if(c.equipmentVision.w>0.0&&!blood&&(vMode&MODE_ROCK)==0u&&gloss>0.0) {
+                float glare=solarReflectionGlare(directSun,highlight,gloss,dot(bumped,view),grazing,c.equipmentVision.w);
+                specular+=c.sun.rgb*glare;
+            }
             if(wet) {
                 float wetHighlight=pow(saturate(dot(bumped,halfVector)),40.0);
                 wetHighlight=wetHighlight>0.6?1.0:wetHighlight>0.3?0.5:0.0;

@@ -47,11 +47,11 @@ layout(std140,set=3,binding=3) uniform HellforgeSky {
     vec4 fireHeader; // count, nearest radius (without scenery), wind speed, haze blend
     vec4 fireSmokeDark,fireSmokeWarm,fireFlameOuter,fireFlameCore;
     SkyFireSource fireSources[4];
-    vec4 optical; // x: dusk halo; y: atmosphere active; z: incoming cloud front; w: night stars.
+    vec4 optical; // x: solar halo strength; y: atmosphere active; z: incoming cloud front; w: night stars.
     vec4 celestialOptions; // twilight weight, Mars angular radius, visibility, lit phase.
     vec4 dystopian; // profile, layer count, density, power state
     vec4 dystopianOptions; // emission, haze, motion, deterministic seed
-    vec4 dystopianPass; // emission-only, atlas available, architectural haze multiplier, Deimos HD active
+    vec4 dystopianPass; // pass: 0 scene, 1 architecture, 2/3 eclipse, 4/5 solar (bloom/glow); atlas, haze, Deimos HD
 };
 layout(location=0) out vec4 outColor;
 // Independent luminous sky effects are composited before the legacy mood
@@ -84,8 +84,26 @@ vec3 skyAir(vec3 color,vec3 low,float amount) {
 vec3 skySunDirection() {
     return sunDirectionFromAngles(c.fx2.z,c.outdoor.w);
 }
+// Broad gaze response and compact radiance source are separate. The latter
+// is depth-masked by the existing optical extraction pass, not a screen overlay.
+float skyLunarShare();
+float solarOpticalGaze() {
+    return smoothstep(.55,.995,dot(normalize(c.forward.xyz),skySunDirection()));
+}
+vec3 solarOpticalRadiance(vec3 ray,float visibility,out vec3 broadRadiance) {
+    float q=max(0.0,1.0-dot(ray,skySunDirection()));
+    float lowSun=1.0-smoothstep(.12,.60,c.outdoor.w);
+    float disc=1.0-smoothstep(1.0-cos(.016),1.0-cos(.040),q);
+    float halo=exp(-q*mix(310.0,160.0,lowSun));
+    vec3 energy=c.sun.rgb*clamp(c.fx2.w,0.0,1.0)*c.equipmentVision.z*
+        (1.0-skyLunarShare())*solarOpticalGaze()*visibility*mix(.85,1.30,lowSun);
+    broadRadiance=energy*(.50*disc+.70*halo);
+    return energy*(1.8*disc+.72*halo);
+}
 vec3 skyVisibleSolar(vec3 color,vec3 ray,float strength) {
     float a=acos(clamp(dot(ray,skySunDirection()),-1.0,1.0));
+    // Visible-sky veil also works when the optional optical passes are off.
+    if(c.equipmentVision.z>0.0)color+=c.sun.rgb*(.16*c.equipmentVision.z*solarOpticalGaze()*exp(-a*a/.045)*strength);
     // Explicit optical dusk weight also supports the raised Phobos valley.
     // The moon branch above and eclipse compositor remain unchanged.
     float twilight=c.outdoor.w>0.0&&c.outdoor.w<0.30?1.0:celestialOptions.x;
@@ -261,14 +279,18 @@ void main() {
     float rise=ray.z/horizontal;
     float dystopianFootprint=0.0;
     if(dystopian.x>0.0)dystopianFootprint=max(length(dFdx(ray)),length(dFdy(ray)));
-    bool eclipseExtraction=dystopianPass.x>1.5;
+    bool solarExtraction=dystopianPass.x>3.5;
+    bool eclipseExtraction=dystopianPass.x>1.5&&!solarExtraction;
+    bool opticalExtraction=eclipseExtraction||solarExtraction;
+    bool broadExtraction=(eclipseExtraction&&dystopianPass.x>2.5)||dystopianPass.x>4.5;
+    bool outsideSolar=solarExtraction&&(dot(ray,skySunDirection())<.94||c.equipmentVision.z<=0.0);
     bool enhanced=skyEnvironment.z>0.0&&c.eclipseLight.x>.5;
     bool outsideCorona=!enhanced||dot(ray,bloodEclipseCenter(eclipseRidge>0.0))<.86;
     // The half-resolution bloom path runs only the same architectural model,
     // not the expensive original cloud, storm and terrain compositors.
-    if((dystopianPass.x>0.5&&dystopianPass.x<1.5)||(eclipseExtraction&&outsideCorona)) {
+    if((dystopianPass.x>0.5&&dystopianPass.x<1.5)||(eclipseExtraction&&outsideCorona)||(solarExtraction&&outsideSolar)) {
         vec3 emission=vec3(0.0);
-        if(dystopianPass.x<2.5&&dystopian.x>0.0&&dystopianOptions.x>0.5&&c.effects.z==0.0) {
+        if(!broadExtraction&&dystopian.x>0.0&&dystopianOptions.x>0.5&&c.effects.z==0.0) {
             float footprint=dystopianPass.y>.5?dystopianFootprint*.5:dystopianFootprint;
             DystopianSample scene=dystopianScene(ray,angle,rise,footprint,atmosphereZenith.w>0.0?atmosphereHorizon.rgb:vec3(.30,.25,.20));
             float snow=(c.style.w<=-3.0&&c.style.w>-5.0)?clamp(c.haze.w,0.0,1.0):0.0;
@@ -277,7 +299,7 @@ void main() {
             emission=scene.emission*(1.0-whiteout)*mood;
             emission*=fogAlong(c.eye.xyz+ray*2000.0,true,0.0).a*c.fx.x;
         }
-        outColor=vec4(emission*.8,1.0);return;
+        outColor=vec4(emission*.8,0.0);return;
     }
     float v=skyHorizon-rise*skyRiseScale;
     vec2 uv=skyPlateUV(angle,rise,size);
@@ -538,6 +560,7 @@ void main() {
         color.rgb=burningCitySmoke(ray,angle,color.rgb,smokeCover);
         cloudCover=1.0-(1.0-cloudCover)*(1.0-smokeCover);
     }
+    if(solarExtraction) coronaVisibility=obscured?0.0:horizonTransmission*(useAtmosphere?clamp(cloudTransmission,0.0,1.0):1.0-clamp(cloudCover,0.0,1.0));
     if(enhanced) {
         coronaVisibility=horizonTransmission*(useAtmosphere?clamp(cloudTransmission,0.0,1.0):1.0-clamp(cloudCover,0.0,1.0));
         float alignment=max(0.0,dot(ray,bloodEclipseCenter(eclipseRidge>0.0)));
@@ -629,9 +652,9 @@ void main() {
     vec3 independentArchitectureLight=vec3(0.0);
     vec3 architectureOptical=vec3(0.0);
     if(dystopian.x>0.0&&c.effects.z==0.0) {
-        float footprint=eclipseExtraction&&dystopianPass.y>.5?dystopianFootprint*.5:dystopianFootprint;
+        float footprint=opticalExtraction&&dystopianPass.y>.5?dystopianFootprint*.5:dystopianFootprint;
         DystopianSample architecture=dystopianScene(ray,angle,rise,footprint,atmosphereZenith.w>0.0?atmosphereHorizon.rgb:vec3(.30,.25,.20));
-        if(eclipseExtraction&&dystopianPass.x<2.5&&dystopianOptions.x>0.5) {
+        if(opticalExtraction&&!broadExtraction&&dystopianOptions.x>0.5) {
             vec3 mood=dystopianPass.y>.5?vec3(1.0):c.mood.x*c.mood.yzw;
             architectureOptical=architecture.emission*mood;
         }
@@ -746,7 +769,20 @@ void main() {
 #ifdef SURFACE
     airDistance=min(airDistance,length(vWorld-c.eye.xyz));
 #endif
-    vec4 fog=fogAlong(c.eye.xyz+ray*2000.0,true,eclipseExtraction?0.0:airDistance);
+    vec4 fog=fogAlong(c.eye.xyz+ray*2000.0,true,opticalExtraction?0.0:airDistance);
+    if(solarExtraction) {
+        // The visible solar disc is suppressed by the same Moon/Mars and
+        // eclipse rules as skyVisibleSun; scenery and clouds mask extraction.
+        bool solarVisible=!eclipse&&!(useAtmosphere&&celestialOptions.y>0.0);
+        vec3 solarMeter=vec3(0.0),broadRadiance=vec3(0.0);
+        if(solarVisible)solarMeter=solarOpticalRadiance(ray,clamp(coronaVisibility,0.0,1.0),broadRadiance);
+        vec3 signal=broadExtraction?broadRadiance:solarMeter;
+        // Isolated alpha channel is metered for veiling luminance. Do not
+        // let architecture, fire, lamps or weapon glow enter this channel.
+        float veil=dot(max(solarMeter*fog.a*c.fx.x,vec3(0.0)),vec3(.2126,.7152,.0722));
+        if(!broadExtraction)signal+=architectureOptical*.8;
+        outColor=vec4(max(signal*fog.a*c.fx.x,vec3(0.0)),veil);return;
+    }
     if(eclipseExtraction) {
         // Extract only source radiance, not the graded sky, cloud light,
         // lightning or additive fog. Use the same terrain/cloud layers and
@@ -760,7 +796,7 @@ void main() {
         }
         vec3 signal=corona.light*clamp(coronaVisibility,0.0,1.0)*fog.a*c.fx.x*weight;
         if(dystopianPass.x<2.5)signal+=architectureOptical*fog.a*c.fx.x*.8;
-        outColor=vec4(max(signal,vec3(0)),1.0);return;
+        outColor=vec4(max(signal,vec3(0)),0.0);return;
     }
     color.rgb=(color.rgb*fog.a+fog.rgb)*c.fx.x;
     // Mirror pass (world.frag): the sky is far, but stays a faint reflection.

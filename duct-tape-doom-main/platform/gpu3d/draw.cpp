@@ -18,7 +18,7 @@ struct alignas(16) SkyUniforms {
     float legacy[16];
     std::array<float,4> horizon,zenith,dark,middle,light,projection,wind,scenery;
     doom3d::SkyFireSmokeGpuBlock fireSmoke;
-    std::array<float,4> optical; // dusk glare, atmosphere active, cloud front, night stars.
+    std::array<float,4> optical; // solar halo strength, atmosphere active, cloud front, night stars.
     std::array<float,4> celestialOptions; // twilight, Mars radius, visibility, phase.
     std::array<float,4> dystopian, dystopianOptions, dystopianPass;
 };
@@ -87,7 +87,13 @@ bool drawSkyOptical(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const 
     auto architecture=[&](const Image &art) {
         return !broad&&settings.dystopianLights&&settings.dystopianPower!=3&&dystopianProfileFor(art)!=0;
     };
-    auto eligible=[&](const Image &art){return eclipseArt(art)||architecture(art);};
+    // Same angular envelope as solarOpticalGaze in sky.frag. Avoid the
+    // expensive sky compositor when the source is outside the gaze cone.
+    const float horizontal=std::cos(camera.outdoor[3]);
+    const float gaze=camera.forward[0]*std::cos(camera.fx2[2])*horizontal+
+        camera.forward[1]*std::sin(camera.fx2[2])*horizontal+camera.forward[2]*std::sin(camera.outdoor[3]);
+    const bool solar=camera.equipmentVision[2]>0.f&&camera.fx2[3]>0.f&&gaze>.55f;
+    auto eligible=[&](const Image &art){return eclipseArt(art)||architecture(art)||solar;};
     bool visible=eligible(wallImage(skytexture));
     if(!visible)for(const auto &batch:transferredSkies)
         if(!batch.second.empty()&&eligible(wallImage(batch.first))){visible=true;break;}
@@ -96,6 +102,7 @@ bool drawSkyOptical(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,const 
     auto bind=[&](int texture) {
         const Image &art=wallImage(texture);
         if(eclipseArt(art)){bindSceneSky(command,pass,texture,broad?3:2);return;}
+        if(solar){bindSceneSky(command,pass,texture,broad?5:4);return;}
         SkyUniforms u{};
         if(architecture(art))setDystopian(u,art,true);
         else u.dystopianPass[0]=1.f; // black depth-writing sky
@@ -447,7 +454,7 @@ static void bindSceneSky(SDL_GPUCommandBuffer *command,SDL_GPURenderPass *pass,i
         }
         int clouds=deep&&depthMode>0.0f?(int)artwork:0;
         SkyUniforms uniforms{};
-        uniforms.optical[0]=settings.celestialGlare?1.f:0.f;
+        uniforms.optical[0]=settings.celestialGlare?std::clamp(settings.solarDazzleIntensity*.01f,0.f,1.f):0.f;
         uniforms.optical[1]=atmosphericOpticsActive()?1.f:0.f;
         uniforms.optical[2]=atmosphericCloudCoverage();
         // Require the validated atmospheric background; do not paint stars
