@@ -2,6 +2,7 @@
 /* The relit weapon: its light probe of the surroundings, draws, and the
    crosshair. */
 #include "internal.h"
+#include "../nullpoint_light.h"
 #include "../weapon_transform.h"
 #include "../weapon_switch.h"
 #include "../mod_textures.h"

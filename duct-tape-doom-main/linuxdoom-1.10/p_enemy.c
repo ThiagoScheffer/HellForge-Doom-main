@@ -380,6 +380,13 @@ boolean P_CheckMissileRange (mobj_t* actor)
     if(P_HellfireBlind(actor))return false;
     if(P_TacticsAttackBlocked(actor))return false;
     if(P_TacticsCanFire(actor))return true;
+    /* Marine-specific fire opportunity: bypass the stock random hesitation,
+       not visibility, cooldown, blindness or the existing tactical veto. */
+    if(P_AbyssalReplacement(actor)){
+        if(!actor->target||actor->target->health<=0||P_Unseen(actor->target)||!P_AbyssalMarineCanAttack(actor)||actor->reactiontime)return false;
+        if(!P_AISight(actor,actor->target,WA_MISSILE,NULL))return false;
+        actor->flags&=~MF_JUSTHIT;return true;
+    }
     if(P_AggressiveEnabled())return P_AggressiveCanFire(actor);
     if (! P_AISight (actor, actor->target,WA_MISSILE,NULL) )
 	return false;
@@ -1206,7 +1213,7 @@ void MP_BODY(A_Chase) (mobj_t*	actor)
     if (actor->info->missilestate && P_AbyssalMarineCanAttack(actor))
     {
 	if (!P_AggressiveEnabled() && !P_TacticsCanFire(actor) && gameskill < sk_nightmare
-	    && !fastparm && actor->movecount && !woundedAttack && !P_AbyssalFurious(actor))
+	    && !fastparm && actor->movecount && !woundedAttack && !P_AbyssalFurious(actor) && !P_AbyssalReplacement(actor))
 	{
 	    goto nomissile;
 	}

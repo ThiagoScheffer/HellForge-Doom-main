@@ -1503,6 +1503,7 @@ boolean PTR_ShootTraverse(intercept_t *in)
     // hit thing
     // position a bit closer
     frac = in->frac - FixedDiv(10 * FRACUNIT, attackrange);
+    const int nullAdjustedDamage=P_WcfNullTraceDamage(shootthing,th,la_damage);
     if (spriteHit)
     {
         frac = in->frac;
@@ -1510,7 +1511,7 @@ boolean PTR_ShootTraverse(intercept_t *in)
         event.source = event.inflictor = shootthing;
         event.kind = sawLineAttack ? WP_CHAINSAW : criticalBullet ? P_WeakpointBulletKind() : WP_OTHER;
         event.impact = critical.impact;
-        event.baseDamage = la_damage;
+        event.baseDamage = nullAdjustedDamage;
         event.regionPercent = critical.percent;
         P_WeakpointResolve(&event);
         hitDamage = event.finalDamage;
@@ -1520,7 +1521,7 @@ boolean PTR_ShootTraverse(intercept_t *in)
         event.target = th;
         event.source = event.inflictor = shootthing;
         event.kind = sawLineAttack ? WP_CHAINSAW : criticalBullet ? P_WeakpointBulletKind() : WP_OTHER;
-        event.baseDamage = la_damage;
+        event.baseDamage = nullAdjustedDamage;
         if (criticalBullet && P_WeakpointBulletLocate && shootthing->player)
             P_WeakpointBulletLocate(th, shootthing, trace.x, trace.y, shootz, trace.dx, trace.dy, aimslope, &event.impact);
         P_WeakpointResolve(&event);

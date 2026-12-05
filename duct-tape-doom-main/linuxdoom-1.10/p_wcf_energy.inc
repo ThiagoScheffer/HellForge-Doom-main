@@ -148,6 +148,14 @@ void P_WcfEnergyTrace(mobj_t*source,mobj_t*hit,fixed_t x,fixed_t y,fixed_t z,fix
     dist=weDistance(r->from,end);if(contact&&dist>4)r->center=weLerp(r->from,end,(dist-3)/dist);
     if(!weInside(r->center))r->contact=0;
 }
+static int weNullDamage(const mobj_t *target,int damage){
+    const abyssal_definition_t *def;
+    if(damage<=0||!target||!(def=P_AbyssalDefinition(P_AbyssalId(target)))||def->rarity!=ABYSSAL_LEGENDARY)return damage;
+    return damage>INT_MAX/2?INT_MAX:damage*2;
+}
+int P_WcfNullTraceDamage(const mobj_t *source,const mobj_t *target,int damage){
+    return wePendingField&&weNullSource&&source==weNullSource?weNullDamage(target,damage):damage;
+}
 static int weFireNull(player_t*p,int age){
     int i=weIndex(p),j,cost=weCost(age);we_field*r=NULL;thinker_t*t;
     if(i<0||age<WE_MIN_CHARGE||age>WE_CHARGE_TICS||p->ammo[am_cell]<cost)return 0;
@@ -158,7 +166,7 @@ static int weFireNull(player_t*p,int age){
     if(r->live&&r->contact){int radius=weRadius(r->power);for(t=thinkercap.next;t!=&thinkercap;t=t->next){mobj_t*m;we_point c;double d;int damage;
         if(t->function.acp1!=(actionf_p1)P_MobjThinker)continue;m=(mobj_t*)t;if(!weMonster(m)||m==weDirectHit)continue;
         c=weCenter(m);d=weDistance(c,r->center);if(d>=radius||weClear(r->center,c)<.999)continue;
-        damage=(int)(30.*r->power/150.*(1.-d/radius));if(damage>0)P_DamageMobj(m,p->mo,p->mo,damage);
+        damage=(int)(30.*r->power/150.*(1.-d/radius));if(damage>0)P_DamageMobj(m,p->mo,p->mo,weNullDamage(m,damage));
     }}weNullSource=NULL;weDirectHit=NULL;return 1;
 }
 static void weShot(player_t*p){
@@ -192,6 +200,14 @@ void P_WcfEnergyPlayerTick(player_t*p){
     }s->held=down;
 }
 int P_WcfEnergyCharge(const player_t*p){int i=weIndex(p);return i>=0&&p->health>0&&P_WcfActive(p)==8?wePlayers[i].charge*100/WE_CHARGE_TICS:0;}
+int P_WcfNullLight(const player_t*p){
+    int i=weIndex(p);const we_player*s;
+    if(i<0||P_WcfActive(p)!=8||p->health<=0||p->playerstate!=PST_LIVE||!p->mo||p->pendingweapon!=wp_nochange||
+       p->psprites[ps_weapon].state!=&states[weaponinfo[wp_plasma].readystate])return -1;
+    s=&wePlayers[i];
+    if(s->lastModule!=8)return 0;
+    return s->pose>0?100+s->pose:P_WcfEnergyCharge(p);
+}
 const char *P_WcfEnergySprite(const player_t*p){int i=weIndex(p);unsigned id=P_WcfActive(p);we_player*s;if(i<0||!P_WcfEnergySelected(p))return NULL;s=wePlayers+i;
     if(id==7)return s->pose>=3?"HLFGB0":s->pose==2?"HLFGC0":"HLFGA0";
     if(s->pose>0)return s->pose>=6?"STPOF0":s->pose>=3?"STPOG0":"STPOH0";

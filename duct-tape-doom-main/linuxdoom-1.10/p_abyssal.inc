@@ -5,12 +5,12 @@
 #include <stdlib.h>
 
 static const abyssal_definition_t abyssalDefs[] = {
-    {ABYSSAL_DARK_LOST_SOUL,ABYSSAL_RARE,MT_SKULL,125,5,2,3,
+    {ABYSSAL_DARK_LOST_SOUL,ABYSSAL_RARE,MT_SKULL,200,5,2,3,
      ABYSSAL_PREDATION|ABYSSAL_CONTACT_FIRE|ABYSSAL_EXPLOSIVE_IMMUNITY,"DARK LOST SOUL"},
-    {ABYSSAL_GHOUL,ABYSSAL_LEGENDARY,MT_VILE,1400,1,1,1,ABYSSAL_MASS_RESURRECTION|ABYSSAL_PORTAL_SUMMONING|ABYSSAL_PITCH_TRAIL,"GHOUL"},
-    {ABYSSAL_BLOODY_LOST_SOUL,ABYSSAL_COMMON,MT_SKULL,100,20,4,8,ABYSSAL_CORRUPTED_SHOT|ABYSSAL_CORRUPTED_BURN,"BLOODY LOST SOUL"},
-    {ABYSSAL_HELL_REVENANT,ABYSSAL_LEGENDARY,MT_UNDEAD,600,3,1,1,ABYSSAL_FURY|ABYSSAL_INFERNAL_SHOT,"HELL REVENANT"},
-    {ABYSSAL_DEMON_MARINE,ABYSSAL_RARE,MT_SHOTGUY,120,8,2,2,ABYSSAL_MARINE_PLASMA,"DEMON MARINE"}
+    {ABYSSAL_GHOUL,ABYSSAL_LEGENDARY,MT_VILE,2800,1,1,1,ABYSSAL_MASS_RESURRECTION|ABYSSAL_PORTAL_SUMMONING|ABYSSAL_PITCH_TRAIL,"GHOUL"},
+    {ABYSSAL_BLOODY_LOST_SOUL,ABYSSAL_COMMON,MT_SKULL,200,20,4,8,ABYSSAL_CORRUPTED_SHOT|ABYSSAL_CORRUPTED_BURN,"BLOODY LOST SOUL"},
+    {ABYSSAL_HELL_REVENANT,ABYSSAL_LEGENDARY,MT_UNDEAD,1200,3,1,1,ABYSSAL_FURY|ABYSSAL_INFERNAL_SHOT,"HELL REVENANT"},
+    {ABYSSAL_DEMON_MARINE,ABYSSAL_RARE,MT_SHOTGUY,240,8,2,2,ABYSSAL_MARINE_PLASMA,"DEMON MARINE"}
 };
 const abyssal_definition_t *P_AbyssalDefinition(int id) {
     size_t i;for(i=0;i<sizeof(abyssalDefs)/sizeof(abyssalDefs[0]);++i)if(abyssalDefs[i].id==id)return &abyssalDefs[i];return NULL;
@@ -161,7 +161,7 @@ static size_t abLoadLegacy(const unsigned char *data,size_t length){const unsign
     if(cfg.enabled>1||cfg.chance>20||cfg.limit<1||cfg.limit>AB_RELEASES||cfg.abilities>7||!rng||count>AB_RELEASES)return AB_BYTES;
     for(i=0;i<AB_RELEASES;++i){ab_release_t *r=&releases[i];uint32_t c,a,b,h;r->id=abGet(&p);c=abGet(&p);a=abGet(&p);b=abGet(&p);r->pending=abGet(&p);r->feed=abGet(&p);r->cooldown=abGet(&p);r->search=abGet(&p);h=abGet(&p);r->feedHealth=(int32_t)h;
         r->corpse=abActorAt(c);r->actor=abActorAt(a);r->prey=abActorAt(b);
-        if((r->id&&r->id!=ABYSSAL_DARK_LOST_SOUL)||r->pending>AB_DELAY||r->feed>AB_FEED||r->cooldown>AB_COOLDOWN||r->search>=AB_SEARCH||(c&&!r->corpse)||(a&&!r->actor)||(b&&!r->prey)||(!r->id&&(c||a||b||r->pending||r->feed||r->cooldown||r->search||h))||(r->corpse&&r->corpse->type!=MT_UNDEAD)||(r->actor&&r->actor->type!=MT_SKULL)||(r->prey&&r->prey->type!=MT_SKULL)||(r->pending&&(!r->corpse||r->actor))||(r->feed&&(!r->actor||!r->prey||h>125||!h)))return AB_BYTES;
+        if((r->id&&r->id!=ABYSSAL_DARK_LOST_SOUL)||r->pending>AB_DELAY||r->feed>AB_FEED||r->cooldown>AB_COOLDOWN||r->search>=AB_SEARCH||(c&&!r->corpse)||(a&&!r->actor)||(b&&!r->prey)||(!r->id&&(c||a||b||r->pending||r->feed||r->cooldown||r->search||h))||(r->corpse&&r->corpse->type!=MT_UNDEAD)||(r->actor&&r->actor->type!=MT_SKULL)||(r->prey&&r->prey->type!=MT_SKULL)||(r->pending&&(!r->corpse||r->actor))||(r->feed&&(!r->actor||!r->prey||h>(unsigned)abyssalDefs[0].health||!h)))return AB_BYTES;
         for(j=0;j<i;++j)if((r->actor&&r->actor==releases[j].actor)||(r->corpse&&r->corpse==releases[j].corpse))return AB_BYTES;reservations+=r->id!=0;
     }
     for(i=0;i<AB_BURNS;++i){ab_burn_t *s=&fire[i];uint32_t v=abGet(&p),a=abGet(&p);s->remaining=abGet(&p);s->next=abGet(&p);s->victim=abActorAt(v);s->source=abActorAt(a);

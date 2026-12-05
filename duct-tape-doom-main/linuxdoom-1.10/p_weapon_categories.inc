@@ -162,7 +162,14 @@ const char *P_WcfSprite(const player_t *p){
     return d->idle;
 }
 int P_WcfPlaySound(const player_t*p){const wcf_definition_t*d=WCF_Find(P_WcfActive(p));return d&&R_WcfWeaponSound&&R_WcfWeaponSound(d->sound);}
-int P_WcfAttackState(const player_t*p,int nativeState){const wcf_definition_t*d=WCF_Find(P_WcfActive(p));return d&&d->attackStart?d->attackStart:nativeState;}
+int P_WcfAttackState(const player_t*p,int nativeState){const wcf_definition_t*d=WCF_Find(P_WcfActive(p));
+    /* AK47: a single firing action per cycle. Held fire alternates the two authored poses. */
+    if(d&&d->id==WCF_AK47_ID&&nativeState==S_CHAIN1)return (p->refire&1)?S_CHAIN2:S_CHAIN1;
+    return d&&d->attackStart?d->attackStart:nativeState;
+}
+int P_WcfNextState(const player_t*p,int current,int next){
+    return P_WcfActive(p)==WCF_AK47_ID&&current==S_CHAIN1&&next==S_CHAIN2?S_CHAIN3:next;
+}
 int P_WcfStateTics(const player_t*p,int state,int nativeTics){
     const wcf_definition_t*d=WCF_Find(P_WcfActive(p));unsigned i;
     if(d)for(i=0;i<d->timingCount;++i)if(d->timings[i].state==state&&d->timings[i].tics>0)return d->timings[i].tics;

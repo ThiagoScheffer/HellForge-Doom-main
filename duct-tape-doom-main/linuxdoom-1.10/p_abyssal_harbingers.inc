@@ -1,14 +1,14 @@
 /* AB04: two independent encounter profiles, outside native actor layouts.
  * World searches occur at bounded intervals, never from a collision callback. */
 enum { HX_PORTAL_TICS=3*TICRATE, HX_FURY_TICS=3*TICRATE, HX_FURY_LIMIT=16,
-       HX_SHOTS=32, HX_MARINES=2, HX_BURST_GAP=4, HX_RECOVERY=53 };
+       HX_SHOTS=32, HX_MARINES=2, HX_BURST_GAP=3, HX_RECOVERY=28, HX_LEGACY_BURST_GAP=4, HX_LEGACY_RECOVERY=53 };
 typedef struct { unsigned enabled,chance,health,fury,radius,speed; } hx_hell_config_t;
 typedef struct { unsigned enabled,chance,limit,health,rain; } hx_marine_config_t;
 typedef struct { mobj_t *actor; unsigned remaining; } hx_fury_t;
 typedef struct { mobj_t *actor; unsigned burst,next,cooldown; } hx_marine_t;
 typedef struct { mobj_t *actor,*source; unsigned profile; } hx_shot_t;
-static hx_hell_config_t hxHellRequested={0,30,200,1,384,125},hxHell;
-static hx_marine_config_t hxMarineRequested={0,8,2,120,15},hxMarine;
+static hx_hell_config_t hxHellRequested={0,30,400,1,384,125},hxHell;
+static hx_marine_config_t hxMarineRequested={0,8,2,240,15},hxMarine;
 static struct { mobj_t *actor,*corpse,*portal; unsigned eligible,decision,remaining,spent,scan,dirty;
     int maxHealth; fixed_t x,y,z,originX,originY,originZ; unsigned originValid; } hx;
 static hx_fury_t hxFury[HX_FURY_LIMIT];static hx_marine_t hxMarines[HX_MARINES];static hx_shot_t hxShots[HX_SHOTS];
@@ -17,11 +17,11 @@ static uint32_t hxRng;
 static int hxEnabled(void){return abEnabled()&&(hxHell.enabled||hxMarine.enabled);}
 static uint32_t hxRoll(void){uint32_t x=hxRng;x^=x<<13;x^=x>>17;x^=x<<5;return hxRng=x?x:1;}
 void P_AbyssalHellConfigure(int enabled,int chanceTenths,int healthPercent,int fury,int radius,int speedPercent){
-    hxHellRequested=(hx_hell_config_t){!!enabled,abClamp(chanceTenths,1000),abClamp(healthPercent,300),!!fury,abClamp(radius,640),abClamp(speedPercent,175)};
+    hxHellRequested=(hx_hell_config_t){!!enabled,abClamp(chanceTenths,1000),abClamp(healthPercent,600),!!fury,abClamp(radius,640),abClamp(speedPercent,175)};
     if(hxHellRequested.health<100)hxHellRequested.health=100;if(hxHellRequested.radius<128)hxHellRequested.radius=128;if(hxHellRequested.speed<100)hxHellRequested.speed=100;
 }
 void P_AbyssalMarineConfigure(int enabled,int chance,int limit,int health,int rainPercent){
-    hxMarineRequested=(hx_marine_config_t){!!enabled,abClamp(chance,100),abClamp(limit,2),abClamp(health,200),abClamp(rainPercent,60)};
+    hxMarineRequested=(hx_marine_config_t){!!enabled,abClamp(chance,100),abClamp(limit,2),abClamp(health,400),abClamp(rainPercent,60)};
     if(!hxMarineRequested.limit)hxMarineRequested.limit=1;if(hxMarineRequested.health<60)hxMarineRequested.health=60;if(hxMarineRequested.rain<5)hxMarineRequested.rain=5;
 }
 static void hxReset(void){memset(&hx,0,sizeof hx);memset(hxFury,0,sizeof hxFury);memset(hxMarines,0,sizeof hxMarines);memset(hxShots,0,sizeof hxShots);
@@ -38,13 +38,13 @@ static int hxMaxHealth(const mobj_t *a){return hxId(a)==ABYSSAL_HELL_REVENANT?hx
 int P_AbyssalReplacement(const mobj_t *a){return hxMarineFor(a)!=NULL;}
 static hx_fury_t *hxFuryFor(const mobj_t *a){unsigned i;if(!a||!hxHell.enabled||!hxHell.fury||!abPolicy.enabled)return NULL;for(i=0;i<HX_FURY_LIMIT;++i)if(hxFury[i].actor==a)return &hxFury[i];return NULL;}
 int P_AbyssalFurious(const mobj_t *a){return hxFuryFor(a)!=NULL;}
-static int hxMove(const mobj_t *a){return P_AbyssalReplacement(a)?110:P_AbyssalFurious(a)?(int)hxHell.speed:100;}
+static int hxMove(const mobj_t *a){return P_AbyssalReplacement(a)?125:P_AbyssalFurious(a)?(int)hxHell.speed:100;}
 static int hxOrdinary(const mobj_t *a){return abLive(a)&&!a->player&&(a->flags&MF_COUNTKILL)&&!(a->flags&(MF_ARENA|MF_ARENAOLD))&&!P_AbyssalId(a)&&!P_AbyssalSummoned(a)&&a->type!=MT_CYBORG&&a->type!=MT_SPIDER&&a->type!=MT_BRUISER&&a->type!=MT_VILE&&a->type!=MT_KEEN&&a->type!=MT_FATSO&&a->type!=MT_BABY;}
 static mobj_t *hxPlayer(void){mobj_t *p=players[consoleplayer].mo;return abLive(p)&&!P_Unseen(p)?p:NULL;}
 void P_AbyssalFuryTarget(mobj_t *a){mobj_t *p;if(!P_AbyssalFurious(a)||!(p=hxPlayer()))return;a->target=p;a->threshold=BASETHRESHOLD;a->reactiontime=0;}
 /* Only native attack state chains are accelerated. Pain, death, resurrection,
  * projectile and ordinary walk frame timings are untouched. */
-int P_AbyssalStateTics(const mobj_t *a,int state,int tics){int n,k;if(P_AbyssalReplacement(a)&&state>=S_SPOS_ATK1&&state<=S_SPOS_ATK3)return state==S_SPOS_ATK2?12:10;if(tics<=1||!P_AbyssalFurious(a)||!a->info)return tics;
+int P_AbyssalStateTics(const mobj_t *a,int state,int tics){int n,k;if(P_AbyssalReplacement(a)&&state>=S_SPOS_ATK1&&state<=S_SPOS_ATK3)return state==S_SPOS_ATK2?10:8;if(tics<=1||!P_AbyssalFurious(a)||!a->info)return tics;
     n=a->info->missilestate;for(k=0;k<32&&n>S_NULL&&n<NUMSTATES&&n!=a->info->seestate&&n!=a->info->spawnstate;++k){if(n==state){int value=(int)(((int64_t)tics*(k?65:75)+99)/100);return value>0?value:1;}int next=states[n].nextstate;if(next==n)break;n=next;}
     return tics;
 }
@@ -109,6 +109,7 @@ void P_AbyssalMarineArt(mobj_t *a,int state){int frame=-1;if(!P_AbyssalReplaceme
     if(frame>=0&&sprites&&SPR_PLAY<numsprites&&(frame&FF_FRAMEMASK)<sprites[SPR_PLAY].numframes){a->sprite=SPR_PLAY;a->frame=frame;}
 }
 int P_AbyssalMarineAttack(mobj_t *a){hx_marine_t *m=hxMarineFor(a);if(!m)return 0;if(m->cooldown||!abLive(a->target)||P_Unseen(a->target)||!P_CheckSight(a,a->target))return 1;
+    a->threshold=BASETHRESHOLD*2;a->reactiontime=0;
     m->burst=2;m->next=HX_BURST_GAP;m->cooldown=HX_RECOVERY;P_SpawnMissile(a,a->target,MT_ARACHPLAZ);return 1;}
 int P_AbyssalHellAttack(mobj_t *a){if(hxId(a)!=ABYSSAL_HELL_REVENANT)return 0;if(abLive(a->target)&&!P_Unseen(a->target)&&P_CheckSight(a,a->target))P_SpawnMissile(a,a->target,MT_FATSHOT);return 1;}
 void P_AbyssalRegisterVariantShot(mobj_t *source,mobj_t *shot){unsigned i;int id=hxId(source);if(!shot||!((id==ABYSSAL_HELL_REVENANT&&shot->type==MT_FATSHOT)||(id==ABYSSAL_DEMON_MARINE&&shot->type==MT_ARACHPLAZ)))return;
@@ -147,11 +148,14 @@ size_t P_AbyssalLoad(const unsigned char *data,size_t length){const unsigned cha
     P_AbyssalReset();if(length<HX_BYTES+AB02_BYTES)return 0;p=data+length-8;total=abGet(&p);if(total>length||(total!=AB02_BYTES+HX_BYTES&&total!=AB03_BYTES+HX_BYTES))return 0;
     base=total-HX_BYTES;if(abLoad03(data,length-HX_BYTES)!=base||!abLoadedValid||!abPolicy.enabled)goto bad;
     p=data+length-HX_BYTES;for(i=0;i<HX_HEADER;++i)w[i]=abGet(&p);
-    if(w[0]!=4||w[1]!=base||w[2]>1||w[3]>1000||w[4]<100||w[4]>300||w[5]>1||w[6]<128||w[6]>640||w[7]<100||w[7]>175||w[8]>1||w[9]>100||!w[10]||w[10]>2||w[11]<60||w[11]>200||w[12]<5||w[12]>60||(!w[2]&&!w[8])||!w[13]||w[14]>1||w[15]>2||w[16]>HX_PORTAL_TICS||w[17]>1||w[18]>=TICRATE||w[19]>1||w[20]>INT32_MAX||w[27]>100||w[28]>3*TICRATE||w[29]>2||w[30]>w[10]||w[31]>=TICRATE||w[32]>17||w[33]>=86400000u||w[34]>1||w[35]>1||w[36]>1)goto bad;
+    if(w[0]!=4||w[1]!=base||w[2]>1||w[3]>1000||w[4]<100||w[4]>600||w[5]>1||w[6]<128||w[6]>640||w[7]<100||w[7]>175||w[8]>1||w[9]>100||!w[10]||w[10]>2||w[11]<60||w[11]>400||w[12]<5||w[12]>60||(!w[2]&&!w[8])||!w[13]||w[14]>1||w[15]>2||w[16]>HX_PORTAL_TICS||w[17]>1||w[18]>=TICRATE||w[19]>1||w[20]>INT32_MAX||w[27]>100||w[28]>3*TICRATE||w[29]>2||w[30]>w[10]||w[31]>=TICRATE||w[32]>17||w[33]>=86400000u||w[34]>1||w[35]>1||w[36]>1)goto bad;
     actor=abActorAt(w[21]);corpse=abActorAt(w[22]);portal=abActorAt(w[23]);
     if((w[21]&&(!actor||actor->type!=MT_UNDEAD||!w[20]||!w[17]||P_AbyssalId(actor)))||(w[22]&&(!corpse||corpse->type!=MT_UNDEAD||corpse==actor))||(w[23]&&(!portal||portal->type!=MT_TFOG||!w[16]))||(w[16]&&(!w[36]||w[17]||w[15]!=1||actor))||(!w[2]&&(w[14]||w[15]||w[16]||w[17]||w[21]||w[22]||w[23])))goto bad;
     for(i=0;i<HX_MARINES;++i){unsigned a=abGet(&p);marines[i].actor=abActorAt(a);marines[i].burst=abGet(&p);marines[i].next=abGet(&p);marines[i].cooldown=abGet(&p);
-        if((a&&(!marines[i].actor||marines[i].actor->type!=MT_SHOTGUY||P_AbyssalId(marines[i].actor)||!(marines[i].actor->flags&MF_COUNTKILL)))||marines[i].burst>2||marines[i].next>HX_BURST_GAP||marines[i].cooldown>HX_RECOVERY||(!a&&(marines[i].burst||marines[i].next||marines[i].cooldown))||(marines[i].burst&&!marines[i].next)||(!marines[i].burst&&marines[i].next))goto bad;
+        if((a&&(!marines[i].actor||marines[i].actor->type!=MT_SHOTGUY||P_AbyssalId(marines[i].actor)||!(marines[i].actor->flags&MF_COUNTKILL)))||marines[i].burst>2||marines[i].next>HX_LEGACY_BURST_GAP||marines[i].cooldown>HX_LEGACY_RECOVERY||(!a&&(marines[i].burst||marines[i].next||marines[i].cooldown))||(marines[i].burst&&!marines[i].next)||(!marines[i].burst&&marines[i].next))goto bad;
+        /* Accept old AB04 timers, then normalize them to the faster cadence. */
+        if(marines[i].next>HX_BURST_GAP)marines[i].next=HX_BURST_GAP;
+        if(marines[i].cooldown>HX_RECOVERY)marines[i].cooldown=HX_RECOVERY;
         for(j=0;j<i;++j)if(a&&marines[j].actor==marines[i].actor)goto bad;n+=!!a;}
     if(n>w[30]||(!w[8]&&w[30]))goto bad;
     for(i=0;i<HX_FURY_LIMIT;++i){unsigned a=abGet(&p);fury[i].actor=abActorAt(a);fury[i].remaining=abGet(&p);if((a&&(!abLive(fury[i].actor)||!fury[i].remaining||!w[2]||!w[5]||fury[i].actor==actor))||(!a&&fury[i].remaining)||fury[i].remaining>HX_FURY_TICS)goto bad;for(j=0;j<i;++j)if(a&&fury[j].actor==fury[i].actor)goto bad;}

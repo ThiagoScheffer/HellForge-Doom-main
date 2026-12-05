@@ -10,7 +10,7 @@ typedef struct { mobj_t *decoration,*actor,*portal,*fire,*selected[3],*raised[GH
     int maxHealth,castHealth; fixed_t portalX,portalY,portalZ,lastX,lastY; unsigned trailDistance,trailValid;
 } gh_state_t;
 typedef struct { fixed_t x,y,z; unsigned angle,age; } gh_pitch_t;
-static gh_config_t ghRequested={0,10,200,56,12*TICRATE,25*TICRATE},ghPolicy;
+static gh_config_t ghRequested={0,10,400,56,12*TICRATE,25*TICRATE},ghPolicy;
 static gh_state_t gh;
 static gh_pitch_t ghPitch[GH_PITCH];
 static unsigned ghPitchNext;
@@ -27,7 +27,7 @@ int P_AbyssalVisualProfile(const mobj_t *a){if(!a||!abPolicy.enabled)return 0;if
 void P_AbyssalGhoulFire(mobj_t *a,mobj_t *fire){if(ghId(a)&&fire&&fire->type==MT_FIRE)gh.fire=fire;}
 void P_AbyssalGhoulConfigure(int enabled,int chanceTenths,int healthPercent,int abilities,int raiseSeconds,int summonSeconds){
     ghRequested.enabled=!!enabled;ghRequested.chance=abClamp(chanceTenths,1000);
-    ghRequested.health=abClamp(healthPercent,300);if(ghRequested.health<100)ghRequested.health=100;
+    ghRequested.health=abClamp(healthPercent,600);if(ghRequested.health<100)ghRequested.health=100;
     ghRequested.abilities=(unsigned)abilities&56u;
     ghRequested.raiseDelay=abClamp(raiseSeconds,30)*TICRATE;if(ghRequested.raiseDelay<6*TICRATE)ghRequested.raiseDelay=6*TICRATE;
     ghRequested.summonDelay=abClamp(summonSeconds,60)*TICRATE;if(ghRequested.summonDelay<15*TICRATE)ghRequested.summonDelay=15*TICRATE;
@@ -176,7 +176,7 @@ static size_t abLoad02(const unsigned char *data,size_t length){const unsigned c
     if(abLoadLegacy(data,length-GH_BYTES)!=AB_BYTES||!abLoadedValid||!abPolicy.enabled){ghPolicy.enabled=0;return AB02_BYTES;}
     p=data+length-GH_BYTES;for(i=0;i<GH_WORDS;++i)w[i]=abGet(&p);
     cfg=(gh_config_t){w[1],w[2],w[3],w[4],w[5],w[6]};
-    if(w[0]!=2||cfg.enabled>1||cfg.chance>1000||cfg.health<100||cfg.health>300||(cfg.abilities&~56u)||cfg.raiseDelay<6*TICRATE||cfg.raiseDelay>30*TICRATE||cfg.summonDelay<15*TICRATE||cfg.summonDelay>60*TICRATE||!w[7]||w[12]>1||w[13]>1||w[14]>GH_WAKE||w[15]>2||w[16]>(w[15]==GH_CAST_SUMMON?GH_PORTAL:GH_RITUAL)||w[17]>cfg.raiseDelay||w[18]>cfg.summonDelay||w[19]>4||w[20]>GH_SUMMONS||w[21]>GH_RAISES||w[22]>INT32_MAX||w[23]>INT32_MAX||w[45]>GH_SEARCH||w[46]>1)goto bad;
+    if(w[0]!=2||cfg.enabled>1||cfg.chance>1000||cfg.health<100||cfg.health>600||(cfg.abilities&~56u)||cfg.raiseDelay<6*TICRATE||cfg.raiseDelay>30*TICRATE||cfg.summonDelay<15*TICRATE||cfg.summonDelay>60*TICRATE||!w[7]||w[12]>1||w[13]>1||w[14]>GH_WAKE||w[15]>2||w[16]>(w[15]==GH_CAST_SUMMON?GH_PORTAL:GH_RITUAL)||w[17]>cfg.raiseDelay||w[18]>cfg.summonDelay||w[19]>4||w[20]>GH_SUMMONS||w[21]>GH_RAISES||w[22]>INT32_MAX||w[23]>INT32_MAX||w[45]>GH_SEARCH||w[46]>1)goto bad;
     next.decoration=abActorAt(w[8]);next.actor=abActorAt(w[9]);next.portal=abActorAt(w[10]);next.fire=abActorAt(w[11]);
     if((w[8]&&!ghDecoration(next.decoration))||(w[9]&&(!next.actor||next.actor->type!=MT_VILE))||(w[10]&&(!next.portal||next.portal->type!=MT_TFOG))||(w[11]&&(!next.fire||next.fire->type!=MT_FIRE)))goto bad;
     next.decided=w[12];next.awakened=w[13];next.wake=w[14];next.cast=w[15];next.remaining=w[16];next.raiseCooldown=w[17];next.summonCooldown=w[18];next.rituals=w[19];next.summons=w[20];next.raiseCount=w[21];next.maxHealth=(int)w[22];next.castHealth=(int)w[23];next.portalX=(int32_t)w[24];next.portalY=(int32_t)w[25];next.portalZ=(int32_t)w[26];next.search=w[45];next.wantsCast=w[46];

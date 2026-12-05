@@ -13,6 +13,10 @@ void P_WcfEnergyPlayerTick(player_t *p);
 void P_WcfEnergyTick(void);
 const char *P_WcfEnergySprite(const player_t *p);
 int P_WcfEnergyCharge(const player_t *p);
+/* -1: holstered/inactive; 0..100: charge; 101..108: discharge fade. */
+int P_WcfNullLight(const player_t *p);
+/* Direct hit only during the scoped native NullPoint trace. */
+int P_WcfNullTraceDamage(const mobj_t *source,const mobj_t *target,int damage);
 void P_WcfEnergyVisit(void (*visit)(const wcf_energy_visual *,void *),void *opaque);
 void P_WcfEnergyTrace(mobj_t *source,mobj_t *hit,fixed_t x,fixed_t y,fixed_t z,fixed_t ex,fixed_t ey,fixed_t ez,int contact);
 void P_WcfEnergyDeath(mobj_t *source,mobj_t *target);

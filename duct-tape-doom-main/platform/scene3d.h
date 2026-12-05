@@ -189,14 +189,14 @@ struct Settings {
     float abyssalSpawnChance=5;
     int abyssalPredation=1, abyssalFire=1, abyssalImmunity=1, abyssalVisuals=1, abyssalScanner=1;
     int ghoulEnabled=1, ghoulRaise=1, ghoulSummon=1, ghoulAura=1, ghoulPitchBlood=1, ghoulTrail=1, ghoulLighting=1;
-    float ghoulChance=1.f, ghoulHealthMultiplier=2.f, ghoulRaiseSeconds=12.f, ghoulSummonSeconds=25.f;
+    float ghoulChance=1.f, ghoulHealthMultiplier=4.f, ghoulRaiseSeconds=12.f, ghoulSummonSeconds=25.f;
     int bloodySoulEnabled=1, bloodySoulLimit=4, bloodySoulShot=1, bloodySoulBurn=1;
     int bloodySoulVisor=1, bloodySoulLighting=1, bloodySoulLiquid=1;
     float bloodySoulChance=20.f,bloodySoulSpeed=1.5f;
     int hellRevenantEnabled=1,hellRevenantFury=1,hellRevenantLighting=1;
-    float hellRevenantChance=3.f,hellRevenantHealth=2.f,hellRevenantRadius=384.f,hellRevenantFurySpeed=1.25f;
+    float hellRevenantChance=3.f,hellRevenantHealth=4.f,hellRevenantRadius=384.f,hellRevenantFurySpeed=1.25f;
     int demonMarineEnabled=1,demonMarineLimit=2,demonMarineLighting=1;
-    float demonMarineChance=8.f,demonMarineHealth=120.f,demonMarineRain=15.f;
+    float demonMarineChance=8.f,demonMarineHealth=240.f,demonMarineRain=15.f;
     int kineticFeedback=1, kineticCamera=1;
     int kineticShotgun=1, kineticSuperShotgun=1, kineticRocket=1, kineticBFG=1;
     float kineticCameraStrength=1.f;

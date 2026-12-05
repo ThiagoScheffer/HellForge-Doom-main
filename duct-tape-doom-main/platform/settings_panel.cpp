@@ -13,6 +13,7 @@ extern "C"
 #include <cstring>
 #include <string>
 #include "settings_panel.h"
+#include "abyssal_health_balance.h"
 #include "terror_immersion.h"
 #include "game_profile.h"
 #include "performance_trace.h"
@@ -986,7 +987,7 @@ namespace doom3d
             check("abyssal_scanner","Reveal Abyssal identity in MK-II",&s.abyssalScanner,"Live scanner label with native variant health and rarity.",[](const Settings &d){return d.accelerated!=0;}),
             check("abyssal_ghoul_enabled","Ghoul (Legendary)",&s.ghoulEnabled,"One Legendary encounter per eligible map; independent of DarkLostSoul. Applies next map.",[](const Settings &d){return d.abyssalCreatures!=0;}),
             slider("abyssal_ghoul_chance","Legendary encounter chance (%)",&s.ghoulChance,0,10,.1,"One deterministic roll per map with eligible decorations; -forceghoul overrides the roll for development.",[](const Settings &d){return d.abyssalCreatures&&d.ghoulEnabled;}),
-            slider("abyssal_ghoul_health","Arch-vile health multiplier",&s.ghoulHealthMultiplier,1,3,.25,"Uses the configured native Arch-vile spawn health. Applies next map."),
+            slider("abyssal_ghoul_health","Arch-vile health multiplier",&s.ghoulHealthMultiplier,1,6,.25,"Uses the configured native Arch-vile spawn health. Applies next map."),
             check("abyssal_ghoul_raise","Triple resurrection",&s.ghoulRaise,"At most four rituals and twelve restored actors. Applies next map."),
             slider("abyssal_ghoul_raise_seconds","Resurrection cooldown (s)",&s.ghoulRaiseSeconds,6,30,1,"Applies next map.",[](const Settings &d){return d.abyssalCreatures&&d.ghoulEnabled&&d.ghoulRaise;}),
             check("abyssal_ghoul_summon","Infernal Baron summoning",&s.ghoulSummon,"Three total, at most two living summons. Applies next map."),
@@ -1006,7 +1007,7 @@ namespace doom3d
             check("abyssal_bloody_liquid","Corrupted liquid droplets and deposits",&s.bloodySoulLiquid,"Cosmetic particles and floor splats; no damaging floor hazards.",[](const Settings &d){return d.accelerated!=0;}),
             check("abyssal_hellrevenant_enabled","HellRevenant (Legendary)",&s.hellRevenantEnabled,"Night portal after all effective Revenants are defeated. Applies next map."),
             slider("abyssal_hellrevenant_chance","HellRevenant encounter chance (%)",&s.hellRevenantChance,0,10,.5,"One roll after population completion; -forcehellrevenant bypasses probability."),
-            slider("abyssal_hellrevenant_health","HellRevenant health multiplier",&s.hellRevenantHealth,1,3,.25,"Multiplies effective Revenant health."),
+            slider("abyssal_hellrevenant_health","HellRevenant health multiplier",&s.hellRevenantHealth,1,6,.25,"Multiplies effective Revenant health."),
             check("abyssal_hellrevenant_fury","Nightmare frenzy aura",&s.hellRevenantFury,"Localized player-directed fury; no global difficulty changes."),
             slider("abyssal_hellrevenant_radius","Frenzy radius",&s.hellRevenantRadius,128,640,32,"Native world units."),
             slider("abyssal_hellrevenant_speed","Frenzy movement multiplier",&s.hellRevenantFurySpeed,1,1.75,.05,"Individual movement only."),
@@ -1014,7 +1015,7 @@ namespace doom3d
             check("abyssal_marine_enabled","DemonMarine (Rare)",&s.demonMarineEnabled,"Rain-only original Shotgun Guy replacements. Applies next map."),
             slider("abyssal_marine_chance","DemonMarine encounter chance (%)",&s.demonMarineChance,0,25,1,"One roll after sustained rain; -forcedemonmarine bypasses probability."),
             choice("abyssal_marine_limit","Maximum DemonMarine replacements",&s.demonMarineLimit,{"1","2"},{1,2},"Preserves original monster population."),
-            slider("abyssal_marine_health","DemonMarine health",&s.demonMarineHealth,60,200,10,"Native hit points."),
+            slider("abyssal_marine_health","DemonMarine health",&s.demonMarineHealth,60,400,10,"Native hit points."),
             slider("abyssal_marine_rain","Minimum rainfall (%)",&s.demonMarineRain,5,60,5,"Three consecutive seconds of qualifying rainfall."),
             check("abyssal_marine_lighting","Corrupted armor and plasma lighting",&s.demonMarineLighting,"Dark armor and green plasma illumination.")
         }},{"DROPITEMS",{
@@ -1140,6 +1141,9 @@ namespace doom3d
     // turns them into the choices a file without those keys still lacks.
     static double oldDeath[4] = {1, 1, 0, 0}, oldHit[2] = {1, 1}, oldBlood[3] = {1, 1, 1}; // varied, falls, ragdoll, blast; motion, flinch; blood, spray, shine
     static bool readOld[3], readNew[3];
+    // A legacy graphics.cfg used 1..3 multipliers and 60..200 HP.
+    // Only fields actually present in that file are migrated, once per read.
+    static AbyssalHealthMigration abyssalHealthMigration;
     void readOption(Settings &s, const char *key, double value)
     {
         // Retired Lunar setting ID must never select another profile, even when
@@ -1147,6 +1151,7 @@ namespace doom3d
         if (!strcmp(key,"dystopian_profile")&&value==6) {s.dystopianProfile=0;return;}
         if (!strcmp(key,"hud_style")&&value==2) {s.hudStyle=1;return;}
         if (!strcmp(key,"hud_face")&&value==2) {s.hudFace=1;return;}
+        if(abyssalHealthMigration.observe(key,value))return;
         if (P_WeakpointReadBalance(key, value))
             return;
         static const char *const olds[][4] = {{"varied_deaths", "death_falls", "death_ragdoll", "death_blast"}, {"death_motion", "hit_flinch"}, {"blood", "blood_spray", "blood_shine"}};
@@ -1177,6 +1182,7 @@ namespace doom3d
     }
     void finishReading(Settings &s)
     {
+        abyssalHealthMigration.finish(s.ghoulHealthMultiplier,s.hellRevenantHealth,s.demonMarineHealth);
         if(s.dystopianProfile==6)s.dystopianProfile=0;
         s.opticalGlowIntensity=opticalGlowStrength(s.opticalGlowIntensity);
         ED_ValidateConfig(&s.encounter);
@@ -1202,6 +1208,7 @@ namespace doom3d
     template <class Write>
     static void formatOptions(Settings &s, Write write)
     {
+        write("abyssal_health_balance_version 2\n");
         eachOption(s, [&](Option &option)
                    {
         char line[128];

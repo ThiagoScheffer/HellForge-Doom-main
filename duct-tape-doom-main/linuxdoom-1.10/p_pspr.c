@@ -94,7 +94,7 @@ P_SetPsprite
 	state = &states[stnum];
 	psp->state = state;
 	psp->tics = position==ps_weapon?P_WcfStateTics(player,stnum,state->tics):state->tics; // could be 0
-        if(position==ps_weapon&&P_BoostChaingunEnabled()&&(stnum==S_CHAIN1||stnum==S_CHAIN2)&&state->tics>0){
+        if(position==ps_weapon&&P_WcfActive(player)!=4&&P_BoostChaingunEnabled()&&(stnum==S_CHAIN1||stnum==S_CHAIN2)&&state->tics>0){
             /* Three shots span eight tics instead of twelve (exactly +50%).
                refire counts two-shot cycles and is already saved with player. */
             int phase=(player->refire%3)*2+(stnum==S_CHAIN2);
@@ -118,7 +118,7 @@ P_SetPsprite
 		break;
 	}
 	
-	stnum = psp->state->nextstate;
+	stnum = position==ps_weapon?(statenum_t)P_WcfNextState(player,(int)(psp->state-states),psp->state->nextstate):psp->state->nextstate;
 	
     } while (!psp->tics);
     // an initial state of 0 could cycle through
@@ -1124,6 +1124,7 @@ void P_MovePsprites (player_t* player)
                 if(i==ps_weapon)P_WcfTickSound(player);
 		if (!psp->tics){
                     statenum_t next=psp->state->nextstate;
+                    if(i==ps_weapon)next=(statenum_t)P_WcfNextState(player,(int)(psp->state-states),next);
                     /* A borrowed attack sequence returns to its native host ready
                        state, including if its module was disabled mid-recovery. */
                     if(i==ps_weapon&&psp->state==&states[S_PISTOL4]&&next==S_PISTOL&&player->readyweapon==wp_chaingun)

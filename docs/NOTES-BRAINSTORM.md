@@ -931,7 +931,7 @@ Damage: 150 - check ideas
 
 examine:
 textel-aligned baked lights - places on walls looks weird small block of light
-parts of texture are bright other darker -
+parts of texture are bright other darker
 
 
 
@@ -951,14 +951,19 @@ chaingun like small kickback ,rifles like :m16 or bolt add weapon small recoil f
 
 ArcWire Rifle - improve animation and effect: first second it shoot from the weapon: the energy balls and wire effect is all together at point of the gun - concentrate all damage at close range, and it opens the wire  energy arcs when go further away
 also improve monster damge effect - it will let a termite burn on skin like a fire line, also on walls.
-for lower tier monsters like zombies and imps, it will gib them as it cut it through and the body effect will be like a Exothermic Reaction,  glowing burned flesh for before it becames carbonized.
+for lower tier monsters like zombies and imps, it will gib them as it cut it through and the body effect will be like a Exothermic Reaction,  glowing burned flesh for before it becomes carbonized.
 
-
-NullPoint Rifle - add emissive light effect to weapon so it will glow and illumitated surroundings, specially at night.
+NullPoint Rifle - add emissive light effect to weapon so it will glow and illuminate surroundings, specially at night.
 add weapon idle soundlopp PlasmaIdleLoop
 
 
 Ak47 - single press shooting 2 projects - make 1 per shot press.
+
+
+
+
+
+smart AI -  Patrol improvements: when monster on patrol if it hear a nearby shoot or monster dying it will go investigate
 
 https://doom.fandom.com/wiki/Thing_types
 https://www.doomwiki.org/wiki/DeHackEd#Code_pointers

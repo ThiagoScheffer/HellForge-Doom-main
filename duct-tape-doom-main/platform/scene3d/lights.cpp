@@ -2,6 +2,7 @@
 /* Dynamic lights collected each frame: muzzle flashes, projectiles,
    decorations, barrels and door spill, packed for the GPU. */
 #include "internal.h"
+#include "../nullpoint_light.h"
 #include "../../linuxdoom-1.10/p_special_items.h"
 #include "frame_workers.h"
 extern "C" {
@@ -487,6 +488,24 @@ void collectFlashes(float fraction,const Uniforms &camera) {
         const float strength=doom_pixel_fx::smooth(charge.age/float(charge.maximumAge))*.5f;
         appendLight(camera.eye[0]+camera.forward[0]*14,camera.eye[1]+camera.forward[1]*14,
             camera.eye[2]-8,64,strength,plasmaEnergyColor(charge.activeProfile),players[displayplayer].mo,.75f);
+    }
+    if(settings.emissive&&camera.effects[2]==0){
+        const auto &p=players[displayplayer];
+        const int phase=P_WcfNullLight(&p);
+        if(phase>=0&&p.mo&&p.mo->subsector){
+            const auto light=doom_wcf::nullLight(phase);
+            // The emitter stays inside the player's collision radius, not on the camera/peek offset.
+            float x,y,z;interpolatedPosition(*p.mo,fraction,x,y,z);
+            const int yaw=(p.mo->angle>>ANGLETOFINESHIFT)&FINEMASK;
+            const float reach=std::clamp(units(p.mo->radius)-2.f,0.f,14.f);
+            x+=reach*units(finecosine[yaw]);y+=reach*units(finesine[yaw]);
+            const auto *sector=R_PointInSubsector((fixed_t)(x*FRACUNIT),(fixed_t)(y*FRACUNIT))->sector;
+            const float bottom=floorZ(sector)+1.f,top=ceilZ(sector)-1.f;
+            if(top>bottom){
+                z=std::clamp(z+units(p.viewz-p.mo->z)-8.f,bottom,top);
+                appendLight(x,y,z,light.radius,light.strength,{.58f,.20f,1.f},p.mo,.65f,true);
+            }
+        }
     }
     if(settings.emissive)collectHellfireLights(camera);
     if(settings.emissive&&camera.effects[2]==0)P_ProtonVisit(+[](const mobj_t *a,int state,void *opaque){

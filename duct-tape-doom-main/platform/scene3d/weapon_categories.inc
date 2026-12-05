@@ -45,7 +45,7 @@ Image *wcfImage(unsigned id,const char*name){
             // Original authored grayscale brightmaps, exact pixel dimensions.
             char path[1024];if(P_WcfAssetPath(id,path,sizeof(path)))try{
                 doommod::Archive archive(path);std::string file="materials/wcf_masks/"+std::string(name)+".r8";
-                if(archive.contains(file)){auto raw=archive.read(file);if(raw.size()==size_t(src.width)*src.height){mask=std::move(raw);for(size_t i=0;i<mask.size();++i)mask[i]=uint8_t(unsigned(mask[i])*src.pixels[2*i+1]/255);}}
+                if(archive.contains(file)){auto raw=archive.read(file);if(raw.size()==size_t(src.width)*src.height){mask=std::move(raw);for(size_t i=0;i<mask.size();++i)mask[i]=doom_wcf::nullEmission(mask[i],src.pixels[2*i+1],std::strcmp(name,d->pickup)!=0);}}
             }catch(const std::exception&){} // Optional emission data must never disable gameplay.
         }
         return &images.emplace(key,upload(src.width,src.height,src.pixels.data(),src.left,src.top,mask.empty()?nullptr:mask.data())).first->second;
