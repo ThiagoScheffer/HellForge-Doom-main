@@ -23,6 +23,7 @@ extern int prndindex;
 #include <cstdlib>
 namespace doom3d { int criticalThing(mobj_t*,critical_hit_t*); void applySettings(); }
 extern "C" void A_Look(mobj_t*);
+extern "C" void P_FireWeapon(player_t*);
 extern "C" void A_VileChase(mobj_t*);
 extern const lab::MapWorld *SV_MapWorld();
 using namespace doom3d;
@@ -753,10 +754,25 @@ static void flashlightAwarenessIntegration() {
     settings.accelerated=1;settings.flashlightMonsterAwareness=1;settings.classicFlashlight=1;
     flashlightOn=false;applySettings();R_UpdateFlashlightAwareness();A_Look(monster);
     check(!monster->target,"monster facing away remains idle with flashlight off");
+    players[consoleplayer].powers[pw_invisibility]=10*TICRATE;
+    player->flags|=MF_SHADOW;
     flashlightOn=true;R_UpdateFlashlightAwareness();
     check(R_FlashlightIlluminates(monster),"simulation beam illuminates target");
     A_Look(monster);check(monster->target==player&&monster->state==&states[monster->info->seestate],"illuminated idle monster enters normal chase");
     flashlightOn=false;check(!R_FlashlightIlluminates(monster)&&monster->target==player,"switching light off preserves pursuit");
+    monster->target=nullptr;monster->state=&states[monster->info->spawnstate];
+    monster->subsector->sector->soundtarget=nullptr;
+    player->player->readyweapon=wp_fist;P_SetupPsprites(player->player);P_FireWeapon(player->player);
+    check(!monster->target&&!monster->subsector->sector->soundtarget,"invisible melee does not reveal player to witnesses");
+    players[consoleplayer].powers[pw_invisibility]=0;player->flags&=~MF_SHADOW;
+    P_FireWeapon(player->player);
+    check(!monster->subsector->sector->soundtarget,"melee does not broadcast a weapon noise");
+    player->player->readyweapon=wp_chainsaw;P_SetupPsprites(player->player);P_FireWeapon(player->player);
+    check(!monster->subsector->sector->soundtarget,"chainsaw does not broadcast a weapon noise");
+    player->player->readyweapon=wp_pistol;player->player->ammo[am_clip]=10;
+    P_SetupPsprites(player->player);P_FireWeapon(player->player);
+    check(monster->subsector->sector->soundtarget==player,"firearms still broadcast weapon noise");
+    monster->subsector->sector->soundtarget=nullptr;
     monster->target=nullptr;monster->state=&states[monster->info->spawnstate];player->angle=0;
     flashlightOn=true;check(!R_FlashlightIlluminates(monster),"same-tic turn refreshes beam and rejects an actor outside it");
     player->angle=ANG90;R_UpdateFlashlightAwareness();netgame=true;

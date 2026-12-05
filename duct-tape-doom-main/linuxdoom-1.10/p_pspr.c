@@ -306,7 +306,12 @@ void P_FireWeapon (player_t* player)
         if(P_FluidWeaponsEnabled()&&newstate==S_MISSILE1)
             player->psprites[ps_weapon].tics=2;
     }
-    P_NoiseAlert (player->mo, player->mo);
+    // Melee attacks do not broadcast a weapon report or reveal invisible
+    // players to distant witnesses. Keep original demo behavior intact.
+     //removed chainsaw since it makes sounds when using - && player->readyweapon != wp_chainsaw
+     //only fists for now is a silenced action, but could be extended to other melee weapons in the future
+    if (demoplayback || demorecording || (player->readyweapon != wp_fist))
+        P_NoiseAlert (player->mo, player->mo);
 }
 
 

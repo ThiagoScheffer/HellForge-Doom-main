@@ -13,9 +13,9 @@ static Contact hit(std::uintptr_t id,int lost,float distance,Material m=Material
     return {id,0,0,20,distance,lost,m,punch};
 }
 int main() {
-    const Weapon weapons[]={Weapon::Shotgun,Weapon::SuperShotgun,Weapon::Rocket,Weapon::BFG};
-    const float degrees[]={.65f,1.2f,.9f,1.5f},seconds[]={.160f,.240f,.220f,.320f};
-    for(unsigned w=0;w<4;++w){
+    const Weapon weapons[]={Weapon::Chaingun,Weapon::Shotgun,Weapon::SuperShotgun,Weapon::Rocket,Weapon::BFG};
+    const float degrees[]={.22f,.65f,1.2f,.9f,1.5f},seconds[]={.120f,.160f,.240f,.220f,.320f};
+    for(unsigned w=0;w<5;++w){
         const auto p=profile(weapons[w]);check(close(p.degrees,degrees[w])&&close(p.seconds,seconds[w]),"approved profile");
         check(envelope(-.001f,p.seconds)==0&&envelope(0,p.seconds)==0&&envelope(p.seconds,p.seconds)==0,"pulse endpoints");
         check(close(envelope(p.seconds*.12f,p.seconds),1),"peak");

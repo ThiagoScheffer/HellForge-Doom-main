@@ -946,7 +946,7 @@ monster trapped by the ray also will glow as being desintegrated - similiar to N
 
 
 
-chaingun,rifles,m16 add weapon small recoil feedback to increase immersion 
+chaingun like small kickback ,rifles like :m16 or bolt add weapon small recoil feedback to increase immersion - same as shotgun
 
 
 ArcWire Rifle - improve animation and effect: first second it shoot from the weapon: the energy balls and wire effect is all together at point of the gun - concentrate all damage at close range, and it opens the wire  energy arcs when go further away
@@ -957,6 +957,8 @@ for lower tier monsters like zombies and imps, it will gib them as it cut it thr
 NullPoint Rifle - add emissive light effect to weapon so it will glow and illumitated surroundings, specially at night.
 add weapon idle soundlopp PlasmaIdleLoop
 
+
+Ak47 - single press shooting 2 projects - make 1 per shot press.
 
 https://doom.fandom.com/wiki/Thing_types
 https://www.doomwiki.org/wiki/DeHackEd#Code_pointers

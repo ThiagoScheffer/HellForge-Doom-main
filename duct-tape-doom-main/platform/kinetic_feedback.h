@@ -7,10 +7,11 @@
 
 // Rendering/audio policy only. No simulation state, allocation or gameplay RNG.
 namespace doom_kinetic {
-enum class Weapon { None, Shotgun, SuperShotgun, Rocket, BFG };
+enum class Weapon { None, Chaingun, Shotgun, SuperShotgun, Rocket, BFG };
 struct Profile {float degrees,seconds;};
 inline Profile profile(Weapon weapon) {
     switch(weapon) {
+    case Weapon::Chaingun:return {.22f,.120f};
     case Weapon::Shotgun:return {.65f,.160f};
     case Weapon::SuperShotgun:return {1.20f,.240f};
     case Weapon::Rocket:return {.90f,.220f};

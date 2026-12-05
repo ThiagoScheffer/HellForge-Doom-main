@@ -922,7 +922,7 @@ static mobj_t *P_FlashlightAwarenessTarget(mobj_t *actor,const look_sight_t *pre
         consoleplayer<0 || consoleplayer>=MAXPLAYERS || !playeringame[consoleplayer]) return NULL;
     player=&players[consoleplayer];target=player->mo;
     if(player->playerstate!=PST_LIVE || player->health<=0 || !target || target->health<=0 ||
-       !(target->flags&MF_SHOOTABLE) || P_Unseen(target) || P_StealthBlocks(target))return NULL;
+       !(target->flags&MF_SHOOTABLE) || P_Unseen(target))return NULL;
     if(!smartVisual(actor,target,deferred))return NULL;
     if(!R_FlashlightIlluminates(actor))return NULL;
     if(!P_AISight(actor,target,WA_PLAYERS,previous)){

@@ -356,7 +356,8 @@ void queueWeaponKick(const mobj_t *origin,int weapon,int flash) {
     if(flash!=-1||!origin||!kineticViewAllowed()||origin!=players[consoleplayer].mo||!settings.kineticCamera)return;
     using doom_kinetic::Weapon;
     Weapon kind=Weapon::None;
-    if(weapon==wp_shotgun&&settings.kineticShotgun)kind=Weapon::Shotgun;
+    if(weapon==wp_chaingun)kind=Weapon::Chaingun;
+    else if(weapon==wp_shotgun&&settings.kineticShotgun)kind=Weapon::Shotgun;
     else if(weapon==wp_supershotgun&&settings.kineticSuperShotgun)kind=Weapon::SuperShotgun;
     else if(weapon==wp_missile&&settings.kineticRocket)kind=Weapon::Rocket;
     else if(weapon==wp_bfg&&settings.kineticBFG)kind=Weapon::BFG;
