@@ -27,19 +27,55 @@ internal static class LauncherUpdateTests {
   SettingsBackup.Export(Path.Combine(root,"recovery.zip"),new XDocument(new XElement("launcher")),Data.Profile);
   Check(File.Exists(Path.Combine(root,"recovery.zip"))&&File.ReadAllText(Path.Combine(Data.Profile,"doomsav0.dsg"))=="keep save","backup does not touch saves");
   using(var resource=Assembly.GetExecutingAssembly().GetManifestResourceStream("settings-schema.xml")){
-   var keys=XDocument.Load(resource).Root.Elements("option").Select(o=>(string)o.Attribute("key")).ToList();
-   Check(keys.Count==keys.Distinct().Count()&&keys.Contains("gore_body_damage")&&!keys.Contains("gore_limbs"),"embedded settings include supported gore options");
+   var options=XDocument.Load(resource).Root.Elements("option").ToList();
+   var keys=options.Where(o=>(string)o.Attribute("alias")!="true").ToDictionary(o=>(string)o.Attribute("key"));
+   Check(keys.ContainsKey("gore_body_damage")&&!keys.ContainsKey("gore_limbs"),"embedded settings include supported gore options");
+   Check(new[]{"wcf_arcwire","key_plasma_profile","equipment_key","special_deploy_key","encounter_threat_spider"}.All(keys.ContainsKey),
+    "catalogue includes registry-generated options and bindings");
+   Check((string)keys["abyssal_enabled"].Attribute("category")=="Monsters"&&(string)keys["abyssal_enabled"].Attribute("page")=="Abyssal Creatures"&&
+    (string)keys["bounce_light"].Attribute("page")=="Global illumination"&&(string)keys["storm_mode"].Attribute("section")=="Thunderstorms",
+    "native categories, pages and sections are present");
+   Check((string)keys["encounter_stream_safe_stasis"].Attribute("readonly")=="true"&&
+    keys["msaa"].Elements("choice").Any(c=>(string)c.Attribute("label")=="8x"),"reserved settings and named hardware levels display correctly");
   }
   using(var mascot=new WadMascot()){mascot.Load(args[0]);Check(mascot.Animated,"Arch-vile stock frames decode from user IWAD");using(var b=new Bitmap(180,200)){using(var g=Graphics.FromImage(b)){g.Clear(Palette.Background);mascot.Draw(g,new Rectangle(10,10,150,180),3);}b.Save(Path.Combine(root,"archvile.png"));}mascot.Load(null);Check(!mascot.Animated,"missing artwork fallback clears resources");}
   Check(WadMascot.Decode(new byte[8],new byte[768])==null,"malformed patch safely rejected");
-  using(var dialog=new LauncherSettingsDialog(cfg,()=>{})){dialog.Show();Application.DoEvents();using(var b=new Bitmap(dialog.Width,dialog.Height)){dialog.DrawToBitmap(b,dialog.ClientRectangle);b.Save(Path.Combine(root,"settings.png"));}dialog.Close();}
+  using(var dialog=new LauncherSettingsDialog(cfg,()=>{})){
+   dialog.Show();Application.DoEvents();
+   var grids=(List<DataGridView>)typeof(LauncherSettingsDialog).GetField("grids",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(dialog);
+   var linked=grids.SelectMany(g=>g.Rows.Cast<DataGridViewRow>()).Where(row=>row.Tag is XElement&&
+    (string)((XElement)row.Tag).Attribute("key")=="encounter_randomize_monsters").ToList();
+   Check(linked.Count==2,"Director toggle appears in both in-game locations");
+   linked[1].Cells[1].Value="1";
+   Check((string)linked[0].Cells[1].Value=="1","editing a shared setting updates its other location");
+   var categories=dialog.Controls[0].Controls.OfType<ThemedTabs>().Single();
+   categories.SelectedTab=categories.TabPages.Cast<TabPage>().Single(page=>page.Text=="Atmosphere");
+   var pages=(TabControl)categories.SelectedTab.Controls[0];
+   pages.SelectedTab=pages.TabPages.Cast<TabPage>().Single(page=>page.Text=="Thunder & Lightning");
+   Application.DoEvents();
+   using(var b=new Bitmap(dialog.Width,dialog.Height)){dialog.DrawToBitmap(b,new Rectangle(Point.Empty,b.Size));b.Save(Path.Combine(root,"settings.png"));}
+   typeof(LauncherSettingsDialog).GetMethod("Apply",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(dialog,null);
+   Check(File.ReadAllLines(cfg).Count(line=>line=="encounter_randomize_monsters 1")==1,"shared setting persists as one engine key");
+  }
   File.WriteAllText(Path.Combine(Data.Profile,"doom.cfg"),"test config");
   LauncherConfig.ResetProfile(Data.Profile);
   Check(!File.Exists(cfg)&&!File.Exists(Path.Combine(Data.Profile,"doom.cfg"))&&File.ReadAllText(Path.Combine(Data.Profile,"doomsav0.dsg"))=="keep save","fresh start clears only configs and preserves saves");
   using(var launcher=new Launcher()){
    typeof(Launcher).GetMethod("AddGame",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(launcher,new object[]{Path.GetFullPath(args[0])});
    launcher.Show();Application.DoEvents();
-   foreach(int width in new[]{1150,940}){launcher.ClientSize=new Size(width,830);Application.DoEvents();using(var b=new Bitmap(launcher.Width,launcher.Height)){launcher.DrawToBitmap(b,new Rectangle(0,0,b.Width,b.Height));b.Save(Path.Combine(root,"launcher-"+width+".png"));}}
+   var fields=BindingFlags.Instance|BindingFlags.NonPublic;
+   var clear=(ModernButton)typeof(Launcher).GetField("clearCache",fields).GetValue(launcher);
+   var reset=(ModernButton)typeof(Launcher).GetField("resetAll",fields).GetValue(launcher);
+   var configFolder=(ModernButton)typeof(Launcher).GetField("openConfigFolder",fields).GetValue(launcher);
+   var cacheFolder=(ModernButton)typeof(Launcher).GetField("openCacheFolder",fields).GetValue(launcher);
+   foreach(int width in new[]{1150,940}){
+    launcher.ClientSize=new Size(width,830);Application.DoEvents();
+    Check(clear.Danger&&reset.Danger&&clear.Top==reset.Top&&clear.Top==cacheFolder.Top&&
+     cacheFolder.Right<clear.Left&&configFolder.Right<cacheFolder.Left&&clear.Right<reset.Left&&
+     clear.Parent.ClientRectangle.Contains(reset.Bounds)&&!clear.Parent.Controls.Cast<Control>().Any(c=>c.Text=="LAN / CO-OP"),
+     "folder tools and red clear actions fit on the top row at "+width);
+    using(var b=new Bitmap(launcher.Width,launcher.Height)){launcher.DrawToBitmap(b,new Rectangle(0,0,b.Width,b.Height));b.Save(Path.Combine(root,"launcher-"+width+".png"));}
+   }
    launcher.Close();
   }
   Console.WriteLine("PASS "+count+" launcher update checks; captures saved to "+root);

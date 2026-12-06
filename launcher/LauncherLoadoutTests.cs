@@ -17,7 +17,7 @@ internal static class LauncherLoadoutTests {
         foreach(string name in new[]{"Home","Profile","Screenshots"})typeof(Data).GetField(name,BindingFlags.Static|BindingFlags.NonPublic).SetValue(null,Path.Combine(root,name));
         Directory.CreateDirectory(Data.Home);
         string doom=Path.GetFullPath("test-references/DOOM.WAD"),doom2=Path.GetFullPath("test-references/DOOM2.WAD");
-        string map1=Path.GetFullPath("test-references/oku2v31.wad"),map2=Path.GetFullPath("test-maps/MaterialGallery-Doom2.wad");
+        string map1=Path.GetFullPath("test-maps/SwitchGallery-Doom2.wad"),map2=Path.GetFullPath("test-maps/MaterialGallery-Doom2.wad");
         string addon=Path.GetFullPath("launcher/DiggingMaterials.wad");
         Check(Data.MapWad(map1)&&Data.MapWad(map2),"actual map WADs recognized by contents");
         Check(!Data.MapWad(addon),"resource-only WAD remains in add-ons");

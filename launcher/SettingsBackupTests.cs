@@ -75,7 +75,7 @@ internal static class SettingsBackupTests {
                 form.Show();Application.DoEvents();
                 Check(Descendants(form).Any(c=>c.Text=="EXPORT SETTINGS")&&Descendants(form).Any(c=>c.Text=="IMPORT SETTINGS"),"backup controls present");
                 Check(form.Controls.Cast<Control>().All(c=>c.Bottom<=form.ClientSize.Height),"controls fit launcher height");
-                var clear=Descendants(form).Single(c=>c.Text=="CLEAR LIGHTING CACHE");
+                var clear=Descendants(form).Single(c=>c.Text=="CLEAR CACHE");
                 form.Size=form.MinimumSize;Application.DoEvents();
                 Check(clear.Parent.ClientRectangle.Contains(clear.Bounds)&&!clear.Parent.Controls.Cast<Control>().Any(c=>c!=clear&&c.Visible&&c.Bounds.IntersectsWith(clear.Bounds)),"cache control fits minimum launcher size");
                 var launch=typeof(Launcher).GetMethod("SetLaunching",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);

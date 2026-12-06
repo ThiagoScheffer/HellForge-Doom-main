@@ -1013,5 +1013,14 @@ add soft glow/emissive light to teleports  GATE1 GATE2 GATE3 GATE4
 
 
 
+
+#-----
+Update launcher with all settings and groups same as ingame so it will be easier for player to find and change it outside the game.
+Align CLEAR CACHE button on same row of other buttons - but move it to right, also move  CLEAR ALL so both buttons stays on the right side separated from the other buttons, also add a glow red on the button border as they are dangerous buttons actions. 
+Add button to open the config folder root and other to open the cache folder root
+remove button coop/lan
+improve BuildLabel to more update feature: Like Abyssal Monsters/ Dynamic Atmosphere / Kinetic Horror / Global Illumination
+
+
 https://doom.fandom.com/wiki/Thing_types
 https://www.doomwiki.org/wiki/DeHackEd#Code_pointers

@@ -62,10 +62,9 @@ if ($Experimental) {
     $lines += @('monster_hibernation 1', 'swarm_debug 0', 'sprite_frustum_filter 1')
     $lines | Set-Content -LiteralPath $graphicsResource -Encoding UTF8
 }
-# Regenerate even for launcher-only builds; the generator also reads weak-point
-# declarations, so checking only settings_panel.cpp's hash is insufficient.
-$schemaPath = Join-Path $nativeBuild 'settings-schema.xml'
-$schemaArgs = @("$root\tools\Generate-LauncherSettings.py", '--output', $schemaPath)
+# Export the actual F4 groups and options from the engine being embedded.
+$schemaPath = Join-Path $nativeBuild "settings-schema-$buildId.xml"
+$schemaArgs = @("$root\tools\Generate-LauncherSettings.py", '--engine', $EnginePath, '--output', $schemaPath)
 $python = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($python) {
     & $python.Source @schemaArgs
@@ -74,12 +73,7 @@ if ($python) {
     if (-not $pythonLauncher) { throw 'Python 3.9+ is required to regenerate launcher settings. Install Python and rebuild.' }
     & $pythonLauncher.Source -3 @schemaArgs
 }
-if ($LASTEXITCODE) { throw 'Launcher settings generation failed. Build stopped to avoid embedding stale settings.' }
-$catalogue = [xml](Get-Content -LiteralPath $schemaPath -Raw)
-$nativeSettingsHash = (Get-FileHash -LiteralPath "$root\duct-tape-doom-main\platform\settings_panel.cpp" -Algorithm SHA256).Hash
-if ($nativeSettingsHash -ne $catalogue.settings.source_sha256) {
-    throw 'Generated launcher settings do not match settings_panel.cpp. Build stopped.'
-}
+if ($LASTEXITCODE) { throw 'Launcher settings export failed. Rebuild the engine and retry.' }
 $compilerArgs = @("/win32icon:$PSScriptRoot\hellforge.ico", "/resource:$PSScriptRoot\hellforge.ico,hellforge.ico", "/resource:$schemaPath,settings-schema.xml", '/nologo','/codepage:65001','/target:winexe','/platform:x64','/optimize+',"/out:$OutputPath",
     "/resource:$EnginePath,doom.exe", "/resource:$PSScriptRoot\hero.png,hero.png", "/resource:$graphicsResource,graphics.cfg",
     "/resource:$PSScriptRoot\DiggingMaterials.wad,DiggingMaterials.wad", "/resource:$PSScriptRoot\mods\FluidWeapons.pk3,FluidWeapons.pk3",
@@ -90,6 +84,7 @@ $compilerArgs = @("/win32icon:$PSScriptRoot\hellforge.ico", "/resource:$PSScript
 if ($Experimental) { $compilerArgs += '/define:HELLFORGE_EXPERIMENTAL' }
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" @compilerArgs
 if ($LASTEXITCODE) { throw 'Launcher build failed' }
+Remove-Item -LiteralPath $schemaPath -Force
 if (!$Experimental) { Remove-Item -LiteralPath $versionSource -Force }
 $hdDestination = Join-Path (Split-Path $OutputPath -Parent) 'assets\hellforge_hd'
 New-Item -ItemType Directory -Force -Path $hdDestination | Out-Null

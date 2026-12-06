@@ -19,16 +19,17 @@ internal static class Data {
 #if HELLFORGE_EXPERIMENTAL
     internal const string ProductName = "DOOM: HELLFORGE — Experimental";
     internal const string ProductShortName = "DOOM-Hellforge-Experimental";
-    internal const string BuildLabel = "DESTRUCTION  /  WEAK POINTS  /  SURVIVAL AI  /  ENCOUNTER DIRECTOR";
     internal static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DOOM-HellforgeLauncher-Experimental");
     internal static readonly string Profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Local Games","DOOM Hellforge Experimental");
 #else
     internal const string ProductName = "DOOM: HELLFORGE";
     internal const string ProductShortName = "DOOM-Hellforge";
-    internal const string BuildLabel = "DESTRUCTION  /  WEAK POINTS  /  SURVIVAL AI  /  ENCOUNTER DIRECTOR";
     internal static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DOOM-HellforgeLauncher");
     internal static readonly string Profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Local Games","DOOM Hellforge");
 #endif
+    internal const string BuildLabel = "ABYSSAL MONSTERS  /  DYNAMIC ATMOSPHERE  /  KINETIC HORROR  /  GLOBAL ILLUMINATION";
+    internal static string CacheRoot {get{return Path.Combine(Home,"Cache");}}
+    internal static string MapCache {get{return Path.Combine(CacheRoot,"Maps");}}
     internal static readonly string Screenshots = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Screenshots");
     internal static string BuildVersion {
         get {
@@ -501,6 +502,7 @@ internal sealed class ModernButton : Button {
     private Control backgroundParent;
     internal bool Primary {get;set;}
     internal bool Quiet {get;set;}
+    internal bool Danger {get;set;}
     internal ModernButton(string text) {
         Text=text; TabStop=true; Cursor=Cursors.Hand;
         FlatStyle=FlatStyle.Flat; FlatAppearance.BorderSize=0;
@@ -533,10 +535,13 @@ internal sealed class ModernButton : Button {
             (hovered?Palette.Hover:Palette.AccentDark);
         Color fg=!Enabled?Palette.Subtle:Primary?Palette.Background:Palette.Text;
         if(!Enabled)bg=Palette.Disabled;
+        Color border=Danger&&Enabled?(hovered?Color.FromArgb(255,123,104):Color.FromArgb(222,77,70)):Palette.Border;
         using(var shape=Round(r,9))
         using(var fill=new SolidBrush(bg))
-        using(var line=new Pen(Primary?bg:Palette.Border)) {
-            g.FillPath(fill,shape);g.DrawPath(line,shape);
+        using(var line=new Pen(Primary?bg:border)) {
+            g.FillPath(fill,shape);
+            if(Danger&&Enabled)using(var glow=new Pen(Color.FromArgb(hovered?102:68,border),4f))g.DrawPath(glow,shape);
+            g.DrawPath(line,shape);
         }
         TextRenderer.DrawText(g,Text,Font,r,fg,bg,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
         if(Focused && ShowFocusCues && Width>9 && Height>9)
@@ -695,7 +700,7 @@ internal sealed class Launcher : Form {
     private readonly Font listMono=new Font("Consolas",9f);
     private Surface libraryCard,modsCard,mapsCard,footer;
     private ParallaxHero hero;
-    private ModernButton scan,play,lan,browseGame,scanFolder,screenshots,addMods,removeMod,upMod,downMod,export,import,clearCache,openLog,openConfig,gameSettings,resetAll;
+    private ModernButton scan,play,browseGame,scanFolder,screenshots,addMods,removeMod,upMod,downMod,export,import,clearCache,openLog,openConfig,openConfigFolder,openCacheFolder,gameSettings,resetAll;
     private ModernButton addMaps,removeMap,baseMaps;
     private bool scanning,launching,gameRunning;
     private CancellationTokenSource scanCancellation;
@@ -776,10 +781,7 @@ internal sealed class Launcher : Form {
         browseGame=CreateButton("BROWSE FOR IWAD",BrowseGame);libraryCard.Controls.Add(browseGame);
         scan=CreateButton("SCAN LIBRARY",()=>Scan(null));libraryCard.Controls.Add(scan);
         scanFolder=CreateButton("SCAN FOLDER",()=>{using(var d=new FolderBrowserDialog()){d.Description="Scan this folder and its subfolders for Doom IWADs";if(d.ShowDialog(this)==DialogResult.OK)Scan(new[]{d.SelectedPath});}});libraryCard.Controls.Add(scanFolder);
-        screenshots=CreateButton("OPEN SCREENSHOTS",()=>{
-            try {Directory.CreateDirectory(Data.Screenshots);Process.Start(new ProcessStartInfo(Data.Screenshots){UseShellExecute=true});}
-            catch(Exception e){MessageBox.Show(this,e.Message,"Cannot open screenshots",MessageBoxButtons.OK,MessageBoxIcon.Error);}
-        },quiet:true);libraryCard.Controls.Add(screenshots);
+        screenshots=CreateButton("OPEN SCREENSHOTS",()=>OpenFolder(Data.Screenshots),quiet:true);libraryCard.Controls.Add(screenshots);
         libraryInfo.Font=new Font("Segoe UI",9f);libraryInfo.ForeColor=Palette.Subtle;libraryInfo.BackColor=Color.Transparent;libraryInfo.AutoEllipsis=true;
         libraryCard.Controls.Add(libraryInfo);
     }
@@ -889,20 +891,25 @@ internal sealed class Launcher : Form {
         status.Text="Ready to launch";status.Font=new Font("Segoe UI",9f);
         status.ForeColor=Palette.Subtle;status.AutoEllipsis=true;status.BackColor=Color.Transparent;
         footer.Controls.Add(status);
-        clearCache=CreateButton("CLEAR LIGHTING CACHE",ClearLightingCache,quiet:true);footer.Controls.Add(clearCache);
+        gameSettings=CreateButton("GAME SETTINGS",EditGameSettings);
+        openLog=CreateButton("OPEN LAST LOG",()=>OpenFile(Path.Combine(Data.Home,"last-game.log")),quiet:true);
+        openConfigFolder=CreateButton("CONFIG FOLDER",()=>OpenFolder(Data.Profile),quiet:true);
+        openCacheFolder=CreateButton("CACHE FOLDER",()=>OpenFolder(Data.CacheRoot),quiet:true);
+        clearCache=CreateButton("CLEAR CACHE",ClearLightingCache,quiet:true);
+        resetAll=CreateButton("CLEAR ALL / FRESH START",ResetAll,quiet:true);
+        clearCache.Danger=resetAll.Danger=true;
+        foreach(var button in new[]{gameSettings,openLog,openConfigFolder,openCacheFolder,clearCache,resetAll})footer.Controls.Add(button);
+        openConfig=CreateButton("OPEN GRAPHICS.CFG",()=>OpenFile(Path.Combine(Data.Profile,"graphics.cfg")),quiet:true);footer.Controls.Add(openConfig);
         export=CreateButton("EXPORT SETTINGS",ExportSettings,quiet:true);footer.Controls.Add(export);
         import=CreateButton("IMPORT SETTINGS",ImportSettings,quiet:true);footer.Controls.Add(import);
         lowFx.Text="LOW-FX DEFAULTS";lowFx.Checked=true;lowFx.AutoSize=false;
         lowFx.FlatStyle=FlatStyle.Flat;lowFx.ForeColor=Palette.Accent;lowFx.BackColor=Palette.Card;
         lowFx.Font=tagFont;lowFx.Cursor=Cursors.Hand;footer.Controls.Add(lowFx);
         tips.SetToolTip(lowFx,"Starting preset for new profiles only. Existing profiles are unchanged. Your F4 Apply/close choices are always saved and used on the next launch.");
-        lan=CreateButton("LAN / CO-OP",PlayLan);footer.Controls.Add(lan);
         play=CreateButton("▶  PLAY GAME",Play,primary:true);footer.Controls.Add(play);
-        openLog=CreateButton("OPEN LAST LOG",()=>OpenFile(Path.Combine(Data.Home,"last-game.log")),quiet:true);
-        openConfig=CreateButton("OPEN GRAPHICS.CFG",()=>OpenFile(Path.Combine(Data.Profile,"graphics.cfg")),quiet:true);
-        gameSettings=CreateButton("GAME SETTINGS / TABS",EditGameSettings);
-        resetAll=CreateButton("CLEAR ALL / FRESH START",ResetAll,quiet:true);
-        foreach(var button in new[]{openLog,openConfig,gameSettings,resetAll})footer.Controls.Add(button);
+        tips.SetToolTip(openConfigFolder,Data.Profile);
+        tips.SetToolTip(openCacheFolder,Data.CacheRoot);
+        tips.SetToolTip(clearCache,"Remove generated lighting maps from the cache. They'll be rebuilt when levels load.");
         tips.SetToolTip(resetAll,"Back up and reset settings and add-ons. Save games and installed IWADs are kept.");
         launchArgumentsLabel.Text="ENGINE ARGUMENTS";launchArgumentsLabel.Font=tagFont;
         launchArgumentsLabel.ForeColor=Palette.Accent;footer.Controls.Add(launchArgumentsLabel);
@@ -915,13 +922,13 @@ internal sealed class Launcher : Form {
     }
     void LayoutFooter() {
         if(footer==null)return;int w=footer.ClientSize.Width;
-        gameSettings.SetBounds(18,7,180,30);openLog.SetBounds(208,7,130,30);
-        openConfig.SetBounds(348,7,170,30);resetAll.SetBounds(528,7,210,30);
-        status.SetBounds(18,47,282,22);
-        clearCache.SetBounds(318,45,180,25);
+        gameSettings.SetBounds(18,7,128,30);openLog.SetBounds(154,7,111,30);
+        openConfigFolder.SetBounds(273,7,119,30);openCacheFolder.SetBounds(400,7,115,30);
+        clearCache.SetBounds(w-354,7,155,30);resetAll.SetBounds(w-191,7,173,30);
+        status.SetBounds(18,47,w-257,22);
         export.SetBounds(18,78,138,30);import.SetBounds(166,78,138,30);
-        lowFx.SetBounds(318,80,Math.Max(150,w-720),25);
-        lan.SetBounds(w-380,54,142,50);play.SetBounds(w-226,54,208,50);
+        openConfig.SetBounds(314,78,145,30);lowFx.SetBounds(469,80,150,25);
+        play.SetBounds(w-226,54,208,50);
         launchArgumentsLabel.SetBounds(18,113,146,23);
         launchArguments.SetBounds(166,111,w-184,25);
     }
@@ -1025,6 +1032,12 @@ internal sealed class Launcher : Form {
             Process.Start(new ProcessStartInfo("notepad.exe",Data.Quote(path)){UseShellExecute=true});
         }catch(Exception e){MessageBox.Show(this,e.Message,Data.ProductName);}
     }
+    void OpenFolder(string path) {
+        try {
+            Directory.CreateDirectory(path);
+            Process.Start(new ProcessStartInfo(path){UseShellExecute=true});
+        }catch(Exception e){MessageBox.Show(this,e.Message,"Cannot open folder",MessageBoxButtons.OK,MessageBoxIcon.Error);}
+    }
     string BackupSettings() {
         string folder=Path.Combine(Data.Home,"backups");Directory.CreateDirectory(folder);
         string path=Path.Combine(folder,"before-edit-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+"-"+Guid.NewGuid().ToString("N")+".zip");
@@ -1051,7 +1064,7 @@ internal sealed class Launcher : Form {
     void ClearLightingCache() {
         if(gameRunning||launching)return;
         try {
-            string folder=Path.GetFullPath(Path.Combine(Data.Home,"Cache","Maps"));
+            string folder=Path.GetFullPath(Data.MapCache);
             // Delete only generated entries, never follow links out of the cache.
             ClearCacheFolder(folder);
             status.Text="Lighting cache cleared. Maps bake again on next load.";
@@ -1096,13 +1109,11 @@ internal sealed class Launcher : Form {
     }
     void SetLaunching(bool value) {
         launching=value;
-        foreach(Control control in new Control[]{games,mods,maps,launchArguments,addMaps,removeMap,baseMaps,browseGame,scan,scanFolder,screenshots,addMods,removeMod,upMod,downMod,export,import,clearCache,openLog,openConfig,gameSettings,resetAll,lowFx,lan,play})
+        foreach(Control control in new Control[]{games,mods,maps,launchArguments,addMaps,removeMap,baseMaps,browseGame,scan,scanFolder,screenshots,addMods,removeMod,upMod,downMod,export,import,clearCache,openLog,openConfig,openConfigFolder,openCacheFolder,gameSettings,resetAll,lowFx,play})
             control.Enabled=!value;
         if(!value){scan.Enabled=!scanning;scanFolder.Enabled=!scanning;removeMod.Enabled=upMod.Enabled=downMod.Enabled=mods.SelectedIndex>=0;UpdateInfo();}
     }
-    void Play(){PlaySession(false);}
-    void PlayLan(){PlaySession(true);}
-    async void PlaySession(bool multiplayer) {
+    async void Play() {
         if(launching||gameRunning)return;
         if(games.SelectedItem==null){BrowseGame();return;}
         SetLaunching(true);
@@ -1124,7 +1135,6 @@ internal sealed class Launcher : Form {
                 return LanMenu.Fingerprint(engine,game,packs.Concat(files.Where(f=>Data.FluidPack(f)==0)).ToArray());
             });
             if(IsDisposed||Disposing)return;
-            if(multiplayer)args+=" -lanmenu";
             Directory.CreateDirectory(Data.Profile);
             string graphics=GraphicsPerformance.PrepareConfig(Path.Combine(Data.Profile,"graphics.cfg"),Data.BundledResource("graphics.cfg"),performance);
             args+=" -graphics "+Data.Quote(graphics);
@@ -1135,9 +1145,9 @@ internal sealed class Launcher : Form {
             Save();status.Text="Launching game…";
             var start=new ProcessStartInfo(engine,args){WorkingDirectory=Data.Home,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
             start.EnvironmentVariables["HELLFORGE_SCREENSHOTS"]=Data.Screenshots;
-            start.EnvironmentVariables["HELLFORGE_MAP_CACHE"]=Path.Combine(Data.Home,"Cache","Maps");
+            start.EnvironmentVariables["HELLFORGE_MAP_CACHE"]=Data.MapCache;
             start.EnvironmentVariables["TUIN_SCREENSHOTS"]=Data.Screenshots;
-            start.EnvironmentVariables["TUIN_MAP_CACHE"]=Path.Combine(Data.Home,"Cache","Maps");
+            start.EnvironmentVariables["TUIN_MAP_CACHE"]=Data.MapCache;
             string crashFolder=Path.Combine(Data.Home,"crashes");Directory.CreateDirectory(crashFolder);
             start.EnvironmentVariables["HELLFORGE_CRASH_DIR"]=crashFolder;
             start.EnvironmentVariables["TUIN_CRASH_DIR"]=crashFolder;
@@ -1216,13 +1226,15 @@ internal sealed class LauncherSettingsDialog : Form {
     readonly Action backup;
     readonly List<DataGridView> grids=new List<DataGridView>();
     readonly Dictionary<string,string> initial=new Dictionary<string,string>();
+    readonly Dictionary<string,List<DataGridViewRow>> sharedRows=new Dictionary<string,List<DataGridViewRow>>();
+    bool syncingSharedValue;
     internal LauncherSettingsDialog(string config,Action createBackup) {
         path=config;backup=createBackup;original=LauncherConfig.Read(path);
         Text="HELLFORGE / GAME SETTINGS";Size=new Size(1000,700);MinimumSize=new Size(760,480);
         StartPosition=FormStartPosition.CenterParent;BackColor=Palette.Background;ForeColor=Palette.Text;Font=new Font("Segoe UI",9f);
         var layout=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=3,ColumnCount=1,Padding=new Padding(12)};
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute,65));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,48));Controls.Add(layout);
-        layout.Controls.Add(new Label{Dock=DockStyle.Fill,Text="Edit values, then Apply. Blank removes an override; legacy keys may still apply. Use the category and page tabs to locate settings. Key bindings use SDL scancodes.\nChanges apply on the next game launch; engine validation and compatibility restrictions still apply. A settings backup is created before writing.",ForeColor=Palette.Subtle},0,0);
+        layout.Controls.Add(new Label{Dock=DockStyle.Fill,Text="Settings follow the in-game F4 categories and pages. Apply saves a backup and uses your changes on the next launch.\nBlank restores the engine default unless a legacy override applies. Key bindings use SDL scancodes. Gameplay and hardware restrictions apply in-game.",ForeColor=Palette.Subtle},0,0);
         var tabs=new ThemedTabs{Dock=DockStyle.Fill,Multiline=true};layout.Controls.Add(tabs,0,1);
         foreach(string line in original.Split('\n')) {
             string clean=line.TrimStart('\uFEFF').Split('#',';')[0].Trim();
@@ -1235,42 +1247,57 @@ internal sealed class LauncherSettingsDialog : Form {
             options.AddRange(XDocument.Load(resource).Root.Elements("option"));
         }
         var known=new HashSet<string>(StringComparer.Ordinal);
-        foreach(var option in options) {
+        foreach(var option in options.Where(o=>(string)o.Attribute("alias")!="true")) {
             string key=(string)option.Attribute("key");
             if(String.IsNullOrWhiteSpace(key)||!known.Add(key))throw new InvalidDataException("Invalid or duplicate settings schema key: "+key);
         }
-        foreach(string key in initial.Keys.Where(k=>!known.Contains(k)))options.Add(new XElement("option",new XAttribute("key",key),new XAttribute("title",key),new XAttribute("category","Advanced / tuning")));
+        foreach(var aliases in options.GroupBy(o=>(string)o.Attribute("key")).Where(g=>g.Count()>1)) {
+            if(!known.Contains(aliases.Key))throw new InvalidDataException("Missing setting for alias: "+aliases.Key);
+            sharedRows.Add(aliases.Key,new List<DataGridViewRow>());
+        }
+        foreach(string key in initial.Keys.Where(k=>!known.Contains(k)))options.Add(new XElement("option",new XAttribute("key",key),new XAttribute("title",key),new XAttribute("category","Advanced / tuning"),new XAttribute("page","Other overrides")));
         foreach(var group in options.GroupBy(o=>(string)o.Attribute("category")??"Advanced / tuning")) {
             var category=new TabPage(group.Key){BackColor=Palette.Card};tabs.TabPages.Add(category);
-            var pages=group.GroupBy(o=>(string)o.Attribute("page")??"Settings").ToList();
-            ThemedTabs subTabs=null;
-            if(pages.Count>1) {subTabs=new ThemedTabs{Dock=DockStyle.Fill,Multiline=true};category.Controls.Add(subTabs);}
-            foreach(var sectionGroup in pages) {
-                var page=category;
-                if(subTabs!=null){page=new TabPage(sectionGroup.Key){BackColor=Palette.Card};subTabs.TabPages.Add(page);}
+            var subTabs=new ThemedTabs{Dock=DockStyle.Fill,Multiline=true};category.Controls.Add(subTabs);
+            foreach(var sectionGroup in group.GroupBy(o=>(string)o.Attribute("page")??"Settings")) {
+                var page=new TabPage(sectionGroup.Key){BackColor=Palette.Card};subTabs.TabPages.Add(page);
                 var grid=new DataGridView{Dock=DockStyle.Fill,BackgroundColor=Palette.Input,BorderStyle=BorderStyle.None,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.AllCells};
+                grid.GridColor=Palette.Border;
+                grid.ColumnHeadersBorderStyle=DataGridViewHeaderBorderStyle.Single;
                 grid.DefaultCellStyle.BackColor=Palette.Input;grid.DefaultCellStyle.ForeColor=Palette.Text;grid.DefaultCellStyle.SelectionBackColor=Palette.AccentDark;grid.DefaultCellStyle.SelectionForeColor=Palette.Text;
                 grid.DefaultCellStyle.WrapMode=DataGridViewTriState.True;grid.ColumnHeadersDefaultCellStyle.BackColor=Palette.Card;grid.ColumnHeadersDefaultCellStyle.ForeColor=Palette.Text;grid.EnableHeadersVisualStyles=false;
-                grid.Columns.Add("setting","Setting");grid.Columns.Add("value","Value");grid.Columns.Add("help","Choices / range / config key");grid.Columns[0].ReadOnly=grid.Columns[2].ReadOnly=true;grid.Columns[1].FillWeight=30;
+                grid.Columns.Add("setting","Setting");grid.Columns.Add("value","Value");grid.Columns.Add("help","Description / range / config key");grid.Columns[0].ReadOnly=grid.Columns[2].ReadOnly=true;
+                grid.Columns[0].FillWeight=34;grid.Columns[1].FillWeight=24;grid.Columns[2].FillWeight=42;
+                string previousSection=null;
                 foreach(var option in sectionGroup) {
                     string key=(string)option.Attribute("key"),value;initial.TryGetValue(key,out value);
                     string section=(string)option.Attribute("section");
-                    string help=(String.IsNullOrEmpty(section)?"":section+": ")+((string)option.Attribute("choices")??"");
-                    if(option.Attribute("min")!=null)help+="  min "+(string)option.Attribute("min");
-                    if(option.Attribute("max")!=null)help+="  max "+(string)option.Attribute("max");
-                    if(option.Attribute("step")!=null)help+="  step "+(string)option.Attribute("step");
-                    if(option.Attribute("hint")!=null)help+="  "+(string)option.Attribute("hint");
-                    int row=grid.Rows.Add((string)option.Attribute("title"),value??"",help+"  ["+key+"]");grid.Rows[row].Tag=option;
-                    if((string)option.Attribute("readonly")=="true")grid.Rows[row].ReadOnly=true;
-                    string choices=(string)option.Attribute("choices");
-                    if(!String.IsNullOrEmpty(choices)) {
+                    if(!String.IsNullOrEmpty(section)&&section!=previousSection&&section!=page.Text) {
+                        var heading=grid.Rows[grid.Rows.Add(section)];
+                        heading.ReadOnly=true;heading.DefaultCellStyle.BackColor=Palette.Card;
+                        heading.DefaultCellStyle.ForeColor=Palette.Accent;
+                    }
+                    previousSection=section;
+                    string help=(string)option.Attribute("hint")??"";
+                    if(option.Attribute("cost")!=null)help+="\n"+(string)option.Attribute("cost");
+                    if(option.Attribute("min")!=null)help+="\nMin "+(string)option.Attribute("min");
+                    if(option.Attribute("max")!=null)help+=" · Max "+(string)option.Attribute("max");
+                    if(option.Attribute("step")!=null)help+=" · Step "+(string)option.Attribute("step");
+                    var row=grid.Rows[grid.Rows.Add((string)option.Attribute("title"),value??"",help+"  ["+key+"]")];
+                    row.Tag=option;
+                    var choices=option.Elements("choice").ToList();
+                    if(choices.Count>0) {
                         var cell=new DataGridViewComboBoxCell{FlatStyle=FlatStyle.Flat,DisplayStyle=DataGridViewComboBoxDisplayStyle.DropDownButton,DisplayMember="Value",ValueMember="Key"};
                         var items=new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>("","Default (no override)")};
-                        items.AddRange(choices.Split('|').Select(c=>new KeyValuePair<string,string>(c.Substring(0,c.IndexOf('=')),c.Substring(c.IndexOf('=')+1))));
+                        items.AddRange(choices.Select(c=>new KeyValuePair<string,string>((string)c.Attribute("value"),(string)c.Attribute("label"))));
                         if(!String.IsNullOrEmpty(value)&&!items.Any(item=>item.Key==value))items.Add(new KeyValuePair<string,string>(value,"Saved: "+value));
-                        cell.DataSource=items;grid.Rows[row].Cells[1]=cell;cell.Value=value??"";
+                        cell.DataSource=items;row.Cells[1]=cell;cell.Value=value??"";
                     }
+                    row.ReadOnly=(string)option.Attribute("readonly")=="true";
+                    List<DataGridViewRow> peers;
+                    if(sharedRows.TryGetValue(key,out peers))peers.Add(row);
                 }
+                grid.CellValueChanged+=SyncSharedSetting;
                 grids.Add(grid);page.Controls.Add(grid);
             }
         }
@@ -1285,11 +1312,26 @@ internal sealed class LauncherSettingsDialog : Form {
         var cancel=new ModernButton("CANCEL"){Quiet=true,DialogResult=DialogResult.Cancel,Width=110,Height=32};buttons.Controls.Add(cancel);CancelButton=cancel;
         var apply=new ModernButton("APPLY SETTINGS"){Width=150,Height=32};buttons.Controls.Add(apply);apply.Click+=(s,e)=>Apply();
     }
+    void SyncSharedSetting(object sender,DataGridViewCellEventArgs e) {
+        if(syncingSharedValue||e.RowIndex<0||e.ColumnIndex!=1)return;
+        var row=((DataGridView)sender).Rows[e.RowIndex];
+        var option=row.Tag as XElement;
+        List<DataGridViewRow> peers;
+        if(option==null||!sharedRows.TryGetValue((string)option.Attribute("key"),out peers))return;
+        syncingSharedValue=true;
+        try {
+            foreach(var peer in peers)
+                if(peer!=row&&!Equals(peer.Cells[1].Value,row.Cells[1].Value))peer.Cells[1].Value=row.Cells[1].Value;
+        }finally{syncingSharedValue=false;}
+    }
     void Apply() {
         try {
             var edits=new Dictionary<string,string>();
-            foreach(var grid in grids) {grid.EndEdit();foreach(DataGridViewRow row in grid.Rows) {
-                var option=(XElement)row.Tag;if((string)option.Attribute("readonly")=="true")continue;string key=(string)option.Attribute("key"),old;
+            foreach(var grid in grids)if(!grid.EndEdit())return;
+            foreach(var grid in grids)foreach(DataGridViewRow row in grid.Rows) {
+                var option=row.Tag as XElement;
+                if(option==null||row.ReadOnly)continue;
+                string key=(string)option.Attribute("key"),old;
                 string value=Convert.ToString(row.Cells[1].Value).Trim();initial.TryGetValue(key,out old);
                 if(value==(old??""))continue;
                 if(value.Length!=0) {
@@ -1297,15 +1339,15 @@ internal sealed class LauncherSettingsDialog : Form {
                     if(!Double.TryParse(value,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out n)||Double.IsInfinity(n)||Double.IsNaN(n))throw new InvalidDataException(key+": enter a finite numeric value.");
                     string kind=(string)option.Attribute("kind");
                     if(kind=="key"&&(n<0||n>Int32.MaxValue||n!=Math.Floor(n)))throw new InvalidDataException(key+": enter a non-negative integer SDL scancode (0 clears).");
-                    string choices=(string)option.Attribute("choices");
-                    if(!String.IsNullOrEmpty(choices)&&!choices.Split('|').Any(c=>c.Split('=')[0]==value))throw new InvalidDataException(key+": use a listed numeric choice.");
+                    var choices=option.Elements("choice");
+                    if(choices.Any()&&!choices.Any(c=>(string)c.Attribute("value")==value))throw new InvalidDataException(key+": use a listed numeric choice.");
                     foreach(string bound in new[]{"min","max"}) {
                         double limit;var attr=option.Attribute(bound);
                         if(attr!=null&&Double.TryParse(attr.Value,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out limit)&&(bound=="min"?n<limit:n>limit))throw new InvalidDataException(key+": value outside the displayed range.");
                     }
                 }
                 edits[key]=value;
-            }}
+            }
             if(edits.Count!=0){string content=LauncherConfig.Merge(original,edits);backup();LauncherConfig.Write(path,original,content);}
             DialogResult=DialogResult.OK;Close();
         } catch(Exception e){MessageBox.Show(this,e.Message,"Settings not saved",MessageBoxButtons.OK,MessageBoxIcon.Error);}

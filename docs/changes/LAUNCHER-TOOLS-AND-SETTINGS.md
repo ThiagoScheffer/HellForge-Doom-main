@@ -22,7 +22,9 @@ windows do not animate or repaint. It is cosmetic and creates no game actors.
 
 - **Open Last Log** opens `%LOCALAPPDATA%/DOOM-HellforgeLauncher/last-game.log`.
 - **Open Graphics.cfg** opens the active profile's graphics configuration.
-- **Game Settings / Tabs** edits graphics preferences before launching.
+- **Game Settings** edits the F4 preferences before launching.
+- **Config Folder** opens the active game profile. **Cache Folder** opens the
+  launcher cache root, which contains the lighting cache under `Maps`.
 - **Clear All / Fresh Start** asks for confirmation, creates a recovery ZIP under
   the launcher `backups` folder, removes only `graphics.cfg`, `doom.cfg` and
   `heretic.cfg`, clears selected add-ons and restores Low-FX starting defaults.
@@ -36,19 +38,20 @@ shortcuts explain that the file has not yet been created.
 ## Engine arguments
 
 Type a flag such as `-goredebug` into **Engine Arguments** before choosing
-**Play Game** or **LAN / Co-op**. To prefill the field, start the launcher from
+**Play Game**. To prefill the field, start the launcher from
 PowerShell with `./DOOM-Hellforge.exe -goredebug`. Quote any argument value
 that contains spaces. The field lasts for the current launcher session, and
 **Open Last Log** opens the engine output from the most recent run.
 
 ## Settings editor and limits
 
-The checked-in catalogue exposes **355 F4 and balance controls**, grouped into
-category tabs. On/Off and enumerated values have dropdowns; numeric fields show
-known limits. Existing unknown keys appear under Advanced / tuning. The native
-engine remains responsible for hardware limits, snapping, dependencies, valid
-bindings, and demo/network/voxel restrictions. Unavailable stasis remains
-unimplemented even if its stored preference is edited.
+The editor uses the in-game F4 categories, pages, section headings, names, and
+help for saved preferences. It also lists weak-point balance and existing
+unknown keys under **Advanced / tuning**. On/Off and named choices have
+dropdowns, and numeric fields show the supported range when it is known.
+Controls that require a running session, such as changing maps, are available
+in-game. The engine applies hardware limits, snapping, dependencies, binding
+validation, and gameplay restrictions on the next launch.
 
 Blank fields remove an override rather than guessing an engine default; old
 legacy keys can still influence the effective value. Existing `doom.cfg` and
@@ -62,9 +65,10 @@ known invalid choices/ranges, and publishes through a same-directory temporary
 file. External config changes detected since the dialog opened prevent saving.
 Cancel writes nothing. Existing F4 apply/discard and import/export paths remain.
 
-The catalogue is generated from native declarations by
-`python tools/Generate-LauncherSettings.py`. Normal builds use the checked-in
-XML and need no Python; packaging warns when the F4 source hash is stale.
+Packaging runs `python tools/Generate-LauncherSettings.py --engine <doom.exe>`
+against the engine it will embed, using the same layout code as the F4 menu.
+Run `python tools/Generate-LauncherSettings.py` after rebuilding the default
+engine to refresh the checked-in copy.
 `powershell -ExecutionPolicy Bypass -File tools/Generate-LauncherIcon.ps1`
 regenerates the original vector-style icon and preview with System.Drawing.
 

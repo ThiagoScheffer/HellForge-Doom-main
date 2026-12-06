@@ -325,8 +325,21 @@ done:
 }
 #endif
 
+#ifdef DOOM_RENDER3D
+extern int I_ExportLauncherSettings(const char *path);
+#endif
+
 int main(int argc, char **argv)
 {
+#ifdef DOOM_RENDER3D
+    if (argc > 1 && !strcmp(argv[1], "-export-launcher-settings"))
+    {
+        if (argc != 4 || strcmp(argv[3], "-solidmaps")) return 2;
+        myargc = argc;
+        myargv = argv;
+        return I_ExportLauncherSettings(argv[2]);
+    }
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
         fprintf(stderr, "Could not initialize SDL: %s\n", SDL_GetError());

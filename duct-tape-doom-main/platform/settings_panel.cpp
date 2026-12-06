@@ -14,8 +14,12 @@ extern "C"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <locale>
 #include <string>
 #include "settings_panel.h"
+#include "settings_layout.h"
 #include "../linuxdoom-1.10/p_abyssal.h"
 #include "abyssal_health_balance.h"
 #include "terror_immersion.h"
@@ -25,6 +29,8 @@ extern "C"
 
 namespace doom3d
 {
+    static bool unavailable(const Settings &) { return false; }
+
     bool validPeekBinding(int code)
     {
         if (code <= SDL_SCANCODE_UNKNOWN || code >= SDL_SCANCODE_COUNT)
@@ -958,8 +964,6 @@ namespace doom3d
         tabs.push_back({"ED Items", {{"ITEM RANDOMIZER - next map", {check("", "Enable Item Randomization", &e.items, "Requires Encounter Director and independently selected categories. Original item count is preserved.", allowed), check("encounter_randomize_ammo", "Randomize Ammo", &e.ammo, "Separate ammo-family pools preserve weapon/ammo compatibility.", allowed), check("encounter_randomize_armor", "Randomize Armor", &e.armor, "Replace eligible armor only with available armor classes.", allowed), check("encounter_randomize_health", "Randomize Health", &e.health, "Replace eligible health pickups only within the health pool.", allowed), check("encounter_randomize_powerups", "Randomize Powerups", &e.powerups, "Compatible powerups only. Suits, invulnerability, berserk and unknown objective effects remain protected.", allowed), check("encounter_randomize_weapons", "Randomize Weapons", &e.weapons, "Conservative ammo/progression tiers; retain at least one of each original weapon class.", allowed), check("encounter_randomize_custom_inventory", "Randomize Custom Inventory", &e.customInventory, "Custom inventory randomization may produce unpredictable results with gameplay mods. Only compatible and explicitly safe inventory classes will be randomized. Unknown classes stay unchanged.", allowed), check("encounter_exclude_counted_items", "Exclude Counted Items", &e.excludeCounted, "Protect MF_COUNTITEM pickups from substitutions by default.", allowed), slider("encounter_item_coverage", "Item Randomization Coverage (%)", &e.coverage, 0, 100, 1, "Percentage of eligible original placements considered. No items are added or deleted.", allowed)}}, {"Keys, quest items and progression are always protected", {}}}});
         auto packs = +[](const Settings &d) -> bool
         { return !netgame && !demoplayback && !demorecording && !arcade_active && d.encounter.streamPolicy != 0; };
-        auto unavailable = +[](const Settings &) -> bool
-        { return false; };
         auto initialCount = +[](const Settings &d) -> bool
         { return !netgame && !demoplayback && !demorecording && !arcade_active && d.encounter.initialBudgetMode == 0; };
         auto initialPercent = +[](const Settings &d) -> bool
@@ -1196,6 +1200,106 @@ namespace doom3d
                                                           choice("speedrun_key_display", "Key display", &s.speedrunKeyDisplay, {"Compact", "Cards / Skulls"}, {0, 1}, "Compact combines matching colors. Cards / Skulls distinguishes all six keys.", [](const Settings &d)
                                                                  { return d.accelerated && d.speedrunHUD && d.speedrunKeys; })}}}});
         return tabs;
+    }
+
+    static void xmlAttribute(std::ostream &out, const char *name, const char *value)
+    {
+        if (!value || !*value) return;
+        out << ' ' << name << "=\"";
+        for (const char *p = value; *p; ++p)
+            switch (*p)
+            {
+            case '&': out << "&amp;"; break;
+            case '<': out << "&lt;"; break;
+            case '>': out << "&gt;"; break;
+            case '"': out << "&quot;"; break;
+            case '\n': out << "&#10;"; break;
+            case '\r': out << "&#13;"; break;
+            case '\t': out << "&#9;"; break;
+            default: out << *p; break;
+            }
+        out << '"';
+    }
+
+    extern "C" int I_ExportLauncherSettings(const char *path)
+    {
+        try
+        {
+            Settings defaults{};
+            auto source = optionTabs(defaults);
+            // The Director places the same toggle on the overview and on its
+            // module page. Only one placement owns the saved key.
+            std::vector<std::pair<const int *, const char *>> savedFlags;
+            for (const auto &tab : source)
+                for (const auto &section : tab.sections)
+                    for (const auto &option : section.options)
+                        if (option.flag && option.key && *option.key)
+                            savedFlags.emplace_back(option.flag, option.key);
+            auto layout = settingsLayout(std::move(source));
+            std::ofstream out(std::filesystem::u8path(path), std::ios::binary);
+            out.imbue(std::locale::classic());
+            out << "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<settings layout=\"F4\">\n";
+            for (const auto &tab : layout)
+                for (const auto &page : tab.pages)
+                    for (const auto &section : page.sections)
+                        for (const auto &option : section.options)
+                        {
+                            if (option.kind == OptionKind::Action) continue;
+                            const char *key = option.key;
+                            bool alias = !key || !*key;
+                            if (alias)
+                            {
+                                auto match = std::find_if(savedFlags.begin(), savedFlags.end(),
+                                    [&](const auto &saved) { return saved.first == option.flag; });
+                                if (match == savedFlags.end()) continue;
+                                key = match->second;
+                            }
+                            const char *kinds[] = {"check", "choice", "slider", "", "key"};
+                            out << "  <option";
+                            xmlAttribute(out, "key", key);
+                            xmlAttribute(out, "title", option.title);
+                            xmlAttribute(out, "category", tab.title);
+                            xmlAttribute(out, "page", page.title);
+                            xmlAttribute(out, "section", section.title);
+                            xmlAttribute(out, "kind", kinds[static_cast<int>(option.kind)]);
+                            xmlAttribute(out, "hint", option.tip);
+                            xmlAttribute(out, "cost", option.cost);
+                            if (alias) out << " alias=\"true\"";
+                            if (option.enabled == unavailable) out << " readonly=\"true\"";
+                            if (option.kind == OptionKind::Slider)
+                            {
+                                out << " min=\"" << option.low << "\" step=\"" << option.step << '"';
+                                // MSAA's upper bound is discovered when the GPU starts.
+                                if (strcmp(key, "msaa")) out << " max=\"" << option.high << '"';
+                                if (option.items.empty()) { out << " />\n"; continue; }
+                            }
+                            else if (option.kind == OptionKind::Key)
+                            {
+                                out << " min=\"0\" max=\"" << SDL_SCANCODE_COUNT - 1 << "\" />\n";
+                                continue;
+                            }
+                            out << ">\n";
+                            auto item = [&](double value, const char *label)
+                            {
+                                out << "    <choice value=\"" << value << '"';
+                                xmlAttribute(out, "label", label);
+                                out << " />\n";
+                            };
+                            if (option.kind == OptionKind::Check) { item(0, "Off"); item(1, "On"); }
+                            else for (size_t i = 0; i < option.items.size(); ++i)
+                                item(option.kind == OptionKind::Choice ? option.values.at(i) : option.low + i * option.step,
+                                    option.items[i]);
+                            out << "  </option>\n";
+                        }
+            out << "</settings>\n";
+            out.close();
+            return out ? 0 : 1;
+        }
+        catch (const std::exception &error)
+        {
+            fprintf(stderr, "Could not export launcher settings: %s\n", error.what());
+            return 1;
+        }
     }
 
     namespace
