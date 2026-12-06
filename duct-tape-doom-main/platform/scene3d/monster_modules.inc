@@ -33,5 +33,7 @@ static Image *monsterModuleImage(int id,int frame,unsigned rot,bool &flip,int &k
     key=-940000000-id*512-frame*8-canonical->rotation;flip=f->flip;
     auto old=images.find(key);if(old!=images.end())return &old->second;
     const auto &im=bank->image(f->name);
-    return &images.emplace(key,upload(im.width,im.height,im.pixels.data(),im.left,im.top)).first->second;
+    const auto *pal=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
+    const auto mask=hf_module_glow::mask(id,frame,canonical->rotation,im.width,im.height,im.pixels.data(),pal);
+    return &images.emplace(key,upload(im.width,im.height,im.pixels.data(),im.left,im.top,mask.empty()?nullptr:mask.data())).first->second;
 }

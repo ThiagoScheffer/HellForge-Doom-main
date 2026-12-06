@@ -81,7 +81,7 @@ struct Settings {
     int fullscreen=0;
     int hudStyle=0,hudFace=1,hudLayout=0;
     int immersiveVisor=0,visorCurve=1,visorChromatic=1,visorGlass=1,visorBlood=1,visorRain=1;
-    int visorBcont=1,visorBloodRunoff=1,visorLiquidGlass=1,visorLiquidQuality=1;
+    int visorBcont=1,visorBloodRunoff=1,visorLiquidGlass=1,visorLiquidQuality=1,visorDeathFX=1;
     float visorBloodLifetime=12.f,visorRefraction=.65f;
     float visorLedIntensity=.8f;
     float visorCurvature=.25f,visorGlassStrength=.35f,visorBloodStrength=.85f,visorRainStrength=.6f,visorDrySeconds=4.f;
@@ -366,7 +366,7 @@ struct Settings {
     int weaponLighting=1; // The weapon's painted sheen and light come out at load; lights around the player relight it.
     int fluidGloves=0; int fluidBareHands=1; int fluidFastPistol=1;
     int combatNotices=1;
-    int deathLoadLastSave=0;
+    int deathLoadLastSave=0,mapAutosave=0;
     int monsterHibernation=1,swarmDebug=0;
     int performanceTrace=0,performanceTraceTarget=60,performanceTraceMode=2;
     int performanceTraceDuration=500,performanceTraceDetail=1,performanceTraceAutoExport=1;

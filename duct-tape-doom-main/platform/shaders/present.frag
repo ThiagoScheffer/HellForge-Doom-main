@@ -24,7 +24,7 @@ layout(std140,set=3,binding=2) uniform Photo {
     vec4 visor;
     vec4 visorFilm;
     vec4 visorLiquid; // quality+1 (0=Classic), refraction, BCONT, runoff
-    vec4 visorWetState; // time, last liquid supply, reserved, reserved
+    vec4 visorWetState; // time, last liquid supply, death fractures, death blood
     vec4 visorStainPos[4];
     vec4 visorStainData[4];
     vec4 lensConfig; // style, streak, ghost, maximum visible artificial sources
@@ -44,8 +44,10 @@ float hudCoverage(vec2 screenUV) {
     for(int group=0;group<3;++group) {
         float shift=hudDock.x*(group==0?-hudRect.x:group==2?1.0-hudRect.x-hudRect.z:0.0);
         vec2 panel=(screenUV-hudRect.xy-vec2(shift,0))/hudRect.zw;
-        float lo=group==0?0.0:group==1?136.0/320.0:202.0/320.0;
-        float hi=group==0?136.0/320.0:group==1?202.0/320.0:1.0;
+        float leftEdge=mix(136.0,105.0,hudDock.y)/320.0;
+        float rightEdge=mix(202.0,215.0,hudDock.y)/320.0;
+        float lo=group==0?0.0:group==1?leftEdge:rightEdge;
+        float hi=group==0?leftEdge:group==1?rightEdge:1.0;
         if(panel.x>=lo&&panel.x<hi&&panel.y>=0.0&&panel.y<=1.0)
             coverage=max(coverage,textureLod(hud,vec2(panel.x,(1.0+panel.y)/3.0),0.0).a);
     }
@@ -258,6 +260,7 @@ void main() {
             float stain=visorContamination(q,visor.w,visorFilm.y,visorFilm.z);
             color.rgb=mix(color.rgb,color.rgb*vec3(.36,.045,.06)+vec3(.10,.009,.014),stain);
         }
+        color.rgb=hfDeathVisor(color.rgb,q,extent,visorWetState.z,visorWetState.w);
     }
     if(photo.x>0.5){
         float l=dot(color.rgb,vec3(.2126,.7152,.0722));

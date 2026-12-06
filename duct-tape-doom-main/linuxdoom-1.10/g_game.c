@@ -90,6 +90,7 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 
 
 #include "g_game.h"
+#include "g_map_checkpoint.h"
 #include "d_deh.h"
 
 
@@ -493,6 +494,17 @@ void G_BuildTiccmd (ticcmd_t* cmd)
 extern  gamestate_t     wipegamestate;
 
 static int sessionDemoLoad=0;
+int g_map_autosave=0;
+static int mapCheckpointPending,checkpointLoading;
+static unsigned checkpointFile;
+static char lastRecoverySave[256],lastMapCheckpoint[256];
+static void G_WriteMapCheckpoint(void);
+static boolean G_WriteNativeSave(const char *name,const char *description);
+static void G_QueueMapCheckpoint(void){
+    mapCheckpointPending=1;
+    lastMapCheckpoint[0]=0;
+    if(g_map_autosave)lastRecoverySave[0]=0;
+}
 unsigned g_saveLoadLevelSerial;
 int G_DemoLoading(void) { return sessionDemoLoad; }
 void G_DoLoadLevel (void)
@@ -716,6 +728,10 @@ void G_Ticker (void)
 	}
     }
 
+    if(mapCheckpointPending){
+        mapCheckpointPending=0;
+        G_WriteMapCheckpoint();
+    }
     if(director_demo&&menuactive)return;
     // get commands, check consistancy,
     // and build new consistancy check
@@ -1266,6 +1282,7 @@ void G_DoWorldDone (void)
     gamestate = GS_LEVEL;
     gamemap = wminfo.next+1;
     G_DoLoadLevel ();
+    G_QueueMapCheckpoint();
     gameaction = ga_nothing;
     viewactive = true;
 }
@@ -1281,27 +1298,36 @@ void R_ExecuteSetViewSize (void);
 
 char	savename[256];
 int g_death_load_last_save=0;
-static char lastRecoverySave[256];
-
-boolean G_TryDeathLoadLastSave(void)
-{
+/* A map checkpoint never replaces a manual slot. The last manual save on
+ * this map takes precedence if it was written after the checkpoint. */
+static boolean G_RecoveryHeader(const char *path,int sameMap){
     FILE *file;
-    char header[SAVESTRINGSIZE+16],version[16];
+    unsigned char header[SAVESTRINGSIZE+16+3];char version[16];
     size_t count;
-    if (!g_death_load_last_save || netgame || demoplayback || demorecording ||
-        arcade_active || !lastRecoverySave[0])
-        return false;
-    file=fopen(lastRecoverySave,"rb");
-    if (!file) return false;
+    if(!path[0]||(file=fopen(path,"rb"))==NULL)return false;
     count=fread(header,1,sizeof(header),file);
+    if(fseek(file,0,SEEK_END)!=0||ftell(file)<SAVESTRINGSIZE+16+10)count=0;
     fclose(file);
     memset(version,0,sizeof(version));
     snprintf(version,sizeof(version),"native %i-%zu",VERSION,sizeof(void*)*CHAR_BIT);
-    if (count!=sizeof(header) ||
-        memcmp(header+SAVESTRINGSIZE,version,strlen(version)+1))
-        return false;
-    P_SpecialDeathSnapshot();
-    G_LoadGame(lastRecoverySave);
+    return count==sizeof(header)&&!memcmp(header+SAVESTRINGSIZE,version,strlen(version)+1)&&
+        (!sameMap||HF_CheckpointMapMatches(header,gameepisode,gamemap));
+}
+boolean G_TryDeathLoadLastSave(void)
+{
+    const char *path=lastRecoverySave;
+    if ((!g_death_load_last_save&&!g_map_autosave) || netgame || lan_session || deathmatch || demoplayback || demorecording ||
+        arcade_active || director_demo) return false;
+    if(g_map_autosave){
+        if(!G_RecoveryHeader(path,1))path=lastMapCheckpoint;
+        if(!G_RecoveryHeader(path,1))return false;
+        /* Restore the checkpoint inventory exactly. Do not carry proton
+         * items collected after the saved point across a death rollback. */
+    }else{
+        if(!G_RecoveryHeader(path,0))return false;
+        P_SpecialDeathSnapshot();
+    }
+    G_LoadGame((char*)path);
     // A held Use must not activate a door immediately after restoration.
     gamekeydown[key_use]=false;
     return true;
@@ -1319,6 +1345,7 @@ void G_LoadGame (char* name)
 void G_DoLoadGame (void)
 {
     Arcade_Cancel();
+    mapCheckpointPending=0;
     int		length;
     int		i;
     int		a,b,c;
@@ -1350,7 +1377,9 @@ void G_DoLoadGame (void)
 
     // load a base level
     ED_SetLoading(1);
+    checkpointLoading=1;
     G_InitNew (gameskill, gameepisode, gamemap);
+    checkpointLoading=0;
 
     // get the times
     a = *save_p++;
@@ -1406,6 +1435,7 @@ void G_DoLoadGame (void)
     if (setsizeneeded)
 	R_ExecuteSetViewSize ();
 
+    if(strcmp(savename,lastMapCheckpoint))lastMapCheckpoint[0]=0;
     snprintf(lastRecoverySave,sizeof(lastRecoverySave),"%s",savename);
     g_saveLoadLevelSerial=r_levelserial;
     // draw the pattern into the back screen
@@ -1430,18 +1460,44 @@ G_SaveGame
 
 void G_DoSaveGame (void)
 {
-    char	name[100];
-    char	name2[VERSIONSIZE];
-    char*	description;
-    int		length;
-    int		i;
-
+    char name[100];
     if (M_CheckParm("-cdrom"))
-	sprintf(name,"c:\\doomdata\\"SAVEGAMENAME"%d.dsg",savegameslot);
+        sprintf(name,"c:\\doomdata\\"SAVEGAMENAME"%d.dsg",savegameslot);
     else
-	sprintf (name,SAVEGAMENAME"%d.dsg",savegameslot);
-    description = savedescription;
+        sprintf(name,SAVEGAMENAME"%d.dsg",savegameslot);
+    const boolean written=G_WriteNativeSave(name,savedescription);
+    if(written)snprintf(lastRecoverySave,sizeof(lastRecoverySave),"%s",name);
+    gameaction=ga_nothing;
+    savedescription[0]=0;
+    players[consoleplayer].message=written?DEH_String(GGSAVED):"COULD NOT SAVE GAME";
+    R_FillBackScreen();
+}
 
+static void G_WriteMapCheckpoint(void){
+    char name[100],description[SAVESTRINGSIZE]={0};
+    unsigned slot;
+    if(!HF_CheckpointAllowed(g_map_autosave,gamestate==GS_LEVEL&&players[consoleplayer].mo&&
+        players[consoleplayer].playerstate==PST_LIVE&&players[consoleplayer].health>0,
+        usergame,netgame||lan_session||deathmatch,demoplayback,demorecording,arcade_active,director_demo))return;
+    slot=HF_CheckpointNext(checkpointFile);
+    snprintf(name,sizeof(name),"%s"SAVEGAMENAME"-auto%u.dsg",M_CheckParm("-cdrom")?"c:\\doomdata\\":"",slot);
+    snprintf(description,sizeof(description),"AUTO E%dM%d",gameepisode,gamemap);
+    if(G_WriteNativeSave(name,description)){
+        checkpointFile=slot;
+        snprintf(lastMapCheckpoint,sizeof(lastMapCheckpoint),"%s",name);
+        snprintf(lastRecoverySave,sizeof(lastRecoverySave),"%s",name);
+        players[consoleplayer].message="MAP CHECKPOINT SAVED";
+    }else{
+        /* Never recover a stale map checkpoint when this write failed. */
+        lastRecoverySave[0]=0;
+        players[consoleplayer].message="COULD NOT SAVE MAP CHECKPOINT";
+    }
+}
+
+static boolean G_WriteNativeSave(const char *name,const char *description)
+{
+    char name2[VERSIONSIZE];
+    int length,i;
     size_t capacity = P_WcfEnergySave(NULL)+P_WcfSave(NULL)+P_SpecialSave(NULL)+P_DropItemsSave(NULL)+P_AbyssalSave(NULL)+P_InventorySave(NULL)+P_FluidPlasmaSave(NULL)+P_FluidAmmoSave(NULL)+ED_Save(NULL)+P_BoomSave(NULL)+P_IncendiarySave(NULL)+P_AcidSave(NULL)+P_WeakpointSave(NULL)+P_ArenaSave(NULL)+P_SaveGameBufferSize()+NOTICE_SAVE_BYTES+8+numsectors+P_GlobalDigSaveSize()+SV_SaveSize();
     save_p = savebuffer = calloc(1, capacity);
     if (!savebuffer) I_Error("Could not allocate savegame buffer");
@@ -1491,16 +1547,10 @@ void G_DoSaveGame (void)
     if ((size_t)length > capacity)
 	I_Error ("Savegame buffer overrun");
     boolean written = M_WriteFile (name, savebuffer, length);
-    if (written) snprintf(lastRecoverySave,sizeof(lastRecoverySave),"%s",name);
     free(savebuffer);
     savebuffer = NULL;
-    gameaction = ga_nothing;
-    savedescription[0] = 0;
-
-    players[consoleplayer].message = written ? DEH_String (GGSAVED) : "COULD NOT SAVE GAME";
-
-    // draw the pattern into the back screen
-    R_FillBackScreen ();
+    save_p = NULL;
+    return written;
 }
 
 
@@ -1724,6 +1774,9 @@ G_InitNew
 	}
 
     G_DoLoadLevel ();
+    if(!checkpointLoading&&!sessionDemoLoad){
+        G_QueueMapCheckpoint();
+    }
 }
 
 

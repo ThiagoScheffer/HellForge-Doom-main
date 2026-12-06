@@ -77,3 +77,14 @@ float signalMaskAt(sampler2D image,vec2 uv,bool filtered,float time) {
     return mix(mix(signalMaskTexel(image,q,size,pulse),signalMaskTexel(image,q+ivec2(1,0),size,pulse),f.x),
                mix(signalMaskTexel(image,q+ivec2(0,1),size,pulse),signalMaskTexel(image,q+ivec2(1,1),size,pulse),f.x),f.y);
 }
+
+// Isolated module artwork uses a separate cached blue-channel mask. No
+// emission on native sprites, wounds, decals, or sector-packed soft sprites.
+vec3 moduleSpriteRadiance(sampler2D art,vec2 uv,uint mode,uint tint,vec3 paint){
+    const uint flags=MODE_SPRITE|MODE_MODULE_EMISSION;
+    if((mode&(flags|MODE_SCREEN|MODE_SOFT|MODE_WOUND|MODE_FUZZ))!=flags)return vec3(0.0);
+    ivec2 p=clamp(ivec2(floor(uv)),ivec2(0),textureSize(art,0)-1);
+    float e=texelFetch(art,p,0).b;
+    vec3 hue=tint==0u?paint/max(max(paint.r,max(paint.g,paint.b)),.001):unpackUnorm4x8(tint).rgb;
+    return hue*e;
+}

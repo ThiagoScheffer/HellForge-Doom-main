@@ -521,7 +521,10 @@ void main() {
     }
     if(any(greaterThan(wallEyeLight,vec3(0))))color.rgb=max(color.rgb,wallEyeLight);
     color.rgb+=specular;
-    if(c.materials.x>0.0&&c.effects.z==0.0)color.rgb=max(color.rgb,abyssalEmission*.90);
+    if(c.materials.x>0.0&&c.effects.z==0.0){
+        color.rgb=max(color.rgb,abyssalEmission*.90);
+        color.rgb=max(color.rgb,moduleSpriteRadiance(image,uv,vMode,vStatic,albedo)*1.12);
+    }
     // The dark overlay receives the same atmospheric veil as its floor.
     if(wetPrint) color.rgb=clamp(specular,vec3(0),vec3(0.22));
     if(mapped&&(bakeFlags&FEATURE_CAUSTICS)!=0u&&(abs(normal.z)<=0.5||(normal.z<-0.5&&(bakeFlags&FEATURE_CEILING_CAUSTICS)!=0u))) color.rgb+=caustics(vWorld,normal,sector,false);

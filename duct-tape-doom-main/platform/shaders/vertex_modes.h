@@ -47,6 +47,7 @@
 #define MODE_SPECTRAL_BLEED (1u<<21) // hard non-wound world sprite only
 #define MODE_LENS_SOURCE (1u<<20) // hard world sprite only; never sector-packed or wound sprites
 #define MODE_SPECTRAL_AURA (1u<<20) // decal pass only: blurred sprite silhouette
+#define MODE_MODULE_EMISSION (1u<<18) // hard module sprite only: blue-channel mask; statics carries RGB tint
 #define MODE_SPECTRAL_MONSTER (1u<<24) // living visible monster sprites only; never sector-packed soft sprites
 #define SPECTRAL_PITCH_TAG 0xfdffffffu // Abyssal Pitch decal
 #define SPECTRAL_BLOOD_TAG 0xfeffffffu // blood decal lampTint, ignored by map lighting

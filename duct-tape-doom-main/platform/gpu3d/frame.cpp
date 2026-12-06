@@ -1,4 +1,6 @@
 #include "../monster_profile.h"
+#include "../game_profile.h"
+#include "../wad_probe.h"
 #include <stdexcept>
 #include <string>
 #include <optional>
@@ -48,7 +50,7 @@ static void present(SDL_GPUCommandBuffer *command,SDL_GPUTexture *target,const F
     SDL_GPURenderPass *pass=SDL_BeginGPURenderPass(command,&info,1,nullptr);
     const bool glowActive=view.optical.glowActive();
     SDL_BindGPUGraphicsPipeline(pass,glowActive?presentGlowPipeline:presentPipeline);
-    float hudRect[8]={view.uiX/width,view.uiY/height,view.uiWidth/width,view.uiHeight/height,(settings.hudStyle||settings.immersiveVisor||settings.hudLayout!=1)?1.f:0.f,0,0,0};
+    float hudRect[8]={view.uiX/width,view.uiY/height,view.uiWidth/width,view.uiHeight/height,(settings.hudStyle||(settings.immersiveVisor&&Game_WadKind()==DOOM_WAD_DOOM)||settings.hudLayout!=1)?1.f:0.f,(settings.hudStyle||(settings.immersiveVisor&&Game_WadKind()==DOOM_WAD_DOOM))?1.f:0.f,0,0};
     SDL_PushGPUFragmentUniformData(command,0,hudRect,sizeof(hudRect));
     SDL_PushGPUFragmentUniformData(command,1,&view.camera,sizeof(view.camera));
     PresentUniforms uniforms={
@@ -696,9 +698,10 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
     std::vector<Vertex> hud;screenQuad(hud,-1,1,2,2,0,0,1,1.f/3);
     // Separate HUD atlas layer: dock side panels to widescreen edges without
     // stretching lettering or shifting menus, notices, or the weapon wheel.
-    const float edges[]={0,view.visorActive?105.f:136.f,view.visorActive?215.f:202.f,320};
+    const bool instrumentLayout=settings.hudStyle||(settings.immersiveVisor&&Game_WadKind()==DOOM_WAD_DOOM);
+    const float edges[]={0,instrumentLayout?105.f:136.f,instrumentLayout?215.f:202.f,320};
     for(int group=0;group<3&&!speedrunOnlyHud(settings);++group) {
-        const bool dock=settings.hudStyle||settings.immersiveVisor||settings.hudLayout!=1;
+        const bool dock=settings.hudStyle||(settings.immersiveVisor&&Game_WadKind()==DOOM_WAD_DOOM)||settings.hudLayout!=1;
         // Match the actual visor/world bounds in letterboxed modes.
         const float left=view.visorActive?view.worldX:0.f,right=view.visorActive?view.worldX+view.worldW:float(width);
         float shift=!dock?0.f:(group==0?left-view.uiX:group==2?right-view.uiX-view.uiWidth:0.f);

@@ -1015,11 +1015,55 @@ add a new pointer debugger on diagnostics tab: when enable will display itens an
 
 In game Saving: add option to auto save on new map - so if player dies on that level it will back with progress last saved correctly
 
-HUD FIX: UNIFIED hud need to rework
+HUD FIX: UNIFIED hud need to rework: if we disable the immerison Visor, and only use the Unified: the font size is bad and visually.
+right side: 
+apply the same info visual to Unified: same font,positions and arrangement.
 
-vISOR update rework on death: bleeding on screen and broken visor glass - to increase immersion if player dies.
+VISOR update rework on death: bleeding on screen and broken visor glass - to increase immersion if player dies.
 
-Glass rework: visual and hit way. diffent weapons reaction, better glass sounds 
+Check and update if need:
+FleshWizard - need a aura glow effect emmisive - if it dont have.
+Blot - strong emissie red glow eyes light 
+Blood Ghost - dark red glowing aura around it.
+Abaddon - emissive glow eyes and all attacks
+Carrionnette - change its death: correct to when it spawns it will delete revenants body.
+Azazel - red glow wings emissive light
+
+
+Weapon adjustments:
+Rifles,Snipers,AK47 - lower damage againt bones creatures like revenants.
+
+
+Glass rework: 
+create a Glass Simulation system - so we can reuse it on any glass like feature.
+Great visual immerison and optmizations.
+
+Glass features: visual ack as a glass when it is hit or shattered and hit way. 
+Diffent weapons reaction: rifles will mark glass and break only after 4-5 shoots, shotgun can break it all, plasmas types will melt hot and a hole on it,explovives will destroy totally it.
+
+better glass sounds: we will improve new sounds later .ogg to replace syntetized ones. [fracture_synth.c (line 186)](/F:/Programming/C/HellForge-Doom-main/duct-tape-doom-main/platform/audio/fracture_synth.c:186) 
+new sounds should be at duct-tape-doom-main\assets\hellforgesounds - so it will be compiled and bundled with launcher.
+
+
+
+
+immerison Visor shattered glass on death - improve shader quality to make it looks more like a real broken glass.
+
+
+Liquid System Simulation:
+A new framework for liquids.
+To better optmize and organize how liquids in the game works and affects we can create a oriented central simulation
+Rain,pools,blood,splashes,puddles,rundown water,wet surfaces on rain walls.
+
+
+
+
+dystopian immersion:
+add a orange dark aura to planet mars at night.
+Deimos rework: Blackhole - like Eclipsemoon but with a Blackhole strong visual
+strong deep space and isolation
+Deimos is small and have few Doom bases.
+
 
 #-----
 Update launcher with all settings and groups same as ingame so it will be easier for player to find and change it outside the game.

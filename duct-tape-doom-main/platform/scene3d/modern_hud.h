@@ -191,7 +191,7 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
     const auto right=[&](std::string_view s,int x,int y,unsigned color){
         hud.text(s,x-modernAmmoTextWidth(s),y,color);
     };
-    const unsigned white=0xffedf3f3u,cyan=0xff68e6e9u,muted=0xffa4b8bdu,red=0xffff686du;
+    const unsigned white=0xffedf3f3u,muted=0xffa4b8bdu,red=0xffff686du;
     if(!unified){ // Preserve classic mode's existing corner map statistics.
         const auto counts=hudMapCounts();const int totals[]={totalkills,totalsecret,totalitems};
         const char *names[]={"KILLS","SECRETS","ITEMS"};
@@ -241,8 +241,7 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
             }
         }
     };
-    if(!visor){const unsigned bg=hudBackdrop(0x10191e,settings.hudBackgroundOpacity);rect(1,177,75,23,bg);rect(136,185,66,15,bg);rect(245,177,74,23,bg);}
-    const unsigned health=p.health<=25?red:cyan;
+    if(!visor){const unsigned bg=hudBackdrop(0x10191e,settings.hudBackgroundOpacity);rect(1,177,104,23,bg);rect(105,185,110,15,bg);rect(215,177,104,23,bg);}
     // Live WAD face or optional helmet face, scaled to the approved corner.
     if(settings.hudFace){
         const int face=std::clamp(ST_FaceIndex(),0,41),pain=face/8,variant=face%8;char name[9];
@@ -250,12 +249,11 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
         else if(variant<3)snprintf(name,sizeof(name),"STFST%d%d",pain,variant);
         else if(variant<5)snprintf(name,sizeof(name),variant==3?"STFTR%d0":"STFTL%d0",pain);
         else snprintf(name,sizeof(name),variant==5?"STFOUCH%d":variant==6?"STFEVL%d":"STFKILL%d",pain);
-        const int x=visor?3:2,y=visor?178:183;
-        const int width=visor?21:13,height=visor?20:15;
+        constexpr int x=3,y=178,width=21,height=20;
         if(const unsigned char *patch=ST_HelmetFace(face))patchArt(patch,x,y,width,height);
         else art(name,x,y,width,height);
     }
-    if(visor) {
+    {
         constexpr unsigned green=0xff83edb0u,blue=0xff78b2f5u,orange=0xffffb15au;
         unsigned armorColor=white;
         if(p.armorpoints>0&&p.armortype!=0) {
@@ -265,28 +263,11 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
         const unsigned healthColor=p.health<30?red:p.health<50?orange:p.health>100?blue:white;
         hud.text("AR "+std::to_string(std::max(0,p.armorpoints)),27,188,armorColor);
         hud.text("HP "+std::to_string(std::max(0,p.health)),27,194,healthColor);
-    }else {
-        constexpr int cx=26,cy=190;
-        const float fill=std::clamp(p.health,0,100)/100.f;
-        for(int y=-8;y<=8;++y)for(int x=-8;x<=8;++x){
-            const float r=std::sqrt(float(x*x+y*y));if(r<6.5f||r>8.4f)continue;
-            float turn=std::atan2(float(x),float(-y))/6.2831853f;if(turn<0)turn+=1;
-            if(r<7.5f&&std::fmod(turn*12.f,1.f)>.83f)continue;
-            rect(cx+x,cy+y,1,1,turn<fill?health:0xff34484du);
-        }
-        const int hp=std::clamp(p.health,0,999);
-        hud.centered(std::to_string(hp)+(hp<100?"%":""),cx,cy-2,health);
-        constexpr int armorX=36,armorY=194;
-        hud.text("AR",armorX,armorY-6,muted);
-        right(std::to_string(std::clamp(p.armorpoints,0,999)),armorX+22,armorY-6,white);
-        rect(armorX,armorY,22,2,0xff314047u);
-        rect(armorX,armorY,std::clamp(p.armorpoints,0,100)*22/100,2,cyan);
-        if(p.armorpoints>100)rect(armorX,armorY+3,std::min(p.armorpoints-100,100)*22/100,1,cyan);
     }
     // Center: active powerups and keys are separate fixed slots, no fake inventory.
     const char *powers[]={"PINVA0","PSTRA0","PINSA0","SUITA0","PMAPA0","PVISA0"};
     const char *keys[]={"BKEYA0","YKEYA0","RKEYA0","BSKUA0","YSKUA0","RSKUA0"};
-    if(visor) {
+    {
         int itemX=112;
         if(p.powers[pw_ironfeet]) {
             art("SUITA0",itemX,188,8,11,IconTone::Bright);
@@ -304,21 +285,14 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
                 art(name,keyX,190,6,8,IconTone::Bright);
             }
         }
-    }else {
-        for(int i=0;i<6;++i)if(p.powers[i])art(powers[i],136+i*5,193,5,6);
-        for(int k=0;k<NUMCARDS;++k)if(p.cards[k]) {
-            char name[9];snprintf(name,sizeof(name),"STKEYS%d",k);
-            art(name,171+k*5,193,5,6);
-        }
     }
     if(P_SpecialEnabled()&&P_SpecialCount(&p,SPECIAL_PROTON)>0){
         const auto count=P_SpecialCount(&p,SPECIAL_PROTON);
-        art("CELLA0",visor?91:119,visor?188:190,9,9,IconTone::Original);
-        rect(visor?97:125,visor?191:193,2,1,0xffff4128u);
-        hud.text(std::to_string(count),visor?102:130,visor?192:194,0xffff9855u);
+        art("CELLA0",74,188,9,9,IconTone::Original);
+        rect(80,191,2,1,0xffff4128u);
+        hud.text(std::to_string(count),85,192,0xffff9855u);
     }
     // Weapon data from the live readyweapon; retain all fluid-ammunition telemetry.
-    const char *weaponNames[]={"FIST","PISTOL","SHOTGUN","CHAINGUN","ROCKET","PLASMA","BFG9000","CHAINSAW","SUPER SG"};
     const char *visorWeaponNames[]={"FIST","PISTOL","SHOTGUN","CHAINGUN","ROCKET LAUNCHER","PLASMA RIFLE","BFG 9000","CHAINSAW","SUPER SHOTGUN"};
     const char *weaponArt[]={"PUNGA0","PISGA0","SHOTA0","MGUNA0","LAUNA0","PLASA0","BFUGA0","CSAWA0","SGN2A0"};
     const char *weaponViewArt[]={"PUNGA0","PISGA0","SHTGA0","CHGGA0","MISGA0","PLSGA0","BFGGA0","SAWGA0","SHT2A0"};
@@ -326,14 +300,13 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
     const unsigned variant=P_WcfActive(&p);const auto*module=P_WcfDefinition(variant);
     const Image *moduleIcon=module?wcfImage(variant,module->pickup):nullptr;
     const int ammo=valid?weaponinfo[w].ammo:am_noammo;std::string title="MELEE",value="--";unsigned ac=white;
-    if(ammo>=0&&ammo<NUMAMMO){const char *types[]={"BULLETS",visor?"BUCKSHOT":"SHELLS","CELLS","ROCKETS"};title=types[ammo];value=std::to_string(p.ammo[ammo])+"/"+std::to_string(p.maxammo[ammo]);}
+    if(ammo>=0&&ammo<NUMAMMO){const char *types[]={"BULLETS","BUCKSHOT","CELLS","ROCKETS"};title=types[ammo];value=std::to_string(p.ammo[ammo])+"/"+std::to_string(p.maxammo[ammo]);}
     fa_hud_t ah{};fp_presentation_t ph{};bool charge=false;
     std::string alternate;
     if(P_FluidAmmoGetHud(&p,&ah)) {
         title=P_FluidAmmoName(ah.selected);
         value=std::to_string(ah.reserve)+"/"+std::to_string(ah.maximum);
         alternate="+"+std::to_string(ah.alternateReserve);
-        if(!visor&&modernAmmoTextWidth(alternate+" "+value)<=52)value=alternate+" "+value;
         if(p_fluid_ammo_hud)ac=ah.selected==FA_BOLO?0xffb64158u:ah.selected==FA_HELLFIRE?0xffef7950u:ah.selected==FA_SLUG?0xff78b2f5u:white;
     }
     else if(p_fluid_plasma_hud&&P_FluidPlasmaPresentation(&p,&ph)){title=ph.activeProfile==FP_ION?"ION":"THERMAL";ac=ph.activeProfile==FP_ION?0xff81baffu:0xfff38d4au;charge=ph.phase==FP_CHARGING||ph.phase==FP_RELEASE_PENDING;}
@@ -341,15 +314,18 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
     const int nullCharge=P_WcfEnergyCharge(&p);
     if(variant==8){ac=0xffc68bf6u;title=nullCharge?"NULL "+std::to_string(nullCharge)+"%":"CELLS";}
     if(variant==7)ac=0xfff59b54u;
-    if(visor) {
+    {
         constexpr int edge=316,iconY=178,iconW=44,iconH=9,nameY=188,counterY=194;
         if(valid) {
             if(!art(weaponArt[w],edge-iconW,iconY,iconW,iconH,IconTone::Bright,true,moduleIcon))
                 art(weaponViewArt[w],edge-iconW,iconY,iconW,iconH,IconTone::Bright,true);
             const std::string_view name=module?module->name:visorWeaponNames[w];
             right(name,edge,nameY,white);
-            if(ah.alternateReserve>0)
-                right(alternate,edge-modernAmmoTextWidth(name)-6,nameY,muted);
+            if(ah.alternateReserve>0){
+                const int altEdge=edge-modernAmmoTextWidth(name)-6;
+                if(altEdge-modernAmmoTextWidth(alternate)>=215)right(alternate,altEdge,nameY,muted);
+                else right(alternate,edge-iconW-4,iconY+2,muted);
+            }
         }
         const std::string counter=ammo==am_noammo?title:value+" "+title;
         right(counter,edge,counterY,ac);
@@ -357,17 +333,10 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
             const int iconX=edge-modernAmmoTextWidth(counter)-12;
             if(iconX>=245)if(auto *icon=wcfImage(variant,"BOLOA0"))art("BOLOA0",iconX,counterY,10,5,IconTone::Original,false,icon);
         }
-    }else {
-        right(title,318,177,ac);right(value,318,183,white);
-        if(ah.selected==FA_BOLO&&p_bolo_artwork&&p_fluid_ammo_artwork){
-            const int iconX=318-modernAmmoTextWidth(title)-12;
-            if(iconX>=245)if(auto *icon=wcfImage(variant,"BOLOA0"))art("BOLOA0",iconX,177,10,5,IconTone::Original,false,icon);
-        }
-        if(valid){art(weaponArt[w],278,189,39,5,IconTone::Silhouette,false,moduleIcon);right(variant==9?"SRSG":module?module->name:weaponNames[w],318,194,white);}
     }
-    if(nullCharge){const int x=visor?266:267,y=visor?187:188;rect(x,y,50,1,0xff344047u);rect(x,y,nullCharge/2,1,ac);}
+    if(nullCharge){const int x=266,y=187;rect(x,y,50,1,0xff344047u);rect(x,y,nullCharge/2,1,ac);}
     if(charge&&ph.maximumAge>0) {
-        const int x=visor?266:267,y=visor?187:188,w=50;
+        const int x=266,y=187,w=50;
         const int limit=int(int64_t(w)*std::clamp(ph.affordableMaximum,0,ph.maximumAge)/ph.maximumAge);
         const int progress=int(int64_t(w)*std::clamp(ph.age,0,ph.maximumAge)/ph.maximumAge);
         rect(x,y,w,1,0xff344047u);rect(x,y,limit,1,0xff545765u);rect(x,y,progress,1,ac);

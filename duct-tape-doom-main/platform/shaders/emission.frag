@@ -119,6 +119,11 @@ void main() {
     }
     if(blend>0.0) color=mix(color,indexed(nextImage,palette,at,false,true),blend);
     if(liquid.kind!=0u)color.rgb*=liquid.tone;
+    if(sprite&&(vMode&MODE_MODULE_EMISSION)!=0u&&(vMode&(MODE_SCREEN|MODE_SOFT|MODE_WOUND|MODE_FUZZ))==0u){
+        if(color.a<0.45)discard;
+        outColor=vec4(c.materials.x>0.0&&c.effects.z==0.0?moduleSpriteRadiance(image,at,vMode,vStatic,color.rgb)*.85:vec3(0.0),opticalAlpha(color.a));
+        return;
+    }
     if(abyssalSprite(vMode)) {
         if(color.a<0.45)discard;
         outColor=vec4(c.materials.x>0.0&&c.effects.z==0.0?abyssalRadiance(color.rgb,vMode)*.85:vec3(0.0),opticalAlpha(color.a));

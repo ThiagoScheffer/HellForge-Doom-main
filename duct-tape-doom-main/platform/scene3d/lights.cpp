@@ -3,6 +3,7 @@
    decorations, barrels and door spill, packed for the GPU. */
 #include "internal.h"
 #include "../nullpoint_light.h"
+#include "../abyssal_module_emission.h"
 #include "../../linuxdoom-1.10/p_special_items.h"
 #include "frame_workers.h"
 extern "C" {
@@ -580,6 +581,26 @@ void collectFlashes(float fraction,const Uniforms &camera) {
             appendLight(x,y,z+units(p.actor->height)*.55f,p.kind==AB_VIS_SOUL?144.f:p.kind==AB_VIS_GHOUL?176.f:p.kind==AB_VIS_PORTAL?160.f:100.f,strength*fade,color,p.actor,.65f,true);
         }
     }
+    if(settings.emissive&&settings.abyssalVisuals&&camera.effects[2]==0){
+        struct ModuleLight {const mobj_t *a;float distance;int id,shot;};
+        struct ModuleLights {const Uniforms *camera;std::array<ModuleLight,8> nearest{};int count=0;} list{&camera};
+        P_AbyssalVisitModuleLights(+[](const mobj_t *a,int id,int shot,void *opaque){
+            auto &s=*static_cast<ModuleLights*>(opaque);
+            const float d=std::hypot(units(a->x)-s.camera->eye[0],units(a->y)-s.camera->eye[1]);
+            if(d>=640.f)return;
+            int n=s.count;if(n==int(s.nearest.size())){if(d>=s.nearest.back().distance)return;--n;}else ++s.count;
+            while(n>0&&d<s.nearest[n-1].distance){s.nearest[n]=s.nearest[n-1];--n;}
+            s.nearest[n]={a,d,id,shot};
+        },&list);
+        for(int n=0;n<list.count;++n){const auto &m=list.nearest[n];const auto glow=hf_module_glow::light(m.id,m.shot!=0);
+            float x,y,z;interpolatedPosition(*m.a,fraction,x,y,z);
+            z+=units(m.a->height)*glow.height;
+            z=std::clamp(z,units(m.a->floorz),std::max(units(m.a->floorz),units(m.a->ceilingz)));
+            lightKind=m.shot?I_RENDER3D_LIGHT_PROJECTILE:I_RENDER3D_LIGHT_SHOT;
+            const float fade=std::clamp((640.f-m.distance)/128.f,0.f,1.f);
+            appendLight(x,y,z,glow.radius,glow.strength*fade,{glow.r,glow.g,glow.b},m.a,.65f,true);
+        }
+    }
     if(settings.emissive&&p_hellfire_visuals&&settings.infernalFX&&settings.infernalStyle!=0){
         lightKind=I_RENDER3D_LIGHT_SHOT;collectInfernalFXLights(camera);
     }else if(settings.emissive&&p_hellfire_visuals){
@@ -653,6 +674,9 @@ void collectFlashes(float fraction,const Uniforms &camera) {
         }
         if(!(thing->info->flags&MF_MISSILE)||!(thing->frame&FF_FULLBRIGHT)) continue;
         if(liquidProjectileHidden(thing)||P_AbyssalBloodProjectile(thing))continue;
+        if(settings.emissive&&settings.abyssalVisuals&&camera.effects[2]==0){
+            int frame=0;if(P_AbyssalModuleFrame(thing,&frame)==ABYSSAL_ABADDON&&frame>=32)continue;
+        }
         const int variant=P_AbyssalVisualProfile(thing);
         if(settings.abyssalVisuals&&((variant==8&&settings.hellRevenantLighting)||(variant==9&&settings.demonMarineLighting)))continue;
         // Enhanced monster shots only get custom light near the player and

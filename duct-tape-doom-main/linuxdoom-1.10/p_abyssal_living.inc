@@ -95,7 +95,12 @@ static mobj_t *ldSpawnAt(ld_record_t *r,fixed_t x,fixed_t y,fixed_t z){
     a->target=r->id==ABYSSAL_SMALLRAT?NULL:abLive(r->killer)?r->killer:ldPlayer();
     r->actor=a;r->status=LD_ACTIVE;r->delay=ldEnvironmental(r->id)?TICRATE:0;
     if(a->target||r->id==ABYSSAL_SMALLRAT)P_SetMobjState(a,(statenum_t)a->info->seestate);
-    S_StartSound(a,a->info->seesound);return a;
+    S_StartSound(a,a->info->seesound);
+    if(r->id==ABYSSAL_CARRIONNETTE&&r->anchor){
+        mobj_t *body=r->anchor;r->anchor=NULL;
+        if(ldAnchorValid(ABYSSAL_CARRIONNETTE,body))P_RemoveMobj(body);
+    }
+    return a;
 }
 static mobj_t *ldSpawn(ld_record_t *r){static const int offsets[9][2]={{0,0},{1,0},{0,1},{-1,0},{0,-1},{1,1},{-1,1},{1,-1},{-1,-1}};
     const abyssal_definition_t *d=P_AbyssalDefinition(r->id);unsigned i;fixed_t radius=mobjinfo[d->baseType].radius,height=mobjinfo[d->baseType].height;ldDimensions(r->id,&radius,&height);
@@ -125,14 +130,17 @@ static void ldDeathCleanup(void){unsigned i;
         }else if(r->id==ABYSSAL_BLOT&&a->tics==-1){P_RemoveMobj(a);
         }else if(r->id==ABYSSAL_BLOOD_GHOST){
             if(r->delay<LD_MELT_TICS)++r->delay;
-        }else if(r->id==ABYSSAL_CARRIONNETTE&&r->anchor){
-            mobj_t *body=r->anchor;r->anchor=NULL;
-            /* Never remove a resurrected Revenant or another monster. */
-            if(ldAnchorValid(ABYSSAL_CARRIONNETTE,body))P_RemoveMobj(body);
         }
     }
 }
-void P_AbyssalModuleCleanup(void){unsigned i;ldDeathCleanup();for(i=0;i<LD_RECORDS;++i)if(ldRecords[i].status==LD_REMOVE){mobj_t *a=ldRecords[i].actor;if(ghPresent(a))P_RemoveMobj(a);ldRecords[i].actor=NULL;ldRecords[i].status=LD_SPENT;}
+void P_AbyssalModuleCleanup(void){unsigned i;
+    /* Migrate an AB06 save made before corpse removal moved to emergence. */
+    for(i=0;i<LD_RECORDS;++i){ld_record_t *r=&ldRecords[i];
+        if(r->id==ABYSSAL_CARRIONNETTE&&r->status==LD_ACTIVE&&r->anchor&&ghPresent(r->actor)&&P_AbyssalModuleAvailable(r->id)){
+            mobj_t *body=r->anchor;r->anchor=NULL;
+            if(ldAnchorValid(ABYSSAL_CARRIONNETTE,body))P_RemoveMobj(body);
+        }}
+    ldDeathCleanup();for(i=0;i<LD_RECORDS;++i)if(ldRecords[i].status==LD_REMOVE){mobj_t *a=ldRecords[i].actor;if(ghPresent(a))P_RemoveMobj(a);ldRecords[i].actor=NULL;ldRecords[i].status=LD_SPENT;}
     for(i=0;i<AM_SHOTS;++i)if(amShots[i].actor&&ldSlot(amShots[i].id)>=0&&!P_AbyssalModuleAvailable(amShots[i].id)){mobj_t *a=amShots[i].actor;if(ghPresent(a))P_RemoveMobj(a);memset(&amShots[i],0,sizeof amShots[i]);}}
 static int ldAttack(mobj_t *a){ld_record_t *r=ldFind(a);if(!r)return 0;if(r->status!=LD_ACTIVE||!abLive(a)||P_AbyssalModuleEmergence(a)>0||!abLive(a->target)||P_HellfireBlind(a)||P_Unseen(a->target)||!P_CheckSight(a,a->target))return 1;
     a->angle=R_PointToAngle2(a->x,a->y,a->target->x,a->target->y);
@@ -192,3 +200,14 @@ size_t P_AbyssalLoad(const unsigned char *data,size_t length){const unsigned cha
 }
 
 #include "p_abyssal_environment.inc"
+
+void P_AbyssalVisitModuleLights(abyssal_visual_visit_t visit,void *data){
+    unsigned i;if(!visit||!abEnabled())return;
+    for(i=0;i<AM_COUNT;++i){const am_record_t *r=&amRecords[i];
+        if(r->active&&abLive(r->actor)&&P_AbyssalModuleAvailable(ABYSSAL_ABADDON+i))visit(r->actor,ABYSSAL_ABADDON+i,0,data);}
+    for(i=0;i<LD_RECORDS;++i){const ld_record_t *r=&ldRecords[i];
+        if(r->status==LD_ACTIVE&&abLive(r->actor)&&P_AbyssalModuleAvailable(r->id)&&
+           (r->id==ABYSSAL_BLOT||r->id==ABYSSAL_FLESHWIZARD||r->id==ABYSSAL_BLOOD_GHOST))visit(r->actor,r->id,0,data);}
+    for(i=0;i<AM_SHOTS;++i){const am_shot_t *r=&amShots[i];
+        if(r->id==ABYSSAL_ABADDON&&r->actor&&ghPresent(r->actor)&&P_AbyssalModuleAvailable(r->id))visit(r->actor,r->id,1,data);}
+}

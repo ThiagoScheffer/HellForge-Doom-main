@@ -117,3 +117,58 @@ vec3 visorBcontComposite(vec3 color,vec2 q,vec2 halfExtent) {
     }
     return color;
 }
+
+// HELLFORGE death visor: stable fractures and gravity-aligned blood tracks.
+// Coordinates use viewport height, so a circular impact stays circular.
+float hfDeathSegment(vec2 p,vec2 a,vec2 b){
+    vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/max(dot(d,d),1e-6),0.0,1.0));
+}
+vec3 hfDeathVisor(vec3 scene,vec2 q,vec2 extent,float broken,float blood){
+    if(broken<=0.0&&blood<=0.0)return scene;
+    float aspect=extent.x/max(extent.y,1.0);
+    vec2 p=q*vec2(aspect,1.0);
+    // Snap the artwork to the same stable retro grid at all render scales.
+    p=(floor(p*270.0)+.5)/270.0;
+    vec2 origin=vec2(-.51*aspect,-.37);
+    float crack=10.0;
+    for(int i=0;i<7;++i){
+        float k=float(i),h=visorHash(vec2(k,61.0));
+        float angle=k*.8975979+(h-.5)*.32;
+        vec2 dir=vec2(cos(angle),sin(angle));
+        vec2 a=origin+dir*(.18+.14*h),b=a+vec2(cos(angle+.24),sin(angle+.24))*(.25+.35*h);
+        vec2 end=b+vec2(cos(angle-.28),sin(angle-.28))*(.45+.5*h);
+        crack=min(crack,hfDeathSegment(p,origin,a));
+        crack=min(crack,hfDeathSegment(p,a,b));
+        crack=min(crack,hfDeathSegment(p,b,end));
+        vec2 branch=a+vec2(cos(angle-.8),sin(angle-.8))*(.16+.21*h);
+        crack=min(crack,hfDeathSegment(p,a,branch));
+        // Short polygonal bridges near the impact, rather than a regular grid.
+        float next=(k+1.0)*.8975979;
+        vec2 bridge=origin+vec2(cos(next),sin(next))*(.19+.08*h);
+        crack=min(crack,hfDeathSegment(p,a,bridge));
+    }
+    float shade=(1.0-smoothstep(.002,.012,crack))*broken;
+    float glint=(1.0-smoothstep(.0015,.0045,abs(crack-.006)))*broken;
+    scene*=1.0-.65*shade;
+    scene=mix(scene,vec3(.65,.75,.79),glint*.66);
+    // Persistent peripheral splashes and downward streaks. The center is
+    // deliberately less opaque so the death scene and HUD remain readable.
+    float stain=0.0;
+    for(int i=0;i<8;++i){
+        float k=float(i),h=visorHash(vec2(k,29.0)),h2=visorHash(vec2(k,73.0));
+        float side=i%2==0?-1.0:1.0;
+        vec2 a=vec2(side*aspect*(.35+.56*h),-1.02+.4*h2);
+        float y=p.y-a.y,dx=p.x-a.x-.025*sin(y*9.0+k);
+        float reach=.19+blood*(.42+.98*h);
+        float width=.025+.075*h2;
+        float trail=(1.0-smoothstep(width*.35,width,abs(dx)))*smoothstep(-.035,.04,y)*(1.0-smoothstep(reach-.065,reach,y));
+        vec2 drop=vec2(dx,y-reach)/vec2(width*.85,.065+.05*h);
+        float bead=1.0-smoothstep(.65,1.0,length(drop));
+        vec2 splash=vec2(dx,y)/vec2(width*2.9,.14+.12*h);
+        float splat=1.0-smoothstep(.58,.98,length(splash)+.10*sin(splash.x*11.0+splash.y*7.0));
+        stain=max(stain,max(trail*.68,max(bead*.85,splat)));
+    }
+    float edge=smoothstep(.40,1.1,abs(q.x))*.24;
+    float cover=clamp((stain*.83+edge)*blood,0.0,.86);
+    return mix(scene,vec3(.135,.008,.014)+scene*vec3(.19,.035,.04),cover);
+}

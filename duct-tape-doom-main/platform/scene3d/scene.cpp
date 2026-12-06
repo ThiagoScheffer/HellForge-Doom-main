@@ -47,7 +47,7 @@ extern "C" int p_fluidfastpistol,p_boostchaingun;
 #ifdef DOOM_MONSTER_BENCHMARK
 extern "C" int mp_bench_fixed_render;
 #endif
-extern "C" int g_death_load_last_save;
+extern "C" int g_death_load_last_save,g_map_autosave;
 extern "C" int sv_chain_collapses,sv_hanging_fragments,sv_collapse_size;
 extern "C" int p_player_surface_damage,p_monster_surface_damage,p_breakablewalls,p_throughwalls,p_breachdoors,p_wall_damage,p_deeperdig;
 extern "C" {
@@ -382,6 +382,9 @@ static void kineticContact(const mobj_t *target,const mobj_t *source,int lost,in
     if(kineticViewAllowed()&&source==players[consoleplayer].mo)confirmedKineticImpact(target,source,lost,region,punch);
 }
 static doom_visor::Film visorFilm;
+static float visorDeathAge=0.f;
+static unsigned visorDeathLevel=~0u;
+static const mobj_t *visorDeathActor=nullptr;
 static unsigned lastCorruptionSerial=0;
 static bool unifiedHudSelected() {
     return settings.accelerated&&(settings.hudStyle!=0||(settings.immersiveVisor&&Game_WadKind()==DOOM_WAD_DOOM));
@@ -392,7 +395,17 @@ static bool equipmentViewAllowed() {
         !I_Render3DSettingsOpen()&&!demoplayback&&!demorecording&&!wheelState.active;
 }
 bool wcfScopeViewAllowed(){return worldPending&&equipmentViewAllowed()&&P_WcfScoped(&players[displayplayer]);}
-static bool visorAllowed() {return settings.immersiveVisor&&equipmentViewAllowed();}
+static bool visorDeathView() {
+    const auto *p=localTerrorView();
+    return p&&p->playerstate==PST_DEAD&&p->health<=0;
+}
+static bool visorAllowed() {
+    if(!settings.immersiveVisor)return false;
+    if(equipmentViewAllowed())return true;
+    return settings.visorDeathFX&&visorDeathView()&&settings.accelerated&&Game_WadKind()==DOOM_WAD_DOOM&&
+        !terrorDetachedView()&&!automapactive&&!menuactive&&!I_Render3DSettingsOpen()&&
+        !demoplayback&&!demorecording&&!wheelState.active&&!Arcade_MenuOpen();
+}
 static bool visorMessagesVisible() {
     return worldPending&&visorAllowed()&&!speedrunOnlyHud(settings)&&!Arcade_MenuOpen();
 }
@@ -413,7 +426,17 @@ static void tickVisor() {
     const unsigned corruption=P_AbyssalCorruptionSerial(playerActor);
     const bool newCorruption=corruption&&corruption!=lastCorruptionSerial;
     lastCorruptionSerial=corruption;
-    if(!settings.immersiveVisor||!terrorPlayer()){visorFilm={};return;}
+    if(!settings.immersiveVisor||(!terrorPlayer()&&!visorDeathView())){
+        visorFilm={};visorDeathAge=0.f;visorDeathActor=nullptr;return;
+    }
+    if(visorDeathLevel!=r_levelserial||visorDeathActor!=playerActor){
+        visorDeathLevel=r_levelserial;visorDeathActor=playerActor;visorDeathAge=0.f;
+    }
+    if(visorDeathView()){
+        if(!paused&&visorAllowed())visorDeathAge=std::min(3.f,visorDeathAge+1.f/TICRATE);
+        return; // Freeze ordinary contamination; death runoff has its own age.
+    }
+    visorDeathAge=0.f;
     if(!visorAllowed()||paused)return;
     if(newCorruption&&settings.abyssalVisuals&&settings.bloodySoulVisor&&settings.visorBlood)
         visorFilm.impact((uint64_t(1)<<63)|uint64_t(corruption),leveltime,0.f,0.f,5);
@@ -724,6 +747,7 @@ void applySettings() {
     P_SetMonsterWeaponDrops(settings.monsterWeaponDrops);
     P_SetHealthRecovery(settings.healthRecovery);
     g_death_load_last_save=settings.deathLoadLastSave;
+    g_map_autosave=settings.mapAutosave;
     p_noticecombat=settings.combatNotices;
     if(gameWindow&&bool(SDL_GetWindowFlags(gameWindow)&SDL_WINDOW_FULLSCREEN)!=bool(settings.fullscreen))
         SDL_SetWindowFullscreen(gameWindow,settings.fullscreen!=0);
@@ -1725,6 +1749,7 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
        !I_Render3DSettingsOpen()&&!wcfScopeViewAllowed()&&camera.effects[2]==0.f&&camera.equipmentVision[0]==0.f)
         collectLensFlares(view);
     view.chromaticDisplacement=chromaticDisplacement(fraction);
+    view.visorWetState[2]=view.visorWetState[3]=0.f;
     view.visorActive=worldPending&&visorAllowed()&&!wcfScopeViewAllowed();
     if(view.visorActive){
         view.visor[0]=settings.visorCurve?doom_visor::curvature(settings.visorCurvature):0.f;
@@ -1739,6 +1764,12 @@ FrameView prepareFrame(int w,int h,performance::Frame *trace) {
         view.visorLiquid[2]=settings.visorBcont?1.f:0.f;
         view.visorLiquid[3]=settings.visorBloodRunoff?1.f:0.f;
         view.visorWetState[0]=visorFilm.liquidTime;view.visorWetState[1]=visorFilm.lastSupply;
+        if(settings.visorDeathFX&&visorDeathView()){
+            const float age=visorDeathLevel==r_levelserial&&visorDeathActor==players[consoleplayer].mo?visorDeathAge:0.f;
+            // Existing reserved uniform lanes; no buffer ABI or binding change.
+            view.visorWetState[2]=1.f; // broken glass, independent death toggle
+            view.visorWetState[3]=.25f+std::min(age/2.f,1.f)*.75f;
+        }
         // Stable positions on the visor; aspect-corrected by the shader.
         std::array<doom_visor::Stain,doom_visor::maxStains> layers=visorFilm.stains;
         // In Performance keep the two most visible layers. Composite old first.

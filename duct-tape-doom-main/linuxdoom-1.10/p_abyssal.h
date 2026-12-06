@@ -101,6 +101,8 @@ void P_DamageMobjAbyssal(struct mobj_s *victim,struct mobj_s *source,int damage)
 int P_AbyssalDeflect(struct mobj_s *actor,int explosive);
 enum { AB_VIS_SOUL=1, AB_VIS_EMERGENCE=2, AB_VIS_BURN=3, AB_VIS_DEFLECT=4, AB_VIS_GHOUL=5, AB_VIS_GHOUL_WAKE=6, AB_VIS_RITUAL=7, AB_VIS_PORTAL=8, AB_VIS_CRIMSON_FIRE=9, AB_VIS_BLOODY=10, AB_VIS_BLOODY_WAKE=11, AB_VIS_BLOOD_SHOT=12, AB_VIS_CORRUPTED=13, AB_VIS_HELL=14, AB_VIS_HELL_PORTAL=15, AB_VIS_FURY=16, AB_VIS_MARINE=17, AB_VIS_HELL_SHOT=18, AB_VIS_MARINE_SHOT=19 };
 typedef void (*abyssal_visual_visit_t)(const struct mobj_s *,int kind,int ticks,void *);
+/* Visit active module bodies and Abaddon projectiles; presentation only. */
+void P_AbyssalVisitModuleLights(abyssal_visual_visit_t visit,void *data);
 int P_AbyssalHasVisuals(void);
 void P_AbyssalVisitVisuals(abyssal_visual_visit_t visit,void *data);
 size_t P_AbyssalSave(unsigned char *out);

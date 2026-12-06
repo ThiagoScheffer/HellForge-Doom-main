@@ -11,6 +11,7 @@
 extern "C" {
 #include "p_local.h"
 #include "p_acid.h"
+#include "p_imp_avoidance.h"
 #include "d_main.h"
 #include "i_system.h"
 #include "m_argv.h"
@@ -29,7 +30,6 @@ extern const lab::MapWorld *SV_MapWorld();
 using namespace doom3d;
 static std::string output;
 static bool flashlightAwarenessMode=false,impAvoidanceMode=false;
-extern "C" boolean P_ImpFireballBlocked(mobj_t*);
 static bool visual=false,corpseIntegrationMode=false;
 static bool visualEnhanced=false;
 static bool visualSevere=false;
@@ -785,15 +785,16 @@ static void impAvoidanceIntegration() {
     check(P_TeleportMove(player,fx(100),fx(-100)),"place target");
     auto *source=P_SpawnMobj(fx(100),fx(100),ONFLOORZ,MT_TROOP);
     auto *blocker=P_SpawnMobj(fx(100),fx(0),ONFLOORZ,MT_TROOP);
+    auto blocked=[&](){P_MonsterFireReset();return !P_MonsterFireLaunchAllowed(source,MT_TROOPSHOT,0,0,0,0,0,0);};
     source->target=player;settings.impFireballAvoidance=0;applySettings();
-    check(!P_ImpFireballBlocked(source),"disabled policy allows shot");
+    check(!blocked(),"disabled policy allows shot");
     settings.impFireballAvoidance=1;applySettings();
-    check(P_ImpFireballBlocked(source),"aligned living imp blocks shot");
+    check(blocked(),"aligned living imp blocks shot");
     check(P_TeleportMove(blocker,fx(170),fx(0)),"move blocker aside");
-    check(!P_ImpFireballBlocked(source),"clear path allows shot");
+    check(!blocked(),"clear path allows shot");
     check(P_TeleportMove(blocker,fx(100),fx(0)),"restore blocker");
-    blocker->health=0;check(!P_ImpFireballBlocked(source),"dead imp does not suppress shot");
-    blocker->health=60;netgame=true;check(!P_ImpFireballBlocked(source),"network play disables policy");netgame=false;
+    blocker->health=0;check(!blocked(),"dead imp does not suppress shot");
+    blocker->health=60;netgame=true;check(!blocked(),"network play disables policy");netgame=false;
     P_RemoveMobj(blocker);P_RemoveMobj(source);
     std::printf("PASS imp avoidance integration (%d checks)\n",checks);
 }

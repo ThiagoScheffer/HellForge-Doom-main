@@ -8,7 +8,13 @@ extern "C" {
 #include "p_abyssal.h"
 #include "p_ammunition.h"
 #include "p_incendiary.h"
+#include "p_weapon_categories.h"
+#include "i_lan.h"
+#include "m_arcade.h"
 boolean netgame=false,demoplayback=false,demorecording=false;
+boolean deathmatch=false;
+int lan_session=0,arcade_active=0;
+unsigned P_WcfActive(const player_t*){return 0;}
 GameMode_t gamemode=commercial;
 int gameepisode=1,gamemap=1;
 int p_fluid_plasma=0,p_fluid_plasma_fx=0;

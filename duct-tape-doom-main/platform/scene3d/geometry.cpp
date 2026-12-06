@@ -1,4 +1,5 @@
 #include "../monster_profile.h"
+#include "../abyssal_module_emission.h"
 /* The visible world each frame: leaf visibility, walls, flats and things
    batched per texture. */
 #include "internal.h"
@@ -1032,7 +1033,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             float ambient=bright?1.f:spriteAmbientAt(x,y,z+units(thing->height)*.5f,&sectors[i],lighting(&sectors[i]));
             auto pulse=lit.pulse;if(!bright)addSpriteLight(pulse,lit.baked,lit.beam,ambient);else pulse={};
             const float emerging=std::clamp(float(P_AbyssalModuleEmergence(thing))/TICRATE,0.f,1.f);
-            if(!shot&&moduleId==ABYSSAL_FLESHWIZARD&&thing->health>0){ambient=std::max(ambient,.65f);for(float &v:pulse)v+=.12f;}
+            const bool moduleGlow=settings.emissive&&settings.abyssalVisuals&&(shot||thing->health>0);
+            if(moduleGlow&&!shot&&moduleId==ABYSSAL_FLESHWIZARD)ambient=std::max(ambient,.38f);
             if(!shot&&moduleId==ABYSSAL_BLOT&&emerging>0.f){const auto yaw=thing->angle>>ANGLETOFINESHIFT;x-=units(finecosine[yaw])*24.f*emerging;y-=units(finesine[yaw])*24.f*emerging;}
             const int ghostAge=P_AbyssalGhostMeltAge(thing);
             const float ghostMelt=ghostAge>=0?std::clamp(float(ghostAge)/ACID_DISSOLVE_TICS,0.f,1.f):0.f;
@@ -1057,12 +1059,30 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                     if(!ghostResidue)t=b+(t-b)*(1.f-consumed)*(1.f-.9f*emerging);}
                 unsigned mode=MODE_SPRITE;
                 if(!shot&&thing->health>0)mode|=MODE_SPECTRAL_MONSTER;
+                if(moduleGlow&&!ghostResidue&&!art->emission.empty())mode|=MODE_MODULE_EMISSION;
                 const unsigned tint=bright?0xffffffffu:packedLampTint(lit.statics,ambient);
                 auto vert=[&](float d,float zz,float u,float vv){Vertex v{x+right[0]*d,y+right[1]*d,zz,u,vv,ambient,mode};
                     v.red=pulse[0];v.green=pulse[1];v.blue=pulse[2];v.lampTint=tint;
+                    if(mode&MODE_MODULE_EMISSION)v.statics=hf_module_glow::tint(moduleId);
                     if(nullDissolve>0.f){v.sunU=-3.f;v.sunV=nullDissolve;}return v;};
                 const float u0=flip?float(art->width):0.f,u1=flip?0.f:float(art->width);
                 quad(out[key],vert(l,t,u0,0),vert(r,t,u1,0),vert(r,b,u1,float(art->height)),vert(l,b,u0,float(art->height)));
+                // Use the existing depth-tested silhouette halo. The main view
+                // only; reflected sprite pixels still retain their emission.
+                if(&out==&batches&&!self&&moduleGlow&&!shot&&hf_module_glow::aura(moduleId)&&
+                   spectralAuraCount<32&&art->width>0&&art->height>0){
+                    ++spectralAuraCount;constexpr float pad=6.f;
+                    const float dx=pad*(r-l)/art->width,dz=pad*(t-b)/art->height;
+                    const bool wizard=moduleId==ABYSSAL_FLESHWIZARD;
+                    const auto auraVertex=[&](float across,float height,float u,float v){
+                        Vertex q{x+right[0]*across-camera.forward[0]*.12f,y+right[1]*across-camera.forward[1]*.12f,height,u,v,wizard?.58f:.72f,MODE_SPECTRAL_AURA};
+                        q.red=wizard?.66f:.52f;q.green=wizard?.66f:.015f;q.blue=wizard?.66f:.035f;
+                        q.sunU=float(art->width);q.sunV=float(art->height);return q;
+                    };
+                    const float ul=flip?art->width+pad:-pad,ur=flip?-pad:art->width+pad;
+                    quad(effectBatches[-1-key],auraVertex(l-dx,t+dz,ul,-pad),auraVertex(r+dx,t+dz,ur,-pad),
+                         auraVertex(r+dx,b-dz,ur,art->height+pad),auraVertex(l-dx,b-dz,ul,art->height+pad));
+                }
                 return true;
             };
             bool rendered=false;if(!self)rendered=moduleCard(batches,camera.eye,camera.right);
