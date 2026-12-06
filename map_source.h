@@ -24,6 +24,9 @@ public:
  float sample(Vec point)const;
  float depth(Vec point,bool reuseReplayXY=false)const;
  Volume tile(int x,int y,int z,bool mesh=true)const;
+ // Pristine ray geometry only: a uniform tile has no isosurface, so it
+ // returns an empty Volume rather than allocating density/chunk storage.
+ Volume rayTile(int x,int y,int z,bool cellMask,bool mesh=true)const;
  size_t regionCount()const{return regions.size();}
  std::vector<MapRegion> topology()const;
  bool solidOwner(Vec point,int& sector,int& plane,float& anchor)const;
@@ -38,7 +41,7 @@ private:
   Vec lo,hi;
  };
  std::vector<Region> regions;
- struct ColumnRegion {size_t region;std::array<float,(tileCells+1)*(tileCells+1)> distances;};
+ struct ColumnRegion {size_t region;std::array<float,(tileCells+1)*(tileCells+1)> distances;float minimum,maximum;};
  // XY topology never moves with lifts. Cache distances independently of Z.
  struct HorizontalTile {std::vector<ColumnRegion> columns;uint64_t used=0;size_t bytes=0;};
  mutable std::map<std::array<int,2>,HorizontalTile> horizontalTiles;
@@ -55,5 +58,7 @@ private:
  size_t replayColumn(float x,float y,bool reuse)const;
  float replayHorizontal(const Region&,float x,float y,size_t column)const;
  static float horizontal(const Region&,float x,float y);
+ static void horizontalGrid(const Region&,Vec origin,ColumnRegion&);
+ Volume tileImpl(int x,int y,int z,bool mesh,bool rayOnly,bool cellMask)const;
 };
 }

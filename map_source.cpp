@@ -129,29 +129,87 @@ float MapSource::depth(Vec p,bool reuseReplayXY)const{
   value=std::min(value,std::max(replayHorizontal(r,p.x,p.y,column),std::max(r.map.floor-p.z,p.z-r.map.ceiling)));
  return value;
 }
-Volume MapSource::tile(int x,int y,int z,bool mesh)const{
+// Exact narrow-band XY grid sampling. Membership is the original even/odd
+// crossing test; distance uses the original projection/hypot arithmetic.
+// Only edges capable of contributing a distance below the clamp are tested.
+// The extra unit covers projection rounding at supported Doom coordinates.
+// Unusual coordinates retain the complete original edge traversal.
+void MapSource::horizontalGrid(const Region& r,Vec origin,ColumnRegion& column){
+ constexpr int side=tileCells+1;
+ constexpr float band=step*2,pad=band+1;
+ const float xmax=origin.x+tileCells*step,ymax=origin.y+tileCells*step;
+ const bool normal=std::abs(origin.x)<=65536&&std::abs(origin.y)<=65536&&
+  std::abs(xmax)<=65536&&std::abs(ymax)<=65536&&std::abs(r.lo.x)<=65536&&
+  std::abs(r.lo.y)<=65536&&std::abs(r.hi.x)<=65536&&std::abs(r.hi.y)<=65536;
+ auto& distances=column.distances;
+ if(!normal){
+  for(int y=0;y<side;++y)for(int x=0;x<side;++x){
+   float px=origin.x+x*step,py=origin.y+y*step;
+   distances[y*side+x]=(px<r.lo.x-band||px>r.hi.x+band||py<r.lo.y-band||py>r.hi.y+band)
+    ?band:horizontal(r,px,py);
+  }
+ }else{
+  distances.fill(band);
+  std::array<uint32_t,side> inside{};
+  for(const auto& edge:r.map.edges){
+   const float dx=edge.b.x-edge.a.x,dy=edge.b.y-edge.a.y;
+   const float xlo=std::min(edge.a.x,edge.b.x),xhi=std::max(edge.a.x,edge.b.x);
+   const float ylo=std::min(edge.a.y,edge.b.y),yhi=std::max(edge.a.y,edge.b.y);
+   // XOR precisely those grid points to the left of the original crossing.
+   // Horizontal edges never cross. Edges wholly right of the tile still count.
+   if(yhi>origin.y&&ylo<=ymax){
+    for(int y=0;y<side;++y){
+     const float py=origin.y+y*step;
+     if((edge.a.y>py)==(edge.b.y>py))continue;
+     const float crossing=edge.a.x+(py-edge.a.y)*dx/dy;
+     uint32_t mask=0;
+     for(int x=0;x<side;++x)if(origin.x+x*step<crossing)mask|=uint32_t(1)<<x;
+     inside[y]^=mask;
+    }
+   }
+   if(xhi<origin.x-pad||xlo>xmax+pad||yhi<origin.y-pad||ylo>ymax+pad)continue;
+   const float len=dx*dx+dy*dy;
+   for(int y=0;y<side;++y){
+    const float py=origin.y+y*step;if(py<ylo-pad||py>yhi+pad)continue;
+    for(int x=0;x<side;++x){
+     const float px=origin.x+x*step;if(px<xlo-pad||px>xhi+pad)continue;
+     const float t=len>0?std::clamp(((px-edge.a.x)*dx+(py-edge.a.y)*dy)/len,0.f,1.f):0;
+     auto& nearest=distances[y*side+x];
+     nearest=std::min(nearest,std::hypot(px-edge.a.x-t*dx,py-edge.a.y-t*dy));
+    }
+   }
+  }
+  for(int y=0;y<side;++y)for(int x=0;x<side;++x){
+   const float px=origin.x+x*step,py=origin.y+y*step;
+   auto& d=distances[y*side+x];
+   if(px<r.lo.x-band||px>r.hi.x+band||py<r.lo.y-band||py>r.hi.y+band)d=band;
+   else if(inside[y]&(uint32_t(1)<<x))d=-d;
+  }
+ }
+ auto bounds=std::minmax_element(distances.begin(),distances.end());
+ column.minimum=*bounds.first;column.maximum=*bounds.second;
+}
+Volume MapSource::tile(int x,int y,int z,bool mesh)const{return tileImpl(x,y,z,mesh,false,false);}
+Volume MapSource::rayTile(int x,int y,int z,bool cellMask,bool mesh)const{return tileImpl(x,y,z,mesh,true,cellMask);}
+Volume MapSource::tileImpl(int x,int y,int z,bool mesh,bool rayOnly,bool cellMask)const{
  // Limit coordinates before integer-to-world multiplication.
  if(std::abs(double(x))>1048576||std::abs(double(y))>1048576||std::abs(double(z))>1048576)
   throw std::invalid_argument("Tile coordinate out of range");
- Volume out;out.create(tileCells+1,tileCells+1,tileCells+1,step,
-  {float(x)*tileCells*step,float(y)*tileCells*step,float(z)*tileCells*step});
+ const Vec origin{float(x)*tileCells*step,float(y)*tileCells*step,float(z)*tileCells*step};
+ const Vec end=origin+Vec{float(tileCells),float(tileCells),float(tileCells)}*step;
+ Volume out;
  // Lift/door motion changes vertical intervals only. Reuse the immutable
  // outline distances across heights and vertically adjacent voxel tiles.
  const std::array<int,2> key{x,y};
  auto inserted=horizontalTiles.try_emplace(key);
  auto& entry=inserted.first->second;
  auto& columns=entry.columns;
- Vec end=out.point(out.nx-1,out.ny-1,out.nz-1);
  if(inserted.second)for(size_t n=0;n<regions.size();++n){
   const auto& r=regions[n];
-  if(r.hi.x<out.origin.x-step*2||r.lo.x>end.x+step*2||
-     r.hi.y<out.origin.y-step*2||r.lo.y>end.y+step*2)continue;
+  if(r.hi.x<origin.x-step*2||r.lo.x>end.x+step*2||
+     r.hi.y<origin.y-step*2||r.lo.y>end.y+step*2)continue;
   ColumnRegion column;column.region=n;
-  for(int iy=0;iy<out.ny;++iy)for(int ix=0;ix<out.nx;++ix){
-   Vec p=out.point(ix,iy,0);
-   column.distances[iy*out.nx+ix]=(p.x<r.lo.x-step*2||p.x>r.hi.x+step*2||
-      p.y<r.lo.y-step*2||p.y>r.hi.y+step*2)?step*2:horizontal(r,p.x,p.y);
-  }
+  horizontalGrid(r,origin,column);
   columns.push_back(std::move(column));
  }
  // Account for retained vector capacity plus conservative container metadata.
@@ -166,10 +224,21 @@ Volume MapSource::tile(int x,int y,int z,bool mesh)const{
   auto oldest=horizontalUse.begin();auto victim=horizontalTiles.find(oldest->second);
   horizontalBytes-=victim->second.bytes;horizontalTiles.erase(victim);horizontalUse.erase(oldest);
  }
+ auto releaseOversize=[&]{if(horizontalBytes>byteLimit){horizontalUse.erase(entry.used);horizontalBytes-=entry.bytes;horizontalTiles.erase(key);}};
  std::vector<const ColumnRegion*> nearby;
+ bool anyAir=false,allAir=false;
  for(const auto& column:columns){const auto& r=regions[column.region].map;
-  if(r.ceiling>r.floor&&r.ceiling>=out.origin.z-step*2&&r.floor<=end.z+step*2)nearby.push_back(&column);
+  if(r.ceiling<=r.floor||r.ceiling<origin.z-step*2||r.floor>end.z+step*2)continue;
+  nearby.push_back(&column);
+  if(rayOnly){
+   // The mesher treats |density|<.001 as air. Prove uniform signs only;
+   // mixed/ambiguous unions use the exact density and tetrahedra below.
+   anyAir|=column.minimum<.001f&&r.floor-end.z<.001f&&origin.z-r.ceiling<.001f;
+   allAir|=column.maximum<.001f&&r.floor-origin.z<.001f&&end.z-r.ceiling<.001f;
+  }
  }
+ if(rayOnly&&(!anyAir||allAir)){releaseOversize();return out;}
+ out.create(tileCells+1,tileCells+1,tileCells+1,step,origin);
  // Vertical distance is identical across the XY slice. Keep region order
  // and the original min/max arithmetic; write contiguous density samples.
  std::vector<float> vertical(nearby.size());
@@ -187,8 +256,7 @@ Volume MapSource::tile(int x,int y,int z,bool mesh)const{
    out.base[out.index(ix,iy,iz)]=out.density[out.index(ix,iy,iz)]=value;
   }
  }
- // A single exceptionally complex column must not remain above the bound.
- if(horizontalBytes>byteLimit){horizontalUse.erase(entry.used);horizontalBytes-=entry.bytes;horizontalTiles.erase(key);}
- if(mesh)out.rebuild();return out;
+ releaseOversize();
+ if(mesh){if(rayOnly)out.rebuildMapTile(cellMask);else out.rebuild();}return out;
 }
 }

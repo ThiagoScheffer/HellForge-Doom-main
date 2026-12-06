@@ -6,6 +6,7 @@
 #include <array>
 #include <iosfwd>
 #include <unordered_map>
+#include <set>
 namespace lab {
 using TileKey=std::array<int,3>;
 struct MapCut {
@@ -32,13 +33,17 @@ public:
  };
  bool ray(Vec start,Vec direction,float range,Hit& hit,bool reuseMesh=false);
  bool ray(Vec start,Vec direction,float range,Hit& hit,RayPolicy policy,RayWork* work=nullptr);
- // Call once per simulation tic; this bounds new adaptive builds, not exact queries.
+ // Call once per simulation tic; this bounds full compact-index builds, not
+ // exact queries. Sight uses a retained exact field after exhaustion.
  void beginRayBatch(uint64_t budgetNs=2000000){adaptiveRemaining=4;buildTimeRemainingNs=budgetNs;}
  // Loading-only bounded warmup near the player and from resident geometry.
  unsigned prewarmRays(Vec origin,unsigned maxBuilds=16);
  void setNarrowRayInvalidation(bool enabled){narrowRayInvalidation=enabled;}
  uint64_t geometryRevision()const{return spatialRevision.revision();}
  DependencyStatus validateDependency(uint64_t previous,const GeometryRegion& region)const{return spatialRevision.check(previous,region);}
+ // Byte accounting remains authoritative; the higher metadata cap keeps
+ // sparse/empty tiles from displacing useful surfaces on enormous maps.
+ static constexpr size_t rayTileLimit=131072;
  struct RayMeshStats {uint64_t hits=0,misses=0,evictions=0;size_t bytes=0,tiles=0;uint64_t invalidations=0;};
  RayMeshStats rayMeshStats()const;
  void setRayMeshBudget(size_t bytes);
@@ -126,6 +131,8 @@ private:
  void resetCutIndex();
  void appendCutIndex(size_t first);
  std::unordered_map<TileKey,RayTile,RayKeyHash> rayTiles;
+ // Sorted keys accelerate local mover invalidation even with a large cache.
+ std::set<TileKey> rayKeys;
  std::map<uint64_t,TileKey> rayUse;
  uint64_t rayClock=0,rayHits=0,rayMisses=0,rayEvictions=0,rayInvalidations=0;
  size_t rayBytes=0,rayByteLimit=64*1024*1024;

@@ -448,25 +448,38 @@ bool MapWorld::heights(int sector,float floor,float ceiling){
   if(cutReconstruction){Vec old=c;old.z+=previous[cut.plane]-planes[sector][cut.plane];movingCuts.push_back({c,old,r});}
  }
  geometryChanged(mutation);
- for(auto it=rayTiles.begin();it!=rayTiles.end();){
-  auto k=it->first;
-  bool affected=(k[0]+1)*extent>=lo.x-8&&k[0]*extent<=hi.x+8&&
-   (k[1]+1)*extent>=lo.y-8&&k[1]*extent<=hi.y+8;
-  if(affected&&narrowRayInvalidation&&knownBounds&&cuts.empty()){
-   affected=false;
+ // Query the ordered key index by XY footprint instead of scanning the
+ // entire large ray cache for every moving sector. Exact inclusive overlap
+ // and swept-Z tests are unchanged; conservative key bounds over-include.
+ auto invalidate=[&](float x0,float x1,float y0,float y1,bool narrow){
+  auto affected=[&](TileKey k){
+   if((k[0]+1)*extent<x0||k[0]*extent>x1||(k[1]+1)*extent<y0||k[1]*extent>y1)return false;
+   if(!narrow)return true;
    for(int plane=0;plane<2;++plane){
     const float old=previous[plane],now=planes[sector][plane];
-    if(old!=now&&k[2]*extent<=std::max(now,old)+8&&
-       (k[2]+1)*extent>=std::min(now,old)-8)affected=true;
+    if(old!=now&&k[2]*extent<=std::max(now,old)+8&&(k[2]+1)*extent>=std::min(now,old)-8)return true;
    }
+   return false;
+  };
+  // Ordinary map coordinates use the index; unusual coordinates retain a
+  // complete scan, avoiding unsafe float-to-int conversion.
+  if(!std::isfinite(x0)||!std::isfinite(x1)||!std::isfinite(y0)||!std::isfinite(y1)||
+     std::max({std::abs(x0),std::abs(x1),std::abs(y0),std::abs(y1)})>1000000.f){
+   for(auto it=rayKeys.begin();it!=rayKeys.end();){auto k=*it++;if(affected(k)){++rayInvalidations;eraseRayMesh(k);}}
+   return;
   }
-  for(const auto& bounds:movingCutBounds){
-   if(affected)break;
-   affected=(k[0]+1)*extent>=bounds[0]&&k[0]*extent<=bounds[1]&&
-    (k[1]+1)*extent>=bounds[2]&&k[1]*extent<=bounds[3];
+  const int xmin=int(std::floor(x0/extent))-1,xmax=int(std::floor(x1/extent))+1;
+  const int ymin=int(std::floor(y0/extent))-1,ymax=int(std::floor(y1/extent))+1;
+  auto it=rayKeys.lower_bound({xmin,ymin,INT32_MIN});
+  while(it!=rayKeys.end()&&(*it)[0]<=xmax){
+   auto k=*it;
+   if(k[1]<ymin){it=rayKeys.lower_bound({k[0],ymin,INT32_MIN});continue;}
+   if(k[1]>ymax){it=rayKeys.lower_bound({k[0]+1,ymin,INT32_MIN});continue;}
+   ++it;if(affected(k)){++rayInvalidations;eraseRayMesh(k);}
   }
-  if(affected){++rayInvalidations;rayBytes-=it->second.bytes;rayUse.erase(it->second.used);it=rayTiles.erase(it);}else ++it;
- }
+ };
+ invalidate(lo.x-8,hi.x+8,lo.y-8,hi.y+8,narrowRayInvalidation&&knownBounds&&cuts.empty());
+ for(const auto& bounds:movingCutBounds)invalidate(bounds[0],bounds[1],bounds[2],bounds[3],false);
  auto firstColumn=key(lo-Vec{8,8,0}),lastColumn=key(hi+Vec{8,8,0});
  unsigned planeRevision=++nextRevision;
  for(int y=firstColumn[1];y<=lastColumn[1];++y)for(int x=firstColumn[0];x<=lastColumn[0];++x)columns[{x,y}]=planeRevision;
@@ -576,10 +589,10 @@ std::vector<Vec> MapWorld::crumble(int maximum,size_t anchorIndex,int totalLimit
  }
  return removed;
 }
-void MapWorld::clearRayMeshes(){rayInvalidations+=rayTiles.size();rayTiles.clear();rayUse.clear();rayBytes=0;rayClock=0;}
+void MapWorld::clearRayMeshes(){rayInvalidations+=rayTiles.size();rayTiles.clear();rayKeys.clear();rayUse.clear();rayBytes=0;rayClock=0;}
 void MapWorld::eraseRayMesh(TileKey k){
  auto it=rayTiles.find(k);if(it==rayTiles.end())return;
- rayBytes-=it->second.bytes;rayUse.erase(it->second.used);rayTiles.erase(it);
+ rayBytes-=it->second.bytes;rayUse.erase(it->second.used);rayKeys.erase(k);rayTiles.erase(it);
 }
 MapWorld::RayMeshStats MapWorld::rayMeshStats()const{
  return {rayHits,rayMisses,rayEvictions,rayBytes,rayTiles.size(),rayInvalidations};
@@ -618,33 +631,51 @@ const RayMesh* MapWorld::rayMesh(TileKey k,RayWork* work,RayPolicy policy){
  }
  if(policy==RayPolicy::ReuseResident)return nullptr;
  const bool bounded=policy==RayPolicy::Adaptive||policy==RayPolicy::BoundedSight;
- if(bounded&&(!adaptiveRemaining||!buildTimeRemainingNs)){
+ // The expensive compact/BVH build is optional; exact geometry is not.
+ // Sight must not re-enter the small collision cache on every budget miss.
+ // Retain a compact exact field instead, under the same ray byte budget.
+ const bool fast=policy==RayPolicy::BoundedSight&&(!adaptiveRemaining||!buildTimeRemainingNs);
+ if(policy==RayPolicy::Adaptive&&(!adaptiveRemaining||!buildTimeRemainingNs)){
   if(work)++work->budgetFallbacks;return nullptr;
  }
  if(policy==RayPolicy::Adaptive&&!promoteRay(k))return nullptr;
- if(policy==RayPolicy::BoundedSight)--adaptiveRemaining;
- const auto begin=bounded?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
+ if(policy==RayPolicy::BoundedSight&&!fast)--adaptiveRemaining;
+ if(fast&&work)++work->budgetFallbacks;
+ const auto begin=bounded&&!fast?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
  struct Charge {bool active;uint64_t& left;std::chrono::steady_clock::time_point start;
   ~Charge(){if(active){auto elapsed=uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-start).count());left-=std::min(left,elapsed);}}
- } charge{bounded&&buildTimeRemainingNs!=~uint64_t(0),buildTimeRemainingNs,begin};
+ } charge{bounded&&!fast&&buildTimeRemainingNs!=~uint64_t(0),buildTimeRemainingNs,begin};
  ++rayMisses;if(work)++work->meshMisses;
- const Volume& original=rayVolume(k,work).volume;
+ Volume detached;
+ const Volume* original=nullptr;
+ auto resident=cache.find(k);
+ if(resident!=cache.end())original=&resident->second.volume;
+ else{
+  // A ray-only read must not evict a collision tile or publish a spurious
+  // support revision. Use the same source field and tetrahedral mesher.
+  // Possible cut overlap retains the established replay/protection path.
+  Vec feet{k[0]*extent+extent*.5f,k[1]*extent+extent*.5f,k[2]*extent};
+  if(cuts.empty()||!mayBeAffected(feet,extent*.5f,extent)){
+   if(work)++work->volumeMisses;
+   ReconstructionTimer timer(work?&work->volumeNs:nullptr);
+   detached=source.rayTile(k[0],k[1],k[2],cellMask,!fast);original=&detached;
+  }else original=&rayVolume(k,work).volume;
+ }
  RayTile next;
- // Empty chunks cannot contribute a hit. Preserve all remaining triangles and
- // their order, including normals and tie-breaking, without resampling.
  {ReconstructionTimer timer(work?&work->buildNs:nullptr);
-  if(work)++work->meshBuilds;
-  if(!next.mesh.build(original))return nullptr;}
- next.bytes=sizeof(RayTile)+sizeof(TileKey)+sizeof(uint64_t)+128+
+  if(!fast&&work)++work->meshBuilds;
+  if(!(fast?next.mesh.buildField(*original):next.mesh.build(*original)))return nullptr;
+ }
+ next.bytes=sizeof(RayTile)+sizeof(TileKey)+sizeof(uint64_t)+192+
   next.mesh.storageBytes();
- const size_t byteLimit=rayByteLimit;constexpr size_t tileLimit=16384;
- // An unusually complex tile retains the original path without consuming the
- // bounded mesh budget. tile()'s reference remains valid throughout this call.
+ const size_t byteLimit=rayByteLimit;
+ // An unusually complex tile retains the original exact volume path.
+ // Both compact mesh and lazy field entries count against the same byte budget.
  if(next.bytes>byteLimit)return nullptr;
- while(!rayUse.empty()&&(rayTiles.size()>=tileLimit||rayBytes+next.bytes>byteLimit)){
+ while(!rayUse.empty()&&(rayTiles.size()>=rayTileLimit||rayBytes+next.bytes>byteLimit)){
   auto key=rayUse.begin()->second;eraseRayMesh(key);++rayEvictions;if(work)++work->meshEvictions;
  }
- next.used=++rayClock;rayBytes+=next.bytes;rayUse.emplace(next.used,k);
+ next.used=++rayClock;rayBytes+=next.bytes;rayUse.emplace(next.used,k);rayKeys.insert(k);
  return &rayTiles.emplace(k,std::move(next)).first->second.mesh;
 }
 unsigned MapWorld::prewarmRays(Vec origin,unsigned maxBuilds){

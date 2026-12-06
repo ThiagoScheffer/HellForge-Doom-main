@@ -58,11 +58,23 @@ private:
 class RayMesh {
 public:
  bool build(const Volume&);
+ // Exact lazy surface representation for a fixed 17^3 map tile. Retains
+ // bit-identical sample rows instead of eagerly constructing triangles.
+ bool buildField(const Volume&);
  bool ray(Vec start,Vec direction,float range,Hit&)const;
  size_t storageBytes()const;
 private:
  struct Node {Vec lo,hi;uint32_t first=0,count=0,right=0;};
  struct Part {Vec lo,hi;std::vector<Vec> values;std::vector<std::array<uint16_t,4>> triangles;std::vector<uint16_t> order;std::vector<Node> nodes;};
  std::vector<Part> parts;
+ struct FieldRow {std::array<float,17> values;uint32_t air=0;};
+ struct FieldTile {
+  Vec origin;
+  std::array<uint16_t,17*17> rowIds;
+  std::vector<FieldRow> rows;
+  bool ray(Vec start,Vec dir,float range,Hit&)const;
+ };
+ // Empty for a conventional index or a tile proven to have no surface.
+ std::vector<FieldTile> fields;
 };
 }

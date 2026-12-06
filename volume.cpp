@@ -69,6 +69,25 @@ unsigned Volume::rebuildTileSlices(const std::vector<float>& oldBase,const std::
     !std::is_sorted(old.sliceOffsets.begin(),old.sliceOffsets.end())) {rebuildMapTile(cellMask);return 0;}
  return rebuildImpl(&oldBase,&oldDensity,&old,cellMask);
 }
+// Single cell tessellator used by both persistent meshes and lazy ray fields.
+// Keep original vertex order, interpolation, winding and normal arithmetic.
+static constexpr int corners[8][3]={{0,0,0},{1,0,0},{1,1,0},{0,1,0},{0,0,1},{1,0,1},{1,1,1},{0,1,1}};
+ // A single consistent tetrahedralization across every cell and chunk.
+static constexpr int tetra[6][4]={{0,5,1,6},{0,1,2,6},{0,2,3,6},{0,3,7,6},{0,7,4,6},{0,4,5,6}};
+template<class Emit>
+static void emitCellTriangles(const Vec (&p)[8],const float (&v)[8],const size_t (&ids)[8],bool damage,Emit&& emitTriangle){
+   // Shared edges must execute identical floating-point arithmetic, even
+   // when adjacent tetrahedra traverse that edge in opposite directions.
+   auto edge=[&](int a,int b){if(ids[a]>ids[b])std::swap(a,b);return p[a]+(p[b]-p[a])*(v[a]/(v[a]-v[b]));};
+   for(auto &t:tetra){int in[4],out[4],ni=0,no=0;Vec air{},solid{};
+    for(int i:t)if(v[i]<0){in[ni++]=i;air=air+p[i];}else{out[no++]=i;solid=solid+p[i];}
+    if(!ni||!no)continue;Vec facing=air*(1.f/ni)-solid*(1.f/no);
+    auto emit=[&](Vec a,Vec b,Vec c){Vec n=cross(b-a,c-a);if(length(n)<1e-7f)return;if(dot(n,facing)<0){std::swap(b,c);n=n*-1;}emitTriangle(Triangle{a,b,c,normalized(n),damage});};
+    if(ni==1)emit(edge(in[0],out[0]),edge(in[0],out[1]),edge(in[0],out[2]));
+    else if(ni==3)emit(edge(out[0],in[0]),edge(out[0],in[2]),edge(out[0],in[1]));
+    else {Vec a=edge(in[0],out[0]),b=edge(in[0],out[1]),c=edge(in[1],out[0]),d=edge(in[1],out[1]);emit(a,b,c);emit(b,d,c);}
+   }
+}
 unsigned Volume::rebuildImpl(const std::vector<float>* oldBase,const std::vector<float>* oldDensity,const Chunk* oldChunk,bool cellMask){
  lastRebuilt=0;unsigned reused=0;
  // Adjacent cells depend on both inclusive node planes. Exact bytes preserve
@@ -94,9 +113,6 @@ unsigned Volume::rebuildImpl(const std::vector<float>* oldBase,const std::vector
    airRows[z][y]=air;solidRows[z][y]=solid;
   }
  }
- const int corners[8][3]={{0,0,0},{1,0,0},{1,1,0},{0,1,0},{0,0,1},{1,0,1},{1,1,1},{0,1,1}};
- // A single consistent tetrahedralization across every cell and chunk.
- const int tetra[6][4]={{0,5,1,6},{0,1,2,6},{0,2,3,6},{0,3,7,6},{0,7,4,6},{0,4,5,6}};
  for(int iz=0;iz<cz;++iz)for(int iy=0;iy<cy;++iy)for(int ix=0;ix<cx;++ix){
   Chunk &chunk=chunks[(iz*cy+iy)*cx+ix];if(!chunk.dirty)continue;chunk.dirty=false;chunk.triangles.clear();++chunk.revision;++lastRebuilt;
   chunk.sliceOffsets.fill(0);
@@ -122,17 +138,7 @@ unsigned Volume::rebuildImpl(const std::vector<float>* oldBase,const std::vector
    for(int i=0;i<8;++i){int xx=x+corners[i][0],yy=y+corners[i][1],zz=z+corners[i][2];size_t k=index(xx,yy,zz);ids[i]=k;v[i]=density[k];hasAir|=v[i]<0;hasSolid|=v[i]>=0;}
    if(!hasAir||!hasSolid)continue;
    for(int i=0;i<8;++i){p[i]=point(x+corners[i][0],y+corners[i][1],z+corners[i][2]);damage|=v[i]<base[ids[i]]-excavationEpsilon;}
-   // Shared edges must execute identical floating-point arithmetic, even
-   // when adjacent tetrahedra traverse that edge in opposite directions.
-   auto edge=[&](int a,int b){if(ids[a]>ids[b])std::swap(a,b);return p[a]+(p[b]-p[a])*(v[a]/(v[a]-v[b]));};
-   for(auto &t:tetra){int in[4],out[4],ni=0,no=0;Vec air{},solid{};
-    for(int i:t)if(v[i]<0){in[ni++]=i;air=air+p[i];}else{out[no++]=i;solid=solid+p[i];}
-    if(!ni||!no)continue;Vec facing=air*(1.f/ni)-solid*(1.f/no);
-    auto emit=[&](Vec a,Vec b,Vec c){Vec n=cross(b-a,c-a);if(length(n)<1e-7f)return;if(dot(n,facing)<0){std::swap(b,c);n=n*-1;}chunk.triangles.push_back({a,b,c,normalized(n),damage});};
-    if(ni==1)emit(edge(in[0],out[0]),edge(in[0],out[1]),edge(in[0],out[2]));
-    else if(ni==3)emit(edge(out[0],in[0]),edge(out[0],in[2]),edge(out[0],in[1]));
-    else {Vec a=edge(in[0],out[0]),b=edge(in[0],out[1]),c=edge(in[1],out[0]),d=edge(in[1],out[1]);emit(a,b,c);emit(b,d,c);}
-   }
+   emitCellTriangles(p,v,ids,damage,[&](Triangle t){chunk.triangles.push_back(t);});
    }
    }
    chunk.sliceOffsets[slice+1]=uint32_t(chunk.triangles.size());
@@ -198,7 +204,7 @@ bool Volume::ray(Vec start,Vec dir,float range,Hit &hit)const{
  }return found;
 }
 bool RayMesh::build(const Volume& source){
- parts.clear();
+ parts.clear();fields.clear();
  struct Hash {size_t operator()(const std::array<uint32_t,3>& bits)const{
   size_t h=2166136261u;for(auto b:bits)h=(h^b)*16777619u;return h;
  }};
@@ -255,29 +261,121 @@ bool RayMesh::build(const Volume& source){
  }
  return true;
 }
+bool RayMesh::buildField(const Volume& source){
+ parts.clear();fields.clear();
+ // A ray-only MapSource may return no volume for a proven uniform tile.
+ if(source.density.empty()&&source.chunks.empty())return true;
+ if(source.nx!=17||source.ny!=17||source.nz!=17||source.spacing!=4||source.density.size()!=17*17*17||source.chunks.size()!=1||
+    !std::isfinite(source.origin.x)||!std::isfinite(source.origin.y)||!std::isfinite(source.origin.z)||
+    std::max({std::abs(source.origin.x),std::abs(source.origin.y),std::abs(source.origin.z)})>65536.f)return false;
+ bool air=false,solid=false;
+ for(float v:source.density){if(!std::isfinite(v))return false;air|=v<0;solid|=v>=0;}
+ if(!air||!solid)return true;
+ FieldTile field;field.origin=source.origin;
+ // Exact row deduplication with a tiny direct-mapped table. A collision only
+ // creates a duplicate row, never merges different float bit patterns.
+ std::array<int,512> slots;slots.fill(-1);
+ for(size_t n=0;n<field.rowIds.size();++n){
+  const float* values=source.density.data()+n*17;
+  uint32_t hash=2166136261u;
+  for(int x=0;x<17;++x){uint32_t bits;std::memcpy(&bits,values+x,4);hash=(hash^bits)*16777619u;}
+  hash^=hash>>16;hash*=0x7feb352du;hash^=hash>>15;hash*=0x846ca68bu;hash^=hash>>16;
+  auto& id=slots[hash&(slots.size()-1)];
+  if(id<0||std::memcmp(field.rows[size_t(id)].values.data(),values,17*sizeof(float))!=0){
+   FieldRow row;std::memcpy(row.values.data(),values,17*sizeof(float));
+   for(int x=0;x<17;++x)row.air|=uint32_t(values[x]<0)<<x;
+   id=int(field.rows.size());field.rows.push_back(row);
+  }
+  field.rowIds[n]=uint16_t(id);
+ }
+ field.rows.shrink_to_fit();fields.push_back(std::move(field));return true;
+}
+// Slab intervals are deliberately wider than the mesh's barycentric edge
+// tolerance. Iterate candidate cells in original z/y/x order so equal-distance
+// hits retain the same normal. All triangle math is the original exact path.
+bool RayMesh::FieldTile::ray(Vec start,Vec dir,float range,Hit& hit)const{
+ dir=normalized(dir);hit.distance=range;bool found=false;
+ const Vec end=origin+Vec{64,64,64};
+ if(!boxRay(start,dir,origin,end,range))return false;
+ // With ordinary map coordinates this collar also covers float rounding in
+ // long rays. Double slab arithmetic avoids accumulating DDA error per cell.
+ constexpr double pad=.125;
+ auto clip=[](double p,double d,double lo,double hi,double& t0,double& t1){
+  if(std::abs(d)<1e-8)return p>=lo&&p<=hi;
+  double a=(lo-p)/d,b=(hi-p)/d;if(a>b)std::swap(a,b);
+  t0=std::max(t0,a);t1=std::min(t1,b);return t0<=t1;
+ };
+ double first=0,last=range;
+ if(!clip(start.x,dir.x,origin.x-pad,end.x+pad,first,last)||
+    !clip(start.y,dir.y,origin.y-pad,end.y+pad,first,last)||
+    !clip(start.z,dir.z,origin.z-pad,end.z+pad,first,last))return false;
+ auto cellsIn=[&](double p,double d,double o,double a,double b,int& lo,int& hi){
+  double u=p+d*a,v=p+d*b;
+  lo=std::max(0,int(std::floor((std::min(u,v)-o-pad)/4)));
+  hi=std::min(15,int(std::floor((std::max(u,v)-o+pad)/4)));
+ };
+ int zlo,zhi;cellsIn(start.z,dir.z,origin.z,first,last,zlo,zhi);
+ for(int z=zlo;z<=zhi;++z){
+  double za=first,zb=std::min(last,double(hit.distance));
+  if(!clip(start.z,dir.z,origin.z+4.*z-pad,origin.z+4.*(z+1)+pad,za,zb))continue;
+  int ylo,yhi;cellsIn(start.y,dir.y,origin.y,za,zb,ylo,yhi);
+  for(int y=ylo;y<=yhi;++y){
+   const auto& r00=rows[rowIds[z*17+y]];const auto& r01=rows[rowIds[z*17+y+1]];
+   const auto& r10=rows[rowIds[(z+1)*17+y]];const auto& r11=rows[rowIds[(z+1)*17+y+1]];
+   const uint32_t a=r00.air|r01.air|r10.air|r11.air;
+   const uint32_t b=~(r00.air&r01.air&r10.air&r11.air);
+   const uint32_t mixed=(a|(a>>1))&(b|(b>>1))&0xffffu;
+   if(!mixed)continue;
+   double ya=za,yb=std::min(zb,double(hit.distance));
+   if(!clip(start.y,dir.y,origin.y+4.*y-pad,origin.y+4.*(y+1)+pad,ya,yb))continue;
+   int xlo,xhi;cellsIn(start.x,dir.x,origin.x,ya,yb,xlo,xhi);
+   for(int x=xlo;x<=xhi;++x){
+    if(!(mixed&(uint32_t(1)<<x)))continue;
+    Vec p[8];float v[8];size_t ids[8];
+    for(int i=0;i<8;++i){
+     const int xx=x+corners[i][0],yy=y+corners[i][1],zz=z+corners[i][2];
+     ids[i]=(size_t(zz)*17+yy)*17+xx;
+     v[i]=rows[rowIds[zz*17+yy]].values[xx];p[i]=origin+Vec{float(xx),float(yy),float(zz)}*4;
+    }
+    emitCellTriangles(p,v,ids,false,[&](const Triangle& t){
+     Vec e=t.b-t.a,f=t.c-t.a,h=cross(dir,f);float det=dot(e,h);if(std::abs(det)<1e-8f)return;
+     float inv=1/det;Vec s=start-t.a;float u=inv*dot(s,h);if(u<-.00001f||u>1.00001f)return;
+     Vec q=cross(s,e);float w=inv*dot(dir,q);if(w<-.00001f||u+w>1.00001f)return;
+     float dist=inv*dot(f,q);if(dist<.001f||dist>=hit.distance)return;
+     found=true;hit={dist,start+dir*dist,t.normal};
+    });
+   }
+  }
+ }
+ return found;
+}
 size_t RayMesh::storageBytes()const{
  size_t bytes=parts.capacity()*sizeof(Part);
  for(const auto& p:parts)bytes+=p.values.capacity()*sizeof(Vec)+p.triangles.capacity()*sizeof(std::array<uint16_t,4>)+p.order.capacity()*sizeof(uint16_t)+p.nodes.capacity()*sizeof(Node);
+ bytes+=fields.capacity()*sizeof(FieldTile);
+ for(const auto& f:fields)bytes+=f.rows.capacity()*sizeof(FieldRow);
  return bytes;
 }
 bool RayMesh::ray(Vec start,Vec dir,float range,Hit& hit)const{
+ if(!fields.empty())return fields.front().ray(start,dir,range,hit);
  // Keep Volume::ray's intersection arithmetic and original normal bits. Original
  // triangle IDs preserve its equal-distance tie result despite spatial traversal.
  dir=normalized(dir);bool found=false;hit.distance=range;
  for(const auto& part:parts){if(!boxRay(start,dir,part.lo,part.hi,hit.distance))continue;
-  bool partFound=false;uint16_t bestTriangle=0;
+  bool partFound=false;uint32_t bestTriangle=0;
   uint32_t stack[64];int pending=1;stack[0]=0;
   while(pending){
    uint32_t index=stack[--pending];const auto& node=part.nodes[index];
    if(!boxRay(start,dir,node.lo,node.hi,hit.distance))continue;
    if(!node.count){stack[pending++]=node.right;stack[pending++]=index+1;continue;}
-   for(uint32_t i=node.first;i<node.first+node.count;++i){uint16_t id=part.order[i];const auto& refs=part.triangles[id];
-   Vec a=part.values[refs[0]],b=part.values[refs[1]],c=part.values[refs[2]];
+   for(uint32_t i=node.first;i<node.first+node.count;++i){
+   uint32_t id=part.order[i];const auto& refs=part.triangles[id];
+   Vec a=part.values[refs[0]],b=part.values[refs[1]],c=part.values[refs[2]],normal=part.values[refs[3]];
    Vec e=b-a,f=c-a,h=cross(dir,f);float det=dot(e,h);if(std::abs(det)<1e-8f)continue;
    float inv=1/det;Vec s=start-a;float u=inv*dot(s,h);if(u<-.00001f||u>1.00001f)continue;
    Vec q=cross(s,e);float v=inv*dot(dir,q);if(v<-.00001f||u+v>1.00001f)continue;
    float dist=inv*dot(f,q);if(dist<.001f||dist>hit.distance||(dist==hit.distance&&(!partFound||id>=bestTriangle)))continue;
-   found=partFound=true;bestTriangle=id;hit={dist,start+dir*dist,part.values[refs[3]]};
+   found=partFound=true;bestTriangle=id;hit={dist,start+dir*dist,normal};
    }
   }
  }return found;

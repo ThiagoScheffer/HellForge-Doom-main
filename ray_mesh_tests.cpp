@@ -81,12 +81,12 @@ int main(){try{
   compare(reference,moving,{-100,0,32},{0,0,-1},128);
  }
  auto stats=cached.rayMeshStats();
- check(stats.bytes<=64*1024*1024&&stats.tiles<=16384,"Sight mesh budget exceeded");
+ check(stats.bytes<=64*1024*1024&&stats.tiles<=MapWorld::rayTileLimit,"Sight mesh budget exceeded");
  // Exercise the real LRU capacity with cheap empty-space tiles, then revisit an
  // evicted tile. The uncached and cached paths must still agree.
  MapWorld empty;MapSource noRooms;empty.reset(noRooms);
- for(int i=0;i<16390;++i){Hit hit{};check(!empty.ray({float(i)*64+32,32,32},{1,0,0},1,hit,true),"Empty tile unexpectedly hit");}
- stats=empty.rayMeshStats();check(stats.evictions>0&&stats.tiles==16384,"Sight mesh LRU did not evict");
+ for(size_t i=0;i<MapWorld::rayTileLimit+6;++i){Hit hit{};check(!empty.ray({float(i)*64+32,32,32},{1,0,0},1,hit,true),"Empty tile unexpectedly hit");}
+ stats=empty.rayMeshStats();check(stats.evictions>0&&stats.tiles==MapWorld::rayTileLimit,"Sight mesh LRU did not evict");
  Hit miss{};check(!empty.ray({32,32,32},{1,0,0},1,miss,true),"Evicted empty tile changed ray result");
  std::cout<<"PASS exact sight meshes: moving rays, warm reuse, destruction, sector motion, reset, save/load, crumble and bounded storage\n";
  return 0;
