@@ -32,7 +32,7 @@ static void photoBegin(){
     auto *p=players[displayplayer].mo;photoCollect();
     photoTarget=0;photoLevel=r_levelserial;photoYaw=float(p->angle*(2*doomPi/4294967296.0));photoPitch=.18f;photoDistance=128;
     if(r_photoeventsubject)for(size_t i=0;i<photoTargets.size();++i)if(photoTargets[i]==r_photoeventsubject)photoTarget=(int)i;
-    wheelActive=false;r_photohelp=1;r_photoactive=1;
+    wheelState.cancel();r_photohelp=1;r_photoactive=1;
 }
 static void photoView(Uniforms &camera){
     if(r_photoactive==2){

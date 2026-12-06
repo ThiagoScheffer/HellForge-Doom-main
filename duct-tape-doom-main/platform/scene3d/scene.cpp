@@ -133,7 +133,7 @@ static void renderViewPlace(player_t &player) {
 // Keep the previous/current snapshots for the entire slowed world tick.
 static double worldInterpolation(uint64_t now){
     static uint64_t snapshot=0,last=0;static double progress=0;
-    double rate=wheelActive&&!netgame&&!demorecording&&!demoplayback&&!menuactive&&!paused?.05:1.0;
+    double rate=wheelState.active&&!netgame&&!demorecording&&!demoplayback&&!menuactive&&!paused?.05:1.0;
     if(snapshot!=tickTime){snapshot=tickTime;progress=(now-tickTime)/(1e9/TICRATE)*rate;}
     else if(last&&now>=last)progress+=(now-last)/(1e9/TICRATE)*rate;
     last=now;return std::clamp(progress,0.0,1.0);
@@ -215,7 +215,7 @@ static float chromaticDisplacement(float fraction) {
     const float gain=doom_terror::intensityGain(settings.chromaticAberrationIntensity);
     if(gain<=0.f||!localTerrorView()||automapactive||menuactive||I_Render3DSettingsOpen()||
        terrorDetachedView()||director_view_active||
-       wheelActive||Arcade_MenuOpen()||Menu_BrandOpen())
+       wheelState.active||Arcade_MenuOpen()||Menu_BrandOpen())
         return 0.f;
 
     float strength=mode==doom_terror::Cinematic||mode==doom_terror::Hybrid?0.30f:0.f;
@@ -349,7 +349,7 @@ static void resetWeaponKick(){weaponKick.clear();weaponKickOwner=nullptr;kinetic
 static bool kineticViewAllowed() {
     return settings.accelerated&&settings.kineticFeedback&&gamestate==GS_LEVEL&&
         Game_WadKind()==DOOM_WAD_DOOM&&!paused&&!menuactive&&!I_Render3DSettingsOpen()&&
-        !demoplayback&&!demorecording&&!terrorDetachedView()&&!wheelActive&&
+        !demoplayback&&!demorecording&&!terrorDetachedView()&&!wheelState.active&&
         displayplayer==consoleplayer&&terrorPlayer()!=nullptr;
 }
 void queueWeaponKick(const mobj_t *origin,int weapon,int flash) {
@@ -387,7 +387,7 @@ static bool unifiedHudSelected() {
 static bool equipmentViewAllowed() {
     return settings.accelerated&&Game_WadKind()==DOOM_WAD_DOOM&&
         gamestate==GS_LEVEL&&terrorPlayer()&&!terrorDetachedView()&&!automapactive&&!menuactive&&
-        !I_Render3DSettingsOpen()&&!demoplayback&&!demorecording&&!wheelActive;
+        !I_Render3DSettingsOpen()&&!demoplayback&&!demorecording&&!wheelState.active;
 }
 bool wcfScopeViewAllowed(){return worldPending&&equipmentViewAllowed()&&P_WcfScoped(&players[displayplayer]);}
 static bool visorAllowed() {return settings.immersiveVisor&&equipmentViewAllowed();}
@@ -708,7 +708,7 @@ void applySettings() {
     R_PlayerTerrorDamage=dynamicTerror&&settings.chromaticDamageResponse?playerTerrorDamage:nullptr;
     awarenessBeam={};R_UpdateFlashlightAwareness=settings.accelerated&&settings.flashlightMonsterAwareness?updateFlashlightAwareness:nullptr;
     R_FlashlightIlluminates=settings.accelerated&&settings.flashlightMonsterAwareness?flashlightIlluminates:nullptr;
-    R_WheelSlowMotion=+[]()->int{return wheelActive;};
+    R_WheelSlowMotion=+[]()->int{return wheelState.active;};
     R_MuzzleFlash=settings.accelerated?fluidWeaponShot:nullptr;
     R_WeaponAttack=settings.accelerated?fluidWeaponAttack:nullptr;
     R_SawHit=settings.accelerated?fluidSawHit:nullptr;
@@ -2320,7 +2320,7 @@ extern "C" void I_TestSmoothActor(mobj_t *actor){
     }
 }
 #endif
-int I_Render3DWheelOpen(void){return wheelActive;}
+int I_Render3DWheelOpen(void){return wheelState.active;}
 int I_Render3DEquipmentKey(int scancode){
     if(scancode&&equipmentViewAllowed()&&!paused&&P_SpecialEnabled()){
         if(scancode==settings.specialDeployKey)return SPECIAL_DEPLOY;
@@ -2434,21 +2434,32 @@ extern "C" void I_TestCornerPeek(void){
 #endif
 extern "C" int I_TestWheelInterpolation(void){
     uint64_t saved=tickTime,now=SDL_GetTicksNS();
-    bool wasOpen=wheelActive;wheelActive=true;tickTime=now;
+    bool wasOpen=wheelState.active;wheelState.active=true;tickTime=now;
     worldInterpolation(now);
     int ok=1;
     for(int i=1;i<=5;++i){
         double f=worldInterpolation(now+uint64_t(i)*100000000);
         if(std::abs(f-i*.175)>.0001)ok=0;
     }
-    wheelActive=wasOpen;tickTime=saved;
+    wheelState.active=wasOpen;tickTime=saved;
     worldInterpolation(SDL_GetTicksNS());return ok;
 }
 void I_Render3DWheelKey(int down){
-    if(down>0){if(gamestate!=GS_LEVEL||menuactive||paused||demoplayback||demorecording||(netgame&&!lan_session)||players[consoleplayer].health<=0)return;wheelActive=true;wheelLevel=r_levelserial;wheelSelected=players[consoleplayer].readyweapon;wheelX=wheelY=0;}
-    else {if(down==0&&wheelActive&&gamestate==GS_LEVEL&&!menuactive&&!paused&&wheelLevel==r_levelserial&&players[consoleplayer].health>0&&wheelOwned(wheelSelected)&&wheelSelected!=players[consoleplayer].readyweapon){if(lan_session){lan_wheelweapon=wheelSelected;++lan_wheelserial;}else players[consoleplayer].pendingweapon=(weapontype_t)wheelSelected;}wheelActive=false;}
+    auto &player=players[consoleplayer];
+    if(down>0){
+        if(gamestate!=GS_LEVEL||menuactive||paused||demoplayback||demorecording||(netgame&&!lan_session)||player.health<=0)return;
+        wheelState.open(r_levelserial,player.readyweapon);
+        wheelLoadStockArt();
+        return;
+    }
+    const int choice=wheelState.release(down==0,gamestate==GS_LEVEL&&!menuactive&&!paused&&player.health>0,
+        r_levelserial,wheelOwned(wheelState.selected),player.readyweapon);
+    if(choice>=0){
+        if(lan_session){lan_wheelweapon=choice;++lan_wheelserial;}
+        else player.pendingweapon=(weapontype_t)choice;
+    }
 }
-void I_Render3DWheelMove(float x,float y){if(!wheelActive)return;wheelX+=x*.35f;wheelY+=y*.35f;float radius=std::hypot(wheelX,wheelY*1.2f);if(radius>76){wheelX*=76/radius;wheelY*=76/radius;}if(radius>12){float angle=std::atan2(wheelY*1.2f,wheelX)+1.570796327f+3.141592654f/9;wheelSelected=int(std::floor(angle/(6.283185307f/9)+9))%9;}}
+void I_Render3DWheelMove(float x,float y){wheelState.move(x,y);}
 int I_Render3DIsAccelerated(void) {return settings.accelerated;}
 int I_Render3DModernHUD(void) {return unifiedHudSelected()||speedrunOnlyHud(settings);}
 void I_Render3DFullscreenChanged(int enabled) {settings.fullscreen=enabled!=0;}

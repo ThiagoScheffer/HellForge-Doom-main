@@ -1,69 +1,76 @@
+// HELLFORGE native weapon wheel adapter. Uses live game art and host selection.
 #ifndef DOOM_WEAPON_WHEEL_H
 #define DOOM_WEAPON_WHEEL_H
-#include "../../assets/weaponwheel/red_alt.h"
+#include "../hellforge_weapon_wheel.h"
+#include "modern_hud.h"
+#include <string_view>
+#include <utility>
 namespace doom3d {
-static bool wheelActive=false;
-static int wheelSelected=0,wheelLevel=0;
-static float wheelX=0,wheelY=0;
-static bool wheelAllowed(){return worldPending&&gamestate==GS_LEVEL&&!menuactive&&!paused&&!demoplayback&&!demorecording&&(!netgame||lan_session)&&players[consoleplayer].health>0;}
-static bool wheelOwned(int slot){return slot>=0&&slot<NUMWEAPONS&&players[consoleplayer].weaponowned[slot]&&!(gamemode==shareware&&(slot==wp_plasma||slot==wp_bfg));}
-static void wheelDraw(std::vector<unsigned>& out){
-    if(!wheelActive)return;
-    if(!wheelAllowed()||wheelLevel!=r_levelserial){wheelActive=false;return;}
-    const char* names[]={"FISTS","PISTOL","SHOTGUN","CHAINGUN","ROCKET","PLASMA","BFG","SAW","SSG"};
-    const char* alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    const char* glyphs[]={"010101111101101","110101110101110","111100100100111","110101101101110","111100110100111","111100110100100","111100101101111","101101111101101","111010010010111","001001001101111","101101110101101","100100100100111","101111111101101","110101101101101","111101101101111","111101111100100","111101101111001","110101110101101","111100111001111","111010010010010","101101101101111","101101101101010","101101111111101","101101010101101","101101010010010","111001010100111","111101101101111","010110010010111","111001111100111","111001111001111","101101111001001","111100111001111","111100111101111","111001010010010","111101111101111","111101111001111"};
-    auto pixel=[&](int x,int y,unsigned c){if(x>=0&&x<320&&y>=0&&y<200)out[y*320+x]=c;};
-    auto text=[&](const char* value,int x,int y,unsigned c){for(;*value;++value,x+=4){const char* at=strchr(alphabet,*value);if(!at)continue;const char* bits=glyphs[at-alphabet];for(int yy=0;yy<5;++yy)for(int xx=0;xx<3;++xx)if(bits[yy*3+xx]=='1')pixel(x+xx,y+yy,c);}};
-    for(int y=22;y<178;++y)for(int x=65;x<255;++x){float dx=x-160.f,dy=(y-100.f)*1.2f;float radius=std::sqrt(dx*dx+dy*dy);if(radius>88||radius<35)continue;float angle=std::atan2(dy,dx)+1.570796327f+3.141592654f/9;int slot=int(std::floor(angle/(6.283185307f/9)+9))%9;pixel(x,y,slot==wheelSelected?(wheelOwned(slot)?0xe03b697a:0xe0533434):0xd0142028);}
-    const byte* palette=(const byte*)W_CacheLumpName((char*)"PLAYPAL",PU_CACHE);
-    for(int slot=0;slot<9;++slot){
-        float a=slot*6.283185307f/9-1.570796327f;
-        int cx=int(160+std::cos(a)*65),cy=int(100+std::sin(a)*65/1.2f);
-        bool owned=wheelOwned(slot);
-        unsigned variant=P_WcfHostVariant(&players[consoleplayer],slot);
-        const auto*module=P_WcfDefinition(variant);
-        const Image*icon=module?wcfImage(variant,module->pickup):nullptr;
-        if(icon&&icon->width>0&&icon->height>0&&icon->pixels.size()>=(size_t)icon->width*icon->height*2){
-            int w=icon->width,h=icon->height;float s=std::min(1.f,std::min(42.f/w,23.f/h));
-            int dw=std::max(1,int(w*s)),dh=std::max(1,int(h*s));
-            for(int yy=0;yy<dh;++yy)for(int xx=0;xx<dw;++xx){
-                size_t p=2*((size_t)(yy*h/dh)*w+xx*w/dw);if(!icon->pixels[p+1])continue;
-                unsigned idx=icon->pixels[p]*3;pixel(cx-dw/2+xx,cy-4-dh/2+yy,0xff000000|(palette[idx]<<16)|(palette[idx+1]<<8)|palette[idx+2]);
-            }
-            const char*label=module->wheelLabel?module->wheelLabel:module->name;
-            text(label,cx-int(strlen(label))*2,cy+10,0xffedf3f3);continue;
+namespace hw=hellforge::wheel;
+static_assert(NUMWEAPONS==hw::count&&SCREENWIDTH==hw::width&&SCREENHEIGHT==hw::height);
+static hw::State wheelState;
+static std::array<hw::Art,hw::count> wheelStockArt;
+static bool wheelAllowed(){
+    return worldPending&&gamestate==GS_LEVEL&&!menuactive&&!paused&&!demoplayback&&!demorecording&&(!netgame||lan_session)&&players[consoleplayer].health>0;
+}
+static bool wheelOwned(int slot){
+    return hw::validSlot(slot)&&players[consoleplayer].weaponowned[slot]&&!(gamemode==shareware&&(slot==wp_plasma||slot==wp_bfg));
+}
+static constexpr const char *wheelNames[]={"FISTS","PISTOL","SHOTGUN","CHAINGUN","ROCKET","PLASMA","BFG","SAW","SSG"};
+static constexpr const char *wheelPickups[]={"PUNGA0","PISGA0","SHOTA0","MGUNA0","LAUNA0","PLASA0","BFUGA0","CSAWA0","SGN2A0"};
+static constexpr const char *wheelViews[]={"PUNGA0","PISGA0","SHTGA0","CHGGA0","MISGA0","PLSGA0","BFGGA0","SAWGA0","SHT2A0"};
+static void wheelLoadStockArt(){
+    for(int slot=0;slot<hw::count;++slot){
+        wheelStockArt[slot]={};
+        for(const char *name:{wheelPickups[slot],wheelViews[slot]}){
+            const int lump=W_CheckNumForName((char*)name);if(lump<0)continue;
+            const int size=W_LumpLength(lump);if(size<8)continue;
+            auto art=hw::decodePatch((const byte*)W_CacheLumpNum(lump,PU_CACHE),size);
+            if(art.w){wheelStockArt[slot]=std::move(art);break;}
         }
-        const unsigned char* patch=wheelArt[owned&&slot==wheelSelected?1:0][slot];
-        auto u16=[](const unsigned char* p){return unsigned(p[0])|(unsigned(p[1])<<8);};
-        auto u32=[](const unsigned char* p){return unsigned(p[0])|(unsigned(p[1])<<8)|(unsigned(p[2])<<16)|(unsigned(p[3])<<24);};
-        int width=u16(patch),height=u16(patch+2);
-        float scale=std::min(1.f,std::min(42.f/width,23.f/height));
-        int dw=std::max(1,int(width*scale)),dh=std::max(1,int(height*scale));
-        int left=cx-dw/2,top=cy-4-dh/2;
-        // Original Doom column posts preserve the WAD's transparent silhouette.
-        for(int xx=0;xx<dw;++xx){
-            int sx=xx*width/dw;
-            const unsigned char* post=patch+u32(patch+8+sx*4);
-            while(post[0]!=255){
-                for(int yy=0;yy<dh;++yy){
-                    int sy=yy*height/dh;
-                    if(sy<post[0]||sy>=post[0]+post[1])continue;
-                    int index=post[3+sy-post[0]];
-                    unsigned r=palette[index*3],g=palette[index*3+1],b=palette[index*3+2];
-                    if(!owned){r=r*35/100;g=g*35/100;b=b*35/100;}
-                    pixel(left+xx,top+yy,0xff000000|(r<<16)|(g<<8)|b);
-                }
-                post+=post[1]+4;
-            }
-        }
-        text(names[slot],cx-int(strlen(names[slot]))*2,cy+10,owned?0xffedf3f3:0xff718087);
     }
-    const auto*selectedModule=P_WcfDefinition(P_WcfHostVariant(&players[consoleplayer],wheelSelected));
-    const char* selected=wheelOwned(wheelSelected)?(selectedModule?selectedModule->name:names[wheelSelected]):"UNAVAILABLE";
-    text(selected,160-int(strlen(selected))*2,95,0xffffffff);
-    text("RELEASE Q",142,106,0xff9acfdc);
-    for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x)pixel(int(160+wheelX)+x,int(100+wheelY)+y,0xffffc580);
+}
+static void wheelDraw(std::vector<unsigned>& out){
+    if(!wheelState.active)return;
+    if(!wheelState.check(wheelAllowed(),r_levelserial)||out.size()<hw::width*hw::height)return;
+    const auto &player=players[consoleplayer];
+    const int selected=wheelState.selected;
+    const bool available=wheelOwned(selected);
+    const auto &grid=hw::grid();
+    for(size_t i=0;i<grid.size();++i)if(grid[i].kind)out[i]=hw::background(grid[i],selected,available);
+    const HudCanvas hud{out.data()};
+    const int palLump=W_CheckNumForName((char*)"PLAYPAL");
+    const byte *pal=palLump>=0&&W_LumpLength(palLump)>=768?(const byte*)W_CacheLumpNum(palLump,PU_CACHE):nullptr;
+    for(int slot=0;slot<hw::count;++slot){
+        const auto p=hw::anchor(slot);const bool owned=wheelOwned(slot);
+        const unsigned variant=P_WcfHostVariant(&player,slot);
+        const auto *module=P_WcfDefinition(variant);
+        const Image *image=module?wcfImage(variant,module->pickup):nullptr;
+        auto plot=[&](int x,int y,unsigned index){
+            if(x>=0&&x<hw::width&&y>=0&&y<hw::height&&grid[size_t(y)*hw::width+x].slot==slot)
+                out[size_t(y)*hw::width+x]=hw::paletteColor(pal,index,owned);
+        };
+        const hw::Point iconCenter{p.x,p.y-4};
+        bool painted=false;
+        if(pal&&image)painted=hw::icon(image->width,image->height,image->pixels.data(),image->pixels.size(),iconCenter,40,22,plot,slot);
+        if(pal&&!painted){const auto &art=wheelStockArt[slot];hw::icon(art.w,art.h,art.pixels.data(),art.pixels.size(),iconCenter,40,22,plot,slot);}
+        std::string_view label=module?(module->wheelLabel?module->wheelLabel:module->name):wheelNames[slot];
+        // Labels stay compact; the full module name appears in the central hub.
+        label=label.substr(0,10);
+        hud.centered(label,p.x,p.y+8,owned?0xffeee8dfu:0xff777272u);
+    }
+    const auto *module=P_WcfDefinition(P_WcfHostVariant(&player,selected));
+    std::string_view name=available?(module?module->name:wheelNames[selected]):"UNAVAILABLE";
+    // Original, tiny HELLFORGE H mark, no external emblem assets.
+    hud.rect(156,82,2,8,0xffa7382cu);hud.rect(162,82,2,8,0xffa7382cu);hud.rect(158,85,4,2,0xffa7382cu);
+    if(name.size()>15){
+        size_t split=name.rfind(' ',15);if(split==std::string_view::npos||split==0)split=15;
+        hud.centered(name.substr(0,split),160,94,0xffeee8dfu);
+        name.remove_prefix(split);while(!name.empty()&&name.front()==' ')name.remove_prefix(1);
+        hud.centered(name.substr(0,15),160,101,0xffeee8dfu);
+    }else hud.centered(name,160,96,0xffeee8dfu);
+    hud.centered("RELEASE Q",160,112,0xffb9aaa0u);
+    hud.rect(int(160+wheelState.x)-1,int(100+wheelState.y)-1,3,3,0xffffbd78u);
 }
 }
 #endif
