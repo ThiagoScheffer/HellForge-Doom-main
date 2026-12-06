@@ -311,6 +311,7 @@ static void rocketRoomSmoke(mobj_t *mo){
     }
 }
 void fluidProjectileImpact(mobj_t *mo) {
+    if(mo&&(mo->type==MT_ROCKET||mo->type==MT_BFG))glassBlast(units(mo->x),units(mo->y),units(mo->z)+units(mo->height)*.5f,mo->type==MT_BFG?128.f:96.f);
     if(P_AbyssalBloodProjectile(mo))return;
     const int variant=P_AbyssalVisualProfile(mo);if(settings.abyssalVisuals&&((variant==8&&settings.hellRevenantLighting)||(variant==9&&settings.demonMarineLighting)))return;
     monsterProjectileWallMelt(mo);

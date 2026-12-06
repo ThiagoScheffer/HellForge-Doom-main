@@ -142,7 +142,7 @@ inline std::vector<Cell> cells(const std::vector<Vec> &sites,double w,double h) 
 }
 } // namespace detail
 
-inline std::vector<Fragment> fracture(float width,float height,float hitX,float hitY,std::uint32_t seed) {
+inline std::vector<Fragment> fracture(float width,float height,float hitX,float hitY,std::uint32_t seed,unsigned limit=96) {
     const double w=width,h=height,area=w*h;
     if(!std::isfinite(w)||!std::isfinite(h)||w<=0||h<=0||
        area>std::numeric_limits<float>::max())return {};
@@ -153,7 +153,7 @@ inline std::vector<Fragment> fracture(float width,float height,float hitX,float 
                             (std::min(h,hit.y+36)-std::max(0.0,hit.y-36));
     double wanted=std::ceil(area/(28*28)+impactArea*0.00145);
     if(std::min(w,h)<20)wanted=std::max(wanted,std::ceil(std::max(w,h)/28));
-    const int count=(int)std::clamp(wanted,1.0,96.0);
+    const int count=(int)std::clamp(wanted,1.0,double(std::clamp(limit,1u,96u)));
     detail::Random random(seed);
     const double marginX=std::min(5.0,w*0.19),marginY=std::min(5.0,h*0.19);
     std::vector<detail::Vec> sites;sites.reserve(count);

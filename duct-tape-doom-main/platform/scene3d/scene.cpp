@@ -878,6 +878,9 @@ void applySettings() {
     R_DamageHit=settings.accelerated?bodyDamaged:nullptr;
     R_PlaneImpact=settings.accelerated?planeImpact:nullptr;
     R_ShotPassed=settings.accelerated?glassShot:nullptr;
+    R_GlassProjectile=settings.accelerated?glassProjectile:nullptr;
+    R_GlassArc=settings.accelerated?glassArc:nullptr;
+    R_GlassSave=glassSave;R_GlassLoad=glassLoad;
     freeaim=settings.accelerated&&settings.look;
     classicaim=settings.classicAim!=0;
     quickconfirm=settings.quickConfirm!=0;
@@ -1001,7 +1004,7 @@ void sceneShutdown() {
     R_VisorImpact=nullptr;visorFilm={};P_InventoryConfigure(0,0,0);
     P_ArcWireFlightConfigure(0);P_WcfConfigure(0,0);R_WcfWeaponSound=nullptr;
     R_ConfirmedImpact=nullptr;resetWeaponKick();resetKineticImpacts();
-    R_BeforeLevelReset=nullptr;R_AcceleratedView=nullptr;R_BeforeTic=nullptr;P_AbyssalDarkSite=nullptr;R_MuzzleFlash=nullptr;R_WallImpact=nullptr;R_HellfireWallImpact=nullptr;R_HellfireBodyImpact=nullptr;R_RocketImpact=nullptr;R_DoorRocketImpact=nullptr;R_BFGHit=nullptr;R_DoorMotion=nullptr;R_DoorDamage=nullptr;R_CraterCrumble=nullptr;R_SurfaceChip=nullptr;R_SolidBulletImpact=nullptr;R_RubbleImpact=nullptr;R_DamageHit=nullptr;R_BloodHit=nullptr;R_GoreHit=nullptr;R_GoreShotEnd=nullptr;R_ArcWireGib=nullptr;R_GoreForget=nullptr;R_PlaneImpact=nullptr;R_ShotPassed=nullptr;r_uncapped=0;v_overlayactive=0;
+    R_BeforeLevelReset=nullptr;R_AcceleratedView=nullptr;R_BeforeTic=nullptr;P_AbyssalDarkSite=nullptr;R_MuzzleFlash=nullptr;R_WallImpact=nullptr;R_HellfireWallImpact=nullptr;R_HellfireBodyImpact=nullptr;R_RocketImpact=nullptr;R_DoorRocketImpact=nullptr;R_BFGHit=nullptr;R_DoorMotion=nullptr;R_DoorDamage=nullptr;R_CraterCrumble=nullptr;R_SurfaceChip=nullptr;R_SolidBulletImpact=nullptr;R_RubbleImpact=nullptr;R_DamageHit=nullptr;R_BloodHit=nullptr;R_GoreHit=nullptr;R_GoreShotEnd=nullptr;R_ArcWireGib=nullptr;R_GoreForget=nullptr;R_PlaneImpact=nullptr;R_ShotPassed=nullptr;R_GlassProjectile=nullptr;R_GlassArc=nullptr;R_GlassSave=nullptr;R_GlassLoad=nullptr;r_uncapped=0;v_overlayactive=0;
     lightBlockers.clear();flashes={};oldThings.clear();oldHeights.clear();
     clearLevelGeometry();
     P_GoreBlast=nullptr;

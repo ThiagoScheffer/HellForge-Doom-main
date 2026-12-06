@@ -188,6 +188,26 @@ void Fracture_Render(int kind, unsigned seed, int rate, float *out, int frames)
     rng_t r = rng_seed(seed);
     switch (kind)
     {
+    case IMPACT_GLASS_IMPACT:
+    case IMPACT_GLASS_CRACK: {
+        // Short, localized stress release: unlike full collapse, no shower.
+        int count=kind==IMPACT_GLASS_IMPACT?5:17;
+        for(int i=0;i<count;++i){float t=i? rng_range(&r,0.004f,kind==IMPACT_GLASS_IMPACT?.06f:.18f):0.f;
+            int at=(int)(rate*t);click(out,frames,at,rate,&r,i?0.13f/(1.f+i*.16f):0.72f);
+            int stop=at+(int)(rate*.06f);if(stop>frames)stop=frames;
+            float freq=rng_range(&r,2600,6800);
+            for(int n=at;n<stop;++n){float age=(n-at)/(float)rate;out[n]+=.045f*expf(-age*95)*sinf(2*SYNTH_PI*freq*age);}
+        }break;}
+    case IMPACT_GLASS_MELT: {
+        float low=0;
+        for(int i=0;i<frames;++i){float t=i/(float)rate,noise=rng_range(&r,-1,1);low+=.12f*(noise-low);
+            out[i]+=(noise-low)*.24f*expf(-t*8.f)+.09f*sinf(2*SYNTH_PI*(2100*t-850*t*t))*expf(-t*22.f);}
+        break;}
+    case IMPACT_GLASS_EXPLOSION:
+        fracture(out,frames,rate,&r,1.f,.95f);
+        Glass_Shards(out,frames,rate,seed,34,48,112,.025f,1.f,.65f);
+        Glass_Debris(out,frames,rate,seed,.55f,9,.11f);
+        break;
     case IMPACT_GLASS_FRACTURE:
         fracture(out, frames, rate, &r, 0.7f, 0.7f);
         Glass_Shards(out, frames, rate, seed, 18, 44, 88, 0.15f, 0.9f, 0.72f);

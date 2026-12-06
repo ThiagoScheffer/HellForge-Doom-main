@@ -1,6 +1,13 @@
 #include "native_sounds.h"
 #include "mod_audio.h"
 #include "hellforge_sounds_data.inc"
+#include "glass/audio_pcm.h"
+extern "C" {
+#include "audio/made_bank.h"
+#include "audio/impact_synth.h"
+}
+struct GlassSoundAsset {int kind,variant;const unsigned char *data;size_t bytes;const char *name;};
+#include "glass_sounds_data.inc"
 #include <array>
 #include <cstdio>
 #include <exception>
@@ -19,6 +26,17 @@ void load(int id, const unsigned char *data, size_t size, const char *name) {
 extern "C" void NativeSounds_Init(void) {
     if (initialized) return;
     initialized = true;
+    // MadeBank_Build has already created synthesized fallbacks. Only valid
+    // recorded variations replace them; no allocations in combat playback.
+    for(const auto &asset:glassSoundAssets){
+        if(asset.kind<0)break;
+        try {
+            auto pcm=doommod::decodeAudio(std::vector<std::uint8_t>(asset.data,asset.data+asset.bytes));
+            int length=0;auto *data=hfglass::convert(pcm,&length);
+            if(data&&!MadeBank_ReplaceImpact(asset.kind,asset.variant,data,length,22050))std::free(data);
+            else if(data)std::fprintf(stderr,"Glass palette: %s\n",asset.name);
+        } catch(const std::exception&e){std::fprintf(stderr,"Glass palette %s: %s; synthesized fallback\n",asset.name,e.what());}
+    }
     load(HF_SOUND_PLASMA_IDLE, PlasmaIdleLoop, sizeof PlasmaIdleLoop, "PlasmaIdleLoop");
     load(HF_SOUND_PLASMA_LOOP, PlasmaChargeLoop, sizeof PlasmaChargeLoop, "PlasmaChargeLoop");
     load(HF_SOUND_PLASMA_FIRING, PlasmaChargeFiring, sizeof PlasmaChargeFiring, "PlasmaChargeFiring");

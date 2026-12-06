@@ -1061,6 +1061,9 @@ void buildLightWords() {
         lightSliceCost[i]=result.cost;
     }
     if(lightWords.empty())lightWords.push_back({});
+    glassMaterialBase=(unsigned)lightWords.size();
+    // Separate tail; existing light first/count indices never reference it.
+    lightWords.insert(lightWords.end(),glassMaterialWords.begin(),glassMaterialWords.end());
 }
 void clearFlashPulses() {flashPulses.clear();}
 void lightsShutdown() {flashPulses.clear();glowColors.clear();burstBarrels.clear();staticFog.clear();doorPortals.clear();}

@@ -26,6 +26,7 @@
 
 // Need data structure definitions.
 #include <stdint.h>
+#include <stddef.h>
 #include "d_player.h"
 #include "r_data.h"
 
@@ -152,7 +153,11 @@ extern void (*R_VileImpact)(fixed_t x,fixed_t y,fixed_t z);
 extern boolean (*R_PlaneImpact)(sector_t *sector, boolean ceiling, fixed_t x, fixed_t y, fixed_t z);
 // Renderer-only: a hitscan shot passes through a two-sided line's opening at
 // x,y,z, travelling along dx,dy (window glass breaks).
-extern void (*R_ShotPassed)(line_t *line, fixed_t x, fixed_t y, fixed_t z, fixed_t dx, fixed_t dy);
+extern void (*R_ShotPassed)(line_t *line, fixed_t x, fixed_t y, fixed_t z, fixed_t dx, fixed_t dy, mobj_t *source, int bullet);
+extern void (*R_GlassProjectile)(mobj_t *, fixed_t, fixed_t, fixed_t, fixed_t, fixed_t, fixed_t);
+extern void (*R_GlassArc)(fixed_t,fixed_t,fixed_t,fixed_t,fixed_t,fixed_t,uint64_t);
+extern size_t (*R_GlassSave)(unsigned char *);
+extern size_t (*R_GlassLoad)(const unsigned char *,size_t);
 extern boolean r_uncapped;
 extern unsigned r_levelserial;
 extern fixed_t		viewx;

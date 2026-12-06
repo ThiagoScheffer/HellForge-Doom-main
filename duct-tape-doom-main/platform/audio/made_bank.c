@@ -94,7 +94,7 @@ void MadeBank_Build(void)
             float *buffer = calloc((size_t)length, sizeof(float));
             if (!buffer) continue;
             Impact_Render(kind, 0x9e3779b1u * (unsigned)(kind * MADE_STEP_VARIANTS + v + 1), rate, buffer, length);
-            if(kind>=IMPACT_GLASS_TINKLE&&kind<=IMPACT_GLASS_FRACTURE_BIG) {
+            if(Impact_IsGlass(kind)) {
                 // Shorter non-metallic contacts have much less energy than the
                 // former ringing voices. Set their attack loudness before 8-bit
                 // conversion so the crunch survives gunfire and quantization.
@@ -102,7 +102,7 @@ void MadeBank_Build(void)
                 double energy=0;
                 for(int n=0;n<attack;++n)energy+=(double)buffer[n]*buffer[n];
                 float rms=attack?sqrtf((float)(energy/attack)):0;
-                float target=kind==IMPACT_GLASS_TINKLE?.055f:.14f;
+                float target=kind==IMPACT_GLASS_TINKLE||kind==IMPACT_GLASS_IMPACT?.055f:kind==IMPACT_GLASS_MELT?.09f:.14f;
                 float gain=rms>.00001f?fminf(5.f,fmaxf(1.f,target/rms)):1.f;
                 for(int n=0;n<length;++n)buffer[n]*=gain;
             }
@@ -154,6 +154,11 @@ const made_sample_t *MadeBank_ComputerActivity(int layer)
     return ready(&computer_activity[(unsigned)layer % AMBIENCE_LAYERS]);
 }
 
+/* Startup only: ownership transfers on success. Existing voices are not running. */
+int MadeBank_ReplaceImpact(int kind,int variant,unsigned char *data,int length,int rate){
+    if(!Impact_IsGlass(kind)||variant<0||variant>=MadeBank_Variants(kind)||!data||rate!=22050||length<220||length>10*rate)return 0;
+    free((void*)impacts[kind][variant].data);impacts[kind][variant]=(made_sample_t){data,length,rate};return 1;
+}
 /* Startup only: take ownership of validated, mixer-rate loop data. */
 int MadeBank_ReplaceLivingLoop(int kind,int layer,unsigned char *data,int length)
 {

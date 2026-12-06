@@ -98,7 +98,7 @@ static float crossing(const opening_t *o, float *cutoff)
     else if (h < 56 || width < 40) { db = 3; *cutoff = 5000; }
     else if (h >= 0.8f * room && width >= 64) db = 0;
     else db = 0.5f;
-    if (glass_shown && glass && o->line < glass_lines && glass[o->line] == 1) { db += 18; *cutoff = fminf(*cutoff, 500); }
+    if (glass_shown && glass && glass_serial == r_levelserial && o->line >= 0 && o->line < glass_lines && glass[o->line]>0 && glass[o->line]<101) { float solid=(101-glass[o->line])/100.f; db += 18*solid; *cutoff=fminf(*cutoff,500.f+19500.f*(1-solid)); }
     return db;
 }
 
@@ -263,8 +263,9 @@ void Acoustic_Follow(void)
     follow_dirty = 0;
 }
 
-void Acoustic_Glass(int line, int whole)
+void Acoustic_GlassOpening(int line,int percent)
 {
+    unsigned char value=(unsigned char)(1+(percent<0?0:percent>100?100:percent));
     if (glass_serial != r_levelserial || glass_lines != numlines)
     {
         free(glass);
@@ -272,17 +273,18 @@ void Acoustic_Glass(int line, int whole)
         glass_lines = glass ? numlines : 0;
         glass_serial = r_levelserial;
     }
-    if (line >= 0 && line < glass_lines && glass[line] != (whole ? 1 : 2))
+    if (line >= 0 && line < glass_lines && glass[line] != value)
     {
-        glass[line] = whole ? 1 : 2;
+        glass[line] = value;
         /* The break sound starts now: it must not inherit the intact pane's
            muffling from the enemy's gunshot earlier in this same tic. */
         follow_dirty = 1;
     }
 }
+void Acoustic_Glass(int line,int whole){Acoustic_GlassOpening(line,whole?0:100);}
 int Acoustic_GlassWhole(int line)
 {
-    return glass_shown && glass && glass_serial == r_levelserial && line >= 0 && line < glass_lines && glass[line] == 1;
+    return glass_shown && glass && glass_serial == r_levelserial && line >= 0 && line < glass_lines && glass[line]>0 && glass[line]<101;
 }
 void Acoustic_ShowGlass(int shown)
 {

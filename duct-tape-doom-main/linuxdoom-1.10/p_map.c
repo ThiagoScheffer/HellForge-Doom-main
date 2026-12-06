@@ -1388,12 +1388,12 @@ static boolean PTR_ShootTraverseBody(intercept_t *in)
         {
             // Glass is a gameplay effect on an open portal, not part of the
             // solid volume. Keep the original crossing callback.
-            if (R_ShotPassed)
+            if (R_ShotPassed && la_damage>0)
                 R_ShotPassed(li,
                              trace.x + FixedMul(trace.dx, in->frac),
                              trace.y + FixedMul(trace.dy, in->frac),
                              shootz + FixedMul(aimslope, FixedMul(attackrange, in->frac)),
-                             trace.dx, trace.dy);
+                             trace.dx, trace.dy, shootthing, criticalBullet);
             return true;
         }
         dist = FixedMul(attackrange, in->frac);
@@ -1436,10 +1436,10 @@ static boolean PTR_ShootTraverseBody(intercept_t *in)
         }
 
         // shot continues
-        if (R_ShotPassed)
+        if (R_ShotPassed && la_damage>0)
             R_ShotPassed(li, trace.x + FixedMul(trace.dx, in->frac),
                          trace.y + FixedMul(trace.dy, in->frac),
-                         shootz + FixedMul(aimslope, dist), trace.dx, trace.dy);
+                         shootz + FixedMul(aimslope, dist), trace.dx, trace.dy, shootthing, criticalBullet);
         if (la_freeaim)
             la_sector = P_PointOnLineSide(trace.x, trace.y, li)
                             ? li->frontsector

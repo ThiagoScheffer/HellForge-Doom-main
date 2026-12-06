@@ -36,6 +36,7 @@ void Acoustic_Follow(void);
 /* A window pane on line, whole or broken; through a whole one sound is
    much quieter and dull. Again when it breaks. */
 void Acoustic_Glass(int line, int whole);
+void Acoustic_GlassOpening(int line,int percent);
 /* Whether window glass is shown at all; without it no pane holds sound back. */
 void Acoustic_ShowGlass(int shown);
 /* Whether a whole pane is shown on line. */

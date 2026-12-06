@@ -400,7 +400,7 @@ struct Settings {
     int fluidSawSmoke=1,fluidSawBlood=1,fluidIdleGestures=1;
     int materialRubble=1;
     int liquidProjectileImpacts=1;
-    int progressiveGlass=1,hiddenMachinery=1,adjacentReverb=1;
+    int progressiveGlass=1,glassQuality=2,glassThermal=1,glassPersistence=1,glassAcoustics=1,hiddenMachinery=1,adjacentReverb=1;
     int persistentPursuit=0,aggressiveAI=0,advancedTactics=0,impFireballAvoidance=0,monsterPatrols=0;
     int monsterSightRange=0,adaptiveSightProcessing=0,largeMapAttackGroups=0;
     int enhancedInvisibility=1; // Block ordinary idle acquisition while the powerup is active.
@@ -506,6 +506,7 @@ extern FlashSet flashes;
 // and their per-direction slices (buildLightWords in scene3d/lights.cpp).
 extern FlashSet gpuFlashes;
 extern std::vector<std::array<uint32_t,4>> lightWords;
+extern unsigned glassMaterialBase;
 extern FogLights fogLights;
 // The relit weapon's surroundings: ahead, behind, right, left, up, down (weaponDraws).
 extern float weaponProbe[24];

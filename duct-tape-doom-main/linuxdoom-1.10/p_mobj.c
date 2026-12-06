@@ -260,6 +260,7 @@ void P_XYMovement (mobj_t* mo)
     const int decorTrace=R_ReactiveDecorationProjectile&&R_ReactiveDecorationShot&&
         (mo->flags&MF_MISSILE)&&mo->type!=MT_ROCKET&&mo->info->damage>0;
     const double decorTravel=decorTrace?hypot((double)xmove,(double)ymove):0;
+    const double glassTravel=R_GlassProjectile&&(mo->flags&MF_MISSILE)?hypot((double)xmove,(double)ymove):0;
 	
     do
     {
@@ -311,7 +312,15 @@ void P_XYMovement (mobj_t* mo)
 	    else
 		mo->momx = mo->momy = 0;
 	}
-    else if(decorTrace&&decorTravel>0&&(mo->flags&MF_MISSILE)&&
+    else {
+        if(glassTravel>0&&(mo->flags&MF_MISSILE)&&mo->thinker.function.acv!=(actionf_v)(-1)) {
+            double a=hypot((double)decorX-wpOriginX,(double)decorY-wpOriginY)/glassTravel;
+            double b=hypot((double)ptryx-wpOriginX,(double)ptryy-wpOriginY)/glassTravel;
+            fixed_t za=wpStartZ+(fixed_t)(mo->momz*a)+(mo->height>>1);
+            fixed_t zb=wpStartZ+(fixed_t)(mo->momz*b)+(mo->height>>1);
+            R_GlassProjectile(mo,decorX,decorY,za,ptryx,ptryy,zb);
+        }
+        if(decorTrace&&decorTravel>0&&(mo->flags&MF_MISSILE)&&
             mo->thinker.function.acv!=(actionf_v)(-1)) {
         // Trace only successfully traversed substeps. Nonblocking decorations
         // stay nonblocking, and a failed wall move cannot hit flesh behind it.
@@ -321,6 +330,7 @@ void P_XYMovement (mobj_t* mo)
         const int base=mo->info->damage;
         R_ReactiveDecorationShot(mo,decorX,decorY,z,ptryx-decorX,ptryy-decorY,
             (fixed_t)(mo->momz*(b-a)),FRACUNIT,base>INT_MAX/4?INT_MAX:base*4,1);
+    }
     }
     } while (xmove || ymove);
     
@@ -1107,12 +1117,15 @@ void P_CheckMissileSpawn (mobj_t* th)
     // move a little forward so an angle can
     // be computed if it immediately explodes
     P_WeakpointProjectileStep(th,th->x,th->y,th->z,th->x+(th->momx>>1),th->y+(th->momy>>1),th->z+(th->momz>>1));
+    fixed_t glassX=th->x,glassY=th->y,glassZ=th->z+(th->height>>1);
     th->x += (th->momx>>1);
     th->y += (th->momy>>1);
     th->z += (th->momz>>1);
 
     if (!P_TryMove (th, th->x, th->y))
 	P_ExplodeMissile (th);
+    else if(R_GlassProjectile&&(th->flags&MF_MISSILE))
+        R_GlassProjectile(th,glassX,glassY,glassZ,th->x,th->y,th->z+(th->height>>1));
 }
 
 

@@ -15,6 +15,7 @@
 #include "w_wad.h"
 #include "z_zone.h"
 #include "audio/ambience.h"
+#include "audio/acoustic_graph.h"
 #include "audio/living_acoustics.h"
 #include "audio/living_acoustics_ogg.h"
 #include "audio/ambience_voices.h"
@@ -868,14 +869,15 @@ void I_MadeSound(int kind, float x, float y, float z)
     if (glass_fracture && kind == IMPACT_GLASS_BREAK) kind = IMPACT_GLASS_FRACTURE;
     if (glass_fracture && kind == IMPACT_GLASS_BIG) kind = IMPACT_GLASS_FRACTURE_BIG;
     float level = kind <= IMPACT_SPARK_ZAP ? 0.6f : kind <= IMPACT_SCREEN_DIES ? 0.7f
-                : kind == IMPACT_GLASS_TINKLE ? 0.6f : kind == IMPACT_GORE_BURST ? 0.5f
+                : (kind == IMPACT_GLASS_TINKLE || kind == IMPACT_GLASS_IMPACT) ? 0.6f : kind == IMPACT_GORE_BURST ? 0.5f
                 : kind == IMPACT_GORE_SLAP ? 0.7f : 1.0f;
     /* A window breaking is loud: heard across a courtyard, where an
        enemy's stray shot can take it out. */
-    int breaking = kind >= IMPACT_GLASS_SHATTER && kind <= IMPACT_GLASS_FRACTURE_BIG;
+    int breaking = (kind >= IMPACT_GLASS_SHATTER && kind <= IMPACT_GLASS_FRACTURE_BIG)||kind==IMPACT_GLASS_EXPLOSION;
     play_kind(kind, x, y, z, level, breaking ? 2.0f : 1.0f, 0);
 }
 void I_AmbienceSilence(float x, float y, float z, float radius) { Ambience_Silence(x, y, z, radius); }
+void I_AmbienceGlassOpening(int line,int percent) { Acoustic_GlassOpening(line,percent); }
 void I_AmbienceGlaze(int line, int whole) { Ambience_Glaze(line, whole); }
 void I_AmbienceShowGlass(int shown) { Ambience_ShowGlass(shown); }
 void I_AmbienceRain(float amount) { Ambience_Rain(amount); }

@@ -515,7 +515,7 @@ namespace doom3d
                                                                                                     "slide as you move, reflecting the sky from outside. The first shot, projectile or blast through it shatters "
                                                                                                     "it into large, reflective shards that tumble and bounce; shots and sight pass exactly as in vanilla.",
                                                     hasGlass),
-                                              check("progressive_glass", "Progressive glass damage", &s.progressiveGlass, "Bullets chip and crack glass before it fractures. Off breaks it immediately."), check("glass_reflections", "Glass reflections", &s.glassReflections, "Enables cached nearby window probes and the live mirror. Off keeps glass transparency and simple sky/room reflections, without probe captures. The window filling most of the view mirrors the room in front of it, monsters and shots "
+                                              check("progressive_glass", "Progressive glass damage", &s.progressiveGlass, "Weapon-aware progressive damage. Off breaks glass immediately."), choice("glass_quality", "Glass fragment quality", &s.glassQuality, {"Low", "Medium", "High", "Ultra"}, {0,1,2,3}, "Controls visual fragment budgets only."), check("glass_thermal", "Thermal glass perforation", &s.glassThermal, "Plasma melts local holes instead of immediately shattering glass."), check("glass_persistence", "Save glass damage", &s.glassPersistence, "Keep permanent glass damage in native saves."), check("glass_acoustics", "Progressive glass acoustics", &s.glassAcoustics, "Damaged panes transmit more sound."), check("glass_reflections", "Glass reflections", &s.glassReflections, "Enables cached nearby window probes and the live mirror. Off keeps glass transparency and simple sky/room reflections, without probe captures. The window filling most of the view mirrors the room in front of it, monsters and shots "
                                                                                                                                                                                                                                                                                 "included, drawn a second time like the liquid reflections and at their resolution. Costs about as much as they do.",
                                                                                                                                                                                                                  [](const Settings &d)
                                                                                                                                                                                                                  { return d.windowGlass != 0; })}},
@@ -996,7 +996,7 @@ namespace doom3d
                     if (key == "through_walls" || key == "breach_doors")
                         option.enabled = [](const Settings &d)
                         { return d.breakableWalls != 0; };
-                    if (key == "progressive_glass" || key == "glass_reflections")
+                    if (key == "progressive_glass" || key == "glass_reflections" || key == "glass_quality" || key == "glass_thermal" || key == "glass_persistence" || key == "glass_acoustics")
                         option.enabled = [](const Settings &d)
                         { return d.windowGlass && hasGlass(d); };
                 }

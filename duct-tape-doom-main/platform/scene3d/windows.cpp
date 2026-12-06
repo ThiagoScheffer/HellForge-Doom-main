@@ -1,7 +1,6 @@
-/* Window glass: windows found in the map's geometry get a pane of glass
-   (glass.frag). Two bullets chip and crack it; the third starts a fracture
-   spreading across its plane from the impact. Projectiles and blasts break
-   it outright. Render-only: the engine never sees
+/* Reactive window glass: windows found in the map's geometry get a pane of glass
+   (glass.frag). Weapon-specific impacts feed the shared material state; fractures and
+   thermal openings persist. Explosions detach the entire pane. Render-only: the engine never sees
    the glass, shots and sight pass as in vanilla, and every level starts
    with whole panes, but for a window an authored map has broken already
    (Game_BrokenWindows). */
@@ -9,6 +8,8 @@
 #include "../sky_cycle_rules.h"
 #include "../world_frustum.h"
 #include "../glass_fracture.h"
+#include "../glass/simulation.h"
+#include "../glass/persistence.h"
 #include "../../../map_world.h"
 extern const lab::MapWorld *SV_MapWorld();
 extern "C" {
@@ -19,6 +20,8 @@ extern "C" {
 
 namespace doom3d {
 std::vector<Vertex> glassVertices;
+std::vector<std::array<uint32_t,4>> glassMaterialWords;
+unsigned glassMaterialBase=0;
 bool glassMirrorActive=false;
 float glassMirrorPlane[4]={},glassMirrorFade=1;
 std::vector<GlassProbe> glassProbes;
@@ -32,9 +35,8 @@ unsigned glassProbeSerial=0,settingsSerial=0;
 // by shift.
 struct GlassPane {
     int line,frame,outer,inner; float ax,ay,bx,by; uint32_t seed;
-    bool broken=false,detached=false; int probe[2]={-1,-1}; float shift=0;
-    int hits=0,fractureAt=0,fractureEnd=-1;
-    std::array<doom_glass::Point,2> holes={};
+    hfglass::State material{}; int probe[2]={-1,-1}; float shift=0;
+    int fractureAt=0,fractureEnd=-1;
     doom_glass::Point impact={};
 };
 // Actual pieces of the pane, in local coordinates about their center. Their
@@ -68,15 +70,54 @@ static void shardHeights(const Shard &s,const ShardAxes &axes,float &low,float &
         high=std::max(high,std::max(a,b)+std::max(c,d));
     }
 }
-struct MissileWatch { float x,y,z; bool missile,seen; int type; };
 static std::vector<GlassPane> panes;
 static std::vector<int> paneOfLine;
 // Per frame sector with panes, the lines near its window that stop shards.
 static std::unordered_map<int,std::vector<int>> nearLines;
 static std::vector<Shard> shards;
-static std::unordered_map<const mobj_t*,MissileWatch> missileWatch;
+static std::vector<hfglass::Saved> pendingGlass;
+static unsigned pendingLevel=~0u;
+static std::unordered_map<uint64_t,std::vector<int>> paneCells;
+static std::vector<int> largePanes;
+static int gridCell(float f){return (int)std::floor(f/128.f);}
+static uint64_t gridKey(int x,int y){return (uint64_t(uint32_t(x))<<32)|uint32_t(y);}
+static void indexPanes(){
+    paneCells.clear();largePanes.clear();
+    for(size_t i=0;i<panes.size();++i){const auto&p=panes[i];int x0=gridCell(std::min(p.ax,p.bx)),x1=gridCell(std::max(p.ax,p.bx)),y0=gridCell(std::min(p.ay,p.by)),y1=gridCell(std::max(p.ay,p.by));
+        if(int64_t(x1-x0+1)*(y1-y0+1)>4096){largePanes.push_back((int)i);continue;}
+        for(int x=x0;x<=x1;++x)for(int y=y0;y<=y1;++y)paneCells[gridKey(x,y)].push_back((int)i);
+    }
+}
+static std::vector<int> nearbyPanes(float ax,float ay,float bx,float by){
+    int x0=gridCell(std::min(ax,bx)),x1=gridCell(std::max(ax,bx)),y0=gridCell(std::min(ay,by)),y1=gridCell(std::max(ay,by));
+    std::vector<int> ids=largePanes;
+    if(int64_t(x1-x0+1)*(y1-y0+1)>4096){ids.clear();for(size_t i=0;i<panes.size();++i)ids.push_back((int)i);return ids;}
+    for(int x=x0;x<=x1;++x)for(int y=y0;y<=y1;++y){auto it=paneCells.find(gridKey(x,y));if(it!=paneCells.end())ids.insert(ids.end(),it->second.begin(),it->second.end());}
+    std::sort(ids.begin(),ids.end());ids.erase(std::unique(ids.begin(),ids.end()),ids.end());return ids;
+}
 static unsigned windowGeometryLevel=~0u,windowGeometryRevision=0;
 static bool glassResourcesReady=false;
+static void applySavedGlass(){
+    if(pendingLevel!=r_levelserial)return;
+    for(const auto&r:pendingGlass)if(r.line<paneOfLine.size()){int i=paneOfLine[r.line];if(i>=0&&panes[i].seed==r.seed)panes[i].material=r.state;}
+    pendingGlass.clear();pendingLevel=~0u;
+}
+size_t glassSave(unsigned char*out){
+    if(!settings.glassPersistence)return 0;
+    if(pendingLevel==r_levelserial)return hfglass::write(pendingGlass,out,(uint32_t)leveltime);
+    if(windowGeometryLevel!=r_levelserial)return 0;
+    std::vector<hfglass::Saved> records;
+    for(const auto&p:panes)if(p.material.broken||p.material.count||p.material.damage)records.push_back({(uint32_t)p.line,p.seed,p.material});
+    return hfglass::write(records,out,(uint32_t)leveltime);
+}
+size_t glassLoad(const unsigned char*data,size_t length){
+    size_t bytes=hfglass::read(data,length,pendingGlass,(uint32_t)leveltime);
+    pendingLevel=bytes&&settings.glassPersistence?r_levelserial:~0u;
+    if(pendingLevel==~0u)pendingGlass.clear();
+    if(windowGeometryLevel==r_levelserial)applySavedGlass();
+    return bytes;
+}
+
 // Map units per tic along the glass, deliberately visible over several frames.
 static constexpr float fractureSpeed=12;
 
@@ -212,7 +253,7 @@ static void discoverWindowGeometry() {
                 float d=std::hypot((p.ax+p.bx)/2-spots[i].x,(p.ay+p.by)/2-spots[i].y);
                 if(d<nearest) {nearest=d;frame=p.frame;}
             }
-            for(GlassPane &p:panes)if(p.frame==frame&&!p.broken) {p.broken=true;++broken;}
+            for(GlassPane &p:panes)if(p.frame==frame&&!p.material.broken) {p.material.broken=true;++broken;}
         }
     }
     fprintf(stderr,"3D glass: %zu window panes%s.\n",panes.size(),broken?", some broken already":"");
@@ -231,7 +272,7 @@ static void prepareGlassResources() {
             if(std::hypot(ax+ex*t-cx,ay+ey*t-cy)<256)list.push_back(i);
         }
     }
-    for(const auto &p:panes)I_AmbienceGlaze(p.line,p.broken||p.detached?0:1);
+    for(const auto &p:panes)I_AmbienceGlassOpening(p.line,settings.glassAcoustics?hfglass::openness(p.material):(p.material.broken?100:0));
     glassResourcesReady=true;
 }
 
@@ -239,6 +280,7 @@ void ensureWindowGeometry() {
     if(gamestate!=GS_LEVEL||levelSerial!=r_levelserial||windowGeometryLevel==r_levelserial)return;
     windowGeometryLevel=r_levelserial;
     discoverWindowGeometry();
+    indexPanes();applySavedGlass();
     ++windowGeometryRevision;
 }
 
@@ -250,13 +292,13 @@ static void paneHeights(const GlassPane &p,float &bottom,float &top) {
 // Breaks every pane of a window. Shards scatter from all over the glass:
 // fast along the shot near where it went through, slower further away, a few
 // back toward the shooter; they fall, bounce once and lie glinting a while.
-static void shatter(int frame,float hx,float hy,float hz,float dx,float dy,bool spreading=false,bool falling=false) {
+static void shatter(int frame,float hx,float hy,float hz,float dx,float dy,bool spreading=false,bool falling=false,bool destroyed=false) {
     float length=std::hypot(dx,dy),area=0;
     if(length>1e-4f) {dx/=length;dy/=length;}
     for(GlassPane &p:panes) {
-        if(p.frame!=frame||p.detached||(p.broken&&!falling))continue;
-        bool rimOnly=p.broken;
-        p.broken=true;p.detached=falling;
+        if(p.frame!=frame||p.material.detached||(p.material.broken&&!falling&&!destroyed))continue;
+        bool rimOnly=p.material.broken;
+        p.material.broken=true;p.material.detached=falling||destroyed;
         float bottom,top;paneHeights(p,bottom,top);
         float ex=p.bx-p.ax,ey=p.by-p.ay,len=std::hypot(ex,ey);
         if(len<1||top<=bottom)continue;
@@ -267,9 +309,9 @@ static void shatter(int frame,float hx,float hy,float hz,float dx,float dy,bool 
         if(length<=1e-4f) {dx=ey;dy=-ex;}
         float hitAlong=(hx-p.ax)*ex+(hy-p.ay)*ey;
         p.impact={hitAlong,hz-bottom};p.fractureAt=leveltime;
-        auto fragments=doom_glass::fracture(len,top-bottom,hitAlong,hz-bottom,p.seed);
-        size_t count=fragments.size();
-        if(shards.size()+count>600)shards.erase(shards.begin(),shards.begin()+std::min(shards.size(),shards.size()+count-600));
+        auto fragments=doom_glass::fracture(len,top-bottom,hitAlong,hz-bottom,p.seed,hfglass::shardLimit(settings.glassQuality));
+        size_t count=fragments.size(),limit=hfglass::globalLimit(settings.glassQuality);
+        if(shards.size()+count>limit)shards.erase(shards.begin(),shards.begin()+std::min(shards.size(),shards.size()+count-limit));
         for(auto &piece:fragments) {
             // Already shattered panes retain only narrow edge remnants.
             if(rimOnly&&piece.center.x>12&&piece.center.x<len-12&&piece.center.y>12&&piece.center.y<top-bottom-12)continue;
@@ -277,7 +319,7 @@ static void shatter(int frame,float hx,float hy,float hz,float dx,float dy,bool 
             s.x=p.ax+ex*piece.center.x;s.y=p.ay+ey*piece.center.x;s.z=bottom+piece.center.y;
             float rx=piece.center.x-hitAlong,rz=s.z-hz,apart=std::hypot(rx,rz);
             float near=std::exp(-apart/90),mass=std::clamp(18/std::sqrt(piece.area),0.65f,1.6f);
-            float push=randomRange(2.5f,5.5f)*(0.35f+0.65f*near)*mass;
+            float push=randomRange(2.5f,5.5f)*(0.35f+0.65f*near)*mass*(destroyed?1.8f:1.f);
             if(randomRange(0,1)<0.12f)push*=-0.35f;
             float slide=randomRange(-0.45f,0.45f)+rx/std::max(apart,12.0f)*near*1.3f;
             s.vx=dx*push+ex*slide;s.vy=dy*push+ey*slide;
@@ -297,14 +339,14 @@ static void shatter(int frame,float hx,float hy,float hz,float dx,float dy,bool 
                 auto a=s.outline[i],b=s.outline[(i+1)%s.outline.size()];
                 if((b.x-a.x)*(p.impact.y-s.center.y-a.y)-(b.y-a.y)*(hitAlong-s.center.x-a.x)<-1e-4f)s.impactPiece=false;
             }
-            s.release=leveltime+(spreading?(int)std::ceil(reach/fractureSpeed)+2:0);
+            s.release=leveltime+(spreading&&!destroyed?(int)std::ceil(reach/fractureSpeed)+2:0);
             p.fractureEnd=std::max(p.fractureEnd,s.release);
             s.pane=int(&p-panes.data());s.die=s.release+(int)randomRange(14*TICRATE,24*TICRATE);s.seed=(uint32_t)impactRandom();
             shards.push_back(std::move(s));
         }
     }
     // One sound for the window: the big one past about 96 by 64 units of glass.
-    if(area>0)I_MadeSound(area>6144?IMPACT_GLASS_BIG:IMPACT_GLASS_BREAK,hx,hy,hz);
+    if(area>0)I_MadeSound(destroyed?IMPACT_GLASS_EXPLOSION:area>6144?IMPACT_GLASS_BIG:IMPACT_GLASS_BREAK,hx,hy,hz);
 }
 // Only actual excavation counts: map openings and a shot below intact glass
 // must never cause a false break. Two adjacent lost sill samples release it.
@@ -325,49 +367,86 @@ static void checkGlassSupports() {
     const uint64_t current=SV_GeometryRevision();
     if(serial==r_levelserial&&paneRevision==windowGeometryRevision&&revision==current)return;
     serial=r_levelserial;paneRevision=windowGeometryRevision;revision=current;
-    for(const auto &p:panes)if(!p.detached&&lostGlassSill(p,*world)) {
+    for(const auto &p:panes)if(!p.material.detached&&lostGlassSill(p,*world)) {
         float bottom,top;paneHeights(p,bottom,top);
         shatter(p.frame,(p.ax+p.bx)*0.5f,(p.ay+p.by)*0.5f,bottom,0,0,false,true);
     }
 }
 static bool glassReady() {return settings.windowGlass&&glassResourcesReady&&windowGeometryLevel==r_levelserial&&gamestate==GS_LEVEL;}
-void glassShot(line_t *line,fixed_t x,fixed_t y,fixed_t z,fixed_t dx,fixed_t dy) {
+static void applyImpact(GlassPane &p,hfglass::Impact kind,uint64_t discharge,float hx,float hy,float hz,float dx,float dy) {
+    float bottom,top;paneHeights(p,bottom,top);
+    float ex=p.bx-p.ax,ey=p.by-p.ay,len=std::hypot(ex,ey);
+    if(len<1||hz<bottom||hz>top)return;
+    float along=((hx-p.ax)*ex+(hy-p.ay)*ey)/len;
+    if(along<0||along>len)return;
+    if(hfglass::thermal(kind)&&!settings.glassThermal)kind=hfglass::Impact::Shotgun;
+    // Preserve group fracture behavior, but accumulate material damage per pane.
+    bool wasBroken=p.material.broken,wasDetached=p.material.detached;
+    auto result=hfglass::hit(p.material,kind,discharge,along,hz-bottom,(uint32_t)leveltime,p.seed,settings.progressiveGlass!=0);
+    if(!result.changed)return;
+    if(result.shatter){p.material.broken=wasBroken;p.material.detached=wasDetached;
+        shatter(p.frame,hx,hy,hz,dx,dy,!result.destroy,false,result.destroy);return;}
+    I_AmbienceGlassOpening(p.line,settings.glassAcoustics?hfglass::openness(p.material):0);
+    I_MadeSound(result.thermal?IMPACT_GLASS_MELT:p.material.damage>1?IMPACT_GLASS_CRACK:IMPACT_GLASS_IMPACT,hx,hy,hz);
+}
+static hfglass::Impact shotKind(mobj_t *source,int bullet){
+    using K=hfglass::Impact;
+    if(source&&P_WcfNullTraceActive(source))return K::Blast;
+    if(source&&P_HellfireTraceActive(source))return K::Hellfire;
+    if(source&&P_WeakpointBoloTraceActive(source))return K::Bolo;
+    if(source&&P_WeakpointDischarge(source)){
+        if(P_WeakpointBulletKind()==WP_SHOTGUN_SLUG)return K::Slug;
+        if(P_WeakpointBulletKind()==WP_SHOTGUN_PELLET)return K::Shotgun;
+        switch(P_UcasShotModule(source)){case 1:case 2:case 4:case 6:return K::Rifle;default:break;}
+    }
+    (void)bullet;return K::Bullet;
+}
+void glassShot(line_t *line,fixed_t x,fixed_t y,fixed_t z,fixed_t dx,fixed_t dy,mobj_t *source,int bullet) {
     if(!line||!glassReady())return;
-    int pane=paneOfLine[line-lines];
-    if(pane<0||panes[pane].broken)return;
-    GlassPane &p=panes[pane];
+    if(source&&source->player&&!bullet&&!P_WeakpointDischarge(source)&&!P_WcfNullTraceActive(source)&&!P_HellfireTraceActive(source))return;
+    int pane=paneOfLine[line-lines];if(pane<0)return;
+    GlassPane &p=panes[pane];if(p.material.detached)return;
     float ex=p.bx-p.ax,ey=p.by-p.ay,len=std::hypot(ex,ey),length=std::hypot(units(dx),units(dy));
     if(len<1||length<1e-4f)return;
     ex/=len;ey/=len;
     float rx=units(dx)/length,ry=units(dy)/length,hx=units(x),hy=units(y),hz=units(z);
-    // The hook is on the map line; the visible glass is halfway through
-    // the sill. Follow the shot to that plane, including its vertical slope.
-    float across=rx*ey-ry*ex;
-    if(std::abs(across)<1e-4f)return;
+    float across=rx*ey-ry*ex;if(std::abs(across)<1e-4f)return;
     float travel=((p.ax-hx)*ey-(p.ay-hy)*ex)/across;
     hx+=rx*travel;hy+=ry*travel;hz+=units(aimslope)*travel;
-    float bottom,top;paneHeights(p,bottom,top);
-    float along=(hx-p.ax)*ex+(hy-p.ay)*ey;
-    if(along<0||along>len||hz<bottom||hz>top)return;
-    if(!settings.progressiveGlass){shatter(p.frame,hx,hy,hz,rx,ry,false);return;}
-    int hits=0;
-    for(const GlassPane &other:panes)if(other.frame==p.frame)hits+=other.hits;
-    if(hits>=2)shatter(p.frame,hx,hy,hz,rx,ry,true);
-    else {
-        p.holes[p.hits++]={along,hz-bottom};
-        I_MadeSound(IMPACT_GLASS_TINKLE,hx,hy,hz);
+    applyImpact(p,shotKind(source,bullet),source?P_WeakpointDischarge(source):0,hx,hy,hz,rx,ry);
+}
+static void glassSegment(hfglass::Impact kind,fixed_t ax,fixed_t ay,fixed_t az,fixed_t bx,fixed_t by,fixed_t bz,uint64_t id){
+    float x=units(ax),y=units(ay),z=units(az),dx=units(bx)-x,dy=units(by)-y,dz=units(bz)-z;
+    for(int i:nearbyPanes(x,y,x+dx,y+dy)){auto&p=panes[i];if(p.material.detached)continue;
+        float ex=p.bx-p.ax,ey=p.by-p.ay,det=dx*ey-dy*ex;if(std::abs(det)<1e-6f)continue;
+        float ox=p.ax-x,oy=p.ay-y,t=(ox*ey-oy*ex)/det,u=(ox*dy-oy*dx)/det;
+        if(t<=0||t>1||u<0||u>1)continue;
+        applyImpact(p,kind,id,x+dx*t,y+dy*t,z+dz*t,dx,dy);
     }
 }
-// Explosions break windows within radius of the blast.
+void glassProjectile(mobj_t *actor,fixed_t ax,fixed_t ay,fixed_t az,fixed_t bx,fixed_t by,fixed_t bz){
+    if(!actor||!glassReady()||panes.empty())return;
+    using K=hfglass::Impact;
+    K kind=K::Bullet;
+    if(Game_ThingRole(actor->type)==GAME_THING_ROCKET||Game_ThingRole(actor->type)==GAME_THING_BIG_SHOT)kind=K::Blast;
+    else if(actor->type==MT_PLASMA){fp_projectile_t info{};kind=K::Plasma;
+        if(P_FluidPlasmaProjectile(actor,&info))kind=info.profile==FP_THERMAL?K::Thermal:K::Ion;}
+    else kind=K::Shotgun; // Preserve legacy shattering for ordinary missiles.
+    glassSegment(kind,ax,ay,az,bx,by,bz,0);
+}
+void glassArc(fixed_t ax,fixed_t ay,fixed_t az,fixed_t bx,fixed_t by,fixed_t bz,uint64_t id){
+    if(glassReady())glassSegment(hfglass::Impact::Arc,ax,ay,az,bx,by,bz,id);
+}
+// Explosions remove the rim as well as the pane; line traversal remains cosmetic.
 void glassBlast(float x,float y,float z,float radius) {
-    if(!glassReady())return;
-    for(const GlassPane &p:panes) {
-        if(p.broken)continue;
+    if(!glassReady()||!(radius>0))return;
+    for(int i:nearbyPanes(x-radius,y-radius,x+radius,y+radius)){
+        const auto&p=panes[i];if(p.material.detached)continue;
         float bottom,top;paneHeights(p,bottom,top);
         float ex=p.bx-p.ax,ey=p.by-p.ay;
         float t=std::clamp(((x-p.ax)*ex+(y-p.ay)*ey)/std::max(ex*ex+ey*ey,1e-6f),0.0f,1.0f);
         float px=p.ax+ex*t,py=p.ay+ey*t,pz=std::clamp(z,bottom,top);
-        if(std::hypot(std::hypot(px-x,py-y),pz-z)<radius)shatter(p.frame,px,py,pz,px-x,py-y);
+        if(std::hypot(std::hypot(px-x,py-y),pz-z)<radius)shatter(p.frame,px,py,pz,px-x,py-y,false,false,true);
     }
 }
 // Whether a line stops a shard crossing it at height z.
@@ -459,7 +538,7 @@ void watchGlass() {
             if(!lostGlassSill(*found,testWorld))I_Error("Destroyed sill retained glass");
             size_t index=found-panes.begin();int frame=found->frame;
             shatter(frame,x,y,bottom,0,0,false,true);
-            if(!panes[index].detached||shards.empty())I_Error("Unsupported pane did not fall");
+            if(!panes[index].material.detached||shards.empty())I_Error("Unsupported pane did not fall");
             size_t count=shards.size();shatter(frame,x,y,bottom,0,0,false,true);
             if(shards.size()!=count)I_Error("Unsupported pane shattered twice");
             puts("PASS glass support: intact and distant cuts retained; lost sill detaches, falls and shatters once");
@@ -469,60 +548,38 @@ void watchGlass() {
         static unsigned tested=~0u;
         if(tested!=r_levelserial){
             tested=r_levelserial;
-            for(const auto &p:panes)if(p.broken||p.hits)I_Error("Fresh map contains pre-damaged glass");
+            for(const auto &p:panes)if(p.material.broken||p.material.count)I_Error("Fresh map contains pre-damaged glass");
             puts("PASS fresh-map windows start intact before gunfire");
-            auto found=std::find_if(panes.begin(),panes.end(),[](const GlassPane& p){return !p.broken;});
+            auto found=std::find_if(panes.begin(),panes.end(),[](const GlassPane& p){return !p.material.broken;});
             if(found==panes.end())I_Error("No intact pane for glass height test");
             const GlassPane pane=*found;float bottom,top;paneHeights(pane,bottom,top);
             auto savedPanes=panes;int progressive=settings.progressiveGlass;
             settings.progressiveGlass=1;
             fixed_t x=fixed_t((pane.ax+pane.bx)*.5f*FRACUNIT),y=fixed_t((pane.ay+pane.by)*.5f*FRACUNIT);
-            glassShot(&lines[pane.line],x,y,fixed_t((bottom-16)*FRACUNIT),FRACUNIT,0);
-            glassShot(&lines[pane.line],x,y,fixed_t((top+16)*FRACUNIT),FRACUNIT,0);
-            if(found->broken)I_Error("Shot outside pane height broke glass");
-            glassShot(&lines[pane.line],x,y,fixed_t((bottom+top)*.5f*FRACUNIT),FRACUNIT,0);
-            if(found->broken||found->hits!=1)I_Error("First glass hit failed to chip pane");
-            glassShot(&lines[pane.line],x,y,fixed_t((bottom+top)*.5f*FRACUNIT),FRACUNIT,0);
-            if(found->broken||found->hits!=2)I_Error("Second glass hit failed to retain pane");
-            glassShot(&lines[pane.line],x,y,fixed_t((bottom+top)*.5f*FRACUNIT),FRACUNIT,0);
-            if(!found->broken)I_Error("Third glass hit failed to fracture pane");
+            glassShot(&lines[pane.line],x,y,fixed_t((bottom-16)*FRACUNIT),FRACUNIT,0,nullptr,1);
+            glassShot(&lines[pane.line],x,y,fixed_t((top+16)*FRACUNIT),FRACUNIT,0,nullptr,1);
+            if(found->material.broken)I_Error("Shot outside pane height broke glass");
+            const unsigned threshold=hfglass::strength(pane.seed);
+            for(unsigned hit=1;hit<=threshold;++hit){
+                glassShot(&lines[pane.line],x,y,fixed_t((bottom+top)*.5f*FRACUNIT),FRACUNIT,0,nullptr,1);
+                if(found->material.broken!=(hit==threshold))I_Error("Wrong progressive glass threshold");
+            }
             size_t index=found-panes.begin();panes=savedPanes;settings.progressiveGlass=0;
-            glassShot(&lines[pane.line],x,y,fixed_t((bottom+top)*.5f*FRACUNIT),FRACUNIT,0);
-            if(!panes[index].broken)I_Error("Instant glass toggle did not break pane");
+            glassShot(&lines[pane.line],x,y,fixed_t((bottom+top)*.5f*FRACUNIT),FRACUNIT,0,nullptr,1);
+            if(!panes[index].material.broken)I_Error("Instant glass toggle did not break pane");
             settings.progressiveGlass=progressive;
-            puts("PASS glass height, two chip hits, third-hit fracture and instant-break toggle");
+            puts("PASS glass height, four/five hit threshold and instant-break toggle");
         }
     }
+    static int lastAcoustics=-1;
+    if(lastAcoustics!=settings.glassAcoustics){lastAcoustics=settings.glassAcoustics;
+        for(const auto&p:panes)I_AmbienceGlassOpening(p.line,settings.glassAcoustics?hfglass::openness(p.material):(p.material.broken?100:0));}
     checkGlassSupports();
     stepShards();
-    if(panes.empty())return;
-    for(auto &entry:missileWatch)entry.second.seen=false;
-    for(int i=0;i<numsectors;++i)for(mobj_t *thing=sectors[i].thinglist;thing;thing=thing->snext) {
-        bool missile=thing->flags&MF_MISSILE;
-        auto found=missileWatch.find(thing);
-        if(!missile&&found==missileWatch.end())continue;
-        float x=units(thing->x),y=units(thing->y),z=units(thing->z)+units(thing->height)/2;
-        if(found==missileWatch.end()||found->second.type!=thing->type||
-           std::hypot(x-found->second.x,y-found->second.y)>units(thing->info->speed)*2+16) {
-            if(missile)missileWatch[thing]={x,y,z,true,true,thing->type};
-            else missileWatch.erase(found);
-            continue;
-        }
-        MissileWatch &watch=found->second;watch.seen=true;
-        if(watch.missile)for(const GlassPane &p:panes) {
-            if(p.broken)continue;
-            float t;
-            if(!crosses(watch.x,watch.y,x,y,lines[p.line],t))continue;
-            float bottom,top;paneHeights(p,bottom,top);
-            float at=watch.z+(z-watch.z)*t;
-            if(at<bottom-2||at>top+2)continue;
-            shatter(p.frame,watch.x+(x-watch.x)*t,watch.y+(y-watch.y)*t,at,x-watch.x,y-watch.y);
-        }
-        if(watch.missile&&!missile&&Game_ThingRole(thing->type)==GAME_THING_ROCKET)glassBlast(x,y,z,96);
-        watch.x=x;watch.y=y;watch.z=z;watch.missile=missile;
-        if(!missile)watch.seen=false; // Burst: no longer watched.
-    }
-    for(auto it=missileWatch.begin();it!=missileWatch.end();) it=it->second.seen?std::next(it):missileWatch.erase(it);
+    // No sector-wide missile scan: successful native missile movement supplies events.
+    const size_t limit=hfglass::globalLimit(settings.glassQuality);
+    if(shards.size()>limit)shards.erase(shards.begin(),shards.begin()+(shards.size()-limit));
+
 }
 // The panes as the camera sees them, and the shards. Each pane draws only
 // its face toward the eye, carrying that side's light: the outer face shows
@@ -531,8 +588,8 @@ void watchGlass() {
 // face normal, blue 1 on a face out under the sky; statics the pane's seed,
 // top bit set once broken; lightMask[0] 1 on panes in the mirror's plane;
 // lightMask[1] 1 on panes out under the sky (rain on them), plus 2 where u
-// runs from the pane's far end; both words carry one bullet hole each in
-// bits 2..29 (14 bits per coordinate), with bit 30 marking a valid hole;
+// runs from the pane's far end; the first mask also addresses the packed
+// material mark list appended to the existing GPU blocker buffer;
 // lampTint the captured probe on the eye's side plus one (0: none).
 // Glass reflections (settings.glassReflections): the pane the eye looks at
 // becomes the mirror the world is drawn again through (glassMirrorPlane:
@@ -552,7 +609,7 @@ static void chooseMirror(const Uniforms &camera) {
     const float *e=camera.eye,*f=camera.forward;
     float best=1e9f,kept=1e9f,bestPlane[4]={};
     for(const GlassPane &p:panes) {
-        if(p.detached||(p.broken&&leveltime>p.fractureEnd))continue;
+        if(p.material.detached||(p.material.broken&&leveltime>p.fractureEnd))continue;
         float bottom,top;paneHeights(p,bottom,top);
         float ex=p.bx-p.ax,ey=p.by-p.ay,len=std::hypot(ex,ey);
         if(top-bottom<4||len<4)continue;
@@ -620,7 +677,7 @@ bool planGlassCaptures(const Uniforms &camera) {
         {camera.forward[0],camera.forward[1],camera.forward[2]},camera.projection[0],camera.projection[1],camera.projection[2]});
     int best=-1;float bestDistance=1024.f*1024.f;
     for(const GlassPane &p:panes){
-        if(p.detached||(p.broken&&leveltime>p.fractureEnd))continue;
+        if(p.material.detached||(p.material.broken&&leveltime>p.fractureEnd))continue;
         float bottom,top;paneHeights(p,bottom,top);
         const float ex=p.bx-p.ax,ey=p.by-p.ay,len2=ex*ex+ey*ey;
         if(top-bottom<1||len2<1)continue;
@@ -640,7 +697,7 @@ bool planGlassCaptures(const Uniforms &camera) {
     return !glassCaptures.empty();
 }
 void buildGlass(const Uniforms &camera) {
-    glassVertices.clear();
+    glassVertices.clear();glassMaterialWords.clear();
     if(!glassReady()){glassMirrorActive=false;return;}
     struct Draw {size_t first,count;float depth;};
     std::vector<Draw> draws;
@@ -649,7 +706,7 @@ void buildGlass(const Uniforms &camera) {
             (y-camera.eye[1])*camera.forward[1]+(z-camera.eye[2])*camera.forward[2]});
     };
     for(const GlassPane &p:panes) {
-        if(p.detached)continue;
+        if(p.material.detached)continue;
         float bottom,top;paneHeights(p,bottom,top);
         float ex=p.bx-p.ax,ey=p.by-p.ay,len=std::hypot(ex,ey);
         if(top-bottom<1||len<1)continue;
@@ -669,23 +726,25 @@ void buildGlass(const Uniforms &camera) {
         // Rain gathers on panes looking out under the sky, drawn the same
         // from both sides: u from the pane's first end (flipped: from b).
         unsigned rain=(skySector(&sectors[p.outer])?1u:0u)|(flipped?2u:0u);
-        unsigned statics=(p.seed&0x7fffffffu)|(p.broken?0x80000000u:0u);
+        unsigned statics=(p.seed&0x7fffffffu)|(p.material.broken?0x80000000u:0u);
         bool mirror=glassMirrorActive&&nx*glassMirrorPlane[0]+ny*glassMirrorPlane[1]>0.999f&&std::abs(nx*p.ax+ny*p.ay-glassMirrorPlane[3])<1;
         int probe=p.probe[outside?0:1];
         unsigned probeId=settings.glassReflections&&!(profile.skip&I_RENDER3D_SKIP_REFLECTIONS)&&camera.effects[2]==0&&probe>=0&&(size_t)probe<captured.size()&&captured[probe]?(unsigned)probe+1:0;
-        auto hole=[&](int index) {
-            if(index>=p.hits)return 0u;
-            unsigned u=(unsigned)std::clamp((int)std::floor(p.holes[index].x),0,16383);
-            unsigned v=(unsigned)std::clamp((int)std::floor(p.holes[index].y),0,16383);
-            return (1u<<30)|(u<<2)|(v<<16);
-        };
+        unsigned material=0;
+        if(p.material.count){
+            const unsigned offset=(unsigned)glassMaterialWords.size();
+            material=((offset+1u)<<5)|(p.material.count<<1);
+            for(unsigned i=0;i<p.material.count;i+=2){
+                auto first=hfglass::pack(p.material.marks[i],len,top-bottom,(uint32_t)leveltime);
+                auto second=i+1<p.material.count?hfglass::pack(p.material.marks[i+1],len,top-bottom,(uint32_t)leveltime):std::array<uint32_t,2>{};
+                glassMaterialWords.push_back({first[0],first[1],second[0],second[1]});
+            }
+        }
         auto vertex=[&](Point at,float u,float z) {
-            Vertex v={at.x,at.y,z,u,z-bottom,light,0};v.lightMask[0]=(mirror?1u:0u)|hole(0);v.lightMask[1]=rain|hole(1);v.lampTint=probeId;
+            Vertex v={at.x,at.y,z,u,z-bottom,light,0};v.lightMask[0]=(mirror?1u:0u)|material;v.lightMask[1]=rain;v.lampTint=probeId;
             v.red=nx;v.green=ny;v.blue=outside&&skySector(&sectors[p.outer])?1.0f:0.0f;
             v.sunU=len;v.sunV=top-bottom;v.statics=statics;
-            // Suppress the rim's fresh broken edge until the fracture has
-            // crossed the pane, so the whole perimeter cannot flash at once.
-            if(p.broken&&leveltime<=p.fractureEnd)v.mode=MODE_GLASS_HELD;
+            if(p.material.broken&&leveltime<=p.fractureEnd)v.mode=MODE_GLASS_HELD;
             return v;
         };
         size_t first=glassVertices.size();
@@ -699,7 +758,7 @@ void buildGlass(const Uniforms &camera) {
             v.mode=mode;v.statics=p.seed&0x7fffffffu;
             return v;
         };
-        for(const Shard &s:shards)if(s.pane==(int)(&p-panes.data())&&leveltime<=s.release) {
+        if(p.material.broken&&leveltime<=p.fractureEnd)for(const Shard &s:shards)if(s.pane==(int)(&p-panes.data())&&leveltime<=s.release) {
             auto at=[&](const doom_glass::Point &v) {return doom_glass::Point{s.center.x+v.x,s.center.y+v.y};};
             for(size_t i=1;i+1<s.outline.size();++i) {
                 glassVertices.push_back(heldVertex(at(s.outline[0]),MODE_GLASS_HELD));
@@ -739,7 +798,7 @@ void buildGlass(const Uniforms &camera) {
             }
             run();
         };
-        for(const Shard &s:shards)if(s.pane==(int)(&p-panes.data())&&leveltime<=s.release) {
+        if(p.material.broken&&leveltime<=p.fractureEnd)for(const Shard &s:shards)if(s.pane==(int)(&p-panes.data())&&leveltime<=s.release) {
             for(size_t i=0;i<s.outline.size();++i) {
                 doom_glass::Point c={s.center.x+s.outline[i].x,s.center.y+s.outline[i].y};
                 auto end=s.outline[(i+1)%s.outline.size()];
@@ -828,7 +887,7 @@ bool windowPane(int index,PaneView &out) {
     if(len<1)return false;
     float nx=ey/len,ny=-ex/len; // Toward the line's front side...
     if(line.frontsector==&sectors[p.outer]) {nx=-nx;ny=-ny;} // ...turned to point in from the outer side.
-    out={p.line,p.frame,p.outer,p.inner,p.ax,p.ay,p.bx,p.by,0,0,nx,ny,p.broken||p.detached,skySector(&sectors[p.outer]),p.seed};
+    out={p.line,p.frame,p.outer,p.inner,p.ax,p.ay,p.bx,p.by,0,0,nx,ny,p.material.broken||p.material.detached,skySector(&sectors[p.outer]),p.seed};
     paneHeights(p,out.bottom,out.top);
     return true;
 }
@@ -873,12 +932,12 @@ void suspendWindowGlass() {
     glassResourcesReady=false;
     glassMirrorActive=lastActive=false;
     glassProbes.clear();glassCaptures.clear();captured.clear();captureKey=-1;captureAtmosphere=-2;
-    nearLines.clear();shards.clear();missileWatch.clear();glassVertices.clear();
+    nearLines.clear();shards.clear();glassVertices.clear();glassMaterialWords.clear();
 }
 void glassShutdown() {
     suspendWindowGlass();
     lastActive=false;
-    panes.clear();paneOfLine.clear();
-    windowGeometryLevel=~0u;
+    panes.clear();paneOfLine.clear();paneCells.clear();largePanes.clear();pendingGlass.clear();pendingLevel=~0u;
+    windowGeometryLevel=~0u;glassMaterialWords.clear();
 }
 } // namespace doom3d

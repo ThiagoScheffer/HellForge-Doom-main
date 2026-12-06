@@ -11,19 +11,22 @@ static const char *const names[IMPACT_KINDS] = {
     "run-stone", "run-metal", "run-wood", "run-soft", "gear-light", "gear-slung", "gear-heavy", "gear-armor",
     "gear-light-run", "gear-slung-run", "gear-heavy-run", "gear-armor-run", "flyby",
     "gore-burst", "gore-slap", "headshot-confirm",
+    "glass-impact", "glass-crack", "glass-melt", "glass-explosion",
 };
 static const float seconds[IMPACT_KINDS] = { 0.5f, 0.5f, 0.55f, 0.9f, 0.6f, 0.9f, 0.7f, 1.8f, 2.1f, 1.8f, 2.1f,
                                                 0.3f, 0.3f, 0.3f, 0.3f, 0.4f, 0.4f,
                                                 0.3f, 0.3f, 0.3f, 0.3f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f,
-                                                0.3f, 0.5f, 0.4f, 0.12f };
+                                                0.3f, 0.5f, 0.4f, 0.12f, 0.20f, 0.38f, 0.65f, 2.1f };
 
 const char *Impact_Name(int kind) { return kind >= 0 && kind < IMPACT_KINDS ? names[kind] : "?"; }
-int Impact_Rate(int kind) { return kind >= IMPACT_GLASS_TINKLE && kind <= IMPACT_GLASS_FRACTURE_BIG ? 22050 : 11025; }
+int Impact_IsGlass(int kind) { return (kind>=IMPACT_GLASS_TINKLE&&kind<=IMPACT_GLASS_FRACTURE_BIG)||(kind>=IMPACT_GLASS_IMPACT&&kind<=IMPACT_GLASS_EXPLOSION); }
+int Impact_Rate(int kind) { return Impact_IsGlass(kind) ? 22050 : 11025; }
 int Impact_Length(int kind, int rate) { return kind >= 0 && kind < IMPACT_KINDS ? (int)(seconds[kind] * rate) : 0; }
 
 void Impact_Render(int kind, unsigned seed, int rate, float *out, int frames)
 {
-    if(kind==IMPACT_HEADSHOT) {
+    if(kind>=IMPACT_GLASS_IMPACT&&kind<=IMPACT_GLASS_EXPLOSION) Fracture_Render(kind,seed,rate,out,frames);
+    else if(kind==IMPACT_HEADSHOT) {
         /* Original procedural confirmation sample; deterministic cosmetic seed. */
         for(int i=0;i<frames;++i){
             float t=(float)i/rate;seed=1664525u*seed+1013904223u;

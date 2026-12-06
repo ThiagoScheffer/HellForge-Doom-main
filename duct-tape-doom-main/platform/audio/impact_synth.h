@@ -40,6 +40,7 @@ enum {
     IMPACT_GORE_BURST,     /* a kill's wet burst, drops pattering down */
     IMPACT_GORE_SLAP,      /* a body slapping into a floor or wall */
     IMPACT_HEADSHOT,       /* original short wet snap and descending confirmation tone */
+    IMPACT_GLASS_IMPACT, IMPACT_GLASS_CRACK, IMPACT_GLASS_MELT, IMPACT_GLASS_EXPLOSION,
     IMPACT_KINDS
 };
 
@@ -48,6 +49,7 @@ const char *Impact_Name(int kind);
 /* Native bank rate: glass keeps its bright collision detail at 22 kHz;
    the other made-up effects retain DOOM's 11 kHz bandwidth. */
 int Impact_Rate(int kind);
+int Impact_IsGlass(int kind);
 /* Frames the kind needs at the rate. */
 int Impact_Length(int kind, int rate);
 /* Adds the kind into out (mono, about -1..1). */

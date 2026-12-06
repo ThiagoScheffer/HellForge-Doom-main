@@ -83,6 +83,7 @@ void AmbienceVoices_Mix(float *stereo, float *send, int frames, int rate, int mo
 { (void)stereo; (void)send; (void)frames; (void)rate; (void)mode; (void)gain; (void)ducking; }
 void Ambience_Silence(float x, float y, float z, float radius) { (void)x; (void)y; (void)z; (void)radius; }
 void Ambience_Glaze(int line, int whole) { (void)line; (void)whole; }
+void Acoustic_GlassOpening(int line,int percent) { (void)line; (void)percent; }
 void Ambience_ShowGlass(int shown) { (void)shown; }
 void Ambience_Rain(float amount) { (void)amount; }
 void Ambience_Living(unsigned mask,float volume) { (void)mask; (void)volume; }

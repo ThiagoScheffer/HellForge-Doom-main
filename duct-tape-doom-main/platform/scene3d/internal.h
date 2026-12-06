@@ -1099,10 +1099,16 @@ void buildBubbles(const Uniforms &camera);
 
 // windows.cpp
 void glassShutdown();
-void glassShot(line_t *line,fixed_t x,fixed_t y,fixed_t z,fixed_t dx,fixed_t dy);
+void glassShot(line_t *line,fixed_t x,fixed_t y,fixed_t z,fixed_t dx,fixed_t dy,mobj_t *source,int bullet);
+void glassProjectile(mobj_t *actor,fixed_t ax,fixed_t ay,fixed_t az,fixed_t bx,fixed_t by,fixed_t bz);
+void glassArc(fixed_t ax,fixed_t ay,fixed_t az,fixed_t bx,fixed_t by,fixed_t bz,uint64_t id);
+size_t glassSave(unsigned char *out);
+size_t glassLoad(const unsigned char *data,size_t length);
 void glassBlast(float x,float y,float z,float radius);
 void watchGlass();
 void buildGlass(const Uniforms &camera);
+extern std::vector<std::array<uint32_t,4>> glassMaterialWords;
+extern unsigned glassMaterialBase;
 bool planGlassCaptures(const Uniforms &camera);
 // A pane's opening, for the weather and wear: its map line (frame to outer),
 // the sectors, the pane's ends (halfway through the frame), sill and lintel,

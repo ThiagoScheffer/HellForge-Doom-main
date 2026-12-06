@@ -1043,8 +1043,16 @@ Diffent weapons reaction: rifles will mark glass and break only after 4-5 shoots
 
 better glass sounds: we will improve new sounds later .ogg to replace syntetized ones. [fracture_synth.c (line 186)](/F:/Programming/C/HellForge-Doom-main/duct-tape-doom-main/platform/audio/fracture_synth.c:186) 
 new sounds should be at duct-tape-doom-main\assets\hellforgesounds - so it will be compiled and bundled with launcher.
-
-
+-----------------------
+Remaining implementation limitations
+To complete the entire approved specification, the following work remains:
+- Shared glass adapters for monitors, light fixtures, decorations and the visor.
+- Small flying glass chips from individual rifle impacts.
+- Connected Bolo fracture artwork.
+- Heated glass edges following Hellfire impacts.
+- Separate Nullpoint radial glass destruction.
+- Thermal heat distortion and localized progressive weather penetration.
+- Automatic OGG generation in the launcher build pipeline.
 
 
 immerison Visor shattered glass on death - improve shader quality to make it looks more like a real broken glass.

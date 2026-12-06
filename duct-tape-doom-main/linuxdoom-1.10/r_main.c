@@ -87,7 +87,11 @@ void (*R_VileHurt)(const mobj_t *vile);
 void (*R_RevenantDeath)(const mobj_t *revenant);
 void (*R_VileImpact)(fixed_t x,fixed_t y,fixed_t z);
 boolean (*R_PlaneImpact)(sector_t *sector, boolean ceiling, fixed_t x, fixed_t y, fixed_t z);
-void (*R_ShotPassed)(line_t *line, fixed_t x, fixed_t y, fixed_t z, fixed_t dx, fixed_t dy);
+void (*R_ShotPassed)(line_t *line, fixed_t x, fixed_t y, fixed_t z, fixed_t dx, fixed_t dy, mobj_t *source, int bullet);
+void (*R_GlassProjectile)(mobj_t *, fixed_t, fixed_t, fixed_t, fixed_t, fixed_t, fixed_t);
+void (*R_GlassArc)(fixed_t,fixed_t,fixed_t,fixed_t,fixed_t,fixed_t,uint64_t);
+size_t (*R_GlassSave)(unsigned char *);
+size_t (*R_GlassLoad)(const unsigned char *,size_t);
 boolean r_uncapped;
 unsigned r_levelserial;
 

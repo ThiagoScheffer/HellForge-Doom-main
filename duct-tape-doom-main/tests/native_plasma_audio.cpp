@@ -1,6 +1,8 @@
 #include "../platform/native_sounds.h"
 extern "C" {
 #include "../platform/audio/resample.h"
+#include "../platform/audio/made_bank.h"
+int MadeBank_ReplaceImpact(int,int,unsigned char*,int,int) { return 0; }
 }
 #include <cmath>
 #include <cstdio>

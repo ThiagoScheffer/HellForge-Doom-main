@@ -2,6 +2,7 @@
 #define P_UCAS_RULES_H
 /* HELLFORGE fictional combat balance. No real-world weapon model. */
 #include <array>
+#include <cstdint>
 #include <algorithm>
 extern "C" {
 #include "info.h"
@@ -24,7 +25,7 @@ inline constexpr auto profiles=[] {
     set(MT_SKULL, {150,100,100,125,125,125,100,100,100,100,100,100,100,100,100,100,100});
     set(MT_HEAD, {100,100,100,100,125,100,100,200,100,100,100,100,150,100,250,200,175});
     set(MT_PAIN, {100,100,100,125,125,100,100,200,100,100,100,100,150,100,250,200,175});
-    set(MT_UNDEAD, {150,100,100,125,125,100,150,125,100,100,125,150,150,100,100,150,150});
+    set(MT_UNDEAD, {150,100,100,125,125,100,150,125,100,100,65,60,65,70,100,150,150});
     set(MT_KNIGHT, {100,125,100,100,150,100,100,100,100,100,100,125,150,100,250,150,100});
     set(MT_BRUISER, {100,125,100,100,150,100,100,100,100,100,100,125,150,100,250,150,100});
     set(MT_FATSO, {100,100,100,100,150,100,150,175,100,100,125,125,175,100,300,200,125});
@@ -49,7 +50,13 @@ inline constexpr int rarity(Attack a,int r) {
     case Null:return r==1?150:r==2?175:200;default:return 100;}
 }
 inline constexpr bool sniperExecution(int t) {
-    return t==MT_POSSESSED||t==MT_SHOTGUY||t==MT_CHAINGUY||t==MT_WOLFSS||t==MT_TROOP||t==MT_SERGEANT||t==MT_SHADOWS||t==MT_UNDEAD;
+    return t==MT_POSSESSED||t==MT_SHOTGUY||t==MT_CHAINGUY||t==MT_WOLFSS||t==MT_TROOP||t==MT_SERGEANT||t==MT_SHADOWS;
+}
+inline constexpr int skeletalResistance(Attack a) {
+    switch(a){case M16:case Bolt:return 65;case Ak:return 60;case Sniper:return 70;default:return 100;}
+}
+inline constexpr int resistantDamage(int damage,int percent){
+    return damage<=0?damage:int(std::max<int64_t>(1,(int64_t(damage)*percent+50)/100));
 }
 inline constexpr int sniperCritical(int t) {
     switch(t){case MT_FATSO:case MT_HEAD:case MT_PAIN:case MT_SPIDER:return 250;

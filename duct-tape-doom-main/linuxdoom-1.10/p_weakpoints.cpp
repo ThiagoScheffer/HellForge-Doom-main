@@ -427,7 +427,7 @@ void P_WeakpointResolve(wp_damage_event_t *e) {
     if(e->source==shotSource&&(e->kind==WP_BULLET||e->kind==WP_SHOTGUN_PELLET||e->kind==WP_SHOTGUN_SLUG))e->moduleId=shotModule;
     e->eligible=e->source&&e->source->player&&allowed(e->target);
     // The original human multiplier remains independent of the new switches.
-    int region=std::max(100,e->regionPercent),weapon=100;bool fatal=false;
+    int region=std::max(100,e->regionPercent),weapon=100,resistance=100;bool fatal=false;
     if(e->eligible) {
         region=std::max(region,P_WeakpointRegionPercent(e->target->type,e->kind,e->impact.region,e->impact.confidence));
         if(p_wp_enhanced&&e->kind==WP_SHOTGUN_SLUG&&e->impact.region==WP_HEAD&&e->impact.confidence==100&&
@@ -471,6 +471,9 @@ void P_WeakpointResolve(wp_damage_event_t *e) {
         const bool ordinary=P_AbyssalId(e->target)==ABYSSAL_NONE;
         const auto attack=attackFor(*e);
         weapon=affinityFor(e->target,attack);
+        const int identity=P_AbyssalId(e->target);
+        const bool skeletal=(ordinary&&type==MT_UNDEAD)||identity==ABYSSAL_HELL_REVENANT||identity==ABYSSAL_CARRIONNETTE;
+        if(skeletal&&(resistance=ucas::skeletalResistance(attack))<100)weapon=100;
         if(ordinary&&type==MT_SKULL&&(attack==ucas::Plasma||attack==ucas::Bfg||e->kind==WP_SHOTGUN_SLUG||e->kind==WP_ARCWIRE_CONTACT||e->kind==WP_NULLPOINT_DIRECT))fatal=true;
         if(ordinary&&e->kind==WP_NULLPOINT_RADIAL){switch(type){case MT_SKULL:weapon=150;break;case MT_HEAD:case MT_PAIN:weapon=125;break;default:weapon=100;}}
         if(attack==ucas::Srsg){
@@ -499,7 +502,7 @@ void P_WeakpointResolve(wp_damage_event_t *e) {
             weapon = std::max(weapon, (plasma.profile==FP_ION ? 200 : 250) + 2*plasma.powerPercent);
     }
     int incoming=P_WeakpointEyeRage(e->target)?p_wp_balance.eyeIncoming:100;
-    e->finalDamage=fatal?e->target->health:P_WeakpointScale(e->baseDamage,std::max({region,weapon,incoming}));
+    e->finalDamage=fatal?e->target->health:ucas::resistantDamage(P_WeakpointScale(e->baseDamage,std::max({region,weapon,incoming})),resistance);
 }
 void P_WeakpointAfterDamage(const wp_damage_event_t *e) {
     if(!e->target||e->target->health<=0){if(e->target&&!P_CombatCharred(e->target)&&!P_CombatVisualKind(e->target))P_WeakpointDied(e->target);return;}

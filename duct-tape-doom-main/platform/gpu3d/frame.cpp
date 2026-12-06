@@ -375,7 +375,7 @@ static void drawScene(SDL_GPUCommandBuffer *render,SDL_GPURenderPass *pass,const
         // probe's point and box.
         static std::vector<std::array<float,4>> mirror(2+3*maxGlassProbes);
         mirror[0]={view.worldX,view.worldY,glassReflected?1/view.worldW:0,1/view.worldH};
-        mirror[1]={(float)glassProbeSize,glassMirrorFade,0,0};
+        mirror[1]={(float)glassProbeSize,glassMirrorFade,(float)glassMaterialBase,0};
         for(size_t i=0;i<glassProbes.size();++i) {
             const GlassProbe &p=glassProbes[i];
             mirror[2+3*i]={p.at[0],p.at[1],p.at[2],0};mirror[3+3*i]={p.low[0],p.low[1],p.low[2],0};mirror[4+3*i]={p.high[0],p.high[1],p.high[2],0};

@@ -11,9 +11,9 @@
 // Vertex: vUV the point on the pane in units, vSun its size, vTint the face
 // normal (xy) and whether the face is outdoors (z), vLight that side's light,
 // vStatic the pane's seed with the top bit set once broken; vLightMask.y
-// bit 1 on panes out under the sky (rain gathers on them), bit 2 where u
-// runs from the pane's far end. In each mask, bit 30 marks a bullet hole,
-// bits 2..15 and 16..29 hold its canonical pane coordinates.
+// bit 0 on panes out under the sky (rain gathers on them), bit 1 where u
+// runs from the pane's far end. vLightMask.x carries live mirror bit, count
+// and offset into the bounded material mark list in the blocker buffer.
 // MODE_GLASS_SHARD: vTint is the rotating normal, vSun is the pixel size and
 // fade. lightMask packs neighbour/current row limits as biased bytes; its
 // second word's low bit says outdoors. MODE_GROUNDED makes settled shards matte.
@@ -57,12 +57,28 @@ float segmentDistance(vec2 p,vec2 a,vec2 b) {
 // A small transparent puncture, chipped white edge and branching hairlines,
 // sampled on the pane's texel grid. The shadow below each crack gives glass
 // thickness without turning the hit into a soot mark. xyz: hole, light, dark.
-vec3 bulletMark(vec2 texel,uint packed,uint seed) {
-    if((packed&(1u<<30u))==0u)return vec3(0);
-    vec2 hit=vec2(float((packed>>2u)&16383u),float((packed>>16u)&16383u))+0.5;
-    vec2 p=texel-hit;
-    if(max(abs(p.x),abs(p.y))>13.0)return vec3(0);
+vec3 glassMark(vec2 texel,uvec2 packed,vec2 extent,uint seed,out vec3 hotColor) {
+    hotColor=vec3(0);
+    uint style=packed.y,thermal=(style>>4u)&15u;
+    float size=float(style&15u),heat=float((style>>8u)&15u)/15.0;
+    if(size<=0.0)return vec3(0);
+    vec2 hit=vec2(float(packed.x&65535u),float(packed.x>>16u))*extent/65535.0;
+    vec2 p=texel-(floor(hit)+0.5);
+    if(max(abs(p.x),abs(p.y))>size+13.0)return vec3(0);
     float r=length(p);
+    if(thermal!=0u){
+        // Fictional plasma perforation: opening grows over the first 0.6 s.
+        float grow=clamp((1.0-heat)*5.0,0.0,1.0);
+        float angle=atan(p.y,p.x);
+        float rim=max(1.0,size*mix(0.35,1.0,grow)+0.65*(hash(vec2(floor(angle*4.0),9),seed)-0.5));
+        if(r<rim)return vec3(1,0,0);
+        float glow=clamp(1.0-(r-rim)/2.5,0.0,1.0)*heat;
+        vec3 tint=thermal==2u?vec3(0.25,0.72,1.0):thermal==4u?vec3(0.67,0.42,1.0):vec3(1.0,0.32,0.055);
+        hotColor=mix(tint,vec3(1.0,0.94,0.8),heat*0.45)*glow;
+        return vec3(0,r<rim+1.0?0.8:0.0,r<rim+1.9?0.6:0.0);
+    }
+    p*=2.0/max(size,2.0);r=length(p);
+    if(max(abs(p.x),abs(p.y))>13.0)return vec3(0);
     if(r<1.0)return vec3(1,0,0);
     float angle=atan(p.y,p.x);
     float chip=2.0+0.9*hash(vec2(floor((angle+3.141593)*3.0),3),seed);
@@ -200,7 +216,14 @@ void main() {
     }
     // Hits have one fixed location from either side of the pane.
     vec2 canonical=floor(vec2((vLightMask.y&2u)!=0u?extent.x-vUV.x:vUV.x,vUV.y))+0.5;
-    vec3 mark=max(bulletMark(canonical,vLightMask.x,seed^0x51ed27u),bulletMark(canonical,vLightMask.y,seed^0x9e3779b9u));
+    vec3 mark=vec3(0),thermalGlow=vec3(0);
+    uint count=min(8u,(vLightMask.x>>1u)&15u),offset=vLightMask.x>>5u;
+    if(offset>0u)for(uint i=0u;i<count;++i){
+        uvec4 pair=lightWords[uint(probeInfo.z)+offset-1u+i/2u];
+        vec3 glow;
+        mark=max(mark,glassMark(canonical,(i&1u)==0u?pair.xy:pair.zw,extent,seed^(0x51ed27u+i*0x9e3779b9u),glow));
+        thermalGlow=max(thermalGlow,glow);
+    }
     if(mark.x>0.5)discard;
     float light=vLight;
     if(c.effects.z==0.0) light*=clamp(1.0-vDistance/3200.0,0.35,1.0);
@@ -311,6 +334,8 @@ void main() {
     // dynamic lights', so it glints under the flashlight and stays dark in
     // a dark room.
     if(broken&&!held&&cut<1.5) over(result,vec3(0.85,0.95,1.0)*min(lit,vec3(1.2)),0.45);
+    float hot=max(thermalGlow.r,max(thermalGlow.g,thermalGlow.b));
+    if(hot>0.001)over(result,thermalGlow/max(hot,0.001),clamp(hot,0.0,1.0));
     if(result.a<=0.002) discard;
     vec3 color=result.rgb/result.a*c.fx.x;
     if(c.materials.z>0.0&&c.effects.z==0.0)

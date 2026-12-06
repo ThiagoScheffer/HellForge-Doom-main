@@ -25,6 +25,7 @@ void I_HeadshotSound(void);
 void I_AmbienceSilence(float x, float y, float z, float radius);
 /* A window pane on a map line, whole or broken: through a whole one ambience is muffled. */
 void I_AmbienceGlaze(int line, int whole);
+void I_AmbienceGlassOpening(int line,int percent);
 /* Whether window glass is shown; without it the wind blows through every window. */
 void I_AmbienceShowGlass(int shown);
 /* How hard it rains (0-1, scene3d/weather.cpp): the rain is heard where the wind is,

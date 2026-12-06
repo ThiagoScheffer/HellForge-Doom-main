@@ -2,6 +2,7 @@
    No projectile or inventory enum expansion, no scripted actor execution.
    Gameplay never uses renderer state. Coordinates are native fixed point. */
 #include "p_wcf_energy.h"
+#include "r_state.h"
 #include "p_weakpoints.h"
 #include "p_ucas_energy_rules.h"
 #include "p_solid.h"
@@ -121,6 +122,12 @@ static void weArcTick(we_pair*r){
     }
     r->a=weLerp(r->pa,na,f);r->b=weLerp(r->pb,nb,f);owner=players[r->owner].mo;
     if(!weLive(owner))return;
+    if(R_GlassArc){uint64_t id=(UINT64_C(1)<<63)|((uint64_t)(unsigned)leveltime<<8)|(unsigned)(r-wePairs+1);
+        we_point old=weLerp(r->pa,r->pb,.5),cur=weLerp(r->a,r->b,.5);
+        R_GlassArc(old.x,old.y,old.z,cur.x,cur.y,cur.z,id);
+        R_GlassArc(r->pa.x,r->pa.y,r->pa.z,r->a.x,r->a.y,r->a.z,id);
+        R_GlassArc(r->pb.x,r->pb.y,r->pb.z,r->b.x,r->b.y,r->b.z,id);
+    }
     {int64_t minx=r->a.x,maxx=r->a.x,miny=r->a.y,maxy=r->a.y;we_point p[3]={r->b,r->pa,r->pb};
         for(k=0;k<3;++k){if(p[k].x<minx)minx=p[k].x;if(p[k].x>maxx)maxx=p[k].x;if(p[k].y<miny)miny=p[k].y;if(p[k].y>maxy)maxy=p[k].y;}
         query=weQuery(minx,maxx,miny,maxy,1);}
