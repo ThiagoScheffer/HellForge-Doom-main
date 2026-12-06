@@ -738,6 +738,10 @@ void applySettings() {
     p_fluid_ammo_artwork=settings.fluidAmmoArtwork;
     p_fluid_ammo_sound=settings.fluidAmmoSound && settings.fluidSounds;
     p_fluid_slug_chance=std::clamp(int(std::lround(settings.fluidSlugChance)),0,25);
+    p_bolo_enabled=settings.boloEnabled;
+    p_bolo_capacity=std::clamp(int(std::lround(settings.boloCapacity)),4,24);
+    p_bolo_chance=std::clamp(int(std::lround(settings.boloChance)),0,25);
+    p_bolo_artwork=settings.boloArtwork;p_bolo_bleeding=settings.boloBleeding;
     p_hellfire_enabled=settings.hellfireEnabled&&fluidHellfireAssetsAvailable();
     p_hellfire_drop=settings.hellfireDrop;
     p_hellfire_capacity=std::clamp(int(std::lround(settings.hellfireCapacity)),4,24);

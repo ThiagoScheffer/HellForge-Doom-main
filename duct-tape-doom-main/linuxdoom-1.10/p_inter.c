@@ -831,11 +831,13 @@ P_TouchSpecialThing
         const int shells = P_GiveAmmo(player, am_shell, 5);
         const int slugs = bonus ? P_FluidAmmoGive(player, bonus) : 0;
         const int hellfire=P_HellfireGive(player,P_HellfireBoxBonus(special));
-        if (!shells && !slugs && !hellfire)
+        const int bolo=P_BoloGive(player,P_BoloBoxBonus(special));
+        if (!shells && !slugs && !hellfire && !bolo)
             return;
         player->message = DEH_String(GOTSHELLBOX);
         P_FluidAmmoNotifyPickup(player, slugs);
         P_HellfireNotifyPickup(player, hellfire);
+        P_BoloNotifyPickup(player,bolo);
         break;
       }
 	
@@ -852,6 +854,7 @@ P_TouchSpecialThing
 	player->message = DEH_String (GOTBACKPACK);
 	P_FluidAmmoNotifyPickup(player, P_FluidAmmoGive(player, 30));
     P_HellfireNotifyPickup(player,P_HellfireGive(player,6));
+    P_BoloNotifyPickup(player,P_BoloGive(player,6));
     switch(P_InventoryBackpack(player,special)) {
     case EQUIPMENT_BACKPACK_ACQUIRED: player->message="BACKPACK: SPECTRAL AMPLIFIER MK-II ACQUIRED"; break;
     case EQUIPMENT_BACKPACK_RECHARGED: player->message="BACKPACK: SPECTRAL AMPLIFIER FULLY RECHARGED"; break;

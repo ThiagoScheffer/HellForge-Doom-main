@@ -5,6 +5,7 @@
 #include "p_ammunition.h"
 #include "p_weapon_categories.h"
 #include "p_hellfire_pellets.h"
+#include "p_bolo_rules.h"
 #include "p_fluid_plasma.h"
 // Emacs style mode select   -*- C++ -*- 
 //-----------------------------------------------------------------------------
@@ -191,7 +192,7 @@ boolean P_CheckAmmo (player_t* player)
     // Minimal amount for one shot varies.
     if (player->readyweapon == wp_bfg)
 	count = deh_bfg_cells_per_shot;
-    else if (player->readyweapon == wp_supershotgun)
+    else if (player->readyweapon == wp_supershotgun || P_WcfActive(player)==9)
 	count = 2;	// Double barrel.
     else
 	count = 1;	// Regular.
@@ -234,7 +235,7 @@ boolean P_CheckAmmo (player_t* player)
 	{
 	    player->pendingweapon = wp_chaingun;
 	}
-	else if (P_FluidAmmoEnabled() ? P_FluidAmmoShotgunAvailable(player)
+	else if ((P_FluidAmmoEnabled()||P_WcfHostVariant(player,wp_shotgun)==9) ? P_FluidAmmoShotgunAvailable(player)
                  : player->weaponowned[wp_shotgun] && player->ammo[am_shell])
 	{
 	    player->pendingweapon = wp_shotgun;
@@ -298,7 +299,7 @@ void P_FireWeapon (player_t* player)
         P_SetPsprite(player,ps_weapon,states[newstate].nextstate);
         // Fluid's FastPistol skips the four-tic wind-up entirely: 6+4 tics
         // between held shots. Other weapons retain their original cadence.
-        if(newstate!=S_PISTOL1||!P_FluidFastPistolEnabled())player->psprites[ps_weapon].tics+=states[newstate].tics;
+        if(newstate!=S_PISTOL1||!P_FluidFastPistolEnabled())player->psprites[ps_weapon].tics+=P_WcfActive(player)==9?P_WcfStateTics(player,newstate,states[newstate].tics):states[newstate].tics;
     } else {
         P_SetPsprite (player, ps_weapon, newstate);
         /* Fluid's default InstantFire rocket state lasts two tics, then
@@ -847,6 +848,35 @@ static void P_EndShotgunDischarge(mobj_t *shooter)
         R_GoreShotEnd(shooter, discharge);
 }
 
+/* SRSG uses the native shotgun carrier in every supported IWAD. */
+static void P_FireSrsg(player_t *player)
+{
+    const int bolo=P_FluidAmmoSelected(player)==FA_BOLO;
+    int i;
+    fluidShotDamage=0;
+    if(P_FluidAmmoBlocksAttack(player)||(bolo&&!P_BoloConsume(player)))return;
+    if(!bolo&&player->ammo[am_shell]<2)return;
+    if(!P_WcfPlaySound(player))S_StartSound(player->mo,sfx_shotgn);
+    P_SetMobjState(player->mo,S_PLAY_ATK2);
+    P_PhotoEvent(1,player->mo);Arcade_Shot(player);
+    if(!bolo)player->ammo[am_shell]-=2;
+    P_SetPsprite(player,ps_flash,weaponinfo[player->readyweapon].flashstate);
+    P_WeakpointBeginSrsgShot(player->mo,bolo,p_bolo_bleeding);
+    P_BulletSlope(player->mo);
+    if(bolo){
+        fluidShotDamage=BOLO_BASE_DAMAGE;la_freeaim=bulletfree;
+        P_BulletAttack(player->mo,player->mo->angle,MISSILERANGE,bulletslope,BOLO_BASE_DAMAGE);
+    }else for(i=0;i<10;++i){
+        int damage=5+P_Random()%6;
+        angle_t angle=player->mo->angle;
+        fluidShotDamage+=damage;angle+=(P_Random()-P_Random())*524288;
+        la_freeaim=bulletfree;
+        P_BulletAttack(player->mo,angle,MISSILERANGE,bulletslope+(P_Random()-P_Random())*32,damage);
+    }
+    P_EndShotgunDischarge(player->mo);Arcade_EndShot();
+    if(R_MuzzleFlash)R_MuzzleFlash(player->mo,player->readyweapon,-1);
+}
+
 //
 // A_FireShotgun
 //
@@ -855,6 +885,7 @@ A_FireShotgun
 ( player_t*	player,
   pspdef_t*	psp ) 
 {
+    if(P_WcfActive(player)==9){P_FireSrsg(player);return;}
     fluidShotDamage = 0;
 
     int		i;
@@ -916,7 +947,7 @@ A_FireShotgun2
 	
     const int hellfire=P_FluidAmmoSelected(player)==FA_HELLFIRE;
     if(P_FluidAmmoBlocksAttack(player)||(hellfire&&!P_HellfireConsume(player)))return;
-    S_StartSound (player->mo, sfx_dshtgn);
+    if(!P_WcfPlaySound(player)) S_StartSound (player->mo, sfx_dshtgn);
     P_SetMobjState (player->mo, S_PLAY_ATK2);
 
     P_PhotoEvent(1,player->mo);
@@ -942,7 +973,6 @@ A_FireShotgun2
     }
     P_WeakpointBeginShot(player->mo,wp_supershotgun);
     P_BulletSlope (player->mo);
-	
     for (i=0 ; i<20 ; i++)
     {
 	damage = 5*(P_Random ()%3+1);

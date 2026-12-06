@@ -15,6 +15,7 @@ void P_WcfPickupChance(int percent);
 unsigned P_WcfPickupVariant(const mobj_t *pickup);
 int P_WcfAcquire(player_t *p,int host,unsigned id,int hadHost);
 unsigned P_WcfHostVariant(const player_t *p,unsigned host);
+int P_WcfModuleAvailable(unsigned id);
 unsigned P_WcfActive(const player_t *p);
 const char *P_WcfSprite(const player_t *p);
 int P_WcfSelectionTick(player_t *p);

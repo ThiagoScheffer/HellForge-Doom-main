@@ -9,13 +9,14 @@
 extern "C" {
 #endif
 
-typedef enum { FA_BUCKSHOT, FA_SLUG, FA_HELLFIRE } fa_ammo_t;
+typedef enum { FA_BUCKSHOT, FA_SLUG, FA_HELLFIRE, FA_BIRDSHOT, FA_BOLO } fa_ammo_t;
 
 enum {
     FA_PUMP_START = 9,
     FA_SWITCH_COMMIT = 23 - FA_PUMP_START,
     FA_SWITCH_DURATION = 38 - FA_PUMP_START,
     FA_SSG_SWITCH_COMMIT = 26, FA_SSG_SWITCH_DURATION = 60,
+    BOLO_SWITCH_COMMIT = 15, BOLO_SWITCH_DURATION = 30,
     FA_HELLFIRE_PELLETS = 5, FA_HELLFIRE_RANGE = 384,
     FA_HELLFIRE_DAMAGE = 320, FA_HELLFIRE_MAX_BURN_DAMAGE = 40
 };
@@ -35,6 +36,14 @@ extern int p_fluid_ammo_assets;
 
 extern int p_hellfire_enabled, p_hellfire_capacity, p_hellfire_chance, p_hellfire_drop;
 extern int p_hellfire_burn, p_hellfire_blind, p_hellfire_blind_tics, p_hellfire_visuals, p_hellfire_char;
+extern int p_bolo_enabled,p_bolo_capacity,p_bolo_chance,p_bolo_artwork,p_bolo_bleeding;
+int P_BoloEnabled(void);
+int P_BoloReserve(const player_t *player);
+int P_BoloGive(player_t *player,int amount);
+int P_BoloBoxBonus(const mobj_t *item);
+int P_BoloConsume(player_t *player);
+void P_BoloNotifyPickup(player_t *player,int granted);
+const char *P_FluidAmmoName(int mode);
 int P_HellfireEnabled(void);
 int P_HellfireReserve(const player_t *player);
 int P_HellfireGive(player_t *player,int amount);

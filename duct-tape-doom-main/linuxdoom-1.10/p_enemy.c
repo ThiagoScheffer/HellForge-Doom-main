@@ -51,6 +51,7 @@ rcsid[] = "$Id: p_enemy.c,v 1.5 1997/02/03 22:45:11 b1 Exp $";
 #include "doomdef.h"
 #include "p_local.h"
 #include "p_ammunition.h"
+#include "p_weapon_categories.h"
 #include "p_gameplay_effects.h"
 #include "p_digwall.h"
 #include "p_fluid.h"

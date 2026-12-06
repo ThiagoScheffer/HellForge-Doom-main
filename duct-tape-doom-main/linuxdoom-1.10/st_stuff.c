@@ -959,6 +959,8 @@ void ST_updateWidgets(void)
 		fluidReadyAmmo = ammoHud.reserve;
 		if (p_fluid_ammo_hud && ammoHud.selected == FA_SLUG)
 			fluidReadyTranslation = V_BlueAmmoTranslation();
+        else if(p_fluid_ammo_hud&&ammoHud.selected==FA_BOLO)
+            fluidReadyTranslation=V_BoloAmmoTranslation();
         else if(p_fluid_ammo_hud&&ammoHud.selected==FA_HELLFIRE)
             fluidReadyTranslation=V_AmmoEnergyTranslation(true);
 		w_ready.num = &fluidReadyAmmo;

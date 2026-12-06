@@ -169,6 +169,8 @@ void P_WeakpointResolve(wp_damage_event_t*);
 void P_WeakpointAfterDamage(const wp_damage_event_t*);
 void P_WeakpointApply(wp_damage_event_t*);
 void P_WeakpointBeginShot(mobj_t*,weapontype_t);
+void P_WeakpointBeginSrsgShot(mobj_t*,int bolo,int enhancedBleeding);
+void P_WeakpointBoloHit(const wp_damage_event_t*,int healthBefore,int healthAfter);
 void P_WeakpointBeginSlugShot(mobj_t*);
 void P_WeakpointEndShot(void);
 wp_damage_kind_t P_WeakpointBulletKind(void);

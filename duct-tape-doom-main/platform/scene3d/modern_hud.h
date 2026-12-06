@@ -330,11 +330,11 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
     fa_hud_t ah{};fp_presentation_t ph{};bool charge=false;
     std::string alternate;
     if(P_FluidAmmoGetHud(&p,&ah)) {
-        title=ah.selected==FA_HELLFIRE?"HELLFIRE":ah.selected==FA_SLUG?"SLUG":"BUCKSHOT";
+        title=P_FluidAmmoName(ah.selected);
         value=std::to_string(ah.reserve)+"/"+std::to_string(ah.maximum);
         alternate="+"+std::to_string(ah.alternateReserve);
         if(!visor&&modernAmmoTextWidth(alternate+" "+value)<=52)value=alternate+" "+value;
-        if(p_fluid_ammo_hud)ac=ah.selected==FA_HELLFIRE?0xffef7950u:ah.selected==FA_SLUG?0xff78b2f5u:white;
+        if(p_fluid_ammo_hud)ac=ah.selected==FA_BOLO?0xffb64158u:ah.selected==FA_HELLFIRE?0xffef7950u:ah.selected==FA_SLUG?0xff78b2f5u:white;
     }
     else if(p_fluid_plasma_hud&&P_FluidPlasmaPresentation(&p,&ph)){title=ph.activeProfile==FP_ION?"ION":"THERMAL";ac=ph.activeProfile==FP_ION?0xff81baffu:0xfff38d4au;charge=ph.phase==FP_CHARGING||ph.phase==FP_RELEASE_PENDING;}
     if(charge)title+=" "+std::to_string(ph.cellCost);
@@ -351,10 +351,19 @@ inline void modernHud(unsigned *out,bool unified,bool visor) {
             if(ah.alternateReserve>0)
                 right(alternate,edge-modernAmmoTextWidth(name)-6,nameY,muted);
         }
-        right(ammo==am_noammo?title:value+" "+title,edge,counterY,ac);
+        const std::string counter=ammo==am_noammo?title:value+" "+title;
+        right(counter,edge,counterY,ac);
+        if(ah.selected==FA_BOLO&&p_bolo_artwork&&p_fluid_ammo_artwork){
+            const int iconX=edge-modernAmmoTextWidth(counter)-12;
+            if(iconX>=245)if(auto *icon=wcfImage(variant,"BOLOA0"))art("BOLOA0",iconX,counterY,10,5,IconTone::Original,false,icon);
+        }
     }else {
         right(title,318,177,ac);right(value,318,183,white);
-        if(valid){art(weaponArt[w],278,189,39,5,IconTone::Silhouette,false,moduleIcon);right(module?module->name:weaponNames[w],318,194,white);}
+        if(ah.selected==FA_BOLO&&p_bolo_artwork&&p_fluid_ammo_artwork){
+            const int iconX=318-modernAmmoTextWidth(title)-12;
+            if(iconX>=245)if(auto *icon=wcfImage(variant,"BOLOA0"))art("BOLOA0",iconX,177,10,5,IconTone::Original,false,icon);
+        }
+        if(valid){art(weaponArt[w],278,189,39,5,IconTone::Silhouette,false,moduleIcon);right(variant==9?"SRSG":module?module->name:weaponNames[w],318,194,white);}
     }
     if(nullCharge){const int x=visor?266:267,y=visor?187:188;rect(x,y,50,1,0xff344047u);rect(x,y,nullCharge/2,1,ac);}
     if(charge&&ph.maximumAge>0) {
@@ -402,6 +411,8 @@ inline unsigned speedrunMetricColor(int line,const player_t &p,
     const bool fluidAmmo=line==SpeedrunAmmoMetric&&P_FluidAmmoGetHud(&p,&ammoHud);
     const bool blueSlug=fluidAmmo&&ammoHud.selected==FA_SLUG&&p_fluid_ammo_hud;
     const bool redHellfire=fluidAmmo&&ammoHud.selected==FA_HELLFIRE&&p_fluid_ammo_hud;
+    const bool redBolo=fluidAmmo&&ammoHud.selected==FA_BOLO&&p_fluid_ammo_hud;
+    if(redBolo&&mode!=2)return 0xffb64158u;
     if(redHellfire&&mode!=2)return 0xffef7950u;
     if(blueSlug&&mode!=2)return 0xff78b2f5u;
     fp_presentation_t plasma{};
@@ -431,10 +442,10 @@ inline unsigned speedrunMetricColor(int line,const player_t &p,
             const int weapon=p.readyweapon;
             const int ammo=weapon>=0&&weapon<NUMWEAPONS?weaponinfo[weapon].ammo:am_noammo;
             if(ammo<0||ammo>=NUMAMMO)break; // melee: neutral
-            color=plasmaAmmo?plasmaColor:redHellfire?0xffef7950u:blueSlug?0xff78b2f5u:speedrunYellow;
+            color=plasmaAmmo?plasmaColor:redBolo?0xffb64158u:redHellfire?0xffef7950u:blueSlug?0xff78b2f5u:speedrunYellow;
             if(dynamic) {
                 // Nominal stock shot cost; HUD warning only, never gameplay logic.
-                const int cost=plasmaAmmo&&plasma.phase==FP_CHARGING?std::max(1,plasma.cellCost):weapon==wp_bfg?40:weapon==wp_supershotgun?2:1;
+                const int cost=plasmaAmmo&&plasma.phase==FP_CHARGING?std::max(1,plasma.cellCost):weapon==wp_bfg?40:(weapon==wp_supershotgun||P_WcfActive(&p)==9)&&!(fluidAmmo&&ammoHud.selected==FA_BOLO)?2:1;
                 const int rounds=std::max(0,fluidAmmo?ammoHud.reserve:p.ammo[ammo]);
                 const int capacity=std::max(0,fluidAmmo?ammoHud.maximum:p.maxammo[ammo]);
                 if(rounds<cost||rounds<=cost*2)color=0xffff5555u;
@@ -562,7 +573,7 @@ inline void combatWidgets(unsigned *out,bool fixed=false,bool localPanel=false,b
             int ammo=p.readyweapon>=0&&p.readyweapon<NUMWEAPONS?weaponinfo[p.readyweapon].ammo:am_noammo;
             fa_hud_t ammoHud{};
             if(P_FluidAmmoGetHud(&p,&ammoHud))
-                std::snprintf(lines[SpeedrunAmmoMetric],48,"%s %d/%d",ammoHud.selected==FA_HELLFIRE?"HELLFIRE":ammoHud.selected==FA_SLUG?"SLUG":"BUCKSHOT",ammoHud.reserve,ammoHud.maximum);
+                std::snprintf(lines[SpeedrunAmmoMetric],48,"%s %d/%d",P_FluidAmmoName(ammoHud.selected),ammoHud.reserve,ammoHud.maximum);
             else if(fp_presentation_t plasma{};p_fluid_plasma_hud&&P_FluidPlasmaPresentation(&p,&plasma)) {
                 const char *name=plasma.activeProfile==FP_ION?"ION":"THERMAL";
                 if(plasma.phase==FP_CHARGING)

@@ -47,6 +47,7 @@ static unsigned wcfSelected(const player_t*p,const wcf_player_t*s,unsigned host)
     }
     return 0;
 }
+int P_WcfModuleAvailable(unsigned id){return wcfAllowed()&&(wcf_available&WCF_Bit(id))!=0;}
 unsigned P_WcfActive(const player_t *p){return p?wcfSelected(p,wcfPlayer(p),(unsigned)p->readyweapon):0;}
 unsigned P_WcfHostVariant(const player_t*p,unsigned host){return p?wcfSelected(p,wcfPlayer(p),host):0;}
 void P_WcfPickupChance(int percent){wcf_pickupChance=percent<0?0:percent>100?100:(unsigned)percent;}
@@ -65,7 +66,7 @@ void P_WcfBackpack(player_t*p,const mobj_t*a){
     if(P_WcfAcquire(p,wp_pistol,5,1))p->message="BACKPACK: DUAL 92S ACQUIRED";
 }
 void P_WcfShot(player_t*p){wcf_player_t*s=wcfPlayer(p);if(s&&P_WcfActive(p)==5)s->dualSide^=1;}
-int P_WcfSemiAuto(const player_t*p){unsigned id=P_WcfActive(p);return id==5||id==6;}
+int P_WcfSemiAuto(const player_t*p){unsigned id=P_WcfActive(p);return id==6;}
 void P_WcfAltInput(int down,int allowed){
     int edge=down&&!wcf_altHeld;wcf_altHeld=!!down;
     if(!allowed){P_WcfEnergyCancelInput();wcf_altRequest=0;wcf_players[consoleplayer].scoped=0;return;}
@@ -85,7 +86,7 @@ unsigned P_WcfPickupVariant(const mobj_t*pickup){
     uint32_t h=UINT32_C(2166136261);unsigned i,n=0,eligible[31];
     if(!wcfAllowed()||!pickup||!(pickup->flags&MF_SPECIAL)||(pickup->flags&MF_DROPPED))return 0;
     for(i=0;i<WCF_COUNT;++i){const wcf_definition_t*d=&wcf_definitions[i];
-        if(d->pickupActor==(int)pickup->type&&d->pickupMapType==pickup->spawnpoint.type&&(wcf_available&WCF_Bit(d->id)))eligible[n++]=d->id;}
+        if(d->pickupActor==(int)pickup->type&&d->pickupMapType==pickup->spawnpoint.type&&P_WcfModuleAvailable(d->id))eligible[n++]=d->id;}
     if(!n)return 0;
     h=wcfHash(h,(uint32_t)gameepisode);h=wcfHash(h,(uint32_t)gamemap);
     h=wcfHash(h,(uint16_t)pickup->spawnpoint.x);h=wcfHash(h,(uint16_t)pickup->spawnpoint.y);
@@ -99,7 +100,7 @@ int P_WcfAcquire(player_t*p,int host,unsigned id,int hadHost){
     wcf_player_t*s=wcfPlayer(p);const wcf_definition_t*d=WCF_Find(id);uint32_t bit=WCF_Bit(id);
     if(!s||host<0||host>=NUMWEAPONS||!p->weaponowned[host])return 0;
     if(!id){int fresh=(s->moduleOnly&(1u<<host))!=0;s->moduleOnly&=~(1u<<host);return fresh;}
-    if(!wcfAllowed()||!d||d->host!=host||!(wcf_available&bit)||(s->owned&bit))return 0;
+    if(!d||d->host!=host||!P_WcfModuleAvailable(id)||(s->owned&bit))return 0;
     s->owned|=bit;
     if(!hadHost){s->moduleOnly|=1u<<host;s->selected[host]=(uint8_t)id;}
     return 1;
@@ -151,11 +152,22 @@ const char *P_WcfSprite(const player_t *p){
     if(d->id==7||d->id==8)return P_WcfEnergySprite(p);
     st=p->psprites[ps_weapon].state;
     if(!st)return NULL;
+    if(d->id==WCF_SRSG_ID){
+        fa_transition_t transition;
+        if(P_FluidAmmoGetTransition(p,&transition)&&transition.switching){
+            static const char *const frames[]={"SRSGE0","SRSGF0","SRSGG0","SRSGH0","SRSGI0","SRSGJ0","SRSGK0","SRSGL0","SRSGM0"};
+            unsigned age=(unsigned)transition.age, half=(unsigned)transition.duration/2;
+            unsigned step=age<half?age*9/half:(unsigned)(transition.duration-age)*9/half;
+            return frames[step<9?step:8];
+        }
+    }
     if(d->poses){
         if(d->id==5){wcf_player_t*s=wcfPlayer(p);unsigned start=s&&s->dualSide==0?6:0;
             for(i=start;i<start+6;++i)if(st==&states[d->poses[i].state]&&p->psprites[ps_weapon].tics>=d->poses[i].minTics)return d->poses[i].sprite;
             return d->idle;}
-        for(i=0;i<d->poseCount;++i)if(st==&states[d->poses[i].state]&&p->psprites[ps_weapon].tics>=d->poses[i].minTics)return d->poses[i].sprite;
+        int poseTics=p->psprites[ps_weapon].tics;
+        if(d->id==WCF_SRSG_ID&&P_FluidAmmoSelected(p)==FA_BOLO)poseTics=(poseTics+1)/2;
+        for(i=0;i<d->poseCount;++i)if(st==&states[d->poses[i].state]&&poseTics>=d->poses[i].minTics)return d->poses[i].sprite;
         return d->idle;
     }
     for(i=0;i<2;++i)if(st==&states[d->attack[i]]){if(i==1&&d->recovery&&p->psprites[ps_weapon].tics==1)return d->recovery;phase=(2u*((unsigned)p->refire%3u)+i)%3u;return d->fire[phase];}
@@ -172,12 +184,18 @@ int P_WcfNextState(const player_t*p,int current,int next){
 }
 int P_WcfStateTics(const player_t*p,int state,int nativeTics){
     const wcf_definition_t*d=WCF_Find(P_WcfActive(p));unsigned i;
-    if(d)for(i=0;i<d->timingCount;++i)if(d->timings[i].state==state&&d->timings[i].tics>0)return d->timings[i].tics;
+    if(d)for(i=0;i<d->timingCount;++i)if(d->timings[i].state==state&&d->timings[i].tics>0)return d->timings[i].tics*(d->id==WCF_SRSG_ID&&P_FluidAmmoSelected(p)==FA_BOLO?2:1);
     return nativeTics;
 }
 int P_WcfGameDamage(const player_t*p){const wcf_definition_t*d=WCF_Find(P_WcfActive(p));return d?d->gameDamage:0;}
 void P_WcfTickSound(const player_t*p){
     const wcf_definition_t*d=WCF_Find(P_WcfActive(p));
+    if(d&&d->id==WCF_SRSG_ID){
+        const pspdef_t *psp=&p->psprites[ps_weapon];
+        const char *sound=psp->state==&states[S_SGUN5]?"wcf/srsg/reload1":psp->state==&states[S_SGUN8]?"wcf/srsg/reload2":NULL;
+        if(sound&&psp->tics==P_WcfStateTics(p,(int)(psp->state-states),0)-1&&R_WcfWeaponSound)R_WcfWeaponSound(sound);
+        return;
+    }
     if(d&&d->cueSound&&R_WcfWeaponSound&&p->psprites[ps_weapon].state==&states[d->cueState]&&p->psprites[ps_weapon].tics==d->cueTics)R_WcfWeaponSound(d->cueSound);
 }
 void P_WcfReborn(int i){if(i>=0&&i<MAXPLAYERS){memset(&wcf_players[i],0,sizeof(wcf_players[i]));wcfClearRequest(&wcf_players[i]);}}
@@ -188,7 +206,7 @@ void P_WcfLevelChanged(void){int i;wcf_altHeld=wcf_altRequest=0;for(i=0;i<MAXPLA
 enum{WCF_HEADER=7,WCF_OLD_RECORD=4+NUMWEAPONS+2,WCF_OLD_PAYLOAD=MAXPLAYERS*WCF_OLD_RECORD,WCF_OLD_BYTES=WCF_HEADER+WCF_OLD_PAYLOAD,WCF_V2_RECORD=WCF_OLD_RECORD+2,WCF_V2_PAYLOAD=MAXPLAYERS*WCF_V2_RECORD,WCF_V2_BYTES=WCF_HEADER+WCF_V2_PAYLOAD,WCF_RECORD=WCF_V2_RECORD+1,WCF_PAYLOAD=MAXPLAYERS*WCF_RECORD,WCF_BYTES=WCF_HEADER+WCF_PAYLOAD};
 size_t P_WcfSave(unsigned char*out){
     unsigned i,j;unsigned char*r;if(!out)return WCF_BYTES;
-    memcpy(out,"WV01",4);out[4]=3;out[5]=WCF_PAYLOAD&255;out[6]=WCF_PAYLOAD>>8;r=out+WCF_HEADER;
+    memcpy(out,"WV01",4);out[4]=4;out[5]=WCF_PAYLOAD&255;out[6]=WCF_PAYLOAD>>8;r=out+WCF_HEADER;
     for(i=0;i<MAXPLAYERS;++i,r+=WCF_RECORD){wcf_player_t*s=&wcf_players[i];
         for(j=0;j<4;++j)r[j]=(unsigned char)(s->owned>>(8*j));
         memcpy(r+4,s->selected,NUMWEAPONS);r[4+NUMWEAPONS]=s->requestHost;r[5+NUMWEAPONS]=s->requestId;
@@ -203,23 +221,23 @@ size_t P_WcfLoad(const unsigned char*data,size_t length){
     P_WcfReset();if(!data)return 0;
     for(n=length<WCF_BYTES?length:WCF_BYTES;n>=WCF_HEADER;--n){
         r=data+length-n;if(memcmp(r,"WV01",4))continue;
-        if(r[4]==3&&(r[5]|r[6]<<8)==WCF_PAYLOAD){if(n!=WCF_BYTES)return n;record=r;bytes=n;break;}
+        if((r[4]==3||r[4]==4)&&(r[5]|r[6]<<8)==WCF_PAYLOAD){if(n!=WCF_BYTES)return n;record=r;bytes=n;break;}
         if(r[4]==2&&(r[5]|r[6]<<8)==WCF_V2_PAYLOAD){if(n!=WCF_V2_BYTES)return n;record=r;bytes=n;break;}
         if(r[4]==1&&(r[5]|r[6]<<8)==WCF_OLD_PAYLOAD){if(n!=WCF_OLD_BYTES)return n;record=r;bytes=n;break;}
         if(n==WCF_BYTES||n==WCF_V2_BYTES||n==WCF_OLD_BYTES)return n;
     }
     if(!record)return 0;
-    stride=record[4]==3?WCF_RECORD:record[4]==2?WCF_V2_RECORD:WCF_OLD_RECORD;
+    stride=record[4]>=3?WCF_RECORD:record[4]==2?WCF_V2_RECORD:WCF_OLD_RECORD;
     memset(loaded,0,sizeof(loaded));r=record+WCF_HEADER;
     for(i=0;i<MAXPLAYERS;++i,r+=stride){wcf_player_t*s=&loaded[i];
         for(j=0;j<4;++j)s->owned|=(uint32_t)r[j]<<(8*j);
         if(s->owned&1)return bytes;
         if(stride==WCF_RECORD){if(r[WCF_V2_RECORD]>1)return bytes;s->dualSide=r[WCF_V2_RECORD];}
         if(stride>=WCF_V2_RECORD){s->moduleOnly=r[WCF_OLD_RECORD]|(r[WCF_OLD_RECORD+1]<<8);if(s->moduleOnly&~((1u<<NUMWEAPONS)-1u))return bytes;}
-        for(j=0;j<NUMWEAPONS;++j){if(!wcfValidSelection(s->owned,j,r[4+j]))return bytes;s->selected[j]=r[4+j];}
+        for(j=0;j<NUMWEAPONS;++j){if(!(record[4]<4&&j==wp_supershotgun&&r[4+j]==WCF_SRSG_ID&&(s->owned&WCF_Bit(WCF_SRSG_ID)))&&!wcfValidSelection(s->owned,j,r[4+j]))return bytes;s->selected[j]=r[4+j];}
         s->requestHost=r[4+NUMWEAPONS];s->requestId=r[5+NUMWEAPONS];
         if(s->requestHost==WCF_NO_HOST){if(s->requestId)return bytes;}
-        else if(s->requestHost>=NUMWEAPONS||!wcfValidSelection(s->owned,s->requestHost,s->requestId))return bytes;
+        else if(s->requestHost>=NUMWEAPONS||(!(record[4]<4&&s->requestHost==wp_supershotgun&&s->requestId==WCF_SRSG_ID&&(s->owned&WCF_Bit(WCF_SRSG_ID)))&&!wcfValidSelection(s->owned,s->requestHost,s->requestId)))return bytes;
         if(s->requestHost!=WCF_NO_HOST&&s->requestHost!=(unsigned)players[i].pendingweapon)wcfClearRequest(s);
         /* Permanent retirement, unlike a temporarily unavailable module.
            Preserve the native Shotgun carrier as ordinary stock ownership.
@@ -232,6 +250,27 @@ size_t P_WcfLoad(const unsigned char*data,size_t length){
         }
         /* Consume the current held selector after restoring a mid-switch save. */
         if(players[i].cmd.buttons&BT_CHANGE)s->lastKey=1+((players[i].cmd.buttons&BT_WEAPONMASK)>>BT_WEAPONSHIFT);
+    }
+    /* v1-v3 used the SSG carrier for SRSG. Migrate after the entire footer
+       validates; keep real stock SSG ownership and never replay a shot. */
+    if(record[4]<4)for(i=0;i<MAXPLAYERS;++i){
+        wcf_player_t *s=&loaded[i];player_t *p=&players[i];
+        if(!(s->owned&WCF_Bit(WCF_SRSG_ID)))continue;
+        int only=(s->moduleOnly&(1u<<wp_supershotgun))!=0;
+        int active=s->selected[wp_supershotgun]==WCF_SRSG_ID||only;
+        int pending=s->requestHost==wp_supershotgun&&s->requestId==WCF_SRSG_ID;
+        if(!p->weaponowned[wp_shotgun]){p->weaponowned[wp_shotgun]=true;s->moduleOnly|=1u<<wp_shotgun;s->selected[wp_shotgun]=WCF_SRSG_ID;}
+        if(active)s->selected[wp_shotgun]=WCF_SRSG_ID;
+        s->selected[wp_supershotgun]=0;s->moduleOnly&=~(1u<<wp_supershotgun);
+        if(only)p->weaponowned[wp_supershotgun]=false;
+        if(p->readyweapon==wp_supershotgun&&active){
+            p->readyweapon=wp_shotgun;p->pendingweapon=wp_nochange;
+            p->psprites[ps_weapon].state=&states[weaponinfo[wp_shotgun].readystate];
+            p->psprites[ps_weapon].tics=1;p->psprites[ps_weapon].sy=32*FRACUNIT;
+            p->psprites[ps_flash].state=NULL;p->extralight=0;p->refire=0;wcfClearRequest(s);
+        }else if(pending||(only&&p->pendingweapon==wp_supershotgun)){
+            p->pendingweapon=wp_shotgun;s->requestHost=wp_shotgun;s->requestId=WCF_SRSG_ID;
+        }
     }
     memcpy(wcf_players,loaded,sizeof(loaded));return bytes;
 }

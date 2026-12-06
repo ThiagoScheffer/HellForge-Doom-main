@@ -122,6 +122,15 @@ void updateFluidPlasmaPresentation(const player_t *player) {
 }
 void updateFluidAmmoPresentation(const player_t *player) {
     if(player!=&players[displayplayer])return;
+    if(P_WcfActive(player)==9){
+        fluidAnimation.ammunition({});
+        fa_transition_t t{};
+        if(P_FluidAmmoGetTransition(player,&t)&&t.switching&&p_fluid_ammo_sound&&R_WcfWeaponSound){
+            if(t.age==1)R_WcfWeaponSound("wcf/srsg/reload1");
+            if(t.age==t.duration/2)R_WcfWeaponSound("wcf/srsg/reload2");
+        }
+        return;
+    }
     fa_transition_t transition{};
     doomfluid::AmmoPresentation presentation{};
     if(player->health>0&&P_FluidAmmoGetTransition(player,&transition)){

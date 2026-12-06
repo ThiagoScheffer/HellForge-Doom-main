@@ -369,6 +369,8 @@ struct Settings {
     std::array<int,32> wcfModules=[] { std::array<int,32> values{};values.fill(1);values[0]=0;return values; }();
     int fluidAmmunition=0,fluidAmmoHud=1,fluidAmmoNotices=1,fluidAmmoArtwork=1,fluidAmmoSound=1;
     float fluidSlugChance=5;
+    int boloEnabled=1,boloArtwork=1,boloBleeding=1;
+    float boloCapacity=12,boloChance=5;
     int hellfireEnabled=1,hellfireBlind=1,hellfireVisuals=1,hellfireChar=1,hellfireSteam=1,hellfireDrop=0;
     float hellfireCapacity=12,hellfireChance=5,hellfireBurn=5,hellfireBlindDuration=2;
     int infernalFX=1,infernalQuality=1,infernalSurface=1,infernalHeat=1,infernalStyle=2;

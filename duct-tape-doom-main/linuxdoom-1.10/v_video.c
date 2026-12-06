@@ -366,6 +366,23 @@ const byte *V_AmmoEnergyTranslation(boolean thermal)
     return translation;
 }
 
+const byte *V_BoloAmmoTranslation(void)
+{
+    static byte table[256];
+    static boolean initialized=false;
+    if(!initialized){
+        const byte *palette=W_CacheLumpName("PLAYPAL",PU_CACHE);
+        for(int i=0;i<256;++i){
+            const byte *rgb=palette+i*3;int shade=rgb[0]>rgb[1]?rgb[0]:rgb[1];if(rgb[2]>shade)shade=rgb[2];
+            const int r=182*shade/255,g=65*shade/255,b=88*shade/255;
+            int best=3*256*256;
+            for(int j=0;j<256;++j){const byte *c=palette+j*3;int dr=r-c[0],dg=g-c[1],db=b-c[2];int distance=dr*dr+dg*dg+db*db;if(distance<best){best=distance;table[i]=j;}}
+        }
+        initialized=true;
+    }
+    return table;
+}
+
 const byte *V_BlueAmmoTranslation(void)
 {
     return V_AmmoEnergyTranslation(false);

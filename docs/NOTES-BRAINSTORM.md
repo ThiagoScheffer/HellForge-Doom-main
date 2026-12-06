@@ -3,7 +3,7 @@ Brainstorm ideas and fixes, implementations
 first READ the readme to understand the project.
 Only the GIT main README.md is valid, ignore from other sources when checking files.
 
-when source code is uploaded:
+when source code is uploaded only used it:
 Inspect their complete relevant implementations and dependencies.
 Develop changes against the actual HELLFORGE source.
 For each idea, 
@@ -979,8 +979,12 @@ Add Shooting stars at night - can happen 2-4 random times.
 
 
 
-make dualberetta fullauto like pistol
-replace m16
+updated src base to work one.
+next improvements and changes:
+make dual beretta full-auto like pistol.
+M16 - new wad uploaded - first check if we can just replace the art animation from current m16 with this new one on the wad.
+if not possible - than we replace the old m16 with this new one.
+Need to add implement the new Shotgun SRSG to the shotguns slots so we will have 3 shotguns option.
 
 rewriting our own weapon wheel
 

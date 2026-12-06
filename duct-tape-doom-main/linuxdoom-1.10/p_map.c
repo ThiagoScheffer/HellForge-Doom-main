@@ -1572,6 +1572,7 @@ boolean PTR_ShootTraverse(intercept_t *in)
         P_WeakpointDealDamage(&event);
     const int healthAfter = th->health;
     P_WeakpointAfterDamage(&event);
+    P_WeakpointBoloHit(&event,healthBefore,healthAfter);
     // Cosmetic gore consumes only the already-resolved result; it never alters tracing or damage.
     if (R_GoreHit && la_damage && event.kind == WP_SHOTGUN_PELLET)
         R_GoreHit(th, shootthing, event.kind, healthAfter,

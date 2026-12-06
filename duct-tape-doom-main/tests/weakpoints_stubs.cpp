@@ -13,6 +13,7 @@ int p_fluid_plasma=0,p_fluid_plasma_fx=0;
 int P_FluidPlasmaEnabled(void){return p_fluid_plasma;}
 int P_AbyssalDeflect(mobj_t*,int){return 0;}
 int P_AbyssalBloodHit(mobj_t*,mobj_t*){return 0;}
+int P_AbyssalId(const mobj_t*){return ABYSSAL_NONE;}
 thinker_t thinkercap={};
 int bmapwidth=0,bmapheight=0;
 fixed_t bmaporgx=0,bmaporgy=0;

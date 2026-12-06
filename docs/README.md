@@ -1,5 +1,56 @@
 # DOOM: HELLFORGE documentation
 
+[Project README](../README.md)
+
+Start with a feature guide for current source observations and links to implementation history. Earlier reports retain their original claims and dates; PRDs are not evidence of successful full integration.
+
+## Feature guides
+
+- [Lighting, optics and atmosphere](features/lighting-atmosphere.md)
+- [Weapons and combat](features/weapons-combat.md)
+- [Abyssal Creatures and rarity rewards](features/abyssal-creatures.md)
+- [Visor, equipment, HUD and controls](features/visor-equipment.md)
+- [Monsters, physical bodies and reactive world](features/monsters-world.md)
+- [Performance, compatibility and developer resources](features/performance-compatibility.md)
+
+## Reference and maintenance
+
+- [Previous main README (2 December 2026)](README-history-2026-12-02.md) — complete historical technical detail.
+- [Documentation audit and evidence boundaries](documentation-audit.md)
+- [Visual showcase and screenshot plan](visual-showcase.md)
+- [Proposals](proposals/) — designs, not automatically shipped features.
+
+## Complete PRD index
+
+- [Abyssal Creatures 1.0](PRD_Abyssal_Creatures_1.0.md)
+- [Abyssal Creatures 1.1 Ghoul](PRD_Abyssal_Creatures_1.1_Ghoul.md)
+- [Abyssal Creatures 1.2 BloodyLostSoul](PRD_Abyssal_Creatures_1.2_BloodyLostSoul.md)
+- [Abyssal Creatures 1.3 Harbingers](PRD_Abyssal_Creatures_1.3_Harbingers.md)
+- [Atmospheric Light Immersion 1.0](PRD_Atmospheric_Light_Immersion_1.0.md)
+- [Blood Eclipse 2.0](PRD_Blood_Eclipse_2.0.md)
+- [DROPITEMS 1.0](PRD_DROPITEMS_1.0.md)
+- [Fluid Ammunition 2.0 Dragons Breath](PRD_Fluid_Ammunition_2.0_Dragons_Breath.md)
+- [Immersive Visor 2.0](PRD_Immersive_Visor_2.0.md)
+- [Immersive Visor Modular Equipment 1.0](PRD_Immersive_Visor_Modular_Equipment_1.0.md)
+- [Infernal Particle FX 1.0 Dragons Breath](PRD_Infernal_Particle_FX_1.0_Dragons_Breath.md)
+- [Infernal Particle FX 1.1 Micro Fireballs](PRD_Infernal_Particle_FX_1.1_Micro_Fireballs.md)
+- [Infernal Particle FX 1.2 Thermal Impacts](PRD_Infernal_Particle_FX_1.2_Thermal_Impacts.md)
+- [Kinetic Combat Feedback 1.0](PRD_Kinetic_Combat_Feedback_1.0.md)
+- [Modular Equipment 2.0 MKII Rework](PRD_Modular_Equipment_2.0_MKII_Rework.md)
+- [Modular Equipment 2.1 Lower Visor](PRD_Modular_Equipment_2.1_Lower_Visor.md)
+- [Monster Patrols](PRD_Monster_Patrols.md)
+- [Optical Bloom Glow 2.0](PRD_Optical_Bloom_Glow_2.0.md)
+- [Optical Glow](PRD_Optical_Glow.md)
+- [Reactive Organic Decorations 2.0](PRD_Reactive_Organic_Decorations_2.0.md)
+- [Smart AI](PRD_Smart_AI.md)
+- [Weapon Categories 1.0 M16](PRD_Weapon_Categories_1.0_M16.md)
+- [Weapon Categories 1.1 Independent Pickups](PRD_Weapon_Categories_1.1_Independent_Pickups.md)
+- [Weapon Categories 1.2 1.3 Bolt Rifle Cranium Shaker](PRD_Weapon_Categories_1.2_1.3_Bolt_Rifle_Cranium_Shaker.md)
+- [Weapon Categories 1.4 Cranium Removal](PRD_Weapon_Categories_1.4_Cranium_Removal.md)
+
+## Earlier documentation index
+
+
 Current build: **2026.11.15.6**. See [DOOM2 startup crash fix](changes/DOOM2-STARTUP-LIGHT-CACHE-CRASH.md), [large platform protection](changes/LARGE-PLATFORM-SHIELD.md), [E1M8 exit and screen-edge fixes](changes/E1M8-AND-SPEEDRUN-FIXES.md), [Speedrun position/layout](changes/SPEEDRUN-LAYOUT.md), [HUD background opacity](changes/HUD-BACKGROUND-OPACITY.md) and [Elemental Damage 2.0 and Speedrun HUD](changes/ELEMENTAL-DAMAGE-2.md) for the latest update and the
 [main integration notes](changes/MAIN-INTEGRATION-2026-11-14.md) for included
 features, defaults, build identity and focused verification.
