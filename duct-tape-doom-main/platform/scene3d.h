@@ -206,6 +206,8 @@ struct Settings {
     int hellRevenantEnabled=1,hellRevenantFury=1,hellRevenantLighting=1;
     float hellRevenantChance=3.f,hellRevenantHealth=4.f,hellRevenantRadius=384.f,hellRevenantFurySpeed=1.25f;
     int demonMarineEnabled=1,demonMarineLimit=2,demonMarineLighting=1;
+    int abaddonEnabled=1,azazelEnabled=1;
+    float abaddonChance=8.f,azazelChance=2.f;
     float demonMarineChance=8.f,demonMarineHealth=240.f,demonMarineRain=15.f;
     int kineticFeedback=1, kineticCamera=1;
     int kineticShotgun=1, kineticSuperShotgun=1, kineticRocket=1, kineticBFG=1;

@@ -996,7 +996,7 @@ Cacodemons,Painelemental - if map contains lava or acid - if the monster is flyi
 Monsters that dye burned by anyfire type : will not trigger decomposition,worms flies etc
 
 
-
+add glow/emissive light to teleports
 
 
 

@@ -177,10 +177,12 @@ bool roll(int chance) {return chance>=100||(chance>0&&P_Random()*100/256<chance)
 bool heavy(int type){return type==MT_FATSO||type==MT_CYBORG;}
 bool mechanical(int type){return type==MT_BABY||type==MT_SPIDER;}
 bool floating(int type){return type==MT_HEAD||type==MT_PAIN;}
+const char *combatName(const mobj_t *actor); // shared with p_combat_hud.inc
 struct SevereHit {
     uintptr_t targetId=0;
     int remaining=0;
     wp_severe_burst_t burst{};
+    char text[96]{}; // Snapshot identity before the actor can be removed or normalized.
 };
 // Stock discharges have at most 20 pellets. Keep only copied data because
 // subsequent pellets and death actions can remove the target.
@@ -194,9 +196,9 @@ bool severeMonster(int type) {
     default:return false;
     }
 }
-void emitSevereHit(const wp_severe_burst_t &burst,bool visual=true) {
-    P_HudNotify(HUD_SEVERE_CRITICAL,"CRITICAL HIT",0xFFFF4444u,3,88,burst.seed);
-    if(visual&&P_SevereBloodBurst)P_SevereBloodBurst(&burst);
+void emitSevereHit(const SevereHit &hit,bool visual=true) {
+    P_HudNotify(HUD_SEVERE_CRITICAL,hit.text,0xFFFF4444u,3,88,hit.burst.seed);
+    if(visual&&P_SevereBloodBurst)P_SevereBloodBurst(&hit.burst);
 }
 struct DamageContext {const wp_damage_event_t *event;bool consumed;DamageContext *previous;};
 DamageContext *damageContext=nullptr;
@@ -257,8 +259,10 @@ void P_WeakpointRecordHealthLoss(const mobj_t *target,const mobj_t *source,int b
     burst.targetType=target->type;
     burst.seed=++severeSerial;
     if(P_SevereBloodOwner)burst.bloodLifetime=P_SevereBloodOwner(target);
-    if(!shotId)emitSevereHit(burst);
-    else if(severeCount<severeHits.size())severeHits[severeCount++]={id,after,burst};
+    SevereHit hit{id,after,burst,{}};
+    std::snprintf(hit.text,sizeof(hit.text),"CRITICAL HIT - %s",combatName(target));
+    if(!shotId)emitSevereHit(hit);
+    else if(severeCount<severeHits.size())severeHits[severeCount++]=hit;
 }
 static void combatExpansionTick(mobj_t*);
 static void combatExpansionReset();
@@ -519,7 +523,7 @@ void P_WeakpointEndShot(void) {
         }
     }
     if(totalkills<200)for(size_t i=0;i<severeCount;++i)
-        if(severeHits[i].remaining>0)emitSevereHit(severeHits[i].burst,severeHits[i].targetId!=0);
+        if(severeHits[i].remaining>0)emitSevereHit(severeHits[i],severeHits[i].targetId!=0);
     severeCount=0;pellets.clear();shotSource=nullptr;shotId=0;slugShot=srsgShot=boloShot=boloBleed=false;
 }
 void P_WeakpointProjectileSpawn(mobj_t *projectile,mobj_t *source,wp_damage_kind_t kind) {

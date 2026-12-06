@@ -1495,6 +1495,7 @@ void A_SargAttack (mobj_t* actor)
 
 void A_HeadAttack (mobj_t* actor)
 {
+    if(P_AbyssalModuleAttack(actor))return;
     if(P_WeakpointFeedingAttack(actor))return;
     if(P_WeakpointBlind(actor)){
         angle_t yaw;fixed_t slope;P_WeakpointBlindAim(actor,&yaw,&slope);
@@ -1531,6 +1532,7 @@ void A_CyberAttack (mobj_t* actor)
 
 void A_BruisAttack (mobj_t* actor)
 {
+    if(P_AbyssalModuleAttack(actor))return;
     int		damage;
 	
     if (!actor->target)
@@ -2150,6 +2152,7 @@ void A_XScream (mobj_t* actor)
 
 void A_Pain (mobj_t* actor)
 {
+    P_AbyssalModulePain(actor);
     if (actor->info->painsound)
 	S_StartSound (actor, actor->info->painsound);	
 }
@@ -2183,7 +2186,7 @@ void A_Explode (mobj_t* thingy)
 //
 void A_BossDeath (mobj_t* mo)
 {
-    if(P_AbyssalSummoned(mo)||mo->flags&(MF_ARENA|MF_ARENAOLD))return;
+    if(P_AbyssalModuleAdditional(mo)||P_AbyssalSummoned(mo)||mo->flags&(MF_ARENA|MF_ARENAOLD))return;
     thinker_t*	th;
     mobj_t*	mo2;
     line_t	junk;
@@ -2273,7 +2276,7 @@ void A_BossDeath (mobj_t* mo)
 	mo2 = (mobj_t *)th;
 	if (mo2 != mo
 	    && mo2->type == mo->type
-        && !P_AbyssalSummoned(mo2)
+        && !P_AbyssalSummoned(mo2) && !P_AbyssalModuleAdditional(mo2)
 	    && mo2->health > 0)
 	{
 	    // other boss not dead

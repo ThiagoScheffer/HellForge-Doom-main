@@ -16,6 +16,7 @@ extern "C"
 #include <cstring>
 #include <string>
 #include "settings_panel.h"
+#include "../linuxdoom-1.10/p_abyssal.h"
 #include "abyssal_health_balance.h"
 #include "terror_immersion.h"
 #include "game_profile.h"
@@ -1069,6 +1070,11 @@ namespace doom3d
             slider("abyssal_marine_health","DemonMarine health",&s.demonMarineHealth,60,400,10,"Native hit points."),
             slider("abyssal_marine_rain","Minimum rainfall (%)",&s.demonMarineRain,5,60,5,"Three consecutive seconds of qualifying rainfall."),
             check("abyssal_marine_lighting","Corrupted armor and plasma lighting",&s.demonMarineLighting,"Dark armor and green plasma illumination.")
+        }},{"Monster Modules",{
+            check("abyssal_abaddon_enabled","Abaddon (Unique)",&s.abaddonEnabled,"Requires validated monsters/abaddon/assets.pk3. If unavailable, native Cacodemons remain unchanged. Applies next map.",[](const Settings &d){return d.accelerated&&d.abyssalCreatures&&P_AbyssalModuleAvailable(ABYSSAL_ABADDON);}),
+            slider("abyssal_abaddon_chance","Abaddon map chance (%)",&s.abaddonChance,0,100,1,"One original Cacodemon replacement per eligible map.",[](const Settings &d){return d.accelerated&&d.abyssalCreatures&&d.abaddonEnabled&&P_AbyssalModuleAvailable(ABYSSAL_ABADDON);}),
+            check("abyssal_azazel_enabled","Azazel (Legendary)",&s.azazelEnabled,"Requires validated monsters/azazel/assets.pk3. Bounded portal after an eligible Baron death. Applies next map.",[](const Settings &d){return d.accelerated&&d.abyssalCreatures&&P_AbyssalModuleAvailable(ABYSSAL_AZAZEL);}),
+            slider("abyssal_azazel_chance","Azazel map chance (%)",&s.azazelChance,0,100,1,"One roll after an eligible Baron death; progression-critical stock finales excluded.",[](const Settings &d){return d.accelerated&&d.abyssalCreatures&&d.azazelEnabled&&P_AbyssalModuleAvailable(ABYSSAL_AZAZEL);})
         }},{"DROPITEMS",{
             check("dropitems_enabled","Enable Abyssal item rewards",&s.dropItems,"Rarity loot replaces variant-specific drops. Applies next map."),
             slider("dropitems_common","Common drop chance (%)",&s.dropCommon,0,100,5,"One small ammo pickup or Berserk."),

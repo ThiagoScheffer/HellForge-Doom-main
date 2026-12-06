@@ -2,6 +2,11 @@
 /* The visible world each frame: leaf visibility, walls, flats and things
    batched per texture. */
 #include "internal.h"
+#include "../mod_textures.h"
+#include <memory>
+#include <cstring>
+#include <stdexcept>
+#include "../../monsters/presentation.h"
 #include "../../linuxdoom-1.10/p_special_items.h"
 #include "../reactive_decoration_rules.h"
 #include "../corpse_decomposition.h"
@@ -28,6 +33,7 @@ extern float SV_DoorRenderZ(float fraction);
 
 namespace doom3d
 {
+#include "monster_modules.inc"
 static float floorOverhang(const mobj_t*,int,const Image&);
     void reportStaticSamples();
     void drawHellfireGlow(const Uniforms &camera,lab::Vec at,float width,float height,
@@ -842,6 +848,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         auto keep = [](int reason)
         {++filterStats.fallback[reason];return false; };
         const mobj_t *thing = item.thing;
+        int moduleFrame=0;if(P_AbyssalModuleFrame(thing,&moduleFrame))return keep(SVF_OTHER);
         if (settings.ps2Style || thing->player || thing->health <= 0 || !(thing->flags & MF_COUNTKILL) ||
             (thing->flags & (MF_CORPSE | MF_MISSILE)) || !thing->subsector || !thing->info)
             return keep(SVF_OTHER);
@@ -927,6 +934,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         // Preserve the original image-cache allocation order and surface semantics,
         // including off-camera cosmetic impacts; skip only lighting/drawing work.
         const mobj_t *thing = v.thing;
+        int moduleFrame=0;if(P_AbyssalModuleFrame(thing,&moduleFrame))return true;
         const auto &sf = sprites[thing->sprite].spriteframes[thing->frame & FF_FRAMEMASK];
         unsigned rotation = sf.rotate ? spriteRotation(units(thing->x) - camera.eye[0], units(thing->y) - camera.eye[1], thing->angle) : 0u;
         Image &image = lumpImage(firstspritelump + sf.lump[rotation], false);
@@ -1014,6 +1022,42 @@ static float floorOverhang(const mobj_t*,int,const Image&);
         if ((self && !mirror) || thing->sprite < 0 || thing->sprite >= numsprites)
             return;
         const float nullDissolve=P_WcfEnergyDissolve(thing);
+        int moduleFrame=0;const int moduleId=P_AbyssalModuleFrame(thing,&moduleFrame);
+        if(moduleId){
+            if(nullDissolve>=1.f)return;
+            const auto *reaction=corpseReaction(thing);if(reaction&&reaction->complete())return;
+            float x,y,z;interpolatedPosition(*thing,fraction,x,y,z);
+            const bool shot=moduleFrame>=32;
+            const bool bright=shot||(thing->frame&FF_FULLBRIGHT);
+            const float ambient=bright?1.f:spriteAmbientAt(x,y,z+units(thing->height)*.5f,&sectors[i],lighting(&sectors[i]));
+            auto pulse=lit.pulse;if(!bright)addSpriteLight(pulse,lit.baked,lit.beam,ambient);else pulse={};
+            const float consumed=reaction?std::clamp(reaction->progress,0.f,1.f):0.f;
+            auto moduleCard=[&](std::map<int,std::vector<Vertex>>&out,const float*eye,const float*right){
+                const unsigned rot=spriteRotation(x-eye[0],y-eye[1],thing->angle);
+                bool flip=false;int key=0;Image *art=monsterModuleImage(moduleId,moduleFrame,rot,flip,key);
+                if(!art)return false;
+                // Original art uses native pixel coordinates. Fit living collision vertically
+                // where possible, while preserving the supplied offsets and proportions.
+                float scale=shot?(moduleId==ABYSSAL_AZAZEL?.65f:1.f):1.f;
+                if(!shot&&thing->health>0&&art->height>0)scale=std::min(scale,std::max(0.1f,(ceilZ(&sectors[i])-floorZ(&sectors[i]))/float(art->height)));
+                const float offset=flip?float(art->width-art->left):float(art->left);
+                float l=-offset*scale,r=l+art->width*scale,t=z+art->top*scale,b=t-art->height*scale;
+                if(!shot){const float shift=std::max(0.f,floorZ(&sectors[i])-b);t+=shift;b+=shift;
+                    t=b+(t-b)*(1.f-consumed);}
+                unsigned mode=MODE_SPRITE;
+                if(!shot&&thing->health>0)mode|=MODE_SPECTRAL_MONSTER;
+                const unsigned tint=bright?0xffffffffu:packedLampTint(lit.statics,ambient);
+                auto vert=[&](float d,float zz,float u,float vv){Vertex v{x+right[0]*d,y+right[1]*d,zz,u,vv,ambient,mode};
+                    v.red=pulse[0];v.green=pulse[1];v.blue=pulse[2];v.lampTint=tint;
+                    if(nullDissolve>0.f){v.sunU=-3.f;v.sunV=nullDissolve;}return v;};
+                const float u0=flip?float(art->width):0.f,u1=flip?0.f:float(art->width);
+                quad(out[key],vert(l,t,u0,0),vert(r,t,u1,0),vert(r,b,u1,float(art->height)),vert(l,b,u0,float(art->height)));
+                return true;
+            };
+            bool rendered=false;if(!self)rendered=moduleCard(batches,camera.eye,camera.right);
+            if(mirror)rendered=moduleCard(mirrorBatches,mirror->eye,mirror->right)||rendered;
+            if(rendered)return; // ordinary host art remains an emergency fallback.
+        }
         if(nullDissolve>0.f){
             if(nullDissolve>=1.f)return;
             const auto &spr=sprites[thing->sprite];const int f=thing->frame&FF_FRAMEMASK;
@@ -1746,6 +1790,7 @@ static float floorOverhang(const mobj_t*,int,const Image&);
     static bool regionalActorEligible(const ActorPresentation &item,float fraction)
     {
         auto *thing=item.thing;
+        int moduleFrame=0;if(P_AbyssalModuleFrame(thing,&moduleFrame))return false;
         const int component=regionTopology.component(item.sector);
         if(component<0||component==regionComponent)return false;
         if(!thing->info||!(thing->info->flags&MF_COUNTKILL)||thing->health!=thing->info->spawnhealth||

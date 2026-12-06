@@ -112,7 +112,7 @@ int P_AbyssalMarineAttack(mobj_t *a){hx_marine_t *m=hxMarineFor(a);if(!m)return 
     a->threshold=BASETHRESHOLD*2;a->reactiontime=0;
     m->burst=2;m->next=HX_BURST_GAP;m->cooldown=HX_RECOVERY;P_SpawnMissile(a,a->target,MT_ARACHPLAZ);return 1;}
 int P_AbyssalHellAttack(mobj_t *a){if(hxId(a)!=ABYSSAL_HELL_REVENANT)return 0;if(abLive(a->target)&&!P_Unseen(a->target)&&P_CheckSight(a,a->target))P_SpawnMissile(a,a->target,MT_FATSHOT);return 1;}
-void P_AbyssalRegisterVariantShot(mobj_t *source,mobj_t *shot){unsigned i;int id=hxId(source);if(!shot||!((id==ABYSSAL_HELL_REVENANT&&shot->type==MT_FATSHOT)||(id==ABYSSAL_DEMON_MARINE&&shot->type==MT_ARACHPLAZ)))return;
+void P_AbyssalRegisterVariantShot(mobj_t *source,mobj_t *shot){unsigned i;int id=hxId(source);amRegisterShot(source,shot);if(!shot||!((id==ABYSSAL_HELL_REVENANT&&shot->type==MT_FATSHOT)||(id==ABYSSAL_DEMON_MARINE&&shot->type==MT_ARACHPLAZ)))return;
     for(i=0;i<HX_SHOTS;++i)if(!hxShots[i].actor){hxShots[i]=(hx_shot_t){shot,source,id==ABYSSAL_HELL_REVENANT?8:9};return;}}
 static void hxMarineTick(void){unsigned i;if(!hxMarine.enabled)return;
     for(i=0;i<HX_MARINES;++i){hx_marine_t *m=&hxMarines[i];mobj_t *a=m->actor;if(!abLive(a))continue;if(m->cooldown)--m->cooldown;
@@ -131,7 +131,7 @@ static void hxVisit(abyssal_visual_visit_t visit,void *data){unsigned i;if(!hxVi
 /* The AB04 suffix is independently framed; AB02 or AB03 may precede it.
  * No native structure sizes or stable IDs are changed. */
 enum { HX_HEADER=40, HX_WORDS=HX_HEADER+4*HX_MARINES+2*HX_FURY_LIMIT+3*HX_SHOTS, HX_BYTES=4*HX_WORDS+8 };
-size_t P_AbyssalSave(unsigned char *out){size_t base=abSave03(out);unsigned i;unsigned char *p;if(!base||(!hxHell.enabled&&!hxMarine.enabled))return base;if(!out)return base+HX_BYTES;
+static size_t amBaseSave(unsigned char *out){size_t base=abSave03(out);unsigned i;unsigned char *p;if(!base||(!hxHell.enabled&&!hxMarine.enabled))return base;if(!out)return base+HX_BYTES;
     p=out+base;
     abPut(&p,4);abPut(&p,(uint32_t)base);abPut(&p,hxHell.enabled);abPut(&p,hxHell.chance);abPut(&p,hxHell.health);abPut(&p,hxHell.fury);abPut(&p,hxHell.radius);abPut(&p,hxHell.speed);
     abPut(&p,hxMarine.enabled);abPut(&p,hxMarine.chance);abPut(&p,hxMarine.limit);abPut(&p,hxMarine.health);abPut(&p,hxMarine.rain);
@@ -143,7 +143,7 @@ size_t P_AbyssalSave(unsigned char *out){size_t base=abSave03(out);unsigned i;un
     for(i=0;i<HX_SHOTS;++i){abPut(&p,abActorIndex(hxShots[i].actor));abPut(&p,abActorIndex(hxShots[i].source));abPut(&p,hxShots[i].profile);}
     abPut(&p,(uint32_t)(base+HX_BYTES));memcpy(p,"AB04",4);return base+HX_BYTES;
 }
-size_t P_AbyssalLoad(const unsigned char *data,size_t length){const unsigned char *p;uint32_t w[HX_HEADER],total,base;unsigned i,j,n=0;hx_marine_t marines[HX_MARINES]={0};hx_fury_t fury[HX_FURY_LIMIT]={0};hx_shot_t shots[HX_SHOTS]={0};mobj_t *actor,*corpse,*portal;
+static size_t amBaseLoad(const unsigned char *data,size_t length){const unsigned char *p;uint32_t w[HX_HEADER],total,base;unsigned i,j,n=0;hx_marine_t marines[HX_MARINES]={0};hx_fury_t fury[HX_FURY_LIMIT]={0};hx_shot_t shots[HX_SHOTS]={0};mobj_t *actor,*corpse,*portal;
     if(!data||length<8||memcmp(data+length-4,"AB04",4)){size_t old=abLoad03(data,length);hxHell.enabled=hxMarine.enabled=0;return old;}
     P_AbyssalReset();if(length<HX_BYTES+AB02_BYTES)return 0;p=data+length-8;total=abGet(&p);if(total>length||(total!=AB02_BYTES+HX_BYTES&&total!=AB03_BYTES+HX_BYTES))return 0;
     base=total-HX_BYTES;if(abLoad03(data,length-HX_BYTES)!=base||!abLoadedValid||!abPolicy.enabled)goto bad;

@@ -33,6 +33,8 @@
 #include "audio/sf2_synth.h"
 #include "audio/sound_options.h"
 #include "mod_soundbank.h"
+#include "../linuxdoom-1.10/p_abyssal.h"
+static int abyssal_module_sound(void*,int,int,int,int,int);
 #include "../linuxdoom-1.10/p_weapon_categories.h"
 #include "s_sound.h"
 #include "i_system.h"
@@ -443,6 +445,13 @@ void I_InitSound(void)
         file=fopen(path,"rb");if(!file)continue;fclose(file);
         if(!ModSounds_AddArchive(path,error,sizeof(error)))fprintf(stderr,"WCF sound pack: %s\n",error);
     }
+    for(int id=ABYSSAL_ABADDON;id<=ABYSSAL_AZAZEL;++id){
+        char path[1024],error[512];FILE *file;
+        if(!P_AbyssalModuleAssetPath(id,path,sizeof path))continue;
+        file=fopen(path,"rb");if(!file)continue;fclose(file);
+        if(!ModSounds_AddMonsterArchive(path,error,sizeof error))fprintf(stderr,"Abyssal audio: %s\n",error);
+    }
+    S_AbyssalModuleSound=abyssal_module_sound;
     for (int i = 1; i < NUMSFX; ++i)
     {
         int lump = I_GetSfxLumpNum(&S_sfx[i]);
@@ -499,7 +508,7 @@ void I_ShutdownSound(void)
     memset(&plasma_firing,0,sizeof plasma_firing);
     NativeSounds_Clear();
 #endif
-    memset(channels,0,sizeof(channels));S_WeaponSound=NULL;ModSounds_Clear();
+    memset(channels,0,sizeof(channels));S_WeaponSound=NULL;S_AbyssalModuleSound=NULL;ModSounds_Clear();
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 static void play_at(const made_sample_t *sample, float x, float y, float z, float level, float reach);
@@ -730,6 +739,18 @@ int I_StartNamedSound(const char *logical,int volume,int separation,int pitch,in
         if(M_CheckParm("-modsoundtrace"))fprintf(stdout,"Named sound played: %s (%d Hz, %d frames, %s)\n",logical,sample.rate,sample.length,view.pcm?"decoded PK3 audio":"IWAD audio");
     }
     return handle;
+}
+static int abyssal_module_sound(void *origin,int id,int volume,int separation,int pitch,int priority){
+    const char *logical=P_AbyssalModuleSound((const mobj_t*)origin,id);
+    if(!stream||!logical||!ModSounds_Has(logical))return 0;
+    const float x=next_x,y=next_y,cutoff=next_cutoff,beyond=next_beyond,reach=reach_of(id);
+    const int placed=next_placed;
+    if(placed&&falls_off())volume=(int)(snd_SfxVolume*distance_gain(listener_distance(x,y)/reach));
+    int handle=I_StartNamedSound(logical,volume,separation,pitch,priority);
+    if(!handle){next_x=x;next_y=y;next_placed=placed;next_cutoff=cutoff;next_beyond=beyond;return 0;}
+    hf_lock_audio(stream);mix_channel_t *channel=find(handle);
+    if(channel){channel->placed=placed;channel->x=x;channel->y=y;channel->reach=reach;}
+    SDL_UnlockAudioStream(stream);return handle;
 }
 static int fluid_weapon_sound(int id,int volume,int separation,int pitch,int priority,int weapon)
 {

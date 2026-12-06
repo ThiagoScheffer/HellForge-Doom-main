@@ -22,7 +22,7 @@ static int ghDecoration(const mobj_t *a){return ghPresent(a)&&(a->type==MT_MISC7
 static int ghId(const mobj_t *a){return abPolicy.enabled&&a&&gh.actor==a?ABYSSAL_GHOUL:0;}
 static int ghAbilities(const mobj_t *a){return ghId(a)?(int)ghPolicy.abilities:0;}
 int P_AbyssalSummoned(const mobj_t *a){unsigned i;if(!abPolicy.enabled||!a)return 0;for(i=0;i<GH_SUMMONS;++i)if(gh.summoned[i]==a)return 1;return 0;}
-int P_AbyssalMaxHealth(const mobj_t *a){if(ghId(a))return gh.maxHealth;if(abFind(a))return abyssalDefs[0].health;if(blId(a))return abyssalDefs[2].health;if(hxId(a))return hxMaxHealth(a);return a&&a->info?a->info->spawnhealth:0;}
+int P_AbyssalMaxHealth(const mobj_t *a){if(ghId(a))return gh.maxHealth;if(abFind(a))return abyssalDefs[0].health;if(blId(a))return abyssalDefs[2].health;if(hxId(a))return hxMaxHealth(a);if(amId(a))return amMaxHealth(a);return a&&a->info?a->info->spawnhealth:0;}
 int P_AbyssalVisualProfile(const mobj_t *a){if(!a||!abPolicy.enabled)return 0;if(ghId(a)||gh.fire==a)return 2;if(gh.portal==a)return 3;if(hxProfile(a))return hxProfile(a);return abFind(a)?1:blId(a)?4:P_AbyssalBloodProjectile(a)?5:0;}
 void P_AbyssalGhoulFire(mobj_t *a,mobj_t *fire){if(ghId(a)&&fire&&fire->type==MT_FIRE)gh.fire=fire;}
 void P_AbyssalGhoulConfigure(int enabled,int chanceTenths,int healthPercent,int abilities,int raiseSeconds,int summonSeconds){
@@ -33,7 +33,7 @@ void P_AbyssalGhoulConfigure(int enabled,int chanceTenths,int healthPercent,int 
     ghRequested.summonDelay=abClamp(summonSeconds,60)*TICRATE;if(ghRequested.summonDelay<15*TICRATE)ghRequested.summonDelay=15*TICRATE;
 }
 static void ghReset(void){memset(&gh,0,sizeof gh);memset(ghPitch,0,sizeof ghPitch);ghPitchNext=0;ghPolicy=ghRequested;ghPolicy.enabled=ghPolicy.enabled&&abPolicy.enabled;ghRandom=abRandom^0x53d7a93bu;if(!ghRandom)ghRandom=1;}
-void P_AbyssalMapReady(void){thinker_t *t;unsigned n=0;hxMapReady();if(!ghEnabled()||gh.decided)return;gh.decided=1;
+void P_AbyssalMapReady(void){thinker_t *t;unsigned n=0;hxMapReady();amMapReady();if(!ghEnabled()||gh.decided)return;gh.decided=1;
     if(!ghPolicy.chance||ghRoll()%1000u>=ghPolicy.chance)return;
     for(t=thinkercap.next;t!=&thinkercap;t=t->next)if(t->function.acp1==(actionf_p1)P_MobjThinker&&ghDecoration((mobj_t*)t)){
         ++n;if(ghRoll()%n==0)gh.decoration=(mobj_t*)t;

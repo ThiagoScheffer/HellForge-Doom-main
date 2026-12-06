@@ -39,7 +39,7 @@ int P_AbyssalRestoredClock(unsigned *millis){if(!blRestoreClock||!millis)return 
 static bl_release_t *blFind(const mobj_t *a){unsigned i;if(!a||!blPolicy.enabled)return NULL;for(i=0;i<BL_RELEASES;++i)if(blRelease[i].actor==a)return &blRelease[i];return NULL;}
 static int blId(const mobj_t *a){return blFind(a)?ABYSSAL_BLOODY_LOST_SOUL:0;}
 static int blAbilities(const mobj_t *a){return blFind(a)?(int)blPolicy.abilities:0;}
-int P_AbyssalMovePercent(const mobj_t *a){return blEnabled()&&blFind(a)?(int)blPolicy.speed:hxMove(a);}
+int P_AbyssalMovePercent(const mobj_t *a){return amId(a)&&a->info->speed>0?1200/a->info->speed:blEnabled()&&blFind(a)?(int)blPolicy.speed:hxMove(a);}
 static unsigned blActive(void){unsigned n=0,i;for(i=0;i<BL_RELEASES;++i)if(blRelease[i].pending||abLive(blRelease[i].actor))++n;return n;}
 static void blCancel(bl_release_t *r){if(r->used){memset(r,0,sizeof *r);--blReservations;}}
 static bl_shot_t *blShot(const mobj_t *a){unsigned i;if(!a||!blPolicy.enabled)return NULL;for(i=0;i<BL_SHOTS;++i)if(blShots[i].actor==a)return &blShots[i];return NULL;}

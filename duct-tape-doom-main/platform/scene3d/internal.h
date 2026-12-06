@@ -173,6 +173,7 @@ void fluidBarrelSmoke(player_t *player,int stream,float x,float y,float scale,fl
 void fluidWeaponAux(int alt,int reload);
 bool fluidAmmoAssetsAvailable();
 uint32_t wcfAssetMask();
+uint32_t monsterModuleAssetMask();
 bool wcfScopeViewAllowed();
 Image *wcfImage(unsigned id,const char *name);
 int wcfImageKey(unsigned id,const char *name);

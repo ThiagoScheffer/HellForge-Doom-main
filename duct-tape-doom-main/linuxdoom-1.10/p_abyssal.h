@@ -7,11 +7,24 @@ extern "C" {
 #endif
 struct mobj_s;
 /* Stable serialized IDs: never renumber. Rarity is encounter policy, not a stat multiplier. */
-enum { ABYSSAL_NONE=0, ABYSSAL_DARK_LOST_SOUL=1, ABYSSAL_GHOUL=2, ABYSSAL_BLOODY_LOST_SOUL=3, ABYSSAL_HELL_REVENANT=4, ABYSSAL_DEMON_MARINE=5 };
+enum { ABYSSAL_NONE=0, ABYSSAL_DARK_LOST_SOUL=1, ABYSSAL_GHOUL=2, ABYSSAL_BLOODY_LOST_SOUL=3, ABYSSAL_HELL_REVENANT=4, ABYSSAL_DEMON_MARINE=5, ABYSSAL_ABADDON=6, ABYSSAL_AZAZEL=7 };
 enum { ABYSSAL_COMMON=0, ABYSSAL_RARE, ABYSSAL_UNIQUE, ABYSSAL_LEGENDARY };
-enum { ABYSSAL_PREDATION=1, ABYSSAL_CONTACT_FIRE=2, ABYSSAL_EXPLOSIVE_IMMUNITY=4, ABYSSAL_MASS_RESURRECTION=8, ABYSSAL_PORTAL_SUMMONING=16, ABYSSAL_PITCH_TRAIL=32, ABYSSAL_CORRUPTED_SHOT=64, ABYSSAL_CORRUPTED_BURN=128, ABYSSAL_FURY=256, ABYSSAL_INFERNAL_SHOT=512, ABYSSAL_MARINE_PLASMA=1024 };
+enum { ABYSSAL_PREDATION=1, ABYSSAL_CONTACT_FIRE=2, ABYSSAL_EXPLOSIVE_IMMUNITY=4, ABYSSAL_MASS_RESURRECTION=8, ABYSSAL_PORTAL_SUMMONING=16, ABYSSAL_PITCH_TRAIL=32, ABYSSAL_CORRUPTED_SHOT=64, ABYSSAL_CORRUPTED_BURN=128, ABYSSAL_FURY=256, ABYSSAL_INFERNAL_SHOT=512, ABYSSAL_MARINE_PLASMA=1024, ABYSSAL_MODULE_BARRAGE=2048, ABYSSAL_MODULE_REGEN=4096 };
 typedef struct { int id, rarity, baseType, health, chance, activeLimit, mapLimit, abilities; const char *name; } abyssal_definition_t;
 const abyssal_definition_t *P_AbyssalDefinition(int id);
+/* External modules are admitted only after renderer-side resource validation. */
+void P_AbyssalModulesConfigure(unsigned available,int abaddonChance,int azazelChance);
+int P_AbyssalModuleAvailable(int id);
+int P_AbyssalModuleAssetPath(int id,char *out,size_t capacity);
+int P_AbyssalModuleOriginal(const struct mobj_s *actor);
+int P_AbyssalModuleAdditional(const struct mobj_s *actor);
+int P_AbyssalModuleSpeciesMatch(const struct mobj_s *source,const struct mobj_s *victim,int stockMatch);
+int P_AbyssalModuleAttack(struct mobj_s *actor);
+const char *P_AbyssalModuleSound(const struct mobj_s *actor,int sound);
+void P_AbyssalModulePain(struct mobj_s *actor);
+/* Returns module artwork ID and logical frame (including projectile frames). */
+int P_AbyssalModuleFrame(const struct mobj_s *actor,int *frame);
+
 void P_AbyssalConfigure(int enabled,int chance,int activeLimit,int abilities);
 void P_AbyssalReset(void);
 void P_AbyssalHellConfigure(int enabled,int chanceTenths,int healthPercent,int fury,int radius,int speedPercent);

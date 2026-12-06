@@ -947,13 +947,13 @@ P_KillMobj
     if (source && source->player)
     {
 	// count for intermission
-	if ((target->flags & MF_COUNTKILL)&&(!P_AbyssalId(target)||P_AbyssalReplacement(target))&&!P_AbyssalSummoned(target))
+	if ((target->flags & MF_COUNTKILL)&&(!P_AbyssalId(target)||P_AbyssalReplacement(target)||P_AbyssalModuleOriginal(target))&&!P_AbyssalSummoned(target))
 	    source->player->killcount++;	
 
 	if (target->player)
 	    source->player->frags[target->player-players]++;
     }
-    else if (!netgame && (target->flags & MF_COUNTKILL) && (!P_AbyssalId(target)||P_AbyssalReplacement(target)) && !P_AbyssalSummoned(target))
+    else if (!netgame && (target->flags & MF_COUNTKILL) && (!P_AbyssalId(target)||P_AbyssalReplacement(target)||P_AbyssalModuleOriginal(target)) && !P_AbyssalSummoned(target))
     {
 	// count all monster deaths,
 	// even those caused by other monsters

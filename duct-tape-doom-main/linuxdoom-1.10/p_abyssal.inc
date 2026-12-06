@@ -3,6 +3,9 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdio.h>
+#include "m_argv.h"
+#include "../monsters/registry.h"
 
 static const abyssal_definition_t abyssalDefs[] = {
     {ABYSSAL_DARK_LOST_SOUL,ABYSSAL_RARE,MT_SKULL,200,5,2,3,
@@ -10,7 +13,9 @@ static const abyssal_definition_t abyssalDefs[] = {
     {ABYSSAL_GHOUL,ABYSSAL_LEGENDARY,MT_VILE,2800,1,1,1,ABYSSAL_MASS_RESURRECTION|ABYSSAL_PORTAL_SUMMONING|ABYSSAL_PITCH_TRAIL,"GHOUL"},
     {ABYSSAL_BLOODY_LOST_SOUL,ABYSSAL_COMMON,MT_SKULL,200,20,4,8,ABYSSAL_CORRUPTED_SHOT|ABYSSAL_CORRUPTED_BURN,"BLOODY LOST SOUL"},
     {ABYSSAL_HELL_REVENANT,ABYSSAL_LEGENDARY,MT_UNDEAD,1200,3,1,1,ABYSSAL_FURY|ABYSSAL_INFERNAL_SHOT,"HELL REVENANT"},
-    {ABYSSAL_DEMON_MARINE,ABYSSAL_RARE,MT_SHOTGUY,240,8,2,2,ABYSSAL_MARINE_PLASMA,"DEMON MARINE"}
+    {ABYSSAL_DEMON_MARINE,ABYSSAL_RARE,MT_SHOTGUY,240,8,2,2,ABYSSAL_MARINE_PLASMA,"DEMON MARINE"},
+#include "../monsters/abaddon/definition.h"
+#include "../monsters/azazel/definition.h"
 };
 const abyssal_definition_t *P_AbyssalDefinition(int id) {
     size_t i;for(i=0;i<sizeof(abyssalDefs)/sizeof(abyssalDefs[0]);++i)if(abyssalDefs[i].id==id)return &abyssalDefs[i];return NULL;
@@ -25,6 +30,14 @@ static ab_burn_t abBurn[AB_BURNS];
 static unsigned abBurnCount,abReservations;
 static uint32_t abRandom=1;
 static int abLoadedValid;
+static void amReset(void);
+static void amMapReady(void);
+static void amTick(void);
+static void amForget(mobj_t *a);
+static void amDied(mobj_t *a);
+static int amId(const mobj_t *a);
+static int amMaxHealth(const mobj_t *a);
+static void amRegisterShot(mobj_t *source,mobj_t *shot);
 static void hxReset(void);
 static void hxTick(void);
 static void hxMapReady(void);
@@ -65,9 +78,9 @@ static ab_release_t *abFind(const mobj_t *a){unsigned i;if(!a||!abPolicy.enabled
 static unsigned abActive(void){unsigned i,n=0;for(i=0;i<AB_RELEASES;++i)if(abRelease[i].pending||abLive(abRelease[i].actor))++n;return n;}
 static uint32_t abRoll(void){uint32_t x=abRandom;x^=x<<13;x^=x>>17;x^=x<<5;return abRandom=x?x:1;}
 void P_AbyssalConfigure(int enabled,int chance,int activeLimit,int abilities){abRequested.enabled=!!enabled;abRequested.chance=abClamp(chance,20);abRequested.limit=abClamp(activeLimit,AB_RELEASES);if(!abRequested.limit)abRequested.limit=1;abRequested.abilities=(unsigned)abilities&7u;}
-void P_AbyssalReset(void){memset(abRelease,0,sizeof(abRelease));memset(abBurn,0,sizeof(abBurn));abReservations=abBurnCount=0;abPolicy=abRequested;abPolicy.enabled=abPolicy.enabled&&abCompatible();abRandom=0x9e3779b9u^((uint32_t)gameepisode*0x85ebca6bu)^((uint32_t)gamemap*0xc2b2ae35u);if(!abRandom)abRandom=1;ghReset();blReset();hxReset();}
-int P_AbyssalId(const mobj_t *a){ab_release_t *r=abFind(a);return r?(int)r->id:ghId(a)?ABYSSAL_GHOUL:blId(a)?ABYSSAL_BLOODY_LOST_SOUL:hxId(a);}
-int P_AbyssalAbilities(const mobj_t *a){return abFind(a)?(int)abPolicy.abilities:ghId(a)?ghAbilities(a):blId(a)?blAbilities(a):hxAbilities(a);}
+void P_AbyssalReset(void){memset(abRelease,0,sizeof(abRelease));memset(abBurn,0,sizeof(abBurn));abReservations=abBurnCount=0;abPolicy=abRequested;abPolicy.enabled=abPolicy.enabled&&abCompatible();abRandom=0x9e3779b9u^((uint32_t)gameepisode*0x85ebca6bu)^((uint32_t)gamemap*0xc2b2ae35u);if(!abRandom)abRandom=1;ghReset();blReset();hxReset();amReset();}
+int P_AbyssalId(const mobj_t *a){ab_release_t *r=abFind(a);return r?(int)r->id:ghId(a)?ABYSSAL_GHOUL:blId(a)?ABYSSAL_BLOODY_LOST_SOUL:hxId(a)?hxId(a):amId(a);}
+int P_AbyssalAbilities(const mobj_t *a){return abFind(a)?(int)abPolicy.abilities:ghId(a)?ghAbilities(a):blId(a)?blAbilities(a):hxId(a)?hxAbilities(a):amId(a)?P_AbyssalDefinition(amId(a))->abilities:0;}
 int P_AbyssalImmune(const mobj_t *a,int explosive){return explosive&&abEnabled()&&(P_AbyssalAbilities(a)&ABYSSAL_EXPLOSIVE_IMMUNITY);}
 int P_AbyssalDeflect(mobj_t *a,int explosive){if(!P_AbyssalImmune(a,explosive))return 0;abFind(a)->deflect=8;return 1;}
 int P_AbyssalHasVisuals(void){return abEnabled()&&(abReservations||abBurnCount||ghVisuals()||blVisuals()||hxVisuals());}
@@ -82,10 +95,10 @@ int P_AbyssalBurning(const mobj_t *a){unsigned i;if(!a||!abEnabled()||!abBurnCou
 int P_AbyssalHolding(const mobj_t *a){ab_release_t *r=abFind(a);return abEnabled()&&((r&&r->feed&&abLive(a))||ghHolding(a));}
 static void abCancel(ab_release_t *r){if(r->id){memset(r,0,sizeof(*r));--abReservations;}}
 static void abDropBurn(ab_burn_t *b){if(b->victim){memset(b,0,sizeof(*b));--abBurnCount;}}
-void P_AbyssalForget(mobj_t *a){unsigned i;if(!abPolicy.enabled||!a)return;ghForget(a);blForget(a);hxForget(a);for(i=0;i<AB_RELEASES;++i){ab_release_t *r=&abRelease[i];if(r->corpse==a){if(r->pending){abCancel(r);continue;}r->corpse=NULL;}if(r->actor==a){r->actor=NULL;r->feed=0;r->prey=NULL;}if(r->actor&&r->actor->target==a){r->actor->target=NULL;r->actor->threshold=0;}if(r->prey==a){r->prey=NULL;r->feed=0;r->cooldown=AB_COOLDOWN/3;}}
+void P_AbyssalForget(mobj_t *a){unsigned i;if(!a)return;amForget(a);if(!abPolicy.enabled)return;ghForget(a);blForget(a);hxForget(a);for(i=0;i<AB_RELEASES;++i){ab_release_t *r=&abRelease[i];if(r->corpse==a){if(r->pending){abCancel(r);continue;}r->corpse=NULL;}if(r->actor==a){r->actor=NULL;r->feed=0;r->prey=NULL;}if(r->actor&&r->actor->target==a){r->actor->target=NULL;r->actor->threshold=0;}if(r->prey==a){r->prey=NULL;r->feed=0;r->cooldown=AB_COOLDOWN/3;}}
     if(abBurnCount)for(i=0;i<AB_BURNS;++i){if(abBurn[i].victim==a)abDropBurn(&abBurn[i]);else if(abBurn[i].source==a)abBurn[i].source=NULL;}
 }
-void P_AbyssalDied(mobj_t *a){unsigned i;if(!abEnabled()||!a)return;ghDied(a);blDied(a);hxDied(a);if(abBurnCount)for(i=0;i<AB_BURNS;++i)if(abBurn[i].victim==a)abDropBurn(&abBurn[i]);
+void P_AbyssalDied(mobj_t *a){unsigned i;if(!abEnabled()||!a)return;amDied(a);ghDied(a);blDied(a);hxDied(a);if(abBurnCount)for(i=0;i<AB_BURNS;++i)if(abBurn[i].victim==a)abDropBurn(&abBurn[i]);
     {ab_release_t *r=abFind(a);if(r){r->feed=0;r->prey=NULL;}}
     if(P_AbyssalId(a)||a->type!=MT_UNDEAD||(a->flags&MF_CORPSE)||abReservations>=AB_RELEASES||abActive()>=abPolicy.limit||!abPolicy.chance)return;
     for(i=0;i<AB_RELEASES;++i)if(abRelease[i].corpse==a)return;
@@ -123,7 +136,7 @@ static int abSpawn(ab_release_t *r){mobj_t *c=r->corpse,*a;const abyssal_definit
     /* Native look/chase logic still owns pursuit; first prey search is next tick. */
     return 1;
 }
-void P_AbyssalTick(void){unsigned i;if(!abEnabled())return;ghTick();blTick();hxTick();if(!abReservations&&!abBurnCount)return;
+void P_AbyssalTick(void){unsigned i;if(!abEnabled())return;ghTick();blTick();hxTick();amTick();if(!abReservations&&!abBurnCount)return;
     for(i=0;i<AB_RELEASES;++i){ab_release_t *r=&abRelease[i];mobj_t *a=r->actor;
         if(r->pending){if(!r->corpse||r->corpse->health>0){abCancel(r);continue;}if(!--r->pending&&!abSpawn(r))abCancel(r);continue;}
         if(!abLive(a)){abReleasePrey(r);continue;}if(r->cooldown)--r->cooldown;if(r->deflect)--r->deflect;
@@ -184,3 +197,4 @@ static size_t abLoadLegacy(const unsigned char *data,size_t length){const unsign
 #include "p_abyssal_bloody.inc"
 
 #include "p_abyssal_harbingers.inc"
+#include "p_abyssal_modules.inc"

@@ -24,6 +24,7 @@
 #ifndef __S_SOUND__
 #define __S_SOUND__
 /* Optional platform weapon sound override. -1 delegates to classic audio. */
+extern int (*S_AbyssalModuleSound)(void *origin,int id,int volume,int separation,int pitch,int priority);
 extern int (*S_WeaponSound)(int id,int volume,int separation,int pitch,int priority,int weapon);
 
 

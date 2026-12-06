@@ -46,6 +46,7 @@ rcsid[] = "$Id: s_sound.c,v 1.6 1997/02/03 22:45:12 b1 Exp $";
 #include "p_weakpoints.h"
 
 #include "doomstat.h"
+int (*S_AbyssalModuleSound)(void*,int,int,int,int,int) = NULL;
 int (*S_WeaponSound)(int,int,int,int,int,int) = NULL;
 
 
@@ -428,6 +429,10 @@ S_StartSoundAtVolume
 
   // Assigns the handle to one of the channels in the
   //  mix/output buffer.
+  if (S_AbyssalModuleSound && origin) {
+      int handle=S_AbyssalModuleSound(origin_p,sfx_id,volume,sep,pitch,priority);
+      if(handle>0){channels[cnum].handle=handle;return;}
+  }
   if (S_WeaponSound && origin) {
       int weapon=-1;
       int player;

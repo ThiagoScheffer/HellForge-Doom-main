@@ -5,10 +5,22 @@ combat_notice_t combatNotices[3]{};
 int noticeCount=0,noticeEnabled=0,ammoNoticeEnabled=0;
 bool freshVisit=false,attemptAlive=true;
 void expireNotices(){for(int i=0;i<noticeCount;)if(combatNotices[i].expires<=sessionStats.runtimeTics){for(int j=i+1;j<noticeCount;++j)combatNotices[j-1]=combatNotices[j];--noticeCount;}else ++i;}
-const char *combatName(int type){
-    switch(type){case MT_BRUISER:return "BARON OF HELL";case MT_KNIGHT:return "HELL KNIGHT";case MT_FATSO:return "MANCUBUS";
-    case MT_VILE:return "ARCH VILE";case MT_HEAD:return "CACODEMON";case MT_PAIN:return "PAIN ELEMENTAL";case MT_SPIDER:return "SPIDER MASTERMIND";
-    case MT_TROOP:return "IMP";case MT_SERGEANT:return "PINKY";default:return "MONSTER";}
+// Resolve the actual creature, not the stock actor used as its controller.
+const char *combatName(const mobj_t *actor){
+    if(!actor)return "MONSTER";
+    const auto *definition=P_AbyssalDefinition(P_AbyssalId(actor));
+    if(definition&&definition->name&&*definition->name)return definition->name;
+    switch(actor->type){
+    case MT_POSSESSED:return "ZOMBIEMAN";case MT_SHOTGUY:return "SHOTGUN GUY";
+    case MT_CHAINGUY:return "CHAINGUNNER";case MT_WOLFSS:return "WOLFENSTEIN SS";
+    case MT_BRUISER:return "BARON OF HELL";case MT_KNIGHT:return "HELL KNIGHT";case MT_FATSO:return "MANCUBUS";
+    case MT_VILE:return "ARCH-VILE";case MT_HEAD:return "CACODEMON";case MT_PAIN:return "PAIN ELEMENTAL";
+    case MT_SPIDER:return "SPIDER MASTERMIND";case MT_BABY:return "ARACHNOTRON";case MT_CYBORG:return "CYBERDEMON";
+    case MT_TROOP:return "IMP";case MT_SERGEANT:return "PINKY";case MT_SHADOWS:return "SPECTRE";
+    case MT_UNDEAD:return "REVENANT";case MT_SKULL:return "LOST SOUL";
+    case MT_KEEN:return "COMMANDER KEEN";case MT_BOSSBRAIN:return "ICON OF SIN";
+    default:return "MONSTER";
+    }
 }
 }
 static void removeNotices(bool ammunition){
@@ -49,7 +61,7 @@ int P_HudNotices(combat_notice_t out[3]){expireNotices();if(!P_WeakpointActive()
 void P_CombatMessage(combat_notice_kind_t kind,mobj_t *actor,uint64_t event){
     if(!noticeEnabled||!actor)return;
     const char *title=kind==HUD_CRITICAL_BLEED?"CRITICAL BLEEDING":kind==HUD_FRENZY?"FRENZY TRIGGERED":kind==HUD_EYE_RAGE?"EYE RAGE":"EYE INJURY";
-    char text[96];std::snprintf(text,sizeof(text),"%s - %s",title,combatName(actor->type));
+    char text[96];std::snprintf(text,sizeof(text),"%s - %s",title,combatName(actor));
     uint64_t key=(uint64_t)(uintptr_t)actor^(event*1099511628211ull);
     P_HudNotify(kind,text,kind==HUD_CRITICAL_BLEED?0xFFFFD75Au:0xFFB78AFFu,kind==HUD_CRITICAL_BLEED?1:2,88,key);
 }

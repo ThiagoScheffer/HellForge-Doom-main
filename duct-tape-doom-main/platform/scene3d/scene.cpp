@@ -626,6 +626,10 @@ void applySettings() {
     P_AbyssalMarineConfigure(settings.demonMarineEnabled&&settings.accelerated,
         M_CheckParm((char*)"-forcedemonmarine")?100:int(std::lround(settings.demonMarineChance)),settings.demonMarineLimit,
         int(std::lround(settings.demonMarineHealth)),int(std::lround(settings.demonMarineRain)));
+    const bool moduleRenderer=settings.accelerated&&Game_WadKind()==DOOM_WAD_DOOM;
+    P_AbyssalModulesConfigure(moduleRenderer?monsterModuleAssetMask():0,
+        settings.abaddonEnabled?(M_CheckParm((char*)"-forceabaddon")?100:int(std::lround(settings.abaddonChance))):0,
+        settings.azazelEnabled?(M_CheckParm((char*)"-forceazazel")?100:int(std::lround(settings.azazelChance))):0);
     if(!settings.accelerated){P_AbyssalNight(0);P_AbyssalRain(0);}
     refreshBloodArtwork();
     R_ConfirmedImpact=settings.accelerated&&settings.kineticFeedback?kineticContact:nullptr;
@@ -2012,6 +2016,8 @@ static void equipmentHud(unsigned *out,int renderW,int renderH) {
             detail=(target.abyssalAbilities&ABYSSAL_CORRUPTED_SHOT)?"NIGHT / CORRUPTED BLOOD":"NOCTURNAL ENTITY";
         else if(abyssal&&target.abyssalId==ABYSSAL_HELL_REVENANT)
             detail=(target.abyssalAbilities&ABYSSAL_FURY)?"NIGHTMARE FURY / INFERNAL FIRE":"NOCTURNAL / INFERNAL FIRE";
+        else if(abyssal&&target.abyssalId==ABYSSAL_ABADDON)detail="ABYSSAL BARRAGE";
+        else if(abyssal&&target.abyssalId==ABYSSAL_AZAZEL)detail="INFERNAL BARRAGE / REGEN";
         else if(abyssal&&target.abyssalId==ABYSSAL_DEMON_MARINE){detail="RAIN ENTITY / PLASMA RIFLE";detailColor=0xffb3e5c1u;}
         else if(abyssal&&(target.abyssalAbilities&(ABYSSAL_EXPLOSIVE_IMMUNITY|ABYSSAL_CONTACT_FIRE))){
             const bool immune=target.abyssalAbilities&ABYSSAL_EXPLOSIVE_IMMUNITY,fire=target.abyssalAbilities&ABYSSAL_CONTACT_FIRE;
