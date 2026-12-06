@@ -2,6 +2,10 @@ extern "C" int P_RocketDoorImpact(mobj_t *,line_t *);
 // FluidWeapons Player.zsc particle behavior, adapted to render-only bounded
 // batches. No actors, gameplay RNG, or damage are introduced by these effects.
 #include "fluid_effect_assets.inc"
+// Keep generated/imported Fluid masks unchanged. Reserve one new private key.
+static constexpr int boloCutMask=int(sizeof(fluidMasks)/sizeof(fluidMasks[0]));
+static const FluidMask boloMask={doom_bolo_cut::width,doom_bolo_cut::height,doom_bolo_cut::wallAlpha.data()};
+static const FluidMask &fluidMask(int mask){return mask==boloCutMask?boloMask:fluidMasks[mask];}
 struct FluidParticle {
     float x,y,z,vx,vy,vz,az,size,growth,alpha,age,life;
     int mask; bool add; std::array<float,3> color;
@@ -20,7 +24,7 @@ static int fluidImage(int mask) {
     // Private image keys cannot collide with WAD lumps or wall textures.
     int lump=100000000+mask,key=-1-lump;
     if(!images.count(key)) {
-        const auto &m=fluidMasks[mask];std::vector<byte> data(m.w*m.h*2);
+        const auto &m=fluidMask(mask);std::vector<byte> data(m.w*m.h*2);
         for(int i=0;i<m.w*m.h;++i){data[i*2]=0;data[i*2+1]=m.alpha[i];}
         images.emplace(key,upload(m.w,m.h,data.data()));
     }
@@ -35,7 +39,7 @@ void fluidWeatherSmoke(const Uniforms &camera,float x,float y,float z,
     float alpha,float rotation,int mask) {
     if((mask!=13&&mask!=16)||alpha<=0.f||radiusX<=0.f||radiusZ<=0.f)return;
     // 13 = NSHSF0 dense soft smoke, 16 = NSHSA0 wispy soft smoke.
-    const FluidMask &m=fluidMasks[mask];
+    const FluidMask &m=fluidMask(mask);
     const int lump=fluidImage(mask); // original image cache; no duplicate textures
     auto &out=effectBatches[lump];
     const float c=std::cos(rotation),s=std::sin(rotation);
@@ -220,10 +224,10 @@ static void addFluidMark(int line,int side,int section,int sector,bool ceiling,f
     // Unfold the texture along connected wall faces. Each piece retains the
     // same UV origin and is clipped to its own wall, never stretched over air.
     for(size_t n=0;n<pieces.size()&&pieces.size()<32;++n) {
-        auto m=pieces[n];if(m.line<0)continue;
+        auto m=pieces[n];if(m.line<0||mask==boloCutMask)continue; // a cut stays on the contacted span
         WallSpan span;if(!wallSpan(lines[m.line],m.side,m.section,span))continue;
         float len=std::hypot(span.b.x-span.a.x,span.b.y-span.a.y);
-        float hw=fluidMasks[mask].w*scale*.5f,hh=fluidMasks[mask].h*scale*.5f,zc=span.anchor+m.z;
+        float hw=fluidMask(mask).w*scale*.5f,hh=fluidMask(mask).h*scale*.5f,zc=span.anchor+m.z;
         auto *front=sides[lines[m.line].sidenum[m.side]].sector;
         for(int end=0;end<2;++end) {
             if(end?m.u+hw<=len:m.u-hw>=0)continue;
@@ -257,7 +261,10 @@ static void addFluidMark(int line,int side,int section,int sector,bool ceiling,f
 }
 static void fluidBulletMark(int line,int side,int section,float along,float relativeZ) {
     if(!settings.fluidWeapons)return;
-    resetFluidEffects();addFluidMark(line,side,section,-1,false,along,relativeZ,int(randomRange(0,4.99f)),.5f);
+    resetFluidEffects();
+    if(P_IsBoloLineAttack()&&settings.gunImpacts){
+        addFluidMark(line,side,section,-1,false,along,relativeZ,boloCutMask,1.f,{0,0,0},56,60);
+    }else addFluidMark(line,side,section,-1,false,along,relativeZ,int(randomRange(0,4.99f)),.5f);
 }
 void fluidBulletFlat(int sector,bool ceiling,float x,float y) {
     if(!settings.fluidWeapons)return;
@@ -531,7 +538,7 @@ static void drawFluidEffects(const Uniforms &camera) {
     resetFluidEffects();for(auto &b:effectBatches)b.second.clear();for(auto &b:effectAddBatches)b.second.clear();
     float now=gameSeconds();
     fluidMarks.erase(std::remove_if(fluidMarks.begin(),fluidMarks.end(),[&](const auto &m){return now-m.born>=m.life||now<m.born;}),fluidMarks.end());
-    for(auto &m:fluidMarks){int lump=fluidImage(m.mask);const auto &im=fluidMasks[m.mask];
+    for(auto &m:fluidMarks){if(m.mask==boloCutMask&&!settings.gunImpacts)continue;int lump=fluidImage(m.mask);const auto &im=fluidMask(m.mask);
         float alpha=std::clamp((m.life-(now-m.born))/(m.life-m.fadeStart),0.f,1.f)*(m.mask<5?.85f:1.f);
         auto &out=decalBatches[lump];float hw=im.w*m.size*.5f,hh=im.h*m.size*.5f;
         if(m.line>=0){float excavation[4];if(P_GlobalDigEnabled()&&P_GlobalDigBounds(m.line,m.side,excavation))continue;WallSpan span;if(!wallSpan(lines[m.line],m.side,m.section,span))continue;
@@ -570,7 +577,7 @@ static void drawFluidEffects(const Uniforms &camera) {
     std::vector<const FluidParticle*> sorted;for(const auto&p:indoorSmoke)sorted.push_back(&p);for(const auto &p:fluidParticles)sorted.push_back(&p);for(const auto &p:rubbleParticles)sorted.push_back(&p);
     auto depth=[&](const auto *p){return (p->x-camera.eye[0])*camera.forward[0]+(p->y-camera.eye[1])*camera.forward[1]+(p->z-camera.eye[2])*camera.forward[2];};
     std::sort(sorted.begin(),sorted.end(),[&](auto a,auto b){return depth(a)>depth(b);});
-    for(auto ptr:sorted){const auto &p=*ptr;if(depth(ptr)<1)continue;int lump=fluidImage(p.mask);const auto &im=fluidMasks[p.mask];
+    for(auto ptr:sorted){const auto &p=*ptr;if(depth(ptr)<1)continue;int lump=fluidImage(p.mask);const auto &im=fluidMask(p.mask);
         float f=renderFraction-1,x=p.x+p.vx*f,y=p.y+p.vy*f,z=p.z+p.vz*f,h=std::max(.1f,p.size+p.growth*f)*p.halfSize,alpha=p.alpha*(p.fadeTics<0?1:std::clamp(1-(p.age+f)/(p.fadeTics>0?p.fadeTics:p.life),0.f,1.f));
         auto v=[&](float u,float a,float tu,float tv){float r=p.roll+p.rollSpeed*f,c=std::cos(r),s=std::sin(r),old=u;u=c*u-s*a;a=s*old+c*a;Vertex b={x+camera.right[0]*u+camera.up[0]*a,y+camera.right[1]*u+camera.up[1]*a,z+camera.right[2]*u+camera.up[2]*a,tu,tv,alpha,(p.mask==14||p.fullBright)?4096u:0u};b.red=p.color[0];b.green=p.color[1];b.blue=p.color[2];return b;};
         auto &out=p.add?effectAddBatches[lump]:effectBatches[lump];quad(out,v(-h,h,0,0),v(h,h,im.w,0),v(h,-h,im.w,im.h),v(-h,-h,0,im.h));

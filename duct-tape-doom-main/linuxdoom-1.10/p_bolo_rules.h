@@ -16,5 +16,9 @@ static inline int P_BoloNextTier(int type,int oldTier) {
     if(!tier)return 0;
     return oldTier>=2?3:tier;
 }
-enum { BOLO_BASE_DAMAGE=45 };
+/* Two fictional game hit traces share one ammunition debit and discharge ID. */
+enum { BOLO_BASE_DAMAGE=45, BOLO_TRACE_COUNT=2,
+       BOLO_TRACE_DAMAGE_0=BOLO_BASE_DAMAGE/2,
+       BOLO_TRACE_DAMAGE_1=BOLO_BASE_DAMAGE-BOLO_TRACE_DAMAGE_0,
+       BOLO_GAME_PAIR_OFFSET=1u<<23 };
 #endif

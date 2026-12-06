@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
+#include "../platform/bolo_cut_art.h"
 extern "C" {
 #include "doomstat.h"
 #include "p_local.h"
@@ -23,6 +24,18 @@ state_t states[NUMSTATES]{};
 int P_FluidWeaponsEnabled(void){return 1;}
 void P_MobjThinker(mobj_t*){}
 int P_AbyssalId(const mobj_t*){return 0;}
+// End-of-discharge fixture has no world actors, plasma or sight queries.
+// Fail rather than simulate unexpected gameplay calls.
+int totalkills=0,bmapwidth=0,bmapheight=0,p_fluid_plasma_fx=0;
+fixed_t bmaporgx=0,bmaporgy=0;
+mobj_t **blocklinks=nullptr;
+boolean P_BlockThingsIterator(int,int,boolean(*)(mobj_t*)){assert(false);return false;}
+boolean P_CheckSight(mobj_t*,mobj_t*){assert(false);return false;}
+int P_Random(void){assert(false);return 0;}
+int P_FluidPlasmaEnabled(void){return 0;}
+int P_AbyssalDeflect(mobj_t*,int){assert(false);return 0;}
+void P_DamageMobjWeakpoint(const wp_damage_event_t*){assert(false);}
+
 }
 static int reload1Count=0,reload2Count=0;
 static int cue(const char *sound){if(!std::strcmp(sound,"wcf/srsg/reload1"))++reload1Count;if(!std::strcmp(sound,"wcf/srsg/reload2"))++reload2Count;return 1;}
@@ -31,6 +44,12 @@ static void cycle(player_t &p){p.cmd.buttons=BT_CHANGE|(wp_shotgun<<BT_WEAPONSHI
 static void toggle(player_t &p,int duration){P_FluidAmmoInput(0,1);P_FluidAmmoInput(1,1);P_FluidAmmoTick(&p);assert(P_FluidAmmoBlocksAttack(&p));for(int i=0;i<duration;i++)P_FluidAmmoTick(&p);P_FluidAmmoInput(0,1);assert(!P_FluidAmmoBlocksAttack(&p));}
 static wp_damage_event_t shot(mobj_t &source,mobj_t &target,int type,int bolo,int bleed){target={};target.type=(mobjtype_t)type;target.flags=MF_SHOOTABLE|MF_COUNTKILL;target.health=90;P_WeakpointBeginSrsgShot(&source,bolo,bleed);wp_damage_event_t e{};e.source=&source;e.target=&target;e.eligible=1;e.dischargeId=P_WeakpointDischarge(&source);return e;}
 int main(){
+    static_assert(BOLO_TRACE_COUNT==2&&BOLO_TRACE_DAMAGE_0+BOLO_TRACE_DAMAGE_1==BOLO_BASE_DAMAGE);
+    static_assert(BOLO_TRACE_DAMAGE_0>0&&BOLO_TRACE_DAMAGE_1>0);
+    using namespace doom_bolo_cut;
+    static_assert(sample(0,0)!=Empty&&sample(99,99)==Empty);
+    int core=0,visible=0;for(auto a:wallAlpha){core+=a==245;visible+=a>0;}
+    assert(core>=10&&visible>core&&visible<int(wallAlpha.size()));
     thinkercap.next=thinkercap.prev=&thinkercap;
     auto &p=players[0];p.health=100;p.playerstate=PST_LIVE;
     p.weaponowned[wp_shotgun]=p.weaponowned[wp_supershotgun]=p.weaponowned[wp_pistol]=true;
@@ -98,10 +117,16 @@ int main(){
     // Source-confirmed hit application; no extra stack or effect on misses.
     p_wp_bleeding=1;leveltime=1;mobj_t source{};source.player=&p;p.mo=&source;
     mobj_t imp{},baron{},spectre{},mechanical{},human{},disabled{},bloodless{};
-    auto e=shot(source,imp,MT_TROOP,1,1);P_WeakpointBoloHit(&e,90,90);assert(P_WeakpointBleedTier(&imp)==0);P_WeakpointBoloHit(&e,100,90);assert(P_WeakpointBleedTier(&imp)==3);
-    e=shot(source,baron,MT_BRUISER,1,1);P_WeakpointBoloHit(&e,100,90);assert(P_WeakpointBleedTier(&baron)==2);P_WeakpointBoloHit(&e,100,90);assert(P_WeakpointBleedTier(&baron)==2);P_WeakpointBeginSrsgShot(&source,1,1);e.dischargeId=P_WeakpointDischarge(&source);P_WeakpointBoloHit(&e,100,90);assert(P_WeakpointBleedTier(&baron)==3);
+    auto e=shot(source,imp,MT_TROOP,1,1);assert(P_WeakpointBoloTraceActive(&source)&&!P_WeakpointBoloTraceActive(&imp)&&!P_WeakpointBoloTraceActive(nullptr));P_WeakpointBoloHit(&e,90,90);assert(P_WeakpointBleedTier(&imp)==0);P_WeakpointBoloHit(&e,100,90);assert(P_WeakpointBleedTier(&imp)==3);
+    e=shot(source,baron,MT_BRUISER,1,1);P_WeakpointBoloHit(&e,100,90);assert(P_WeakpointBleedTier(&baron)==2);P_WeakpointBoloHit(&e,100,90);assert(P_WeakpointBleedTier(&baron)==2);
+    mobj_t second{};second.type=MT_TROOP;second.flags=MF_SHOOTABLE|MF_COUNTKILL;second.health=90;
+    auto e2=e;e2.target=&second;P_WeakpointBoloHit(&e2,100,90);assert(P_WeakpointBleedTier(&second)==3);P_WeakpointBeginSrsgShot(&source,1,1);e.dischargeId=P_WeakpointDischarge(&source);P_WeakpointBoloHit(&e,100,90);assert(P_WeakpointBleedTier(&baron)==3);
     e=shot(source,spectre,MT_SHADOWS,1,1);P_WeakpointBoloHit(&e,100,90);assert(!P_WeakpointBleedTier(&spectre));e=shot(source,mechanical,MT_CYBORG,1,1);P_WeakpointBoloHit(&e,100,90);assert(!P_WeakpointBleedTier(&mechanical));
     e=shot(source,human,MT_POSSESSED,1,1);P_WeakpointBoloHit(&e,100,90);assert(P_WeakpointBleedTier(&human)==3);e=shot(source,disabled,MT_TROOP,1,0);P_WeakpointBoloHit(&e,100,90);assert(!P_WeakpointBleedTier(&disabled));e=shot(source,bloodless,MT_TROOP,1,1);bloodless.flags|=MF_NOBLOOD;P_WeakpointBoloHit(&e,100,90);assert(!P_WeakpointBleedTier(&bloodless));
+    assert(P_WeakpointBoloTraceActive(&source));
+    P_WeakpointBeginSrsgShot(&source,1,0);assert(P_WeakpointBoloTraceActive(&source));
+    P_WeakpointBeginSrsgShot(&source,0,1);assert(!P_WeakpointBoloTraceActive(&source));
+    P_WeakpointBeginSrsgShot(&source,1,1);P_WeakpointEndShot();assert(!P_WeakpointBoloTraceActive(&source));
     p_wp_bleeding=0;assert(!P_WeakpointBleedTier(&human));
     std::puts("SRSG native integration assertions passed");
 }

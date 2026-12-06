@@ -6,6 +6,7 @@
 #include "gore_stock.h"
 #include "../audio/impact_synth.h"
 #include "../wound_attachment.h"
+#include "../bolo_cut_art.h"
 #include "../death_joints.h"
 #include "../monster_regions.h"
 #include <limits>
@@ -27,7 +28,7 @@ struct Wound {
     uint32_t seed;
     std::unordered_map<const Image*,doom_wounds::Point> frames;
     int tic=0;
-    enum class Kind { Bullet, Saw } kind=Kind::Bullet;
+    enum class Kind { Bullet, Saw, Bolo } kind=Kind::Bullet;
     unsigned char stage=0,contacts=0;
 };
 static std::unordered_map<const mobj_t*,std::vector<Wound>> wounds;
@@ -745,8 +746,12 @@ int criticalThing(mobj_t *target,critical_hit_t *result) {
 
 void woundHit(mobj_t *target,fixed_t fx,fixed_t fy,fixed_t fz,fixed_t fdx,fixed_t fdy,fixed_t slope,int damage,const mobj_t *shooter) {
     if(!P_BiologicalEffectsAllowed(target)||target->health<=0||!settings.wounds)return;
-    // These floating monsters have no distinct torso to attach ordinary wounds to.
-    if(target->type==MT_HEAD||target->type==MT_PAIN)return;
+    const bool bolo=P_WeakpointBoloTraceActive(shooter)&&P_IsBoloLineAttack();
+    if(bolo&&damage<=0)return;
+    // Floating monsters have no ordinary torso wounds. Bolo can mark
+    // verified stock body texels, while still protecting their eyes.
+    const bool floating=target->type==MT_HEAD||target->type==MT_PAIN;
+    if(floating&&!bolo)return;
     SpriteImpact impact;
     auto captured=bulletImpacts.find(target);
     if(p_critical_trace&&shooter==bulletShooter&&captured!=bulletImpacts.end())impact=captured->second;
@@ -754,6 +759,7 @@ void woundHit(mobj_t *target,fixed_t fx,fixed_t fy,fixed_t fz,fixed_t fdx,fixed_
     if(impact.part==SpriteImpact::Head)return;
     const Image &image=*impact.image;auto point=impact.point;
     const auto &anatomy=weakpointRegions(target->type,image);
+    if(floating&&!anatomy.stock)return;
     if(woundHeadPixel(anatomy,(size_t)(int)point.v*image.width+(int)point.u))return;
     bool flipped=impact.flipped;float viewYaw=impact.viewYaw,sourceYaw=impact.sourceYaw;
     float height=image.top-point.v,across=flipped?image.width-image.left-point.u:point.u-image.left;
@@ -761,6 +767,13 @@ void woundHit(mobj_t *target,fixed_t fx,fixed_t fy,fixed_t fz,fixed_t fdx,fixed_
                          (uint32_t)leveltime*83492791u^(uint32_t)target->type*2654435761u);
     Wound wound={height,across,std::clamp(0.7f+damage/14.0f,0.8f,1.8f),viewYaw-sourceYaw,&image,point,flipped,seed,{},leveltime};
     auto &list=wounds[target];
+    if(bolo) {
+        wound.kind=Wound::Kind::Bolo;
+        // Reuse the same sprite attachment and lifecycle as ordinary wounds.
+        // Do not merge the cut into a round hole or grow the per-actor budget.
+        if(list.size()<maxWounds)list.push_back(std::move(wound));
+        return;
+    }
     // Compare holes on this drawing, so hits on a moving limb still merge.
     auto distance=[&](Wound &w) {
         if(w.kind!=Wound::Kind::Bullet)return 1e9f;
@@ -1068,6 +1081,7 @@ bool woundMask(const mobj_t &thing,const Image &image,bool flipped,float rx,floa
     bool any=false;
     for(Wound &wound:found->second) {
         const bool saw=wound.kind==Wound::Kind::Saw;
+        const bool bolo=wound.kind==Wound::Kind::Bolo;
         if(saw?(!settings.blood||!p_wp_vulnerabilities||!P_WeakpointActive()):!settings.wounds)continue;
         float facing=std::sin(a+wound.yaw)*rx-std::cos(a+wound.yaw)*ry;
         if(saw?facing<0.18f:std::abs(facing)<0.4f)continue;
@@ -1079,17 +1093,23 @@ bool woundMask(const mobj_t &thing,const Image &image,bool flipped,float rx,floa
         int c0=(int)std::floor(cu),r0=(int)std::floor(cv);
         if(c0<0||r0<0||c0>=w||r0>=h)continue;
         const size_t center=(size_t)r0*w+c0;
-        if(!image.pixels[center*2+1]||woundHeadPixel(anatomy,center)||(saw&&!anatomy.stock))continue;
-        int reach=saw?5:(int)std::ceil(wound.radius+2.5f);
-        int up=saw?12:reach;
-        int down=saw?12:(int)std::ceil(wound.radius+4);
+        if(!image.pixels[center*2+1]||woundHeadPixel(anatomy,center)||(saw&&!anatomy.stock)||(bolo&&(thing.type==MT_HEAD||thing.type==MT_PAIN)&&!anatomy.stock))continue;
+        int reach=bolo?doom_bolo_cut::halfWidth+1:saw?5:(int)std::ceil(wound.radius+2.5f);
+        int up=bolo?doom_bolo_cut::halfHeight+1:saw?12:reach;
+        int down=bolo?doom_bolo_cut::halfHeight+1:saw?12:(int)std::ceil(wound.radius+4);
         float direction=((wound.flipped!=flipped)?-1.0f:1.0f)*(facing<0?-1.0f:1.0f);
         for(int r=std::max(0,r0-up);r<=std::min(h-1,r0+down);++r)
             for(int c=std::max(0,c0-reach);c<=std::min(w-1,c0+reach);++c) {
                 size_t i=(size_t)r*w+c;
                 if(!image.pixels[i*2+1]||mask[i]==WOUND_OPENING||woundHeadPixel(anatomy,i))continue;
                 if(saw&&(anatomy.pixels[i]!=WP_BODY||c<w/5||c>w*4/5||r<h/10||r>h*5/6))continue;
-                byte mark=saw?
+                byte mark;
+                if(bolo){
+                    using namespace doom_bolo_cut;
+                    const auto pixel=sample(int(std::lround((c+0.5f-cu)*direction)),int(std::lround(r+0.5f-cv)));
+                    mark=pixel==Recess?WOUND_RECESSED:pixel==Edge?WOUND_EDGE:
+                         pixel==Lip?WOUND_LIP:pixel==Stain?WOUND_STAIN:0;
+                }else mark=saw?
                     sawMark((c+0.5f-cu)*direction,r+0.5f-cv,wound.stage,wound.seed):
                     woundMark((c+0.5f-cu)*direction,r+0.5f-cv,wound.radius,wound.seed,settings.wounds==2);
                 // Nearby stains combine, but never paint over a hole or its

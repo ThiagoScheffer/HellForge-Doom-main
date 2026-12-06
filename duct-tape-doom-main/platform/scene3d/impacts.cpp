@@ -1,6 +1,7 @@
 /* Bullet impacts and explosions: wall and floor decals, scorches and
    debris. */
 #include "internal.h"
+#include "../bolo_cut_art.h"
 #include "../../linuxdoom-1.10/p_special_items.h"
 #include "../infernal_fx_atlas.h"
 #include "../infernal_microfire.h"

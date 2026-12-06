@@ -1303,6 +1303,10 @@ int p_critical_trace = 0;
 int (*P_CriticalBegin)(mobj_t *, fixed_t, fixed_t, fixed_t, fixed_t, fixed_t, fixed_t, fixed_t) = NULL;
 int (*P_CriticalThing)(mobj_t *, critical_hit_t *) = NULL;
 static int criticalBullet = 0;
+/* Only the synchronous damaging native bullet contact can select cut art. */
+int P_IsBoloLineAttack(void) {
+    return criticalBullet && la_damage>0 && P_WeakpointBoloTraceActive(shootthing);
+}
 static int sawLineAttack = 0;
 int P_IsSawLineAttack(void) { return sawLineAttack; }
 void P_SawLineAttack(mobj_t *actor, angle_t angle, fixed_t range, fixed_t slope, int damage)
@@ -1449,8 +1453,13 @@ boolean PTR_ShootTraverse(intercept_t *in)
         la_thermalWall=thermalWallContact(li,P_PointOnLineSide(trace.x,trace.y,li),
             trace.x+FixedMul(trace.dx,in->frac),trace.y+FixedMul(trace.dy,in->frac),
             shootz+FixedMul(aimslope,FixedMul(in->frac,attackrange)));
-        if (!la_thermalWall && R_WallImpact)
-            R_WallImpact(li, P_PointOnLineSide(trace.x, trace.y, li), x, y, z);
+        if (!la_thermalWall && R_WallImpact) {
+            if(P_IsBoloLineAttack())
+                R_WallImpact(li,P_PointOnLineSide(trace.x,trace.y,li),
+                    trace.x+FixedMul(trace.dx,in->frac),trace.y+FixedMul(trace.dy,in->frac),
+                    shootz+FixedMul(aimslope,FixedMul(in->frac,attackrange)));
+            else R_WallImpact(li,P_PointOnLineSide(trace.x,trace.y,li),x,y,z);
+        }
 
         // don't go any farther
         return false;

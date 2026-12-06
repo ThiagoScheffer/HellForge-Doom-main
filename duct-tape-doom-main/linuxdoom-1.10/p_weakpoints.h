@@ -170,6 +170,8 @@ void P_WeakpointAfterDamage(const wp_damage_event_t*);
 void P_WeakpointApply(wp_damage_event_t*);
 void P_WeakpointBeginShot(mobj_t*,weapontype_t);
 void P_WeakpointBeginSrsgShot(mobj_t*,int bolo,int enhancedBleeding);
+/* Read-only presentation query; independent of the enhanced bleeding switch. */
+int P_WeakpointBoloTraceActive(const mobj_t *source);
 void P_WeakpointBoloHit(const wp_damage_event_t*,int healthBefore,int healthAfter);
 void P_WeakpointBeginSlugShot(mobj_t*);
 void P_WeakpointEndShot(void);

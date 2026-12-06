@@ -464,6 +464,9 @@ void P_WeakpointBeginShot(mobj_t *source,weapontype_t weapon) {
 void P_WeakpointBeginSrsgShot(mobj_t *source,int bolo,int enhancedBleeding) {
     P_WeakpointBeginShot(source,wp_shotgun);srsgShot=true;boloShot=bolo!=0;boloBleed=boloShot&&enhancedBleeding;
 }
+int P_WeakpointBoloTraceActive(const mobj_t *source) {
+    return source&&source==shotSource&&boloShot;
+}
 void P_WeakpointBoloHit(const wp_damage_event_t *e,int before,int after){
     if(!boloBleed||!p_wp_bleeding||!e||!e->eligible||!shotSource||e->source!=shotSource||e->dischargeId!=shotId||after>=before||after<=0||!allowed(e->target)||!P_BiologicalEffectsAllowed(e->target))return;
     if(P_AbyssalId(e->target)!=ABYSSAL_NONE)return; // conservatively exclude custom species in V1
