@@ -1,3 +1,4 @@
+#include "../platform/performance_engine.h"
 /* Conservative idle-search hibernation. Never skip a thinker or state action.
  * Only reuse a completed negative A_Look search with unchanged inputs. */
 #include <stdint.h>
@@ -66,12 +67,13 @@ static void key(mobj_t *a,uint64_t result[17]){
 }
 int P_SwarmIdleSkip(mobj_t *actor){
     if(enabled||debugCounters)++stats.idle_checks;
+    HFPerf_Count(HFCount_AISearch);
     if(!eligible(actor))return 0;
     idle_entry_t *entry=&entries[slot(actor)];uint64_t current[17];
     if(entry->actor!=actor||entry->player!=players[0].mo||entry->epoch!=epoch)return 0;
     key(actor,current);
     if(memcmp(entry->key,current,sizeof(current)))return 0;
-    ++stats.reused_searches;return 1;
+    ++stats.reused_searches;HFPerf_Count(HFCount_AIReuse);return 1;
 }
 void P_SwarmIdleNegative(mobj_t *actor,int previousLook){
     if(enabled||debugCounters)++stats.negative_searches;

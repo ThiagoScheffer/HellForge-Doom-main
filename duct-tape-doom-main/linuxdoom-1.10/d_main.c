@@ -1,3 +1,4 @@
+#include "../platform/performance_engine.h"
 #include "p_special_items.h"
 #include <time.h>
 #include "g_mapinfo.h"
@@ -396,6 +397,8 @@ void D_Display (void)
 //
 extern  boolean         demorecording;
 
+const HFPerfHooks *hf_perf_hooks = NULL;
+
 void D_DoomLoop (void)
 {
     if (demorecording)
@@ -417,43 +420,45 @@ void D_DoomLoop (void)
     {
         clock_t stepStart=profileSteps?clock():0,stepTics,stepSound;
 	// frame syncronous IO operations
-	I_StartFrame ();                
+	HF_PERF_CALL(Input,I_StartFrame ());                
 	
 	// process one or more tics
 	if (singletics)
 	{
-	    I_StartTic ();
-	    D_ProcessEvents ();
-	    G_BuildTiccmd (&netcmds[consoleplayer][maketic%BACKUPTICS]);
+            HFPerf_Schedule(-1,1,1);
+            HF_PERF_CALL(Input,I_StartTic (); D_ProcessEvents ();
+                G_BuildTiccmd (&netcmds[consoleplayer][maketic%BACKUPTICS]));
+            uint64_t hf_tic=HFPerf_Begin(HFPerf_Tic);
 	    if (advancedemo)
 		D_DoAdvanceDemo ();
 	    M_Ticker ();
 	    G_Ticker ();
 	    gametic++;
 	    maketic++;
+            HFPerf_End(hf_tic);
 	}
 	else
 	{
-	    TryRunTics (); // will run at least one tic
+	    HF_PERF_CALL(Scheduler,TryRunTics ()); // may run zero or more tics
 	}
 		
         stepTics=profileSteps?clock():0;
-	S_UpdateSounds (players[consoleplayer].mo);// move positional sounds
+	HF_PERF_CALL(PositionalAudio,S_UpdateSounds (players[consoleplayer].mo));// move positional sounds
         stepSound=profileSteps?clock():0;
         if(profileSteps&&stepSound-stepStart>CLOCKS_PER_SEC*.008)
             printf("GAME steps tic %d gameplay %.3f sound %.3f ms\n",gametic,1000.0*(stepTics-stepStart)/CLOCKS_PER_SEC,1000.0*(stepSound-stepTics)/CLOCKS_PER_SEC);
 
 	// Update display, next frame, with current state.
-	D_Display ();
+	HF_PERF_CALL(Display,D_Display ());
 
 #ifndef SNDSERV
 	// Sound mixing for the buffer is snychronous.
-	I_UpdateSound();
+	HF_PERF_CALL(Audio,I_UpdateSound());
 #endif	
 	// Synchronous sound output is explicitly called.
 #ifndef SNDINTR
 	// Update sound output.
-	I_SubmitSound();
+	HF_PERF_CALL(Audio,I_SubmitSound());
 #endif
     }
 }

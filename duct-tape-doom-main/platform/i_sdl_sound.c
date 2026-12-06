@@ -1,3 +1,4 @@
+#include "performance_engine.h"
 #include "p_fluid.h"
 #include <math.h>
 #include <stdlib.h>
@@ -146,6 +147,13 @@ static int falls_off(void) { return natural() && gamemap != 8; }
 static float reach_of(int id) { return falls_off() && id > 0 && id < NUMSFX ? SDL_max(Game_SoundCarry(id), 1.0f) : 1; }
 fixed_t I_SoundReach(int id) { return (fixed_t)(reach_of(id) * FRACUNIT); }
 
+/* Only game-thread lock acquisitions; the mixer callback is not instrumented. */
+static void hf_lock_audio(SDL_AudioStream *audio) {
+    HFPerf_Count(HFCount_AudioLocks);
+    uint64_t token=HFPerf_Begin(HFPerf_AudioLock);
+    SDL_LockAudioStream(audio);
+    HFPerf_End(token);
+}
 /* volume is DOOM's 0-15 effects scale, already lowered with distance.
    Panning follows DMX: full level on both sides at the center (separation
    128), fading on the far side only. The reverb send falls off slower than
@@ -191,7 +199,7 @@ static void update_nullpoint_sound(void)
     int state=-1;
     if(volume && gamestate==GS_LEVEL && !paused && !menuactive)
         state=P_WcfNullLight(player);
-    SDL_LockAudioStream(stream);
+    hf_lock_audio(stream);
     for(int i=0;i<2;++i) {
         hf_sound_view sample=i?plasma_loop:null_idle;
         const int selected=sample.pcm && (i ? state>0&&state<=100 : state==0);
@@ -264,7 +272,7 @@ static void mix_plasma_charge(float *buffer, int count)
 static void stop_plasma_charge(int immediate)
 {
     if (!stream) return;
-    SDL_LockAudioStream(stream);
+    hf_lock_audio(stream);
     if (immediate) memset(&plasma_voice,0,sizeof plasma_voice);
     else if (plasma_voice.active) plasma_gain(0,PLASMA_RELEASE_FRAMES);
     SDL_UnlockAudioStream(stream);
@@ -287,7 +295,7 @@ static void update_plasma_charge(void)
     const float gain=SFX_GAIN*(volume/15.f)*(.25f+.45f*e);
     const double pitch=(charge.activeProfile==FP_THERMAL?96.:112.)+24.*e;
     const double step=plasma_loop.rate/(double)OUTPUT_RATE*pow(2.,(pitch-128.)/64.);
-    SDL_LockAudioStream(stream);
+    hf_lock_audio(stream);
     if (!plasma_voice.active || plasma_voice.serial!=charge.serial) {
         memset(&plasma_voice,0,sizeof plasma_voice);
         plasma_voice.sample=plasma_loop;
@@ -402,7 +410,7 @@ static void shot_traced(const mobj_t *shooter, const mobj_t *hit, float x1, floa
 }
 void I_SetFluidSoundAddon(int enabled) {
     if(fluid_sound_addon!=enabled&&stream) {
-        SDL_LockAudioStream(stream);
+        hf_lock_audio(stream);
         for(int i=0;i<MIX_CHANNELS;++i)if(channels[i].group)channels[i].handle=0;
         SDL_UnlockAudioStream(stream);
     }
@@ -503,8 +511,8 @@ void I_UpdateSound(void)
         ambience_voice_t computer_body;
         ambience_strike_t strike;
         float level = ambience ? ambience_amount * AMBIENCE_LEVEL * SDL_clamp(snd_SfxVolume, 0, 15) / 15.0f : 0;
-        Ambience_Update(voices, level, muffle_walls, muffle_distance, &strike, &computer_body);
-        SDL_LockAudioStream(stream);
+        HF_PERF_CALL(Ambience,Ambience_Update(voices, level, muffle_walls, muffle_distance, &strike, &computer_body));
+        hf_lock_audio(stream);
         AmbienceVoices_Set(voices);
         AmbienceVoices_SetComputerBody(&computer_body);
         SDL_UnlockAudioStream(stream);
@@ -523,11 +531,13 @@ void I_UpdateSound(void)
     measured = gametic;
     room_t room;
     room_outline_t outline;
+    uint64_t hf_room=HFPerf_Begin(HFPerf_Acoustics);
     Room_Measure(&room, &outline);
     const mobj_t *listener = players[consoleplayer].mo;
     if(adjacent_reverb)Beyond_Measure(&room, &outline, listener ? listener->angle * (2 * SDL_PI_F / 4294967296.0f) : 0, &beyond);
     else memset(&beyond,0,sizeof(beyond));
-    SDL_LockAudioStream(stream);
+    HFPerf_End(hf_room);
+    hf_lock_audio(stream);
     if (room_reverb) Reverb_SetRoom(room_reverb, &room);
     if (beyond_reverb) Reverb_SetRoom(beyond_reverb, &beyond.room);
     coupling_target = beyond.coupling;
@@ -535,7 +545,7 @@ void I_UpdateSound(void)
 }
 void I_SetSoundOptions(int enabled, float amount, int walls, int distance, int falloff)
 {
-    if (stream) SDL_LockAudioStream(stream);
+    if (stream) hf_lock_audio(stream);
     if (enabled && !acoustics && room_reverb && beyond_reverb) { Reverb_Clear(room_reverb); Reverb_Clear(beyond_reverb); }
     acoustics = enabled != 0;
     reverb_amount = SDL_clamp(amount, 0.0f, 2.0f);
@@ -546,7 +556,7 @@ void I_SetSoundOptions(int enabled, float amount, int walls, int distance, int f
 }
 void I_SetSfxPlayback(int mode, float treble)
 {
-    if (stream) SDL_LockAudioStream(stream);
+    if (stream) hf_lock_audio(stream);
     resampling = SDL_clamp(mode, RESAMPLE_ORIGINAL, RESAMPLE_CLEAN);
     treble_amount = SDL_clamp(treble, 0.0f, 2.0f);
     if (stream) SDL_UnlockAudioStream(stream);
@@ -570,7 +580,7 @@ void I_SoundAt(int handle, fixed_t x, fixed_t y, fixed_t z)
         return;
     }
     float fx = x / (float)FRACUNIT, fy = y / (float)FRACUNIT;
-    SDL_LockAudioStream(stream);
+    hf_lock_audio(stream);
     mix_channel_t *channel = find(handle);
     if (channel && channel->placed)
     {
@@ -583,7 +593,7 @@ void I_SoundAt(int handle, fixed_t x, fixed_t y, fixed_t z)
     SDL_UnlockAudioStream(stream);
     if (!due) return;
     float cutoff = Occlusion_Cutoff(x, y, z, muffle_walls, muffle_distance), share = Beyond_Share(&beyond, fx, fy);
-    SDL_LockAudioStream(stream);
+    hf_lock_audio(stream);
     if ((channel = find(handle))) { channel->target = cutoff; channel->beyond_target = share; }
     SDL_UnlockAudioStream(stream);
 }
@@ -594,7 +604,7 @@ void I_SetChannels(void) { }
 static int start_sample(sample_t sample, float volume, int separation, int pitch, float cutoff, float there, float send_scale, float gain, unsigned group, int limit)
 {
     if (!stream || (!sample.data&&!sample.pcm)) return 0;
-    SDL_LockAudioStream(stream);
+    hf_lock_audio(stream);
     if(limit>0) {
         int active=0;for(int i=0;i<MIX_CHANNELS;++i)if(channels[i].handle&&channels[i].group==group)++active;
         if(active>=limit){SDL_UnlockAudioStream(stream);return 0;}
@@ -645,7 +655,7 @@ static int proton_sound(int cue, const mobj_t *origin)
     int handle=start_sample(sample,snd_SfxVolume*distance_gain(distance),separation,128,cutoff,
                             Beyond_Share(&beyond,x,y),1,cue==PT_SOUND_ACTIVATED?1.6f:1.f,0,0);
     if (handle) {
-        SDL_LockAudioStream(stream);
+        hf_lock_audio(stream);
         mix_channel_t *channel=find(handle);
         if (channel) { channel->placed=1; channel->x=x; channel->y=y; channel->reach=1; }
         SDL_UnlockAudioStream(stream);
@@ -673,7 +683,7 @@ int I_StartSound(int id,int volume,int separation,int pitch,int priority)
     float reach = reach_of(id);
     if (placed && falls_off()) level = snd_SfxVolume * distance_gain(listener_distance(x, y) / reach);
     int handle = start_sample(samples[id], level, separation, pitch, cutoff, placed ? there : 0, 1, 1, 0, 0);
-    SDL_LockAudioStream(stream);
+    hf_lock_audio(stream);
     mix_channel_t *channel = find(handle);
     if (channel) { channel->placed = placed; channel->x = x; channel->y = y; channel->reach = reach; }
     SDL_UnlockAudioStream(stream);
@@ -839,7 +849,7 @@ void I_AmbienceRain(float amount) { Ambience_Rain(amount); }
 void I_AmbienceDynamicWind(int enabled) { Ambience_DynamicWind(enabled); }
 void I_SetMadeSounds(int impacts, int glass, int ambient, float amount, int steps)
 {
-    if (stream) SDL_LockAudioStream(stream);
+    if (stream) hf_lock_audio(stream);
     made_impacts = impacts != 0;
     footsteps = steps != 0;
     glass_fracture = glass == 1;
@@ -850,14 +860,14 @@ void I_SetMadeSounds(int impacts, int glass, int ambient, float amount, int step
 }
 void I_SetAlternativeComputerSounds(int enabled)
 {
-    if (stream) SDL_LockAudioStream(stream);
+    if (stream) hf_lock_audio(stream);
     AmbienceVoices_AlternativeComputer(enabled);
     if (stream) SDL_UnlockAudioStream(stream);
 }
 void I_StopSound(int handle)
 {
     if (!stream) return;
-    SDL_LockAudioStream(stream);
+    hf_lock_audio(stream);
     for (int i = 0; i < MIX_CHANNELS; ++i)
         if (channels[i].handle == handle) channels[i].handle = 0;
     SDL_UnlockAudioStream(stream);
@@ -866,7 +876,7 @@ int I_SoundIsPlaying(int handle)
 {
     if (!stream || !handle) return 0;
     int playing = 0;
-    SDL_LockAudioStream(stream);
+    hf_lock_audio(stream);
     for (int i = 0; i < MIX_CHANNELS; ++i)
         if (channels[i].handle == handle) playing = 1;
     SDL_UnlockAudioStream(stream);
@@ -875,7 +885,7 @@ int I_SoundIsPlaying(int handle)
 void I_UpdateSoundParams(int handle, int volume, int separation, int pitch)
 {
     if (!stream) return;
-    SDL_LockAudioStream(stream);
+    hf_lock_audio(stream);
     for (int i = 0; i < MIX_CHANNELS; ++i)
     {
         mix_channel_t *channel = &channels[i];
@@ -889,7 +899,7 @@ void I_UpdateSoundParams(int handle, int volume, int separation, int pitch)
 
 /* OPL and SoundFont music render inside the mixer above, so these take
    the stream lock. */
-static void lock_music(void) { if (stream) SDL_LockAudioStream(stream); }
+static void lock_music(void) { if (stream) hf_lock_audio(stream); }
 static void unlock_music(void) { if (stream) SDL_UnlockAudioStream(stream); }
 
 void I_Mixer_UnRegisterSong(void) { lock_music(); MixerMusic_UnRegister(); unlock_music(); }

@@ -343,7 +343,8 @@ void I_Render3DShutdown(void) {
 void I_Render3DProfile(int enabled,unsigned skip) {
     profile.skip=enabled?skip:0;
     if(profile.enabled==(enabled!=0)||!device)return;
-    if(enabled&&settings.performanceTrace)performance::boundary(SDL_GetTicksNS(),"benchmark_started");
+    if(settings.performanceTrace)performance::boundary(SDL_GetTicksNS(),enabled?"benchmark_started":"benchmark_ended");
+    performance::suspendEngine(enabled!=0);
     profile.enabled=enabled!=0;
     configurePresentMode(gameWindow,profile.enabled);
 }

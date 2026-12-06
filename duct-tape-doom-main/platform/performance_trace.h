@@ -2,6 +2,7 @@
 #define DOOM_PERFORMANCE_TRACE_H
 
 #include <array>
+#include "performance_engine_record.h"
 #include <cstdint>
 #include <string>
 
@@ -68,6 +69,7 @@ struct Frame {
     std::array<unsigned, lightKinds> lights{};
     unsigned blockers = 0, mistVertices = 0, fogLights = 0, particleVertices = 0;
     float slicedBlockers = 0;
+    EngineFrame engine;
     Visibility visibility;
     bool maskAvailable=false;
     float traceCollection=-1,traceSnapshot=-1;
@@ -120,6 +122,8 @@ struct Config {
 void configure(bool enabled, Config config, unsigned revision, std::string settings);
 void identify(const char *backend, const char *gpu, const char *presentation, int vsync);
 void files(const char *iwad, std::string addons);
+void suspendEngine(bool suspended);
+void captureEngineFrame(Frame &frame);
 void submit(Frame &frame, bool fromSave, const Evidence *evidence=nullptr);
 bool detailed();
 bool wantsAttribution(const Frame &frame);

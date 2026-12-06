@@ -595,6 +595,7 @@ void releaseReflection() {
 using namespace gpu3d;
 void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
     MP_AUTO(MP_RENDER);
+    HFPerfScope hf_renderer(HFPerf_Renderer);
     const bool hotspot=settings.accelerated&&settings.performanceTrace&&!profile.enabled;
     std::optional<performance::Frame> sample;
     static uint64_t lastHotspotEnd=0;
@@ -628,7 +629,9 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
             sample->state|=performance::Loading;
         }
     }
+    const uint64_t hf_command=HFPerf_Begin(HFPerf_GpuWait);
     SDL_GPUCommandBuffer *command=SDL_AcquireGPUCommandBuffer(device);
+    HFPerf_End(hf_command);
     if(!command) {
         if(sample)performance::boundary(SDL_GetTicksNS(),"command_buffer_unavailable");
         fprintf(stderr,"GPU command buffer: %s\n",SDL_GetError());return;
@@ -640,11 +643,16 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
     if(windowFlags&SDL_WINDOW_HIDDEN) {
         int pw=1,ph=1;SDL_GetWindowSizeInPixels(gameWindow,&pw,&ph);drawableWidth=(Uint32)pw;drawableHeight=(Uint32)ph;
     }
-    else if(!SDL_WaitAndAcquireGPUSwapchainTexture(command,gameWindow,&swapchain,&drawableWidth,&drawableHeight)||!swapchain) {
-        flushUploads();SDL_SubmitGPUCommandBuffer(command);
-        if(sample){performance::boundary(SDL_GetTicksNS(),
-            (windowFlags&SDL_WINDOW_INPUT_FOCUS)?"swapchain_unavailable":"focus_or_swapchain_lost");lastHotspotEnd=0;}
-        return;
+    else {
+        const uint64_t hf_wait=HFPerf_Begin(HFPerf_GpuWait);
+        const bool acquired=SDL_WaitAndAcquireGPUSwapchainTexture(command,gameWindow,&swapchain,&drawableWidth,&drawableHeight);
+        HFPerf_End(hf_wait);
+        if(!acquired||!swapchain) {
+            flushUploads();SDL_SubmitGPUCommandBuffer(command);
+            if(sample){performance::boundary(SDL_GetTicksNS(),
+                (windowFlags&SDL_WINDOW_INPUT_FOCUS)?"swapchain_unavailable":"focus_or_swapchain_lost");lastHotspotEnd=0;}
+            return;
+        }
     }
     uint64_t frameStart=SDL_GetTicksNS();
     stage(0);
@@ -830,7 +838,12 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
     flushUploads();
     const bool captureFrame=screenshotPending||renderCheckDue();
     if(captureFrame) {screenshotPending=false;capture(command,view,(int)drawableWidth,(int)drawableHeight,hud,cross);}
-    else if(!SDL_SubmitGPUCommandBuffer(command)) I_Error((char*)"GPU rendering failed: %s",SDL_GetError());
+    else {
+        const uint64_t hf_submit=HFPerf_Begin(HFPerf_GpuWait);
+        const bool submitted=SDL_SubmitGPUCommandBuffer(command);
+        HFPerf_End(hf_submit);
+        if(!submitted) I_Error((char*)"GPU rendering failed: %s",SDL_GetError());
+    }
     if(sample) {
         sample->encode=float((submitStart-encodeStart)/1e6);
         sample->submit=elapsed(submitStart);
@@ -852,7 +865,9 @@ void I_Render3DPresent(const unsigned *pixels,const unsigned *palette) {
         previousEnd=SDL_GetTicksNS();
     }
     if(sample) {
+        HFPerfScope hf_trace(HFPerf_Trace);
         sample->time=SDL_GetTicksNS();
+        performance::captureEngineFrame(*sample);
         if(lastHotspotEnd) {
             sample->interval=float((sample->time-lastHotspotEnd)/1e6);
             sample->outside=float((hotspotBegin-lastHotspotEnd)/1e6);

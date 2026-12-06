@@ -1,3 +1,4 @@
+#include "../platform/performance_engine.h"
 #include "p_wcf_energy.h"
 #include "p_abyssal.h"
 #include "p_encounter.h"
@@ -905,7 +906,14 @@ void A_KeenDie (mobj_t* mo)
 //
 static void P_LookAction(mobj_t* actor);
 static void P_WakeSeenTarget(mobj_t *actor,int soundWake);
+static void A_LookTraceBody(mobj_t* actor);
 void A_Look(mobj_t *actor) {
+    uint64_t hf_token=HFPerf_BeginDetail(HFPerf_AI);
+    A_LookTraceBody(actor);
+    HFPerf_End(hf_token);
+}
+static void A_LookTraceBody(mobj_t* actor)
+{
     if(P_AbyssalHolding(actor))return;
     hazardEscape(actor);
     WA_LookBegin(actor);
@@ -1113,7 +1121,14 @@ static void P_RevealStealthAttack(mobj_t *target)
 void A_Chase_mp_body(mobj_t* actor);
 void A_Chase(mobj_t* actor) { if(!mp_enabled){A_Chase_mp_body(actor);return;}MP_Scope scope={0};if(mp_enabled)scope=MP_Begin(MP_CHASE);A_Chase_mp_body(actor);if(scope.active)MP_End(scope); }
 #endif
+static void A_ChaseTraceBody(mobj_t* actor);
 void MP_BODY(A_Chase) (mobj_t*	actor)
+{
+    uint64_t hf_token=HFPerf_BeginDetail(HFPerf_AI);
+    A_ChaseTraceBody(actor);
+    HFPerf_End(hf_token);
+}
+static void A_ChaseTraceBody(mobj_t* actor)
 {
     if(P_AbyssalHolding(actor))return;
     if(P_HellfireBlind(actor)){

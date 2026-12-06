@@ -1,3 +1,4 @@
+#include "../platform/performance_engine.h"
 #include "../platform/monster_profile.h"
 // Emacs style mode select   -*- C++ -*- 
 //-----------------------------------------------------------------------------
@@ -319,10 +320,19 @@ boolean P_CrossBSPNode (int bspnum)
 boolean P_CheckSight_mp_body(mobj_t* t1,mobj_t* t2);
 boolean P_CheckSight(mobj_t* t1,mobj_t* t2) { if(!mp_enabled){return P_CheckSight_mp_body(t1,t2);}MP_Scope scope=MP_Begin(MP_SIGHT);boolean result=P_CheckSight_mp_body(t1,t2);MP_Count(result?MP_SIGHT_VISIBLE:MP_SIGHT_BLOCKED,1);MP_End(scope);return result; }
 #endif
+static boolean P_CheckSightTraceBody(mobj_t* t1,mobj_t* t2);
 boolean
 MP_BODY(P_CheckSight)
 ( mobj_t*	t1,
   mobj_t*	t2 )
+{
+    HFPerf_Count(HFCount_SightCalls);
+    uint64_t hf_token=HFPerf_BeginDetail(HFPerf_Sight);
+    boolean result=P_CheckSightTraceBody(t1,t2);
+    HFPerf_End(hf_token);
+    return result;
+}
+static boolean P_CheckSightTraceBody(mobj_t* t1,mobj_t* t2)
 {
     int		s1;
     int		s2;

@@ -1,3 +1,4 @@
+#include "../platform/performance_engine.h"
 #include "p_wcf_energy.h"
 #include "p_special_items.h"
 #include "p_abyssal.h"
@@ -158,6 +159,7 @@ void MP_BODY(P_RunThinkers) (void)
 		{
             clock_t begin=profileSteps?clock():0;
             int stateBefore=(profileSteps&&currentthinker->function.acp1==(actionf_p1)P_MobjThinker)?(int)(((mobj_t*)currentthinker)->state-states):-1;
+            HFPerf_Count(HFCount_ThinkerVisits);
             currentthinker->function.acp1 (currentthinker);
             if(profileSteps&&clock()-begin>CLOCKS_PER_SEC*.005){
                 int type=-1;
@@ -180,7 +182,9 @@ void MP_BODY(P_RunThinkers) (void)
 void P_Ticker_mp_body(void);
 void P_Ticker(void) { if(!mp_enabled){P_Ticker_mp_body();return;}MP_Scope scope={0};if(mp_enabled)scope=MP_Begin(MP_TIC);P_Ticker_mp_body();if(scope.active)MP_End(scope);if(mp_enabled)MP_AutoTic(gametic); }
 #endif
-void MP_BODY(P_Ticker) (void)
+static void P_TickerTraceBody(void);
+void MP_BODY(P_Ticker)(void) { HF_PERF_CALL(World,P_TickerTraceBody()); }
+static void P_TickerTraceBody(void)
 {
     int		i;
 
@@ -215,17 +219,17 @@ void MP_BODY(P_Ticker) (void)
     if(!r_photoactive)P_SessionTick(players[consoleplayer].mo&&players[consoleplayer].mo->health>0);
     P_IncendiarySync();
     ED_Tick();
-    if (R_BeforeTic) R_BeforeTic();
+    if (R_BeforeTic) HF_PERF_CALL(Environment,R_BeforeTic());
     if(leveltime<3)MP_STAGE("initial_tic_begin");
     for (i=0 ; i<MAXPLAYERS ; i++)
 	if (playeringame[i])
-	    P_PlayerThink (&players[i]);
+	    HF_PERF_CALL(Players,P_PlayerThink (&players[i]));
 			
     P_ArenaTick();
     SV_Tick();
     if(R_UpdateFlashlightAwareness) R_UpdateFlashlightAwareness();
     if(leveltime<3)MP_STAGE("initial_thinkers_begin");
-    P_RunThinkers ();
+    HF_PERF_CALL(Thinkers,P_RunThinkers ());
     P_AbyssalTick();
     P_DropItemsTick();
     P_SpecialTick();

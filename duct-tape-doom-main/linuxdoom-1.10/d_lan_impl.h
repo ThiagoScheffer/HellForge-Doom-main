@@ -57,7 +57,7 @@ static unsigned lanApplyMask(unsigned desired){
     return actual;
 }
 static void lanRunTics(void){
-    int now=I_GetTime();I_StartTic();D_ProcessEvents();M_Ticker();
+    int now=I_GetTime();HF_PERF_CALL(Input,I_StartTic();D_ProcessEvents());M_Ticker();
     if(now>lanInputClock){
         ticcmd_t cmd;memset(&cmd,0,sizeof(cmd));G_BuildTiccmd(&cmd);
         /* Pause/save requests are local UI operations, not network commands. */
@@ -65,8 +65,10 @@ static void lanRunTics(void){
         if(r_photoactive)memset(&cmd,0,sizeof(cmd));
         I_LanInput(&cmd);lanInputClock=now;
     }
-    int budget=lan_host?now-lanClock:128;if(budget>128)budget=128;
+    const int real=lan_host?now-lanClock:-1;
+    int budget=lan_host?real:128;if(budget>128)budget=128;
     if(lan_host&&budget>4){budget=4;lanClock=now-4;}
+    HFPerf_Schedule(real,-1,budget);
     clock_t begin=clock();
     for(int n=0;n<budget;n++){
         lan_frame_t frame;memset(&frame,0,sizeof(frame));
@@ -84,7 +86,7 @@ static void lanRunTics(void){
             }
             weaponserial[i]=input->weaponserial;
         }
-        G_Ticker();gametic++;maketic=gametic;
+        HF_PERF_CALL(Tic,G_Ticker();gametic++;maketic=gametic);
         unsigned hash=lanHash();
         if(lan_host){frame.hash=hash;I_LanRecord(&frame);lanClock++;}
         else {if(frame.hash!=hash)I_Error("LAN state mismatch at tic %d (%08x / %08x)",gametic,hash,frame.hash);I_LanCaughtUp(gametic);}

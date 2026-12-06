@@ -1,3 +1,4 @@
+#include "../performance_engine.h"
 #include "../level_lifecycle.h"
 #include "../night_stars.h"
 #include "../sky_cycle_rules.h"
@@ -473,6 +474,7 @@ static void beforeTic() {
     snapshotWeaponPositions();
     oldEye[0]=units(mo->x);oldEye[1]=units(mo->y);oldEye[2]=units(players[displayplayer].viewz);
     oldYaw=(float)(mo->angle*(2.0*doomPi/4294967296.0));tickTime=SDL_GetTicksNS();
+    { HFPerfScope actors(HFPerf_EnvActors,true);
     oldThings.clear();
     oldHeights.resize(numsectors);
     for(int i=0;i<numsectors;++i) oldHeights[i]={units(sectors[i].floorheight),units(sectors[i].ceilingheight)};
@@ -487,23 +489,24 @@ static void beforeTic() {
         fluidProjectileFlight(*thing);
         if(decorBlood&&dripBudget)decorationBloodTick(*thing,oldEye[0],oldEye[1],rx,ry,dripBudget);
     }
+    }
     tickImpactParticles();
     tickEnvironment();
-    tickFluidEffects();
-    watchBodies();
-    watchSplashes();
-    ragdollTestTic();
-    watchBodies();
-    watchSpray();
+    { HFPerfScope scope(HFPerf_EnvFluid,true); tickFluidEffects(); }
+    { HFPerfScope scope(HFPerf_EnvBodies,true); watchBodies(); }
+    { HFPerfScope scope(HFPerf_EnvFluid,true); watchSplashes(); }
+    { HFPerfScope scope(HFPerf_EnvBodies,true); ragdollTestTic(); }
+    { HFPerfScope scope(HFPerf_EnvBodies,true); watchBodies(); }
+    { HFPerfScope scope(HFPerf_EnvFluid,true); watchSpray(); }
     if(const mobj_t *local=players[consoleplayer].mo)tickWallAmbience(*local);
-    watchGlass();
-    watchWeather();
+    { HFPerfScope scope(HFPerf_EnvWear,true); watchGlass(); }
+    { HFPerfScope scope(HFPerf_EnvWeather,true); watchWeather(); }
     if(P_AbyssalRainRequired())P_AbyssalRain(M_CheckParm((char*)"-abyssalrain")?100:abyssalRainPercent());
-    watchWear();
-    tickCorpseBloodPools();
-    tickRainBloodWashout();
+    { HFPerfScope scope(HFPerf_EnvWear,true); watchWear(); }
+    { HFPerfScope scope(HFPerf_EnvBlood,true); tickCorpseBloodPools(); }
+    { HFPerfScope scope(HFPerf_EnvBlood,true); tickRainBloodWashout(); }
     watchShotLights();
-    corpseDecayTick(); // Map-wide corpse aging; never dependent on camera visibility.
+    { HFPerfScope scope(HFPerf_EnvBodies,true); corpseDecayTick(); } // Map-wide corpse aging; never dependent on camera visibility.
 }
 static void acceleratedView(player_t *player) {
     (void)player; worldPending=true; v_overlayactive=true;

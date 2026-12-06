@@ -1,3 +1,4 @@
+#include "performance_engine.h"
 #include "monster_profile.h"
 #include "solid_sight_result_cache.h"
 #include "large_platform_shield.h"
@@ -259,6 +260,7 @@ int SV_MapPosition(mobj_t *m,fixed_t x,fixed_t y){
  return SV_MapMode()&&SV_Active()&&mapWorld.affected({unit(x),unit(y),unit(m->z)},unit(m->radius),unit(m->height));
 }
 void SV_SectorChanged(sector_t *s){
+ HFPerfScope hf_scope(HFPerf_SolidEdit,false);
  if(!SV_MapMode()||!SV_Active())return;
  int i=int(s-sectors);if(i<0||i>=numsectors)return;
  if(mapHeights[i][0]==s->floorheight&&mapHeights[i][1]==s->ceilingheight)return;
@@ -348,6 +350,8 @@ static int solidPositionUncached(mobj_t *m,fixed_t x,fixed_t y,fixed_t *floor,fi
  return 1;
 }
 int SV_Position(mobj_t *m,fixed_t x,fixed_t y,fixed_t *floor,fixed_t *ceiling){
+ HFPerfScope hf_scope(HFPerf_SolidSupport,true);
+ HFPerf_Count(HFCount_SupportCalls);
  MP_AUTO(MP_SUPPORT);
  if(!SV_Active())return -1;
  if(!SV_MapMode())return solidPositionUncached(m,x,y,floor,ceiling);
@@ -384,10 +388,12 @@ int SV_Position(mobj_t *m,fixed_t x,fixed_t y,fixed_t *floor,fixed_t *ceiling){
  std::array<fixed_t,6> query{x,y,m->z,m->height,m->radius,m->flags&MF_MISSILE};
  auto stamp=mapWorld.supportStamp({unit(x),unit(y),unit(m->z)},unit(m->radius));
  if(support.query==query&&support.revision==stamp){
+  HFPerf_Count(HFCount_SupportHit);
   MP_COUNT(MP_CACHE_HIT,1);
   if(support.result==1){*floor=support.floor;*ceiling=support.ceiling;}
   return finishSpatialSupportVerification(verifySpatial,support.result);
  }
+ HFPerf_Count(HFCount_SupportMiss);
  MP_COUNT(MP_CACHE_MISS,1);MP_COUNT(MP_CACHE_INVALIDATE,support.revision!=~uint64_t(0)&&support.revision!=stamp);
  int result=solidPositionUncached(m,x,y,floor,ceiling);
  support.query=query;support.revision=mapWorld.supportStamp({unit(x),unit(y),unit(m->z)},unit(m->radius));support.result=result;
@@ -467,6 +473,7 @@ static void reportSolidReconstruction(){
  fprintf(stderr,"SOLID replay xy tic %d: enabled %d hits %llu misses %llu bytes %zu\n",leveltime,int(mapWorld.replayXYReuseEnabled()),(unsigned long long)xy.hits,(unsigned long long)xy.misses,xy.bytes);
 }
 void SV_Tick(){
+ HFPerfScope hf_scope(HFPerf_SolidTick,false);
  if(!SV_Active()||!players[consoleplayer].mo)return;
  if(SV_MapMode()){
   tickCollapses();
@@ -534,9 +541,11 @@ static float solidTrace(float x,float y,float z,float dx,float dy,float dz,float
  return solidTraceActive(x,y,z,dx,dy,dz,point,owner,reuseMesh,SV_MapMode(),false);
 }
 float SV_Trace(float x,float y,float z,float dx,float dy,float dz,float *point,int *owner){
+ HFPerfScope hf_scope(HFPerf_SolidTrace,true);
  return solidTrace(x,y,z,dx,dy,dz,point,owner,false);
 }
 static void impact(float *point,int owner,float radius,float depth=0){
+ HFPerfScope hf_scope(HFPerf_SolidEdit,false);
  if(!SV_Active())return;
  if(SV_MapMode()){
   if(!p_breakablewalls)return;
@@ -686,6 +695,8 @@ static int solidSightUncached(mobj_t *a,mobj_t *b,bool reuseMesh){
  return 0;
 }
 int SV_Sight(mobj_t *a,mobj_t *b){
+ HFPerfScope hf_scope(HFPerf_SolidSight,true);
+ HFPerf_Count(HFCount_SolidSightCalls);
 #ifdef DOOM_MONSTER_BENCHMARK
  WA_SolidScope wakeScope;
 #endif
@@ -753,6 +764,7 @@ int SV_Sight(mobj_t *a,mobj_t *b){
  // against actors, use facing angles, or inspect monster state definitions.
  const SolidSightResults::Key key{a->x,a->y,a->z,a->height,b->x,b->y,b->z,b->height};
  if(solidSightResults.contains(key)){
+  HFPerf_Count(HFCount_SolidSightHit);
   if(!verify)return 0;
   ++solidSightVerified;
   int actual=solidSightUncached(a,b,reuseMesh);
@@ -762,6 +774,7 @@ int SV_Sight(mobj_t *a,mobj_t *b){
   }
   return actual;
  }
+ HFPerf_Count(HFCount_SolidSightMiss);
  int actual=solidSightUncached(a,b,reuseMesh);
  if(actual==0)solidSightResults.remember(key);
  return actual;

@@ -1,3 +1,4 @@
+#include "../platform/performance_engine.h"
 #include "p_wcf_energy.h"
 #include "p_special_items.h"
 #include "p_abyssal.h"
@@ -563,7 +564,15 @@ P_NightmareRespawn (mobj_t* mobj)
 void P_MobjThinker_mp_body(mobj_t* mobj);
 void P_MobjThinker(mobj_t* mobj) { if(!mp_enabled){P_MobjThinker_mp_body(mobj);return;}MP_Scope scope={0};if(mp_enabled){scope=MP_Begin(MP_MOBJ);scope.actorType=mobj->type;}P_MobjThinker_mp_body(mobj);if(scope.active)MP_End(scope); }
 #endif
+static void P_MobjThinkerTraceBody(mobj_t* mobj);
 void MP_BODY(P_MobjThinker) (mobj_t* mobj)
+{
+    HFPerf_Count(HFCount_ActorVisits);
+    uint64_t hf_token=HFPerf_BeginDetail(HFPerf_Mobj);
+    P_MobjThinkerTraceBody(mobj);
+    HFPerf_End(hf_token);
+}
+static void P_MobjThinkerTraceBody(mobj_t* mobj)
 {
     if(P_ProtonHeld(mobj))return;
     P_WeakpointTick(mobj);

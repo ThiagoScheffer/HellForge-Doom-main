@@ -1,3 +1,4 @@
+#include "../platform/performance_engine.h"
 // Emacs style mode select   -*- C++ -*- 
 //-----------------------------------------------------------------------------
 //
@@ -373,7 +374,9 @@ void GetPackets (void)
 //
 int      gametime;
 
-void NetUpdate (void)
+static void NetUpdateBody (void);
+void NetUpdate(void) { HF_PERF_CALL(Network,NetUpdateBody()); }
+static void NetUpdateBody (void)
 {
     if(lan_session)return;
     int             nowtime;
@@ -408,10 +411,11 @@ void NetUpdate (void)
     gameticdiv = gametic/ticdup;
     for (i=0 ; i<newtics ; i++)
     {
-	I_StartTic ();
-	D_ProcessEvents ();
-	if (maketic - gameticdiv >= BACKUPTICS/2-1)
-	    break;          // can't hold any more
+	HF_PERF_CALL(Input,I_StartTic (); D_ProcessEvents ());
+	if (maketic - gameticdiv >= BACKUPTICS/2-1) {
+            HFPerf_Count(HFCount_Saturation);
+	    break;
+        }          // can't hold any more
 	
 	//printf ("mk:%i ",maketic);
 	G_BuildTiccmd (&localcmds[maketic%BACKUPTICS]);
@@ -716,10 +720,13 @@ void TryRunTics (void)
     else
 	counts = availabletics;
     
-    if (r_uncapped && availabletics < 1)
+    if (r_uncapped && availabletics < 1) {
+        HFPerf_Schedule(realtics>=0?realtics*ticdup:-1,availabletics>=0?availabletics*ticdup:-1,0);
         return;
+    }
     if (counts < 1)
 	counts = 1;
+    HFPerf_Schedule(realtics>=0?realtics*ticdup:-1,availabletics>=0?availabletics*ticdup:-1,counts*ticdup);
 		
     frameon++;
 
@@ -784,11 +791,13 @@ void TryRunTics (void)
 	{
 	    if (gametic/ticdup > lowtic)
 		I_Error ("gametic>lowtic");
-	    if (advancedemo)
+	    uint64_t hf_tic=HFPerf_Begin(HFPerf_Tic);
+            if (advancedemo)
 		D_DoAdvanceDemo ();
 	    M_Ticker ();
 	    G_Ticker ();
 	    gametic++;
+            HFPerf_End(hf_tic);
 	    
 	    // modify command for duplicated tics
 	    if (i != ticdup-1)

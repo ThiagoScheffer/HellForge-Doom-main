@@ -23,6 +23,18 @@ namespace {
 namespace fs = std::filesystem;
 constexpr uint64_t ms=1000000;
 constexpr unsigned historyLimit=2048, incidentLimit=32, settingsLimit=16384;
+EngineRecorder engineRecorder;
+bool engineSuspended=false;
+uint64_t engineBegin(unsigned phase){return engineRecorder.begin(phase,SDL_GetTicksNS());}
+void engineEnd(uint64_t token){engineRecorder.end(token,SDL_GetTicksNS());}
+void engineCount(unsigned counter){engineRecorder.count(counter);}
+void engineSchedule(int real,int available,int requested){engineRecorder.schedule(real,available,requested);}
+const HFPerfHooks basicHooks{engineBegin,engineEnd,engineCount,engineSchedule,0};
+const HFPerfHooks detailedHooks{engineBegin,engineEnd,engineCount,engineSchedule,1};
+#define HF_NAME(a,b) #b,
+constexpr const char *enginePhaseNames[]={HF_PERF_PHASES(HF_NAME)};
+constexpr const char *engineCounterNames[]={HF_PERF_COUNTERS(HF_NAME)};
+#undef HF_NAME
 template<class T, size_t N> struct Ring {
     std::array<T,N> values{};
     size_t next=0,count=0;
@@ -141,7 +153,9 @@ struct Report {
 };
 constexpr size_t retainedAndExportBytes=2*((incidentLimit+1)*sizeof(Incident)+sizeof(Report)+
     48*settingsLimit+historyLimit*sizeof(Frame))+8*sizeof(Snapshot)+maxMaskJobs*sizeof(MaskWork);
-static_assert(retainedAndExportBytes<16*1024*1024,"Performance tracing memory budget");
+// V3 appends bounded attribution to every retained frame and export copy.
+// Preserve V2 history/incident limits instead of dropping diagnostic evidence.
+static_assert(retainedAndExportBytes<24*1024*1024,"Performance tracing memory budget (V3)");
 
 std::string json(const std::string &value) {
     std::string out="\"";
@@ -159,14 +173,56 @@ std::string csv(const char *value) {
     for(;*value;++value){if(*value=='"')out+='"';out+=*value;}
     return out+'"';
 }
+struct EngineCauses {
+    float scheduler=0,simulation=0,solid=0,environment=0,audio=0,lock=0,renderer=0,gpu=0,trace=0;
+};
+EngineCauses engineCauses(const Frame &f) {
+    const auto &t=f.engine.exclusive;EngineCauses c;
+    c.scheduler=t[HFPerf_Scheduler]+t[HFPerf_Network];
+    for(unsigned p=HFPerf_Tic;p<=HFPerf_Collision;++p)c.simulation+=t[p];
+    for(unsigned p=HFPerf_SolidTick;p<=HFPerf_SolidEdit;++p)c.solid+=t[p];
+    for(unsigned p=HFPerf_Environment;p<=HFPerf_EnvBlood;++p)c.environment+=t[p];
+    for(unsigned p=HFPerf_PositionalAudio;p<=HFPerf_Acoustics;++p)c.audio+=t[p];
+    c.lock=t[HFPerf_AudioLock];c.renderer=t[HFPerf_Renderer];c.gpu=t[HFPerf_GpuWait];c.trace=t[HFPerf_Trace];
+    return c;
+}
+struct Cause {const char *name;float duration;};
+std::array<Cause,11> engineCandidates(const Frame &f) {
+    const auto c=engineCauses(f);
+    // Exclusive groups do not overlap. Sight and all mobj work are not
+    // necessarily monster AI. Classify AI only when AI actions dominate.
+    const float ai=f.engine.exclusive[HFPerf_AI];
+    const char *renderCause=f.prepare>=c.renderer*.5f&&f.prepare>0?"RENDER_PREP_BOUND":"RENDERER_CPU_BOUND";
+    return {{{"SCHEDULER_OR_NETWORK_BOUND",c.scheduler},
+        {ai>=c.simulation*.5f&&ai>0?"MONSTER_AI_BOUND":"SIMULATION_BOUND",c.simulation},
+        {"SOLID_GEOMETRY_BOUND",c.solid},{"ENVIRONMENT_BOUND",c.environment},
+        {"AUDIO_COMPUTE_BOUND",c.audio},{"AUDIO_LOCK_STALL",c.lock},
+        {renderCause,c.renderer},{"GPU_OR_PRESENT_WAIT",c.gpu},{"TRACE_OVERHEAD",c.trace},
+        {"INPUT_BOUND",f.engine.exclusive[HFPerf_Input]},{"DISPLAY_BOUND",f.engine.exclusive[HFPerf_Display]}}};
+}
 const char *classification(const Frame &f) {
     if(f.state&(Loading|Targets))return "RESOURCE_REBUILD";
     if(f.interval<=0)return "UNKNOWN";
+    if(f.engine.valid) {
+        const auto candidates=engineCandidates(f);
+        const auto peak=std::max_element(candidates.begin(),candidates.end(),[](const Cause &a,const Cause &b){return a.duration<b.duration;});
+        if(peak->duration>=f.interval*.4f&&peak->duration>=f.engine.unattributed)return peak->name;
+        if(f.engine.unattributed>peak->duration)return "UNKNOWN";
+    }
     if(f.upload>f.interval*.4f)return "CPU_UPLOAD";
     if(f.preparation[Geometry]>f.interval*.4f)return "CPU_GEOMETRY";
     if(f.preparation[Relight]+f.preparation[Masks]+f.preparation[Packing]>f.interval*.4f)return "CPU_LIGHTING";
     if(f.acquire>f.interval*.4f)return "PRESENTATION_WAIT";
     return "UNKNOWN";
+}
+void writeEngineCauses(std::ostream &out,const Frame &f) {
+    out<<'[';bool first=true;
+    auto add=[&](const char *name){if(!first)out<<',';first=false;out<<json(name);};
+    if(f.engine.valid&&f.interval>0){
+        for(const auto &c:engineCandidates(f))if(c.duration>=f.interval*.2f)add(c.name);
+        if(f.engine.executedTics>1&&f.engine.totalTic>=f.interval*.4f)add("SIMULATION_CATCHUP");
+    }
+    out<<']';
 }
 fs::path root(){return fs::absolute("Diagnostics/Performance");}
 
@@ -208,6 +264,17 @@ void writeFrame(std::ostream &out,const Frame &f,uint64_t incident,const char *p
     };
     mask(f.masks[0]);mask(f.masks[1]);
     time(f.traceCollection);time(f.traceSnapshot);
+    out<<','<<int(f.engine.valid)<<','<<int(f.engine.detailed);
+    auto integer=[&](int64_t v){out<<',';if(f.engine.valid&&v>=0)out<<v;};
+    integer(f.engine.realTics);integer(f.engine.availableTics);integer(f.engine.requestedTics);
+    integer(f.engine.executedTics);
+    time(f.engine.valid?f.engine.totalTic:-1);time(f.engine.valid?f.engine.maxTic:-1);time(f.engine.valid?f.engine.unattributed:-1);
+    for(unsigned p=0;p<HFPerf_Phases;++p){
+        const bool detailOnly=(p>=HFPerf_Mobj&&p<=HFPerf_Collision)||
+            (p>=HFPerf_SolidSupport&&p<=HFPerf_SolidTrace)||(p>=HFPerf_EnvActors&&p<=HFPerf_EnvBlood);
+        time(f.engine.valid&&(!detailOnly||f.engine.detailed)?f.engine.exclusive[p]:-1);
+    }
+    for(auto value:f.engine.counters)integer(value);
     out<<'\n';
 }
 std::string changes(const std::string &before,const std::string &after) {
@@ -246,7 +313,7 @@ void writeReport(const Report &r,const fs::path &folder) {
     auto session=file("session.json"), summary=file("summary.txt"), cfg=file("settings.cfg"),
          frames=file("frames.csv"), events=file("events.jsonl"), hotspots=file("hotspots.json"),
          lights=file("lights.csv");
-    session<<"{\n\"schema_version\":2,\"session_start_unix_ns\":"<<r.startUtc<<",\"export\":"<<r.number
+    session<<"{\n\"schema_version\":3,\"session_start_unix_ns\":"<<r.startUtc<<",\"export\":"<<r.number
            <<",\"engine\":"<<json(DOOM_ENGINE_VERSION)<<",\"platform\":"<<json(r.platform)
            <<",\"backend\":"<<json(r.backend)<<",\"gpu\":"<<(r.gpu.empty()?"null":json(r.gpu))
            <<",\"presentation\":"<<json(r.presentation)<<",\"vsync\":"<<(r.vsync<0?"null":r.vsync?"true":"false")
@@ -256,7 +323,7 @@ void writeReport(const Report &r,const fs::path &folder) {
            <<",\"dropped_incidents\":"<<r.droppedIncidents<<",\"dropped_exports\":"<<r.droppedExports
            <<",\"dropped_revisions\":"<<r.droppedRevisions<<",\"dropped_events\":"<<r.events.dropped
            <<",\"dropped_light_snapshots\":"<<0<<",\"history_overwritten\":"<<r.overwrittenHistory;
-    session<<",\"gpu_timing_status\":\"unsupported_sdl_gpu_api\",\"sdl_version\":"<<SDL_GetVersion()
+    session<<",\"gpu_timing_status\":\"unsupported_sdl_gpu_api\",\"engine_timing_basis\":\"main_thread_exclusive_wall_time\",\"sdl_version\":"<<SDL_GetVersion()
            <<",\"retained_and_export_budget_bytes\":"<<retainedAndExportBytes
            <<",\"frames_observed\":"<<r.observed<<",\"frames_eligible\":"<<r.eligible
            <<",\"frames_retained\":"<<r.historyRetained<<",\"history_wrap_evictions\":"<<r.overwrittenHistory
@@ -361,11 +428,19 @@ void writeReport(const Report &r,const fs::path &folder) {
         "mask_processed_triangles,mask_lit_triangles,mask_light_triangle_pairs,mask_surface_light_triangle_pairs,"
         "mask_decoration_light_triangle_pairs,mask_max_lights_per_triangle,mask_mean_lights_per_triangle,mask_mean_lights_per_lit_triangle,"
         "mirror_mask_processed_triangles,mirror_mask_lit_triangles,mirror_mask_light_triangle_pairs,mirror_mask_surface_light_triangle_pairs,"
-        "mirror_mask_decoration_light_triangle_pairs,mirror_mask_max_lights_per_triangle,mirror_mask_mean_lights_per_triangle,mirror_mask_mean_lights_per_lit_triangle,trace_collection_cpu_ms,trace_snapshot_cpu_ms\n";
+        "mirror_mask_decoration_light_triangle_pairs,mirror_mask_max_lights_per_triangle,mirror_mask_mean_lights_per_triangle,mirror_mask_mean_lights_per_lit_triangle,trace_collection_cpu_ms,trace_snapshot_cpu_ms";
+    frames<<",engine_valid,engine_detailed,real_tics,available_tics,requested_tics,executed_tics,total_tic_ms,max_tic_ms,unattributed_ms";
+    for(const auto *name:enginePhaseNames)frames<<",engine_"<<name<<"_exclusive_ms";
+    for(const auto *name:engineCounterNames)frames<<",engine_"<<name;
+    frames<<'\n';
     for(const Frame &f:r.recent)writeFrame(frames,f,0,"history");
-    summary<<"Hellforge performance trace, schema 2\nIncidents: "<<r.incidents.size()
+    summary<<"Hellforge performance trace, schema 3\nIncidents: "<<r.incidents.size()
            <<"\nGPU execution time: unavailable. CPU encoding is not GPU execution.\n"
              "Outside renderer can include simulation, audio, event processing and waits.\n"
+             "V3 engine times are exclusive main-thread wall time, not CPU utilization or GPU execution.\n"
+             "The total/max tic fields are inclusive, not additional exclusive time.\n"
+             "Trace overhead after the previous presentation is charged to the next interval.\n"
+             "Basic mode folds unmeasured detail into parent stages; blank detail is unavailable.\n"
              "Light categories 0-7: flashlight, weapon, barrel, decoration, projectile, door, surface, fog.\n"
              "Pass bits 1/2/4/8/16/32/64/128: liquid mirror, glass mirror, probes, mist depth, main, bloom, mist, optical glow.\n"
              "State bits 1/2/4/8/16/32/64/128/256: panel, menu, pause, unfocused, no world, loading, targets, screenshot, no swapchain.\n"
@@ -425,6 +500,9 @@ void writeReport(const Report &r,const fs::path &folder) {
                  <<",\"capture_fps\":"<<i.captured.fps()<<",\"active_frames_observed\":"<<i.active.count
                  <<",\"active_frames_retained\":"<<retained<<",\"active_frames_downsampled\":"<<(i.active.count>retained?i.active.count-retained:0)
                  <<",\"incident_frames_lost\":0,\"active_max_ms\":"<<i.active.maximum
+                 <<",\"primary_classification\":"<<json(classification(f))<<",\"contributing_classifications\":";
+        writeEngineCauses(incidents,f);
+        incidents<<",\"engine_attribution_valid\":"<<(f.engine.valid?"true":"false")
                  <<",\"retained_sample_median_ms\":"<<pjson(.5)<<",\"retained_sample_p95_ms\":"<<pjson(.95)
                  <<",\"retained_sample_p99_ms\":"<<pjson(.99)<<",\"requested_prehistory_ns\":"<<5000*ms
                  <<",\"prehistory_frames_retained\":"<<preRetained<<",\"posthistory_frames_retained\":"<<postRetained
@@ -457,6 +535,13 @@ void writeReport(const Report &r,const fs::path &folder) {
                <<"\n  Peak CPU outside/acquire/prepare/upload/encode/submit "<<f.outside<<'/'<<f.acquire<<'/'<<f.prepare<<'/'
                <<f.upload<<'/'<<f.encode<<'/'<<f.submit<<" ms\n  Surface lights "<<f.lights[6]<<", blockers "<<f.blockers
                <<", world triangles "<<f.triangles<<", passes "<<f.passes<<", feature flags "<<f.featureFlags<<"\n";
+        if(f.engine.valid){
+            summary<<"  V3 executed tics "<<f.engine.executedTics<<", total tic "<<f.engine.totalTic<<" ms, max tic "<<f.engine.maxTic
+                   <<" ms, unattributed "<<f.engine.unattributed<<" ms\n  V3 exclusive stages:";
+            for(unsigned p=0;p<HFPerf_Phases;++p)if(f.engine.exclusive[p]>0)
+                summary<<' '<<enginePhaseNames[p]<<'='<<f.engine.exclusive[p];
+            summary<<" ms\n  V3 contributors: ";writeEngineCauses(summary,f);summary<<'\n';
+        } else summary<<"  V3 attribution unavailable (first frame or boundary)\n";
         const auto &vis=f.visibility;
         if(vis.xy>=0) {
             summary<<"  World cull gate "<<vis.enabled<<", XY/3D planes "<<vis.xy<<'/'<<vis.spatial
@@ -764,7 +849,7 @@ void configure(bool enabled,Config config,unsigned revision,std::string settings
     auto &s=*session;
     if(s.history.count)now=std::max(now,s.history.at(s.history.count-1).time);
     if(s.enabled!=enabled||s.revision!=revision||s.config.target!=config.target||
-       s.config.mode!=config.mode||s.config.duration!=config.duration)
+       s.config.mode!=config.mode||s.config.duration!=config.duration||s.config.detailed!=config.detailed)
         breakSegment(s,!enabled?"tracer_disabled":"settings_changed");
     if(s.enabled!=enabled)event(s,now,enabled?"tracer_enabled":"tracer_disabled");
     const bool truncated=settings.size()>settingsLimit;
@@ -774,6 +859,10 @@ void configure(bool enabled,Config config,unsigned revision,std::string settings
         ++s.report.droppedRevisions;
     }
     s.report.revisions.push_back({now,revision,s.revision,std::move(settings),truncated});
+    if(s.enabled!=enabled||s.revision!=revision||s.config.detailed!=config.detailed||
+       s.config.target!=config.target||s.config.mode!=config.mode||s.config.duration!=config.duration)
+        engineRecorder.reset(SDL_GetTicksNS(),config.detailed);
+    hf_perf_hooks=enabled&&!engineSuspended?(config.detailed?&detailedHooks:&basicHooks):nullptr;
     s.enabled=enabled;
     s.config=config;
     s.revision=revision;
@@ -793,10 +882,21 @@ void files(const char *iwad,std::string addons) {
     session->report.addons=std::move(encoded);
 }
 void boundary(uint64_t timestamp,const char *reason) {
+    if(hf_perf_hooks)engineRecorder.reset(timestamp,hf_perf_hooks->detailed!=0);
     if(session&&session->enabled&&session->previous) {
         event(*session,timestamp,reason);
         breakSegment(*session,reason);
     }
+}
+void suspendEngine(bool suspended) {
+    if(engineSuspended==suspended)return;
+    engineSuspended=suspended;
+    const bool detail=session&&session->config.detailed;
+    engineRecorder.reset(SDL_GetTicksNS(),detail);
+    hf_perf_hooks=!suspended&&session&&session->enabled?(detail?&detailedHooks:&basicHooks):nullptr;
+}
+void captureEngineFrame(Frame &f) {
+    if(hf_perf_hooks)f.engine=engineRecorder.snapshot(f.time);
 }
 void submit(Frame &f,bool fromSave,const Evidence *evidence) {
     if(!session||!session->enabled)return;
@@ -831,7 +931,8 @@ void submit(Frame &f,bool fromSave,const Evidence *evidence) {
     }
     s.state=f.state;
     f.segment=s.segment;
-    if(!s.previous)f.interval=f.outside=-1;
+    if(!s.previous){f.interval=f.outside=-1;f.engine.valid=false;}
+    if(f.state||f.interval<=0)f.engine.valid=false;
     s.previous=f.time;
     if(f.state==0&&f.hasView&&std::isfinite(f.interval)&&f.interval>0) {
         ++s.report.eligible;
@@ -870,6 +971,9 @@ bool openFolder() {
     } catch(const std::exception &e){fprintf(stderr,"Cannot open performance diagnostics: %s\n",e.what());return false;}
 }
 void shutdown() {
+    hf_perf_hooks=nullptr;
+    engineSuspended=false;
+    engineRecorder.reset(SDL_GetTicksNS(),false);
     if(session) {
         event(*session,SDL_GetTicksNS(),"tracer_shutdown");
         finishIncident(*session,"tracer_shutdown");

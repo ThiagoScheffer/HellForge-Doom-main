@@ -1,3 +1,4 @@
+#include "../platform/performance_engine.h"
 #include "p_wcf_energy.h"
 #include "p_special_items.h"
 #include "p_abyssal.h"
@@ -576,10 +577,19 @@ boolean PIT_CheckThing(mobj_t *thing)
 boolean P_CheckPosition_mp_body(mobj_t* thing, fixed_t x, fixed_t y);
 boolean P_CheckPosition(mobj_t* thing, fixed_t x, fixed_t y) { if(!mp_enabled){return P_CheckPosition_mp_body(thing,x,y);}MP_Scope scope={0};if(mp_enabled)scope=MP_Begin(MP_POSITION);boolean result=P_CheckPosition_mp_body(thing,x,y);if(mp_enabled&&!result)MP_Count(MP_POSITION_FAILED,1);if(scope.active)MP_End(scope);return result; }
 #endif
+static boolean P_CheckPositionTraceBody(mobj_t* thing,fixed_t x,fixed_t y);
 boolean
 MP_BODY(P_CheckPosition)(mobj_t *thing,
                 fixed_t x,
                 fixed_t y)
+{
+    HFPerf_Count(HFCount_CollisionCalls);
+    uint64_t hf_token=HFPerf_BeginDetail(HFPerf_Collision);
+    boolean result=P_CheckPositionTraceBody(thing,x,y);
+    HFPerf_End(hf_token);
+    return result;
+}
+static boolean P_CheckPositionTraceBody(mobj_t* thing,fixed_t x,fixed_t y)
 {
     int xl;
     int xh;
@@ -727,10 +737,18 @@ boolean P_RetreatFromDropoff(mobj_t *thing, fixed_t x, fixed_t y)
 boolean P_TryMove_mp_body(mobj_t* thing, fixed_t x, fixed_t y);
 boolean P_TryMove(mobj_t* thing, fixed_t x, fixed_t y) { if(!mp_enabled){return P_TryMove_mp_body(thing,x,y);}MP_Scope scope={0};if(mp_enabled)scope=MP_Begin(MP_TRYMOVE);boolean result=P_TryMove_mp_body(thing,x,y);if(mp_enabled&&!result)MP_Count(MP_MOVE_FAILED,1);if(scope.active)MP_End(scope);return result; }
 #endif
+static boolean P_TryMoveTraceBody(mobj_t* thing,fixed_t x,fixed_t y);
 boolean
 MP_BODY(P_TryMove)(mobj_t *thing,
           fixed_t x,
           fixed_t y)
+{
+    uint64_t hf_token=HFPerf_BeginDetail(HFPerf_Collision);
+    boolean result=P_TryMoveTraceBody(thing,x,y);
+    HFPerf_End(hf_token);
+    return result;
+}
+static boolean P_TryMoveTraceBody(mobj_t* thing,fixed_t x,fixed_t y)
 {
     fixed_t oldx;
     fixed_t oldy;
