@@ -58,13 +58,14 @@ static void adaptive(){
  MapWorld a,b;a.reset(source());b.reset(source());
  a.setCellMask(true);b.setCellMask(true);
  auto cast=[&](int i,Policy p,MapWorld::RayWork& work){return compare(a,b,{96.f+64*i,32,40},{0,0,-1},40,p,&work);};
+ b.beginRayBatch(~uint64_t(0));
  MapWorld::RayWork first{};for(int i=0;i<8;++i)check(cast(i,Policy::Adaptive,first),"fixture floor missing");
  check(first.meshBuilds==0&&first.volumeMisses==8,"first-use adaptive must stay legacy");
  MapWorld::RayWork second{};for(int i=0;i<8;++i)cast(i,Policy::Adaptive,second);
  check(second.meshBuilds==4&&second.meshMisses==4,"adaptive batch limit or promotion failed");
  MapWorld::RayWork resident{};for(int i=0;i<8;++i)cast(i,Policy::ReuseResident,resident);
  check(resident.meshHits==4&&resident.meshBuilds==0,"resident-only policy built new meshes");
- b.beginRayBatch();MapWorld::RayWork third{};for(int i=0;i<8;++i)cast(i,Policy::Adaptive,third);
+ b.beginRayBatch(~uint64_t(0));MapWorld::RayWork third{};for(int i=0;i<8;++i)cast(i,Policy::Adaptive,third);
  check(third.meshBuilds==4&&third.meshHits==4,"subsequent batch did not promote remaining tiles");
  MapWorld::RayWork warm{};for(int i=0;i<8;++i)cast(i,Policy::Adaptive,warm);
  check(warm.meshHits==8&&!warm.meshBuilds&&!warm.volumeMisses,"warm general rays failed to reuse mesh");

@@ -67,6 +67,7 @@ int I_Render3DPeekOrigin(mobj_t*,fixed_t*,fixed_t*,fixed_t*);
 #include "../../linuxdoom-1.10/p_swarm.h"
 }
 #include "../settings_panel.h"
+extern void SV_PrewarmRays();
 namespace doom3d {
 std::array<float,2> skyAtmosphereHeading{1.0f,0.0f};
 std::array<SpeedrunAtlasPanel,2> speedrunAtlasPanels{};
@@ -999,6 +1000,7 @@ static void startLevel() {
     prepareRagdolls();
     levelSerial=r_levelserial;
     prepareGiblets();
+    ::SV_PrewarmRays();
 }
 static bool levelPending() {return levelSerial!=r_levelserial||floors.empty();}
 bool bakesPending() {

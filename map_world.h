@@ -1,5 +1,6 @@
 #pragma once
 #include "map_source.h"
+#include "solid_spatial_revision.h"
 #include "volume_eviction_index.h"
 #include <map>
 #include <array>
@@ -23,16 +24,21 @@ public:
  float sample(Vec p)const;
  const WorldTile& tile(TileKey key);
  // The bool overload retains the original public policy and source compatibility.
- enum class RayPolicy { Legacy, ReuseResident, Adaptive, Cached };
+ enum class RayPolicy { Legacy, ReuseResident, Adaptive, Cached, BoundedSight };
  struct RayWork {
   uint64_t volumeMisses=0,volumeEvictions=0,meshHits=0,meshMisses=0,meshBuilds=0,meshEvictions=0;
   uint64_t volumeNs=0,buildNs=0,traversalNs=0;
+  uint64_t budgetFallbacks=0;
  };
  bool ray(Vec start,Vec direction,float range,Hit& hit,bool reuseMesh=false);
  bool ray(Vec start,Vec direction,float range,Hit& hit,RayPolicy policy,RayWork* work=nullptr);
  // Call once per simulation tic; this bounds new adaptive builds, not exact queries.
- void beginRayBatch(){adaptiveRemaining=4;}
- uint64_t geometryRevision()const{return geometryGeneration;}
+ void beginRayBatch(uint64_t budgetNs=2000000){adaptiveRemaining=4;buildTimeRemainingNs=budgetNs;}
+ // Loading-only bounded warmup near the player and from resident geometry.
+ unsigned prewarmRays(Vec origin,unsigned maxBuilds=16);
+ void setNarrowRayInvalidation(bool enabled){narrowRayInvalidation=enabled;}
+ uint64_t geometryRevision()const{return spatialRevision.revision();}
+ DependencyStatus validateDependency(uint64_t previous,const GeometryRegion& region)const{return spatialRevision.check(previous,region);}
  struct RayMeshStats {uint64_t hits=0,misses=0,evictions=0;size_t bytes=0,tiles=0;uint64_t invalidations=0;};
  RayMeshStats rayMeshStats()const;
  void setRayMeshBudget(size_t bytes);
@@ -93,7 +99,7 @@ private:
  void updateTile(TileKey,WorldTile&,bool incremental,size_t firstCut);
  std::map<std::array<int,2>,unsigned> columns;
  unsigned nextRevision=0;
- uint64_t geometryGeneration=0;
+ SpatialRevision spatialRevision;
  uint64_t clock=0;
  // Rays need triangles, not full density/base volumes. Keep their working set
  // independently of the smaller collision-volume cache. Never cache LOS answers.
@@ -126,10 +132,13 @@ private:
  struct Demand {TileKey key{};bool seen=false;};
  std::vector<Demand> rayDemand=std::vector<Demand>(8192);
  unsigned adaptiveRemaining=4;
+ uint64_t buildTimeRemainingNs=2000000;
+ bool narrowRayInvalidation=true;
  const WorldTile& rayVolume(TileKey,RayWork*);
  const RayMesh* rayMesh(TileKey,RayWork*,RayPolicy);
  bool promoteRay(TileKey);
- void geometryChanged(){++geometryGeneration;}
+ void geometryChanged(GeometryMutation mutation=GeometryMutation::all()){spatialRevision.change(mutation);}
+ GeometryRegion cutMutationRegion(const MapCut&)const;
  void eraseRayMesh(TileKey);
  void clearRayMeshes();
  Vec center(const MapCut&)const;

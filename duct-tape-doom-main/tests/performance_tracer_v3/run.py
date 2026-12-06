@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory(prefix='hf-v3-test-') as tmp:
     assert len(reports)==1, reports
     report = reports[0]
     session = json.loads((report/'session.json').read_text())
-    assert session['srq_version']==1
+    assert session['srq_version']==2
     assert session['schema_version']==3 and session['gpu_execution_ms'] is None
     assert session['retained_and_export_budget_bytes'] < 32*1024*1024
     with (report/'frames.csv').open(newline='') as f:
@@ -56,6 +56,9 @@ with tempfile.TemporaryDirectory(prefix='hf-v3-test-') as tmp:
     assert any(r['engine_detailed']=='0' and r['engine_ai_exclusive_ms']=='' for r in valid)
     assert any(r['srq_wear_calls']=='1' and r['srq_wear_ms']=='3' and r['srq_mesh_builds']=='1' and r['engine_ray_mesh_invalidations']=='17' for r in valid)
     assert all(r['srq_wear_ms']=='' for r in rows if r['engine_valid']=='0' or r['engine_detailed']=='0')
+    assert any(r['engine_srq_environment_local_hits']=='42' and r['engine_srq_wear_support_reuses']=='12'
+               and r['engine_srq_sight_mesh_builds']=='4' and r['engine_srq_mesh_budget_fallbacks']=='7' for r in valid)
+    assert all(r['engine_srq_environment_local_hits']=='' for r in rows if r['engine_valid']=='0' or r['engine_detailed']=='0')
     incidents = json.loads((report/'incidents.json').read_text())
     # Existing incidents.json is a top-level array.
     assert len(incidents)==2, incidents

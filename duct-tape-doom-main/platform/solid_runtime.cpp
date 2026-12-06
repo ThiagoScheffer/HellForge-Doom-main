@@ -56,6 +56,12 @@ static bool solidAdaptiveRays(){
 static bool solidEnvironmentResults(){
  static const bool enabled=solidDefaultOn("-nosolidenvironmentraycache");return enabled;
 }
+bool SV_SpatialRayDependencies(){
+ static const bool enabled=solidDefaultOn("-nosolidspatialraydependencies")&&solidDefaultOn("-nosolidsemanticrevision");return enabled;
+}
+static bool solidBoundedSight(){
+ static const bool enabled=solidDefaultOn("-nosolidboundedsight");return enabled;
+}
 static doom_solid_ray::EnvironmentCache<8192> environmentalRays;
 static bool solidSightResultsRequested(){
  static const bool enabled=solidDefaultOn("-nosolidsightresultcache")&&!M_CheckParm((char*)"-nosolidsightcache");
@@ -76,6 +82,8 @@ static size_t solidSightCapacity();
 static void configureSolidReconstruction(){
  // Apply the same budget after map creation and save restoration.
  mapWorld.setRayMeshBudget(solidRayCacheBudgetMiB()*1024*1024);
+ mapWorld.setNarrowRayInvalidation(solidDefaultOn("-nosolidnarrowrayinvalidation"));
+ mapWorld.beginRayBatch(solidBoundedSight()?2000000:~uint64_t(0));
  // Runtime-verified indexed eviction is default-on in solid map mode.
  // Explicit opt-outs override the historical positive flag.
  const bool volumeIndexRequested=!M_CheckParm((char*)"-nosolidvolumeindex");
@@ -95,6 +103,7 @@ static void configureSolidReconstruction(){
  if(!reported){
   reported=true;
   fprintf(stderr,"[SOLID RAY SRQ1] adaptive=%d environment_results=%d semantic_revision=%d mesh_builds_per_batch=4\n",int(solidAdaptiveRays()),int(solidEnvironmentResults()),int(solidDefaultOn("-nosolidsemanticrevision")));
+  fprintf(stderr,"[SOLID RAY SRQ2] spatial=%d bounded_sight=%d shared_builds=4 soft_budget_ms=2 narrow_invalidation=%d\n",int(SV_SpatialRayDependencies()),int(solidBoundedSight()),int(solidDefaultOn("-nosolidnarrowrayinvalidation")));
   const bool sight=solidSightResultsRequested();
   const bool support=solidDefaultOn("-nosolidsupportspatial")&&!M_CheckParm((char*)"-nosolidsupportfast");
   const bool partition=solidDefaultOn("-nosolidpartitionfast");
@@ -275,6 +284,16 @@ int SV_Active(){
 }
 float SV_DoorRenderZ(float fraction){return paused?scene.doorZ:previousDoorZ+(scene.doorZ-previousDoorZ)*std::clamp(fraction,0.f,1.f);}
 const lab::Scene *SV_Scene(){return !SV_MapMode()&&SV_Active()?&scene:nullptr;}
+// Called at the renderer's explicit loading boundary, not during a live tic.
+void SV_PrewarmRays(){
+ static const bool enabled=solidDefaultOn("-nosolidrayprewarm")&&!M_CheckParm((char*)"-nosolidsightcache");
+ if(!enabled||!SV_MapMode()||!SV_Active()||!players[consoleplayer].mo)return;
+ auto start=std::chrono::steady_clock::now();
+ auto origin=position(players[consoleplayer].mo);origin.z+=32.f;
+ unsigned builds=mapWorld.prewarmRays(origin);
+ double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+ fprintf(stderr,"[SOLID RAY SRQ2] prewarm_builds=%u prewarm_ms=%.3f\n",builds,ms);
+}
 const lab::MapWorld *SV_MapWorld(){return SV_MapMode()&&SV_Active()?&mapWorld:nullptr;}
 uint64_t SV_GeometryRevision(){
  const auto* world=SV_MapWorld();if(!world)return 0;
@@ -501,7 +520,7 @@ void SV_Tick(){
  HFPerfScope hf_scope(HFPerf_SolidTick,false);
  if(!SV_Active()||!players[consoleplayer].mo)return;
  if(SV_MapMode()){
-  mapWorld.beginRayBatch();
+  mapWorld.beginRayBatch(solidBoundedSight()?2000000:~uint64_t(0));
   tickCollapses();
   for(int i=0;i<numsectors;++i)if(mapHeights[i][0]!=sectors[i].floorheight||mapHeights[i][1]!=sectors[i].ceilingheight){
    SV_SectorChanged(&sectors[i]);
@@ -546,6 +565,8 @@ static void reportRay(SVRayCaller caller,RayClock::time_point start,const lab::M
  if(!rayDetailed())return;
  HFRaySample sample{rayElapsed(start),w.volumeNs,w.buildNs,w.traversalNs,w.volumeMisses,w.volumeEvictions,w.meshHits,w.meshMisses,w.meshBuilds,w.meshEvictions,unsigned(hit),unsigned(miss)};
  hf_perf_hooks->ray(unsigned(caller),&sample);
+ if(w.meshBuilds)HFPerf_CountMany(caller==SVRay_Sight?HFCount_SightBuilds:HFCount_AdaptiveBuilds,w.meshBuilds);
+ if(w.budgetFallbacks)HFPerf_CountMany(HFCount_MeshFallbacks,w.budgetFallbacks);
 }
 static float solidTraceActive(float x,float y,float z,float dx,float dy,float dz,float *point,int *owner,bool reuseMesh,bool mapped,bool sight,lab::MapWorld::RayWork* work=nullptr){
  lab::Vec delta{dx,dy,dz};float distance=lab::length(delta);if(distance<.001f)return 1;
@@ -557,7 +578,7 @@ static float solidTraceActive(float x,float y,float z,float dx,float dy,float dz
   if(rayProfile){const auto before=mapWorld.rayMeshStats();missesBefore=before.misses;evictionsBefore=before.evictions;}
   auto traceStart=(stepProfile||rayProfile)?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
   using Policy=lab::MapWorld::RayPolicy;
-  const auto policy=sight?(reuseMesh?Policy::Cached:Policy::Legacy):(solidAdaptiveRays()?Policy::Adaptive:Policy::Legacy);
+  const auto policy=sight?(reuseMesh?(solidBoundedSight()?Policy::BoundedSight:Policy::Cached):Policy::Legacy):(solidAdaptiveRays()?Policy::Adaptive:Policy::Legacy);
   bool traced=mapWorld.ray({x,y,z},delta*(1/distance),distance,hit,policy,work);
   if(rayProfile){
    auto ns=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-traceStart).count();
@@ -586,7 +607,22 @@ float SV_TraceTagged(SVRayCaller caller,float x,float y,float z,float dx,float d
  // Cache only explicit wear obstruction requests with no hit data outputs.
  const bool eligible=mapped&&caller==SVRay_Wear&&!point&&!owner&&solidEnvironmentResults();
  bool hit=false;
- const float result=eligible?environmentalRays.query(mapWorld.geometryRevision(),{x,y,z,dx,dy,dz},trace,hit):trace();
+ lab::DependencyStatus status=lab::DependencyStatus::Current;
+ const float result=eligible?environmentalRays.querySpatial(mapWorld.geometryRevision(),{x,y,z,dx,dy,dz},trace,[&](uint64_t old){
+  if(old==mapWorld.geometryRevision())return lab::DependencyStatus::Current;
+  if(!SV_SpatialRayDependencies())return lab::DependencyStatus::GlobalInvalid;
+  lab::GeometryRegion region;region.ray(x,y,dx,dy);
+  return mapWorld.validateDependency(old,region);
+ },hit,status):trace();
+ if(profile){
+  switch(status){
+   case lab::DependencyStatus::LocalHit: HFPerf_Count(HFCount_LocalRayHit);break;
+   case lab::DependencyStatus::LocalInvalid: HFPerf_Count(HFCount_LocalRayInvalid);break;
+   case lab::DependencyStatus::GlobalInvalid: HFPerf_Count(HFCount_GlobalRayInvalid);break;
+   case lab::DependencyStatus::Overflow: HFPerf_Count(HFCount_JournalOverflow);break;
+   default: break;
+  }
+ }
  if(profile)reportRay(caller,start,work,hit,eligible&&!hit);
  return result;
 }

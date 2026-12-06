@@ -989,5 +989,16 @@ Need to add implement the new Shotgun SRSG to the shotguns slots so we will have
 rewriting our own weapon wheel
 
 
+ArcWire Rifle - new feature improvement and optimization:
+Cacodemons,Painelemental - if map contains lava or acid - if the monster is flying over it - if monster is hit by ArcWire rifle: monster will fallon the acid or lava  - suffering burn damage as it cannot fly, it can move, but cannot fly up.
+
+
+Monsters that dye burned by anyfire type : will not trigger decomposition,worms flies etc
+
+
+
+
+
+
 https://doom.fandom.com/wiki/Thing_types
 https://www.doomwiki.org/wiki/DeHackEd#Code_pointers

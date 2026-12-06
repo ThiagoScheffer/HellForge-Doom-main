@@ -10,6 +10,7 @@
    per sector its first record, how many, a seed; then the records, two
    entries each (kind, three numbers; four more). */
 #include "internal.h"
+#include "../performance_engine.h"
 #include "rain_rules.h"
 #include "../episode_atmosphere.h"
 #include "footprint_rules.h"
@@ -20,6 +21,7 @@ extern "C" {
 #include "p_solid.h"
 }
 extern const lab::MapWorld *SV_MapWorld();
+extern bool SV_SpatialRayDependencies();
 
 namespace doom3d {
 namespace {
@@ -58,10 +60,52 @@ std::vector<std::array<float,4>> packedWear;
 int wearTic=-1,packedTic=-1,packedOptions=-1;
 uint64_t supportRevision=0;
 
+// Exact metadata used by wallSpan() and crossesRainBarrier(). Geometry
+// revisions do not describe switch textures or blocking flags.
+struct SupportLineState {
+    int index=-1;
+    std::array<int,15> state{};
+};
+SupportLineState supportLineState(const line_t& line){
+    SupportLineState out;out.index=int(&line-lines);
+    out.state[0]=line.flags;
+    for(int i=0;i<2;++i){
+        const int side=line.sidenum[i];
+        out.state[1+i*4]=side;
+        if(side>=0){out.state[2+i*4]=sides[side].toptexture;
+            out.state[3+i*4]=sides[side].bottomtexture;out.state[4+i*4]=sides[side].midtexture;}
+        const sector_t* sector=i?line.backsector:line.frontsector;
+        out.state[9+i*3]=sector?int(sector-sectors):-1;
+        if(sector){out.state[10+i*3]=sector->floorheight;out.state[11+i*3]=sector->ceilingheight;}
+    }
+    return out;
+}
+struct SupportDependencies {
+    lab::GeometryRegion region{};
+    std::array<SupportLineState,8> linesRead{};
+    size_t count=0;
+    bool complete=true;
+    void line(const line_t& l){
+        if(!complete)return;
+        int index=int(&l-lines);
+        for(size_t i=0;i<count;++i)if(linesRead[i].index==index)return;
+        if(count==linesRead.size()){complete=false;return;}
+        linesRead[count++]=supportLineState(l);
+    }
+    bool metadataCurrent()const{
+        if(!complete)return false;
+        for(size_t i=0;i<count;++i){const auto& old=linesRead[i];
+            if(old.index<0||old.index>=numlines||supportLineState(lines[old.index]).state!=old.state)return false;
+        }
+        return true;
+    }
+};
 struct Support {
     uint64_t revision=~uint64_t(0);
     fixed_t floor=0,ceiling=0,otherFloor=0,otherCeiling=0;
     bool valid=false;
+    SupportDependencies dependencies{};
+    bool spatial=false;
 };
 std::array<Support,rainfx::maxPuddles> puddleSupport;
 std::array<Support,rainfx::maxWindowDrips> windowSupport;
@@ -79,14 +123,44 @@ uint64_t geometryRevision() {
     return SV_GeometryRevision();
 }
 
+// Capture actual query dependencies, including short-circuit paths. Wall
+// and barrier checks record exact metadata, not hashes. Overflow disables
+// reuse for that validation rather than dropping dependencies.
+SupportDependencies* collectingSupport=nullptr;
+struct SupportCapture {
+    SupportDependencies* previous;
+    explicit SupportCapture(SupportDependencies* dependencies):previous(collectingSupport){collectingSupport=dependencies;}
+    ~SupportCapture(){collectingSupport=previous;}
+};
+float wearTrace(float x,float y,float z,float dx,float dy,float dz,float *point,int *owner){
+    if(collectingSupport)collectingSupport->region.ray(x,y,dx,dy);
+    return SV_TraceTagged(SVRay_Wear,x,y,z,dx,dy,dz,point,owner);
+}
+bool wearEdited(float x,float y,float z){
+    if(collectingSupport)collectingSupport->region.include(x,y,x,y,8.f);
+    return SV_Edited(x,y,z)!=0;
+}
 template<class Validate>
-bool cachedSupport(Support &cache,int sector,int other,Validate validate) {
+bool cachedSupport(Support &cache,int sector,int other,HFPerfCounter category,Validate validate) {
     const auto &s=sectors[sector];
     const auto &adjacent=sectors[other];
-    if(cache.revision!=supportRevision||cache.floor!=s.floorheight||cache.ceiling!=s.ceilingheight||
-       cache.otherFloor!=adjacent.floorheight||cache.otherCeiling!=adjacent.ceilingheight) {
+    const auto* world=SV_SpatialRayDependencies()?SV_MapWorld():nullptr;
+    const bool spatial=world!=nullptr;
+    bool same=cache.spatial==spatial&&cache.floor==s.floorheight&&cache.ceiling==s.ceilingheight&&
+        cache.otherFloor==adjacent.floorheight&&cache.otherCeiling==adjacent.ceilingheight;
+    if(same&&spatial)same=cache.dependencies.metadataCurrent();
+    if(same&&cache.revision!=supportRevision)
+        same=spatial&&lab::dependencyValid(world->validateDependency(cache.revision,cache.dependencies.region));
+    if(!same) {
+        SupportDependencies dependencies;
+        SupportCapture capture(spatial?&dependencies:nullptr);
+        const bool valid=validate();
         cache={supportRevision,s.floorheight,s.ceilingheight,adjacent.floorheight,
-               adjacent.ceilingheight,validate()};
+               adjacent.ceilingheight,valid,dependencies,spatial};
+        if(hf_perf_hooks&&hf_perf_hooks->detailed){HFPerf_Count(HFCount_WearValidate);HFPerf_Count(category); }
+    }else{
+        cache.revision=supportRevision;
+        if(hf_perf_hooks&&hf_perf_hooks->detailed)HFPerf_Count(HFCount_WearReuse);
     }
     return cache.valid;
 }
@@ -123,8 +197,8 @@ bool ownsFloor(int sector,float x,float y) {
 bool solidFloorPoint(int sector,float x,float y) {
     if(!ownsFloor(sector,x,y))return false;
     const float z=units(sectors[sector].floorheight);
-    return !SV_Active()||(!SV_Edited(x,y,z)&&!SV_Edited(x,y,z-2.f)&&
-        SV_TraceTagged(SVRay_Wear,x,y,z+2.f,0,0,-4.f,nullptr,nullptr)<1.f);
+    return !SV_Active()||(!wearEdited(x,y,z)&&!wearEdited(x,y,z-2.f)&&
+        wearTrace(x,y,z+2.f,0,0,-4.f,nullptr,nullptr)<1.f);
 }
 
 bool supportedDisk(int sector,float x,float y,float radius) {
@@ -284,15 +358,16 @@ bool bloodRainActive() {
 // Validate the actual wall, not only the adjacent open column. A destroyed
 // lower/upper wall must not retain a floating wet streak.
 bool runoffWall(int index,int sector,int part,float x,float y,float nx,float ny,float bottom,float top) {
+    if(collectingSupport)collectingSupport->line(lines[index]);
     const int side=sideFacing(lines[index],sector);
     WallSpan span;
     if(side<0||!wallSpan(lines[index],side,part,span,true)||span.texture<=0||top<=bottom)return false;
     if(!SV_Active())return true;
     for(float u:{.2f,.5f,.8f}) {
         const float z=bottom+(top-bottom)*u;
-        if(SV_Edited(x,y,z)||SV_TraceTagged(SVRay_Wear,x+nx,y+ny,z,-nx*2.f,-ny*2.f,0,nullptr,nullptr)>=1.f)return false;
+        if(wearEdited(x,y,z)||wearTrace(x+nx,y+ny,z,-nx*2.f,-ny*2.f,0,nullptr,nullptr)>=1.f)return false;
     }
-    return SV_TraceTagged(SVRay_Wear,x+nx*rainfx::surfaceOffset,y+ny*rainfx::surfaceOffset,top-.25f,0,0,
+    return wearTrace(x+nx*rainfx::surfaceOffset,y+ny*rainfx::surfaceOffset,top-.25f,0,0,
                     bottom+.25f-top+.25f,nullptr,nullptr)>=1.f;
 }
 
@@ -344,14 +419,14 @@ void advanceRoofRunoff() {
         const auto &sky=sectors[e.sky],&covered=sectors[e.covered];
         const float top=units(covered.ceilingheight),floor=units(sky.floorheight);
         const float nx=e.ty,ny=-e.tx;
-        e.supported=roofOpen(e)&&cachedSupport(roofSupport[i],e.sky,e.covered,[&] {
+        e.supported=roofOpen(e)&&cachedSupport(roofSupport[i],e.sky,e.covered,HFCount_WearRoof,[&] {
             e.wallSupported=false;
             const float x=e.x+nx*rainfx::roofDropOffset,y=e.y+ny*rainfx::roofDropOffset;
             if(!solidFloorPoint(e.sky,x,y))return false;
             if(SV_Active()) {
                 const float rx=e.x-nx,ry=e.y-ny;
-                if(SV_Edited(rx,ry,top)||SV_TraceTagged(SVRay_Wear,rx,ry,top-1.f,0,0,2.f,nullptr,nullptr)>=1.f||
-                   SV_TraceTagged(SVRay_Wear,x,y,top-.25f,0,0,floor+.5f-top+.25f,nullptr,nullptr)<1.f)return false;
+                if(wearEdited(rx,ry,top)||wearTrace(rx,ry,top-1.f,0,0,2.f,nullptr,nullptr)>=1.f||
+                   wearTrace(x,y,top-.25f,0,0,floor+.5f-top+.25f,nullptr,nullptr)<1.f)return false;
             }
             const float wallTop=std::min(units(sky.ceilingheight),top+18.f);
             e.wallSupported=runoffWall(e.line,e.sky,1,e.x,e.y,nx,ny,top,wallTop);
@@ -377,16 +452,21 @@ bool crossesRainBarrier(int sector,int opening,float x,float y,float dx,float dy
     for(int k=0;k<s.linecount;++k) {
         const auto &line=*s.lines[k];
         if(int(&line-lines)==opening)continue;
-        if(line.frontsector==line.backsector&&!(line.flags&ML_BLOCKING)&&
-           line.sidenum[0]>=0&&sides[line.sidenum[0]].midtexture<=0&&
-           (line.sidenum[1]<0||sides[line.sidenum[1]].midtexture<=0))continue;
         const float ax=units(line.v1->x),ay=units(line.v1->y);
         const float ex=units(line.v2->x)-ax,ey=units(line.v2->y)-ay;
         const float det=dx*ey-dy*ex;
         if(std::abs(det)<.001f)continue;
         const float ox=ax-x,oy=ay-y;
         const float t=(ox*ey-oy*ex)/det,u=(ox*dy-oy*dx)/det;
-        if(t>0.f&&t<1.f&&u>=0.f&&u<=1.f)return true;
+        if(t>0.f&&t<1.f&&u>=0.f&&u<=1.f){
+            // Nonintersecting lines cannot affect this query. Record every
+            // intersecting one, including currently transparent self-lines.
+            if(collectingSupport)collectingSupport->line(line);
+            if(line.frontsector==line.backsector&&!(line.flags&ML_BLOCKING)&&
+               line.sidenum[0]>=0&&sides[line.sidenum[0]].midtexture<=0&&
+               (line.sidenum[1]<0||sides[line.sidenum[1]].midtexture<=0))continue;
+            return true;
+        }
     }
     return false;
 }
@@ -401,10 +481,10 @@ bool runoffPath(const RainRunoffEdge &e) {
     const float floor=units(sectors[e.lower].floorheight);
     const float drift=e.landingDepth-1.f;
     const float column=e.landingDepth-1.4f;
-    return SV_TraceTagged(SVRay_Wear,e.upperX,e.upperY,top+1.f,dx,dy,0,nullptr,nullptr)>=1.f&&
-        SV_TraceTagged(SVRay_Wear,e.lowerX+column*e.ty,e.lowerY-column*e.tx,top,0,0,floor+.5f-top,
+    return wearTrace(e.upperX,e.upperY,top+1.f,dx,dy,0,nullptr,nullptr)>=1.f&&
+        wearTrace(e.lowerX+column*e.ty,e.lowerY-column*e.tx,top,0,0,floor+.5f-top,
                  nullptr,nullptr)>=1.f&&
-        SV_TraceTagged(SVRay_Wear,e.lowerX+drift*e.ty,e.lowerY-drift*e.tx,top,-drift*e.ty,drift*e.tx,
+        wearTrace(e.lowerX+drift*e.ty,e.lowerY-drift*e.tx,top,-drift*e.ty,drift*e.tx,
                  floor+.5f-top,nullptr,nullptr)>=1.f;
 }
 
@@ -554,7 +634,7 @@ void advancePortals() {
         const auto &from=sectors[p.source],&room=sectors[p.sector];
         p.bottom=units(std::max(from.floorheight,room.floorheight));
         p.top=units(std::min(from.ceilingheight,room.ceilingheight));
-        p.supported=floorAllowed(p.sector)&&cachedSupport(portalSupport[i],p.sector,p.source,[&] {
+        p.supported=floorAllowed(p.sector)&&cachedSupport(portalSupport[i],p.sector,p.source,HFCount_WearPortal,[&] {
             if(!SV_Active())return true;
             for(float u:{0.f,p.length*.5f,p.length})for(float d:{1.f,p.reach*.5f,p.reach}) {
                 if(!solidFloorPoint(p.sector,p.ax+p.tx*u+p.ty*d,p.ay+p.ty*u-p.tx*d))return false;
@@ -571,7 +651,7 @@ void advancePortals() {
             const auto &up=portals[p.upstream];
             const float z=std::max(up.bottom,p.bottom)+1.f;
             if(z>=std::min(up.top,p.top)||
-               (SV_Active()&&SV_TraceTagged(SVRay_Wear,up.x+up.ty,up.y-up.tx,z,p.x-up.x-up.ty,p.y-up.y+up.tx,0,
+               (SV_Active()&&wearTrace(up.x+up.ty,up.y-up.tx,z,p.x-up.x-up.ty,p.y-up.y+up.tx,0,
                                       nullptr,nullptr)<1.f))p.open=false;
         }
         if(p.open&&settings.weather&&rainNow>.02f) {
@@ -788,10 +868,10 @@ void advanceSources() {
         l.supported=validSector(l.skySource)&&sectors[l.skySource].ceilingpic==skyflatnum&&
             floorAllowed(l.sector)&&s.ceilingpic!=skyflatnum&&
             units(s.ceilingheight)-units(s.floorheight)>=72.f&&
-            cachedSupport(leakSupport[i],l.sector,l.sector,[&] {
+            cachedSupport(leakSupport[i],l.sector,l.sector,HFCount_WearLeak,[&] {
                 const float top=units(s.ceilingheight);
                 return solidFloorPoint(l.sector,l.x,l.y)&&
-                    (!SV_Active()||(!SV_Edited(l.x,l.y,top)&&!SV_Edited(l.x,l.y,top+1.f)));
+                    (!SV_Active()||(!wearEdited(l.x,l.y,top)&&!wearEdited(l.x,l.y,top+1.f)));
             });
         l.moisture=rainfx::approach(l.moisture,l.supported?supply:0.f,dt,rainfx::leakSoak,rainfx::drySeconds);
         l.dripReserve=rainfx::approach(l.dripReserve,l.supported?supply:0.f,dt,rainfx::leakSoak,rainfx::leakDrain);
@@ -802,21 +882,21 @@ void advanceSources() {
         d.supported=floorAllowed(d.sector,true)&&
             units(frame.floorheight)>units(room.floorheight)+2.f&&
             units(std::min(room.ceilingheight,frame.ceilingheight))>units(frame.floorheight)+4.f&&
-            cachedSupport(windowSupport[i],d.sector,d.frame,[&] {
+            cachedSupport(windowSupport[i],d.sector,d.frame,HFCount_WearWindow,[&] {
                 const float x=d.x-d.dx,y=d.y-d.dy;
                 if(!solidFloorPoint(d.sector,d.x,d.y)||!solidFloorPoint(d.sector,x,y)||
                    crossesRainBarrier(d.sector,-1,x,y,d.dx,d.dy))return false;
                 const float top=units(frame.floorheight);
                 if(!SV_Active())return true;
                 const float floor=units(room.floorheight);
-                return !SV_Edited(x,y,top)&&SV_TraceTagged(SVRay_Wear,x,y,top,0,0,floor+.5f-top,nullptr,nullptr)>=1.f&&
-                    SV_TraceTagged(SVRay_Wear,x,y,top,d.dx,d.dy,floor+.5f-top,nullptr,nullptr)>=1.f;
+                return !wearEdited(x,y,top)&&wearTrace(x,y,top,0,0,floor+.5f-top,nullptr,nullptr)>=1.f&&
+                    wearTrace(x,y,top,d.dx,d.dy,floor+.5f-top,nullptr,nullptr)>=1.f;
             });
     }
     for(size_t i=0;i<runoff.size();++i) {
         auto &e=runoff[i];
         e.supported=runoffOpening(e)&&floorAllowed(e.upper)&&floorAllowed(e.lower,true)&&
-            cachedSupport(runoffSupport[i],e.upper,e.lower,[&] {
+            cachedSupport(runoffSupport[i],e.upper,e.lower,HFCount_WearRunoff,[&] {
                 e.approach=0.f;e.wallSupported=false;
                 if(!runoffPath(e))return false;
                 const float x=e.upperX-e.ty*3.f,y=e.upperY+e.tx*3.f;
@@ -854,7 +934,7 @@ void advanceSources() {
                     const auto &stored=previous[link.index];
                     if(*std::max_element(stored.begin(),stored.end())<=rainfx::rainThreshold)continue;
                     const float z=units(sectors[e.upper].floorheight)+.5f;
-                    if(SV_Active()&&SV_TraceTagged(SVRay_Wear,up.lowerX,up.lowerY,z,e.upperX-up.lowerX,e.upperY-up.lowerY,0,
+                    if(SV_Active()&&wearTrace(up.lowerX,up.lowerY,z,e.upperX-up.lowerX,e.upperY-up.lowerY,0,
                                             nullptr,nullptr)<1.f)continue;
                     for(size_t hop=1;hop<input.size();++hop)
                         input[hop]=std::max(input[hop],stored[hop-1]*rainfx::runoffTransfer*link.proximity);
@@ -875,7 +955,7 @@ void advanceSources() {
                     const auto &stored=previousBlood[link.index];
                     if(*std::max_element(stored.begin(),stored.end())<=rainfx::rainThreshold)continue;
                     const float z=units(sectors[e.upper].floorheight)+.5f;
-                    if(SV_Active()&&SV_TraceTagged(SVRay_Wear,up.lowerX,up.lowerY,z,e.upperX-up.lowerX,e.upperY-up.lowerY,0,nullptr,nullptr)<1.f)continue;
+                    if(SV_Active()&&wearTrace(up.lowerX,up.lowerY,z,e.upperX-up.lowerX,e.upperY-up.lowerY,0,nullptr,nullptr)<1.f)continue;
                     for(size_t hop=1;hop<bloodInput.size();++hop)
                         bloodInput[hop]=std::max(bloodInput[hop],stored[hop-1]*rainfx::runoffTransfer*link.proximity);
                 }
@@ -890,7 +970,7 @@ void advanceSources() {
     for(size_t i=0;i<puddles.size();++i) {
         auto &p=puddles[i];
         float moisture=0;
-        if(floorAllowed(p.sector)&&cachedSupport(puddleSupport[i],p.sector,p.sector,[&] {
+        if(floorAllowed(p.sector)&&cachedSupport(puddleSupport[i],p.sector,p.sector,HFCount_WearPuddle,[&] {
             return supportedDisk(p.sector,p.x,p.y,p.maxRadius*1.25f+3.f);
         })) {
             switch(p.origin) {
@@ -1076,8 +1156,8 @@ bool rainPortalPath(const RainPortal &p,float along,float reach,float z0,float z
     if(z1<floorZ(&room)||z1>=ceilZ(&room)||!ownsFloor(p.sector,x+p.ty*reach,y-p.tx*reach))return false;
     if(!SV_Active())return true;
     const float back=p.sourceDepth;
-    return SV_TraceTagged(SVRay_Wear,x-p.ty*back,y+p.tx*back,z0,p.ty*back,-p.tx*back,0,nullptr,nullptr)>=1.f&&
-        SV_TraceTagged(SVRay_Wear,x,y,z0,p.ty*reach,-p.tx*reach,z1-z0,nullptr,nullptr)>=1.f;
+    return wearTrace(x-p.ty*back,y+p.tx*back,z0,p.ty*back,-p.tx*back,0,nullptr,nullptr)>=1.f&&
+        wearTrace(x,y,z0,p.ty*reach,-p.tx*reach,z1-z0,nullptr,nullptr)>=1.f;
 }
 
 bool rainPuddleContains(int sector,float x,float y,int *site) {

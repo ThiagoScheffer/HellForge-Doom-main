@@ -381,6 +381,18 @@ const WorldTile& MapWorld::tile(TileKey k){
  if(volumeIndexEnabled&&!value.edited)volumeIndex.touch(k,previous,value.used);
  return value;
 }
+GeometryRegion MapWorld::cutMutationRegion(const MapCut& cut)const{
+ // Both edited() and volume replay read cut geometry. The former has no
+ // tile AABB test. For the expected normalized (or zero) normal, a double
+ // collar safely covers the inverse stretch transform and blend band.
+ // Unusual saved normals/coordinates must take the global fallback.
+ const float n2=dot(cut.capNormal,cut.capNormal);
+ if(!std::isfinite(n2)||n2>1.0001f||!std::isfinite(cut.radius)||!std::isfinite(cut.stretch)||cut.stretch<.01f||cut.stretch>5.f)
+  return GeometryRegion::all();
+ const Vec c=center(cut);
+ const float radius=2.f*(cut.radius*std::max(1.f,cut.stretch)*1.06f+MapSource::step*2);
+ GeometryRegion region;region.include(c.x,c.y,c.x,c.y,radius);return region;
+}
 bool MapWorld::blast(Vec c,float r,int sector,int plane,float anchor,Vec capOrigin,Vec capNormal,float capDepth,float maxDepth,float stretch){
  if(!std::isfinite(c.x)||!std::isfinite(c.y)||!std::isfinite(c.z)||!std::isfinite(r)||
     r<=0||r>128||cuts.size()>=65536||plane<0||plane>1||!std::isfinite(anchor))return false;
@@ -403,21 +415,28 @@ bool MapWorld::blast(Vec c,float r,int sector,int plane,float anchor,Vec capOrig
  }
  if(nextRevision==beforeRevision){cuts.pop_back();return false;}
  appendCutIndex(cuts.size()-1);
- geometryChanged();return true;
+ GeometryMutation mutation;mutation.add(cutMutationRegion(cuts.back()));geometryChanged(mutation);return true;
 }
 bool MapWorld::heights(int sector,float floor,float ceiling){
  auto found=planes.find(sector);
  if(found!=planes.end()&&found->second[0]==floor&&found->second[1]==ceiling)return false;
  const auto previous=found!=planes.end()?found->second:std::array<float,2>{floor,ceiling};
  if(!source.heights(sector,floor,ceiling))return false;
- geometryChanged();
  ReconstructionTimer timer(profileReconstruction?&reconstruction.heightNs:nullptr);
  if(profileReconstruction)++reconstruction.heightChanges;
  planes[sector]={floor,ceiling};
- Vec lo,hi;source.bounds(sector,lo,hi);
+ Vec lo,hi;const bool knownBounds=source.bounds(sector,lo,hi);
+ GeometryRegion sectorRegion;
+ if(knownBounds)sectorRegion.include(lo.x,lo.y,hi.x,hi.y,8.f);else sectorRegion=GeometryRegion::all();
+ GeometryMutation mutation;mutation.add(sectorRegion);
+ // Replay depth and permission decisions may depend on distant regions.
+ // Include every existing cut's replay footprint; the same XY bounds cover
+ // both old/new positions of an anchored cut because it moves only in Z.
+ for(const auto& cut:cuts)mutation.add(cutMutationRegion(cut));
  // Keep distant sight geometry warm while a door/lift moves. Include the full
  // XY footprint and narrow field band, plus any cuts anchored to this plane.
- // All Z slices in those columns are invalidated, covering both old/new heights.
+ // Cut-free geometry can retain slices outside the swept vertical bands.
+ // With replayed damage retain the original conservative all-Z policy.
  // Precompute exactly the existing affected footprints once per mover,
  // rather than scanning the entire journal for every cached mesh tile.
  std::vector<std::array<float,4>> movingCutBounds;
@@ -428,10 +447,19 @@ bool MapWorld::heights(int sector,float floor,float ceiling){
   movingCutBounds.push_back({c.x-r,c.x+r,c.y-r,c.y+r});
   if(cutReconstruction){Vec old=c;old.z+=previous[cut.plane]-planes[sector][cut.plane];movingCuts.push_back({c,old,r});}
  }
+ geometryChanged(mutation);
  for(auto it=rayTiles.begin();it!=rayTiles.end();){
   auto k=it->first;
   bool affected=(k[0]+1)*extent>=lo.x-8&&k[0]*extent<=hi.x+8&&
    (k[1]+1)*extent>=lo.y-8&&k[1]*extent<=hi.y+8;
+  if(affected&&narrowRayInvalidation&&knownBounds&&cuts.empty()){
+   affected=false;
+   for(int plane=0;plane<2;++plane){
+    const float old=previous[plane],now=planes[sector][plane];
+    if(old!=now&&k[2]*extent<=std::max(now,old)+8&&
+       (k[2]+1)*extent>=std::min(now,old)-8)affected=true;
+   }
+  }
   for(const auto& bounds:movingCutBounds){
    if(affected)break;
    affected=(k[0]+1)*extent>=bounds[0]&&k[0]*extent<=bounds[1]&&
@@ -541,7 +569,11 @@ std::vector<Vec> MapWorld::crumble(int maximum,size_t anchorIndex,int totalLimit
  }
  for(auto k:dirty)update(k,cache[k],true,firstRemoval);
  appendCutIndex(firstRemoval);
- if(!removed.empty())geometryChanged();
+ if(!removed.empty()){
+  GeometryMutation mutation;
+  for(size_t i=firstRemoval;i<cuts.size();++i)mutation.add(cutMutationRegion(cuts[i]));
+  geometryChanged(mutation);
+ }
  return removed;
 }
 void MapWorld::clearRayMeshes(){rayInvalidations+=rayTiles.size();rayTiles.clear();rayUse.clear();rayBytes=0;rayClock=0;}
@@ -568,7 +600,7 @@ const WorldTile& MapWorld::rayVolume(TileKey k,RayWork* work){
 bool MapWorld::promoteRay(TileKey k){
  auto& entry=rayDemand[RayKeyHash{}(k)%rayDemand.size()];
  if(!entry.seen||entry.key!=k){entry={k,true};return false;}
- if(!adaptiveRemaining)return false;
+ if(!adaptiveRemaining||!buildTimeRemainingNs)return false;
  --adaptiveRemaining;entry.seen=false;return true;
 }
 const RayMesh* MapWorld::rayMesh(TileKey k,RayWork* work,RayPolicy policy){
@@ -585,7 +617,16 @@ const RayMesh* MapWorld::rayMesh(TileKey k,RayWork* work,RayPolicy policy){
   return &it->second.mesh;
  }
  if(policy==RayPolicy::ReuseResident)return nullptr;
+ const bool bounded=policy==RayPolicy::Adaptive||policy==RayPolicy::BoundedSight;
+ if(bounded&&(!adaptiveRemaining||!buildTimeRemainingNs)){
+  if(work)++work->budgetFallbacks;return nullptr;
+ }
  if(policy==RayPolicy::Adaptive&&!promoteRay(k))return nullptr;
+ if(policy==RayPolicy::BoundedSight)--adaptiveRemaining;
+ const auto begin=bounded?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
+ struct Charge {bool active;uint64_t& left;std::chrono::steady_clock::time_point start;
+  ~Charge(){if(active){auto elapsed=uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-start).count());left-=std::min(left,elapsed);}}
+ } charge{bounded&&buildTimeRemainingNs!=~uint64_t(0),buildTimeRemainingNs,begin};
  ++rayMisses;if(work)++work->meshMisses;
  const Volume& original=rayVolume(k,work).volume;
  RayTile next;
@@ -605,6 +646,31 @@ const RayMesh* MapWorld::rayMesh(TileKey k,RayWork* work,RayPolicy policy){
  }
  next.used=++rayClock;rayBytes+=next.bytes;rayUse.emplace(next.used,k);
  return &rayTiles.emplace(k,std::move(next)).first->second.mesh;
+}
+unsigned MapWorld::prewarmRays(Vec origin,unsigned maxBuilds){
+ // Explicit level-loading boundary only. Warm the nearby player tiles first,
+ // then opportunistically use already resident, nonempty volumes. Count and
+ // soft elapsed limits include reconstruction; one build is not preemptible.
+ const auto start=std::chrono::steady_clock::now();unsigned built=0;
+ maxBuilds=std::min(maxBuilds,16u);
+ auto allowed=[&]{return built<maxBuilds&&std::chrono::steady_clock::now()-start<std::chrono::milliseconds(12);};
+ auto warm=[&](TileKey k){
+  if(!allowed()||rayTiles.find(k)!=rayTiles.end())return;
+  RayWork work{};rayMesh(k,&work,RayPolicy::Cached);built+=unsigned(work.meshBuilds);
+ };
+ if(std::isfinite(origin.x)&&std::isfinite(origin.y)&&std::isfinite(origin.z)&&
+    std::abs(origin.x)<32768&&std::abs(origin.y)<32768&&std::abs(origin.z)<32768){
+  const auto center=key(origin);
+  for(auto offset:std::array<TileKey,11>{{{0,0,0},{0,0,-1},{0,0,1},{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{1,1,0},{1,-1,0},{-1,1,0},{-1,-1,0}}}){
+   if(!allowed())break;
+   warm({center[0]+offset[0],center[1]+offset[1],center[2]+offset[2]});
+  }
+ }
+ for(const auto& e:cache){
+  if(!allowed())break;
+  if(!e.second.volume.chunks.empty())warm(e.first);
+ }
+ return built;
 }
 bool MapWorld::ray(Vec start,Vec direction,float range,Hit& hit,bool reuseMesh){
  return ray(start,direction,range,hit,reuseMesh?RayPolicy::Cached:RayPolicy::Legacy);

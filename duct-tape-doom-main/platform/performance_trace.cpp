@@ -276,7 +276,8 @@ void writeFrame(std::ostream &out,const Frame &f,uint64_t incident,const char *p
             (p>=HFPerf_SolidSupport&&p<=HFPerf_SolidTrace)||(p>=HFPerf_EnvActors&&p<=HFPerf_EnvBlood);
         time(f.engine.valid&&(!detailOnly||f.engine.detailed)?f.engine.exclusive[p]:-1);
     }
-    for(auto value:f.engine.counters)integer(value);
+    for(unsigned c=0;c<HFCount_Count;++c)
+        integer(c>=HFCount_LocalRayHit&&!f.engine.detailed?-1:int64_t(f.engine.counters[c]));
     const auto& ray=f.engine.ray;
     const bool rayValid=f.engine.valid&&f.engine.detailed;
     auto rayTime=[&](float v){time(rayValid?v:-1);};
@@ -322,7 +323,7 @@ void writeReport(const Report &r,const fs::path &folder) {
     auto session=file("session.json"), summary=file("summary.txt"), cfg=file("settings.cfg"),
          frames=file("frames.csv"), events=file("events.jsonl"), hotspots=file("hotspots.json"),
          lights=file("lights.csv");
-    session<<"{\n\"schema_version\":3,\"srq_version\":1,\"session_start_unix_ns\":"<<r.startUtc<<",\"export\":"<<r.number
+    session<<"{\n\"schema_version\":3,\"srq_version\":2,\"session_start_unix_ns\":"<<r.startUtc<<",\"export\":"<<r.number
            <<",\"engine\":"<<json(DOOM_ENGINE_VERSION)<<",\"platform\":"<<json(r.platform)
            <<",\"backend\":"<<json(r.backend)<<",\"gpu\":"<<(r.gpu.empty()?"null":json(r.gpu))
            <<",\"presentation\":"<<json(r.presentation)<<",\"vsync\":"<<(r.vsync<0?"null":r.vsync?"true":"false")

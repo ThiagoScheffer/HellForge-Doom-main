@@ -9,7 +9,7 @@ import tempfile
 root = Path(__file__).resolve().parents[2]
 platform = root / 'duct-tape-doom-main/platform'
 with tempfile.TemporaryDirectory(prefix='hf-srq-') as tmp:
-    for source in (root/'tests/solid_ray_optimization/test.cpp', root/'ray_mesh_tests.cpp', root/'map_world_tests.cpp'):
+    for source in (root/'tests/solid_ray_optimization/test.cpp', root/'tests/solid_ray_optimization/spatial_test.cpp', root/'ray_mesh_tests.cpp', root/'map_world_tests.cpp'):
         exe = Path(tmp)/('test.exe' if os.name=='nt' else 'test')
         subprocess.run([os.environ.get('CXX','g++'),'-std=c++17','-O2','-I'+str(root),'-I'+str(platform),
                         str(source),*(str(root/f) for f in ('map_world.cpp','map_source.cpp','volume.cpp')),

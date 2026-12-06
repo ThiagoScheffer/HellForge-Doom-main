@@ -86,6 +86,8 @@ static void integration(){
     HFRaySample sample{};sample.totalNs=3*M;sample.volumeNs=M;sample.buildNs=M;sample.traversalNs=M;
     sample.volumeMisses=1;sample.meshMisses=1;sample.meshBuilds=1;sample.resultMiss=1;
     hf_perf_hooks->ray(HFRay_Wear,&sample);HFPerf_CountMany(HFCount_MeshInvalidations,17);
+    HFPerf_CountMany(HFCount_LocalRayHit,42);HFPerf_CountMany(HFCount_WearReuse,12);
+    HFPerf_CountMany(HFCount_SightBuilds,4);HFPerf_CountMany(HFCount_MeshFallbacks,7);
     f=emit(100);accounting(f.engine,100);assert(f.engine.executedTics==2);near(f.engine.totalTic,90);
     // Change to basic; missing detailed stages are blank, not fabricated zeros.
     cfg.detailed=false;configure(true,cfg,2,"performance_trace_detail 0\n");

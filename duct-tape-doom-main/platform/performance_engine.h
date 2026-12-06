@@ -21,7 +21,13 @@ typedef enum { HF_PERF_PHASES(HF_PERF_ENUM) HFPerf_Phases } HFPerfPhase;
  X(AISearch,ai_idle_checks) X(AIReuse,ai_idle_reuses) X(SightCalls,sight_calls) X(CollisionCalls,collision_calls) \
  X(SupportCalls,solid_support_calls) X(SupportHit,solid_support_hits) X(SupportMiss,solid_support_misses) \
  X(SolidSightCalls,solid_sight_calls) X(SolidSightHit,solid_sight_hits) X(SolidSightMiss,solid_sight_misses) \
- X(AudioLocks,audio_locks) X(GeometryMutations,geometry_mutations) X(MeshInvalidations,ray_mesh_invalidations)
+ X(AudioLocks,audio_locks) X(GeometryMutations,geometry_mutations) X(MeshInvalidations,ray_mesh_invalidations) \
+ X(LocalRayHit,srq_environment_local_hits) X(LocalRayInvalid,srq_environment_local_invalidations) \
+ X(GlobalRayInvalid,srq_environment_global_invalidations) X(JournalOverflow,srq_environment_journal_overflows) \
+ X(WearValidate,srq_wear_support_validations) X(WearReuse,srq_wear_support_reuses) \
+ X(WearPortal,srq_wear_portal_calls) X(WearRunoff,srq_wear_runoff_calls) X(WearPuddle,srq_wear_puddle_calls) \
+ X(WearRoof,srq_wear_roof_calls) X(WearLeak,srq_wear_leak_calls) X(WearWindow,srq_wear_window_calls) \
+ X(SightBuilds,srq_sight_mesh_builds) X(AdaptiveBuilds,srq_adaptive_mesh_builds) X(MeshFallbacks,srq_mesh_budget_fallbacks)
 #define HF_PERF_ENUM(a,b) HFCount_##a,
 typedef enum { HF_PERF_COUNTERS(HF_PERF_ENUM) HFCount_Count } HFPerfCounter;
 #undef HF_PERF_ENUM
