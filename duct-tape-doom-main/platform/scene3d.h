@@ -364,6 +364,7 @@ struct Settings {
     int ambushSightReuse=1;
     int fluidWeapons=1,fluidSounds=1,fluidMonsters=1;
     int wcfEnabled=0;
+    int arcWireFlightDisruption=0;
     float wcfPickupChance=25.f,wcfBackpackChance=25.f;
     int wcfSniperZoom=4;
     std::array<int,32> wcfModules=[] { std::array<int,32> values{};values.fill(1);values[0]=0;return values; }();
@@ -406,6 +407,9 @@ struct Settings {
     int naturalFalloff=1; // Far sounds fade as in air (half as strong per doubled distance), not in DOOM's straight line.
     int madeImpacts=1; // Made-up sounds for sparks, lamps and screens dying, and glass breaking (audio/made_bank.h).
     int glassSound=0; // Which breaking glass: 0 the shatter, 1 the fracture (a branching crack front).
+    int livingAcoustics=1;
+    float livingAcousticsVolume=.65f;
+    int livingCavern=1, livingOrganic=1, livingInfernal=1, livingRadioactive=1, livingElectrical=1;
     int dynamicWindAmbience=1; // Optional quiet intervals and storm-linked gusts.
     int ambience=1; // Lamps, machines, liquids, fire and wind sound where the map's textures show them.
     int alternativeComputerSounds=0; // Machine hum, hard-drive seeks and relay chatter in place of the computer bleeps.

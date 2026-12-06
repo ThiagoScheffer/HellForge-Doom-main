@@ -4,6 +4,10 @@
 #include <cmath>
 #include <algorithm>
 #include <memory>
+#include <fstream>
+#include <cstdio>
+#include "audio/living_acoustics_ogg.h"
+#include "audio/living_acoustics_pcm.h"
 #define STB_VORBIS_HEADER_ONLY
 #include "../third_party/stb/stb_vorbis.c"
 namespace doommod {
@@ -64,4 +68,18 @@ Audio decodeAudio(const std::vector<uint8_t> &bytes) {
     for(float &v:a.pcm){if(!std::isfinite(v))throw std::runtime_error("Non-finite audio sample");v=std::clamp(v,-1.0f,1.0f);}
     return a;
 }
+}
+
+
+/* HELLFORGE loose OGG ambience palette: decode once, mono at the mixer bus
+ * rate, overlap the loop seam and normalize within the existing voice budget. */
+extern "C" unsigned char *LivingAcoustics_ReadOgg(const char *path,int *length) {
+    if(!length)return nullptr;
+    *length=0;if(!path)return nullptr;
+    try {
+        std::ifstream in(path,std::ios::binary|std::ios::ate);if(!in)return nullptr;
+        auto bytes=in.tellg();if(bytes<8||bytes>8*1024*1024)throw std::runtime_error("OGG size limit");
+        std::vector<uint8_t> raw(static_cast<size_t>(bytes));in.seekg(0);if(!in.read(reinterpret_cast<char*>(raw.data()),bytes)||memcmp(raw.data(),"OggS",4))throw std::runtime_error("Not OGG/Vorbis");
+        return HF_LivingConvert(doommod::decodeAudio(raw),length);
+    }catch(const std::exception &e){std::fprintf(stderr,"Living Acoustics: %s: %s; layer disabled\n",path,e.what());return nullptr;}
 }

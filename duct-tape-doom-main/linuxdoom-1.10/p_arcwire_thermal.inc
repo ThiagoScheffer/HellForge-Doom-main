@@ -18,7 +18,8 @@ static int weLowTier(const mobj_t *a){
     return a&&!a->player&&!P_AbyssalId(a)&&!P_AbyssalSummoned(a)&&a->info->xdeathstate&&
         (a->type==MT_POSSESSED||a->type==MT_SHOTGUY||a->type==MT_CHAINGUY||a->type==MT_TROOP);
 }
-int P_WcfArcGibDeath(const mobj_t *source,const mobj_t *target){return target&&target==weArcVictim&&source&&source==weArcSource&&weArcGibEligible;}
+int P_WcfArcThermalContact(const mobj_t *source,const mobj_t *target){return target&&target==weArcVictim&&source&&source==weArcSource;}
+int P_WcfArcGibDeath(const mobj_t *source,const mobj_t *target){return P_WcfArcThermalContact(source,target)&&weArcGibEligible;}
 static we_body *weBodyFind(const mobj_t *a){int i;if(!a||!weBodyCount)return NULL;for(i=0;i<WE_BODIES;i++)if(weBodies[i].actor==a)return weBodies+i;return NULL;}
 static we_body *weBodySlot(mobj_t *a){int k,i,oldest=weBodyCursor;we_body*r=weBodyFind(a);if(r)return r;
     for(k=0;k<WE_BODIES;k++){i=(weBodyCursor+k)%WE_BODIES;if(!weBodies[i].actor){++weBodyCount;weBodyCursor=(i+1)%WE_BODIES;return weBodies+i;}if(weBodies[i].age>weBodies[oldest].age)oldest=i;}
@@ -34,6 +35,7 @@ static void weArcDamage(mobj_t*m,mobj_t*owner,we_point contact,int damage){
     double cs=weU(finecosine[fine]),sn=weU(finesine[fine]);
     weArcVictim=m;weArcSource=owner;weArcGibEligible=gib;P_DamageMobj(m,owner,owner,damage);weArcVictim=weArcSource=NULL;weArcGibEligible=0;
     if(!weLive(m)||m->health>=before)return;
+    if(m->health>0&&P_WcfModuleAvailable(7))P_ArcWireTryGround(m);
     {we_body*r=weBodySlot(m);r->actor=m;r->age=0;r->gib=gib&&m->health<=0;
         r->x=weFixed(weClamp(dx*cs+dy*sn,-1,1)*FRACUNIT);r->y=weFixed(weClamp(-dx*sn+dy*cs,-1,1)*FRACUNIT);
         r->z=weFixed(weClamp(((double)contact.z-z)/FRACUNIT/height,.12,.88)*FRACUNIT);

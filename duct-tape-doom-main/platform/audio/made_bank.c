@@ -9,6 +9,7 @@
 #include "impact_synth.h"
 #include "made_bank.h"
 #include "synth_kit.h"
+#include "living_acoustics.h"
 
 #define LOOP_FADE_SECONDS 0.5f
 
@@ -108,7 +109,8 @@ void MadeBank_Build(void)
             impacts[kind][v] = keep(buffer, length, rate);
         }
     for (int kind = 0; kind < AMBIENT_KINDS; ++kind)
-        for (int layer = 0; layer < AMBIENCE_LAYERS; ++layer) loops[kind][layer] = loop(kind, layer);
+        for (int layer = 0; layer < AMBIENCE_LAYERS; ++layer)
+            if (!HF_LivingKind(kind)) loops[kind][layer] = loop(kind, layer);
     for (int v = 0; v < MADE_VARIANTS; ++v) strikes[v] = strike(0x2545f491u * (unsigned)(v + 1));
     for (int kind = 0; kind < HIDDEN_KINDS; ++kind)
         for (int v = 0; v < MADE_VARIANTS; ++v)
@@ -150,4 +152,11 @@ const made_sample_t *MadeBank_ComputerBody(void) { return ready(&computer_body);
 const made_sample_t *MadeBank_ComputerActivity(int layer)
 {
     return ready(&computer_activity[(unsigned)layer % AMBIENCE_LAYERS]);
+}
+
+/* Startup only: take ownership of validated, mixer-rate loop data. */
+int MadeBank_ReplaceLivingLoop(int kind,int layer,unsigned char *data,int length)
+{
+    if(!HF_LivingKind(kind)||layer<0||layer>=AMBIENCE_LAYERS||!data||length<MADE_RATE||length>30*MADE_RATE)return 0;
+    free((void*)loops[kind][layer].data);loops[kind][layer]=(made_sample_t){data,length,MADE_RATE};return 1;
 }

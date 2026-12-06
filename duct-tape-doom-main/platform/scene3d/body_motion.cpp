@@ -109,7 +109,7 @@ const corpse_environment::Reaction *corpseReaction(const mobj_t *thing) {
     return found==environmentalCorpses.end()||found->second.reaction.medium==corpse_environment::Medium::None?
         nullptr:&found->second.reaction;
 }
-static void tickCorpseReaction(const mobj_t &thing) {
+static void tickCorpseReaction(mobj_t &thing) {
     using corpse_environment::Medium;
     auto found=environmentalCorpses.find(&thing);
     if(found!=environmentalCorpses.end()&&(found->second.reaction.complete()||found->second.updated==leveltime))return;
@@ -134,6 +134,12 @@ static void tickCorpseReaction(const mobj_t &thing) {
             entry.reaction.progress=float(legacyAcidAge)/ACID_DISSOLVE_TICS;
         }
         forgetCorpseAmbience(&thing);
+    }
+    // Even a partially combusted corpse must not become organic again if
+    // the visual reaction is later disabled or its transient record is lost.
+    if(medium==Medium::Lava&&!P_CorpseThermallyDestroyed(&thing)) {
+        P_MarkThermalDeath(&thing);
+        if(started)forgetCorpseAmbience(&thing);
     }
     const auto events=corpse_environment::advance(entry.reaction,medium,1.f/TICRATE,
         corpse_environment::speed(settings.environmentalCorpseReactionSpeed));

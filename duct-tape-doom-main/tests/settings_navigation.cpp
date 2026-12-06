@@ -1,5 +1,10 @@
 // Real F4 handlers and CPU painter. No GPU windows or image captures.
 extern "C" {
+#include "../platform/audio/made_bank.h"
+}
+extern "C" const made_sample_t *MadeBank_Loop(int, int) { return nullptr; }
+extern "C" int Game_WadKind() { return 0; }
+extern "C" {
 #include "p_local.h"
 #include "d_main.h"
 #include "m_argv.h"

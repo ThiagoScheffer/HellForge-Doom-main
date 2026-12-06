@@ -26,6 +26,7 @@ float P_WcfEnergyDissolve(const mobj_t *a);
 typedef struct {float localX,localY,height;int age,gib;} wcf_arc_body;
 typedef struct {int line,side,section,age;fixed_t x,y,relativeZ,halfWidth;} wcf_arc_wall;
 int P_WcfArcBody(const mobj_t *a,wcf_arc_body *out);
+int P_WcfArcThermalContact(const mobj_t *source,const mobj_t *target);
 int P_WcfArcGibDeath(const mobj_t *source,const mobj_t *target);
 void P_WcfArcForgetBody(const mobj_t *a);
 void P_WcfArcVisitWalls(void (*visit)(const wcf_arc_wall *,void *),void *opaque);

@@ -5,6 +5,9 @@ extern "C"
 #include "../linuxdoom-1.10/p_weakpoints.h"
 #include "../linuxdoom-1.10/p_weapon_categories.h"
 #include "m_argv.h"
+#include "audio/made_bank.h"
+#include "audio/ambient_synth.h"
+#include "audio/ambience.h"
     extern int netgame, demoplayback, demorecording;
 }
 #include <SDL3/SDL.h>
@@ -16,6 +19,7 @@ extern "C"
 #include "abyssal_health_balance.h"
 #include "terror_immersion.h"
 #include "game_profile.h"
+#include "wad_probe.h"
 #include "performance_trace.h"
 
 namespace doom3d
@@ -55,6 +59,18 @@ namespace doom3d
     }
     namespace
     {
+        bool livingProfileAvailable(int kind)
+        {
+            for (int layer = 0; layer < AMBIENCE_LAYERS; ++layer)
+                if (MadeBank_Loop(kind, layer)) return true;
+            return false;
+        }
+        bool anyLivingProfileAvailable()
+        {
+            for (int kind = AMBIENT_CAVERN; kind <= AMBIENT_ELECTRICAL; ++kind)
+                if (livingProfileAvailable(kind)) return true;
+            return false;
+        }
         bool fluidAmmoOptionAvailable(const Settings &s)
         {
             return s.accelerated && s.fluidWeapons && s.fluidAmmoAssets;
@@ -874,6 +890,13 @@ namespace doom3d
                                                                                       "under the sky, heard dull through window glass until it is shot, where the map shows them. Only near ones are heard; "
                                                                                       "steady lamps barely, flickering ones buzz with their light, and shot-out fixtures go quiet. "
                                                                                       "Loud effects push it down for a moment."),
+                                           check("living_acoustics", "Living Acoustics", &s.livingAcoustics, "Add profile OGG files to the LivingAcoustics folder and restart to enable these sounds.", [](const Settings &d){return d.ambience!=0 && Game_WadKind()==DOOM_WAD_DOOM && anyLivingProfileAvailable();}),
+                                           slider("living_acoustics_volume", "Living Acoustics volume", &s.livingAcousticsVolume, 0, 1.5, .05, "Additional environmental layers, relative to ambience volume.", [](const Settings &d){return d.ambience && d.livingAcoustics && Game_WadKind()==DOOM_WAD_DOOM && anyLivingProfileAvailable();}),
+                                           check("living_cavern", "Cavern acoustics", &s.livingCavern, "Resonant drips near enclosed rock surfaces.", [](const Settings &d){return d.ambience && d.livingAcoustics && Game_WadKind()==DOOM_WAD_DOOM && livingProfileAvailable(AMBIENT_CAVERN);}),
+                                           check("living_organic", "Organic ambience", &s.livingOrganic, "Subtle organic pulses near flesh surfaces.", [](const Settings &d){return d.ambience && d.livingAcoustics && Game_WadKind()==DOOM_WAD_DOOM && livingProfileAvailable(AMBIENT_ORGANIC);}),
+                                           check("living_infernal", "Infernal ambience", &s.livingInfernal, "Low atmospheric tones near demonic marble.", [](const Settings &d){return d.ambience && d.livingAcoustics && Game_WadKind()==DOOM_WAD_DOOM && livingProfileAvailable(AMBIENT_INFERNAL);}),
+                                           check("living_radioactive", "Radioactive detail", &s.livingRadioactive, "Sparse Geiger-like ticks near nukage.", [](const Settings &d){return d.ambience && d.livingAcoustics && Game_WadKind()==DOOM_WAD_DOOM && livingProfileAvailable(AMBIENT_RADIOACTIVE);}),
+                                           check("living_electrical", "Electrical resonance", &s.livingElectrical, "Additional machine resonance near active computer surfaces.", [](const Settings &d){return d.ambience && d.livingAcoustics && Game_WadKind()==DOOM_WAD_DOOM && livingProfileAvailable(AMBIENT_ELECTRICAL);}),
                                            check("dynamic_wind_ambience", "Dynamic wind ambience", &s.dynamicWindAmbience, "Quiet wind intervals and smoothly changing gusts. Rain increases wind loudness. Off restores the original constant wind field.", [](const Settings &d){return d.ambience!=0;}),
                                            check("hidden_machinery", "Machinery behind walls", &s.hiddenMachinery, "Occasional muffled pipes, vents and machinery during quiet moments."), check("adjacent_reverb", "Echoes from adjoining halls", &s.adjacentReverb, "Hear larger halls through nearby openings. Requires room acoustics."), check("alternative_computer_sounds", "Alternative computer sounds", &s.alternativeComputerSounds, "Computers use a narrow machine hum, hard-drive seeks and relay chatter as an alternative to their original bleeps.", [](const Settings &d)
                                                                                                                                                                                                                                                                                                                                                     { return d.ambience != 0; }),
@@ -913,6 +936,9 @@ namespace doom3d
         for(unsigned id=1;id<32;++id)if(const auto *module=P_WcfDefinition(id))
             weaponModules.options.push_back(check(module->settingKey,module->menuTitle,&s.wcfModules[id],module->help,
                 [](const Settings &d){return d.accelerated&&d.wcfEnabled;}));
+        weaponModules.options.push_back(check("wcf_arcwire_flight_disruption", "ArcWire Flight Disruption", &s.arcWireFlightDisruption,
+            "ArcWire permanently grounds surviving Cacodemons and Pain Elementals above damaging lava or acid. Requires Monster Environmental Damage. Resurrection restores flight. Single-player only.",
+            [](const Settings &d){return d.accelerated&&d.wcfEnabled&&d.wcfModules[7]&&d.monsterEnvironmentDamage;}));
         weaponModules.options.push_back(slider("wcf_pickup_chance","Alternative map pickups (%)",&s.wcfPickupChance,0,100,1,
             "Stable map-placement conversion; applies to uncollected original weapon pickups. Stock monster drops unchanged.",
             [](const Settings &d){return d.accelerated&&d.wcfEnabled;}));

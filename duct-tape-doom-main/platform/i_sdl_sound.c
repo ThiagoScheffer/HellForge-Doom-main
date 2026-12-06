@@ -15,6 +15,8 @@
 #include "w_wad.h"
 #include "z_zone.h"
 #include "audio/ambience.h"
+#include "audio/living_acoustics.h"
+#include "audio/living_acoustics_ogg.h"
 #include "audio/ambience_voices.h"
 #include "audio/beyond.h"
 #include "audio/flyby.h"
@@ -419,6 +421,10 @@ void I_SetFluidSoundAddon(int enabled) {
 void I_SetNearMissSounds(int enabled){near_miss_sounds=enabled!=0;}
 void I_InitSound(void)
 {
+    int living_arg = M_CheckParm("-living-acoustics-dir");
+    const char *living_dir = (living_arg && living_arg + 1 < myargc && myargv[living_arg + 1][0] != '-') ? myargv[living_arg + 1] : "LivingAcoustics";
+    if (!SDL_CreateDirectory(living_dir))
+        fprintf(stderr, "Living Acoustics: cannot create %s: %s\n", living_dir, SDL_GetError());
     if (M_CheckParm("-nosound")) return;
     int packs=M_CheckParm("-modsounds");
     if(packs) {
@@ -452,6 +458,11 @@ void I_InitSound(void)
     { fprintf(stderr, "Audio unavailable: %s\n", SDL_GetError()); return; }
     SDL_AudioSpec spec = { SDL_AUDIO_F32, 2, OUTPUT_RATE };
     MadeBank_Build();
+    /* Working directory is the game's preference directory (sdl_main.c).
+       Optional explicit directory, loaded only before the audio stream opens. */
+    {const char *dir=living_dir;
+     for(int k=HF_LIVING_FIRST;k<AMBIENT_KINDS;++k)for(int l=0;l<AMBIENCE_LAYERS;++l){char path[1024];int n=snprintf(path,sizeof path,"%s/%s-%d.ogg",dir,Ambient_Name(k),l+1);if(n<0||n>=(int)sizeof path)continue;
+       int length=0;unsigned char *data=LivingAcoustics_ReadOgg(path,&length);if(data){if(MadeBank_ReplaceLivingLoop(k,l,data,length))fprintf(stderr,"Living Acoustics: loaded %s\n",path);else free(data);}}}
     KineticPCM_Init();
     room_reverb = Reverb_New(OUTPUT_RATE);
     beyond_reverb = Reverb_New(OUTPUT_RATE);
@@ -847,6 +858,7 @@ void I_AmbienceGlaze(int line, int whole) { Ambience_Glaze(line, whole); }
 void I_AmbienceShowGlass(int shown) { Ambience_ShowGlass(shown); }
 void I_AmbienceRain(float amount) { Ambience_Rain(amount); }
 void I_AmbienceDynamicWind(int enabled) { Ambience_DynamicWind(enabled); }
+void I_LivingAcoustics(unsigned mask,float volume) { Ambience_Living(mask,volume); }
 void I_SetMadeSounds(int impacts, int glass, int ambient, float amount, int steps)
 {
     if (stream) hf_lock_audio(stream);

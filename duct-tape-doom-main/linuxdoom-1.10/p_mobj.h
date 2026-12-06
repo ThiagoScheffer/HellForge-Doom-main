@@ -205,6 +205,13 @@ typedef enum
 
 
 // Map Object definition.
+/* Runtime-only flags. Bits 28/29 are reserved by p_arena.h; the two
+ * remaining bits are not stock/DEH flags. Native actor saves already include
+ * flags, so these states need neither a layout change nor an evictable cache. */
+#define MF_ARCGROUNDED 0x40000000
+#define MF_THERMALCORPSE (-2147483647 - 1)
+#define MF_THERMAL_RUNTIME (MF_ARCGROUNDED | MF_THERMALCORPSE)
+
 typedef struct mobj_s
 {
     // List: thinker links.
@@ -288,6 +295,27 @@ typedef struct mobj_s
     struct mobj_s*	tracer;	
     
 } mobj_t;
+
+static inline int P_ArcWireGrounded(const mobj_t *actor)
+{
+    return actor && (actor->type == MT_HEAD || actor->type == MT_PAIN) &&
+        (actor->flags & MF_ARCGROUNDED) != 0;
+}
+
+static inline int P_CorpseThermallyDestroyed(const mobj_t *actor)
+{
+    return actor && !actor->player && actor->health <= 0 &&
+        (actor->flags & MF_CORPSE) && (actor->flags & MF_THERMALCORPSE);
+}
+
+/* Called at the confirmed fatal damage boundary, or on corpse combustion.
+ * Deliberately not tied to particles, charred textures or runtime FX slots. */
+static inline void P_MarkThermalDeath(mobj_t *actor)
+{
+    if (actor && !actor->player && actor->health <= 0 &&
+        ((actor->flags & MF_COUNTKILL) || actor->type == MT_SKULL))
+        actor->flags |= MF_THERMALCORPSE;
+}
 
 
 

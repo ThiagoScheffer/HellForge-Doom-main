@@ -22,6 +22,14 @@
 #include "wind_ambience_rules.h"
 #include "map.h"
 #include "occlusion.h"
+#include "living_acoustics.h"
+
+static unsigned living_mask=31;
+static float living_volume=.65f;
+void Ambience_Living(unsigned mask,float volume) {living_mask=mask&31u;living_volume=isfinite(volume)?fmaxf(0,fminf(volume,1.5f)):0;}
+static int living_lower(const spots_t *list,float x) {
+    int lo=0,hi=list->count;while(lo<hi){int m=lo+(hi-lo)/2;if(list->spot[m].x<x)lo=m+1;else hi=m;}return lo;
+}
 
 #define EAR 41.0f
 #define STEADY_LAMP 0.3f   /* a lamp in a steady light only murmurs; a flickering one buzzes */
@@ -94,6 +102,8 @@ void Ambience_Update(ambience_voice_t voices[AMBIENT_KINDS][AMBIENCE_LAYERS], fl
     for (int k = 0; k < AMBIENT_KINDS; ++k)
     {
         if (k == AMBIENT_ROOM) continue;
+        int living_kind=HF_LivingKind(k);
+        if(living_kind && (!(living_mask&(1u<<(k-HF_LIVING_FIRST))) || living_volume<=0 || level<=0))continue;
         const reach_t *r = &ambience_reach[k];
         float sum2[AMBIENCE_LAYERS] = {0}, pan[AMBIENCE_LAYERS] = {0}, dull[AMBIENCE_LAYERS] = {0};
         /* The rain is the wind's field again, as loud as it rains; it taps
@@ -104,6 +114,7 @@ void Ambience_Update(ambience_voice_t voices[AMBIENT_KINDS][AMBIENCE_LAYERS], fl
                 (uint32_t)gameepisode*0x85ebca6bu^(uint32_t)gamemap*0xc2b2ae35u;
             amount=WindAmbience_Gain(dynamic_wind,seed,leveltime,TICRATE,raining);
         }
+        if(living_kind)amount*=living_volume;
         if (amount < 1e-3f) continue;
         float open = k == AMBIENT_WIND ? open_air : k == AMBIENT_RAIN ? open_rain : 0;
         if (open > 1e-3f)
@@ -111,8 +122,35 @@ void Ambience_Update(ambience_voice_t voices[AMBIENT_KINDS][AMBIENCE_LAYERS], fl
             float v = OPEN_AIR * open;
             sum2[0] = v * v; pan[0] = v * v * 128; dull[0] = v * v * logf(20000);
         }
-        for (int i = 0; i < ambience_spots[k].count; ++i)
+        int first=living_kind?living_lower(&ambience_spots[k],lx-r->range):0;
+        int end=living_kind?living_lower(&ambience_spots[k],lx+r->range):ambience_spots[k].count;
+        /* Select the strongest plausible sources before any graph/ray work.
+           A small fixed min-heap gives O(candidates log cap) worst-case work;
+           the index breaks ties deterministically. Legacy sources are untouched. */
+        int candidates[HF_LIVING_AUDIBLE_SPOTS], count=0;
+        float scores[HF_LIVING_AUDIBLE_SPOTS];
+        if(living_kind) {
+            const spots_t *list=&ambience_spots[k];
+            for(int i=first;i<end;++i){
+                const spot_t *s=&list->spot[i];if(!(s->size>0))continue;
+                float dx=s->x-lx,dy=s->y-ly,dz=s->z-lz,d2=dx*dx+dy*dy+dz*dz;
+                if(d2>=r->range*r->range)continue;
+                float score=fminf(s->size/r->full,2.25f)/(1+d2/(r->near*r->near));
+                if(count<HF_LIVING_AUDIBLE_SPOTS){
+                    int j=count++;while(j>0){int parent=(j-1)/2;if(scores[parent]<=score)break;scores[j]=scores[parent];candidates[j]=candidates[parent];j=parent;}
+                    scores[j]=score;candidates[j]=i;
+                }else if(score>scores[0]){
+                    int j=0;while(2*j+1<count){int child=2*j+1;if(child+1<count && scores[child+1]<scores[child])++child;if(scores[child]>=score)break;scores[j]=scores[child];candidates[j]=candidates[child];j=child;}
+                    scores[j]=score;candidates[j]=i;
+                }
+            }
+            /* Preserve stable accumulation order and the existing layer ID. */
+            for(int j=1;j<count;++j){int id=candidates[j],n=j;while(n>0&&candidates[n-1]>id){candidates[n]=candidates[n-1];--n;}candidates[n]=id;}
+        }
+        int iterations=living_kind?count:end-first;
+        for (int j = 0; j < iterations; ++j)
         {
+            int i=living_kind?candidates[j]:first+j;
             spot_t *s = &ambience_spots[k].spot[i];
             /* Only on glass, and not once it has broken. */
             if (s->line >= 0 && !Acoustic_GlassWhole(s->line)) continue;
@@ -184,6 +222,14 @@ void Ambience_Update(ambience_voice_t voices[AMBIENT_KINDS][AMBIENCE_LAYERS], fl
                                                0.8f * gain, expf(dull[l] / sum2[l]) };
         }
     }
+    /* Shared RMS gain budget across all new profiles; legacy voices untouched. */
+    float energy=0;
+    for(int k=HF_LIVING_FIRST;k<AMBIENT_KINDS;++k)for(int l=0;l<AMBIENCE_LAYERS;++l) {
+        ambience_voice_t *v=&voices[k][l];energy+=.5f*(v->left*v->left+v->right*v->right);
+    }
+    float budget=level*living_volume*.85f;
+    if(energy>budget*budget && energy>0){float scale=budget/sqrtf(energy);
+        for(int k=HF_LIVING_FIRST;k<AMBIENT_KINDS;++k)for(int l=0;l<AMBIENCE_LAYERS;++l){ambience_voice_t *v=&voices[k][l];v->left*=scale;v->right*=scale;v->send*=scale;}}
     /* The room tone runs all the time, very quietly; whatever else is heard
        covers it, so silence bottoms out instead of a sound waking up. */
     float tone = level * Ambient_Level(AMBIENT_ROOM);
@@ -193,9 +239,9 @@ void Ambience_Update(ambience_voice_t voices[AMBIENT_KINDS][AMBIENCE_LAYERS], fl
 
 void Ambience_Silence(float x, float y, float z, float radius)
 {
-    static const int fixtures[] = { AMBIENT_LAMP, AMBIENT_CRT, AMBIENT_COMPUTER };
+    static const int fixtures[] = { AMBIENT_LAMP, AMBIENT_CRT, AMBIENT_COMPUTER, AMBIENT_ELECTRICAL };
     if (ambience_built != r_levelserial) return;
-    for (int f = 0; f < 3; ++f)
+    for (int f = 0; f < 4; ++f)
         for (int i = 0; i < ambience_spots[fixtures[f]].count; ++i)
         {
             spot_t *s = &ambience_spots[fixtures[f]].spot[i];

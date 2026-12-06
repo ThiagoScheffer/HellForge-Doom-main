@@ -15,6 +15,12 @@
 #include "../game_materials.h"
 #include "ambience_spots.h"
 #include "map.h"
+#include "living_acoustics.h"
+#include "../wad_probe.h"
+
+/* Build-only hash: slots store list index + 1, never realloc pointers. */
+static int living_cells[HF_LIVING_COUNT][HF_LIVING_HASH_SIZE];
+static int living_game;
 
 #define CELL 128.0f      /* sources of a kind within a cell join into one spot */
 
@@ -42,6 +48,11 @@ const reach_t ambience_reach[AMBIENT_KINDS] = {
     [AMBIENT_WIND] = { 4096, 128, 896 },
     [AMBIENT_RAIN] = { 4096, 128, 768 },
     [AMBIENT_GLASS_RAIN] = { 4096, 48, 512 },
+    [AMBIENT_CAVERN] = { 24576, 64, 768 },
+    [AMBIENT_ORGANIC] = { 16384, 64, 640 },
+    [AMBIENT_INFERNAL] = { 32768, 96, 768 },
+    [AMBIENT_RADIOACTIVE] = { 32768, 64, 640 },
+    [AMBIENT_ELECTRICAL] = { 8192, 48, 448 },
 };
 
 static float units(fixed_t v) { return v / (float)FRACUNIT; }
@@ -50,12 +61,23 @@ static float units(fixed_t v) { return v / (float)FRACUNIT; }
    Openings to the sky keep spots of their own, apart from the open air. */
 static spot_t *add_spot(int kind, float x, float y, float z, float size, int sector, int portal)
 {
-    if (kind < 0 || size <= 0) return NULL;
+    if (kind < 0 || kind >= AMBIENT_KINDS || !(size > 0) || !isfinite(size)) return NULL;
     if (kind == AMBIENT_WIND && !Game_HasEffect(GAME_EFFECT_WIND)) return NULL; /* the game's own wind */
     spots_t *list = &ambience_spots[kind];
     int cx = (int)floorf(x / CELL), cy = (int)floorf(y / CELL), cz = (int)floorf(z / CELL) + (portal ? 1 << 20 : 0);
     spot_t *spot = NULL;
-    for (int i = 0; i < list->count && !spot; ++i)
+    int *cell = NULL;
+    if (HF_LivingKind(kind)) {
+        int *table = living_cells[kind-HF_LIVING_FIRST];
+        unsigned at=(HF_LivingCellHash(cx,cy,cz)^((uint32_t)sector*0x9e3779b1u))&(HF_LIVING_HASH_SIZE-1);
+        while(table[at]) {
+            spot_t *s=&list->spot[table[at]-1];
+            if(s->cx==cx && s->cy==cy && s->cz==cz && s->sector==sector) {spot=s;break;}
+            at=(at+1)&(HF_LIVING_HASH_SIZE-1);
+        }
+        cell=&table[at];
+        if(!spot && list->count>=HF_LIVING_MAX_SPOTS)return NULL;
+    } else for (int i = 0; i < list->count && !spot; ++i)
         if (list->spot[i].cx == cx && list->spot[i].cy == cy && list->spot[i].cz == cz) spot = &list->spot[i];
     if (!spot)
     {
@@ -67,6 +89,7 @@ static spot_t *add_spot(int kind, float x, float y, float z, float size, int sec
             list->spot = grown; list->capacity = capacity;
         }
         spot = &list->spot[list->count++];
+        if(cell)*cell=list->count;
         *spot = (spot_t){ .light = 1, .cx = cx, .cy = cy, .cz = cz, .sector = sector, .portal = portal,
                           .line = -1, .muffle = 1, .cutoff = 20000, .muffle_to = 1, .cutoff_to = 20000, .heard = -1000,
                           .measured = -1000 };
@@ -101,6 +124,7 @@ static void read_flats(void)
     {
         const subsector_t *ss = &subsectors[i];
         const sector_t *sector = ss->sector;
+        if(!sector)continue;
         float area = 0, cx = 0, cy = 0;
         for (int j = 0; j < ss->numlines; ++j)
         {
@@ -113,7 +137,9 @@ static void read_flats(void)
         char name[9];
         int s = (int)(sector - sectors);
         flat_name(sector->floorpic, name);
-        add(flat_kind(name, 0), cx, cy, Map_Floor(sector), area, s);
+        int kind=flat_kind(name,0);
+        add(kind, cx, cy, Map_Floor(sector), area, s);
+        if(living_game) add(HF_LivingMaterial(name,1,0,Map_Sky(sector),kind),cx,cy,Map_Floor(sector),area,s);
         /* Under the sky the wind always blows, a little above head height;
            the rain, when it rains, falls there. */
         if (Map_Sky(sector))
@@ -123,7 +149,9 @@ static void read_flats(void)
             continue;
         }
         flat_name(sector->ceilingpic, name);
-        add(flat_kind(name, 1), cx, cy, Map_Ceiling(sector), area, s);
+        kind=flat_kind(name,1);
+        add(kind, cx, cy, Map_Ceiling(sector), area, s);
+        if(living_game) add(HF_LivingMaterial(name,1,1,0,kind),cx,cy,Map_Ceiling(sector),area,s);
     }
 }
 
@@ -134,7 +162,8 @@ static void wall(int texture, const line_t *line, float bottom, float top, int s
     char name[9];
     R_TextureName(texture, name);
     int kind = wall_kind(name);
-    if (kind < 0) return;
+    int extra=living_game?HF_LivingMaterial(name,0,0,Map_Sky(&sectors[sector]),kind):-1;
+    if (kind < 0 && extra < 0) return;
     float ax = units(line->v1->x), ay = units(line->v1->y), dx = units(line->v2->x) - ax, dy = units(line->v2->y) - ay;
     float length = hypotf(dx, dy);
     int pieces = (int)ceilf(length / 64);
@@ -142,6 +171,7 @@ static void wall(int texture, const line_t *line, float bottom, float top, int s
     {
         float t = (p + 0.5f) / pieces;
         add(kind, ax + dx * t, ay + dy * t, 0.5f * (bottom + top), length / pieces * (top - bottom), sector);
+        if(extra>=0)add(extra,ax+dx*t,ay+dy*t,.5f*(bottom+top),length/pieces*(top-bottom),sector);
     }
 }
 
@@ -198,6 +228,7 @@ static void read_walls(void)
             if (line->sidenum[side] < 0) continue;
             const side_t *s = &sides[line->sidenum[side]];
             const sector_t *front = s->sector, *back = side ? line->frontsector : line->backsector;
+            if(!front)continue;
             int sector = (int)(front - sectors);
             if (!back) { wall(s->midtexture, line, Map_Floor(front), Map_Ceiling(front), sector); continue; }
             if (Map_Ceiling(back) < Map_Ceiling(front) && !(Map_Sky(front) && Map_Sky(back)))
@@ -257,8 +288,17 @@ static void read_swings(void)
     Game_LightSwings(store_swing, NULL);
 }
 
+static int living_compare(const void *a,const void *b) {
+    const spot_t *x=a,*y=b;
+    if(x->x!=y->x)return x->x<y->x?-1:1;
+    if(x->cy!=y->cy)return x->cy<y->cy?-1:1;
+    if(x->cz!=y->cz)return (x->cz>y->cz)-(x->cz<y->cz);
+    return (x->sector>y->sector)-(x->sector<y->sector);
+}
 void Ambience_Build(void)
 {
+    living_game=Game_WadKind()==DOOM_WAD_DOOM;
+    memset(living_cells,0,sizeof living_cells);
     for (int k = 0; k < AMBIENT_KINDS; ++k) ambience_spots[k].count = 0;
     read_flats();
     read_walls();
@@ -270,6 +310,8 @@ void Ambience_Build(void)
             spot_t *s = &ambience_spots[k].spot[i];
             s->x /= s->size; s->y /= s->size; s->z /= s->size;
         }
+    for(int k=HF_LIVING_FIRST;k<AMBIENT_KINDS;++k)
+        if(ambience_spots[k].count>1)qsort(ambience_spots[k].spot,ambience_spots[k].count,sizeof(spot_t),living_compare);
     ambience_built = r_levelserial;
     fprintf(stderr, "Ambience:");
     for (int k = 0; k < AMBIENT_KINDS; ++k)

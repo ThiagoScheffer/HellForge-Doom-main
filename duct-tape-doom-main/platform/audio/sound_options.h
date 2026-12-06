@@ -31,6 +31,7 @@ void I_AmbienceShowGlass(int shown);
    and on the window glass until it breaks. */
 void I_AmbienceRain(float amount);
 void I_AmbienceDynamicWind(int enabled);
+void I_LivingAcoustics(unsigned mask,float volume);
 
 /* What plays the music; see platform/i_music.c. The system synthesizer
    is the Mac's own; elsewhere that choice plays the SoundFont. */

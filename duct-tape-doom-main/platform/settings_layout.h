@@ -115,7 +115,7 @@ inline std::pair<const char*,const char*> settingLocation(const Option &o,const 
         if(settingIs(k,{"worn_plates","window_streaks"}))return {"World detail","Surfaces"};
         return {"Atmosphere",!strcmp(section,"Air")?"Air & particles":"Weather"};
     }
-    if(settingIs(k,{"ambience","ambience_amount","dynamic_wind_ambience","hidden_machinery","alternative_computer_sounds"}))return {"Audio","Ambience"};
+    if(settingIs(k,{"ambience","ambience_amount","dynamic_wind_ambience","living_acoustics","living_acoustics_volume","living_cavern","living_organic","living_infernal","living_radioactive","living_electrical","hidden_machinery","alternative_computer_sounds"}))return {"Audio","Ambience"};
     if(!strcmp(tab,"Sound"))return {"Audio",!strcmp(section,"Music")||!strcmp(section,"Effects")?"Output":!strcmp(section,"Made-up sounds")?"World":!strcmp(k,"near_miss_sounds")?"Weapons":"Rooms"};
     return {tab,section}; // Future options remain reachable without a key whitelist.
 }

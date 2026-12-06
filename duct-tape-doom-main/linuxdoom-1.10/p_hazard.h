@@ -32,6 +32,14 @@ static inline int P_HazardSupportedType(mobjtype_t type)
     default: return 0;
     }
 }
+/* Ordinary flying monsters remain immune. Preserve the injury on death so
+ * existing acid/lava death queries and their save trailer can recognize it. */
+static inline int P_HazardSupportedActor(const mobj_t *actor)
+{
+    return actor && (P_HazardSupportedType(actor->type) || P_ArcWireGrounded(actor));
+}
+void P_ArcWireFlightConfigure(int enabled);
+int P_ArcWireTryGround(mobj_t *actor);
 int P_HazardAvoidanceChance(const mobj_t *actor);
 int P_HazardBoundaryDue(mobj_t *actor);
 int P_HazardSectorDamage(const sector_t *sector);

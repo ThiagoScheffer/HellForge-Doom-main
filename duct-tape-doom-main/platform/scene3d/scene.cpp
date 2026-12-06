@@ -599,6 +599,7 @@ void applySettings() {
     P_WcfPickupChance(int(std::lround(settings.wcfPickupChance)));
     P_WcfBackpackChance(int(std::lround(settings.wcfBackpackChance)));
     P_WcfConfigure(wcfOn,wcfConfigured?wcfAssetMask()&wcfConfigured:0);
+    P_ArcWireFlightConfigure(settings.arcWireFlightDisruption);
     R_WcfWeaponSound=[](const char*logical)->int{
         return settings.fluidSounds&&ModSounds_Has(logical)&&I_StartNamedSound(logical,snd_SfxVolume,128,128,64)>0;
     };
@@ -833,6 +834,7 @@ void applySettings() {
     I_SetSfxPlayback(settings.sfxResampling,settings.sfxTreble);
     I_SetMadeSounds(settings.madeImpacts,settings.glassSound,settings.ambience,settings.ambienceAmount,settings.footsteps);
     I_AmbienceDynamicWind(settings.dynamicWindAmbience);
+    I_LivingAcoustics(settings.livingAcoustics?((settings.livingCavern!=0)|((settings.livingOrganic!=0)<<1)|((settings.livingInfernal!=0)<<2)|((settings.livingRadioactive!=0)<<3)|((settings.livingElectrical!=0)<<4)):0,settings.livingAcousticsVolume);
     I_SetAlternativeComputerSounds(settings.alternativeComputerSounds);
     I_SetAtmosphereExtras(settings.hiddenMachinery,settings.adjacentReverb);
     I_AmbienceShowGlass(settings.accelerated&&settings.windowGlass);
@@ -942,7 +944,7 @@ void sceneShutdown() {
     R_PlayerTeleported=nullptr;
 #endif
     R_VisorImpact=nullptr;visorFilm={};P_InventoryConfigure(0,0,0);
-    P_WcfConfigure(0,0);R_WcfWeaponSound=nullptr;
+    P_ArcWireFlightConfigure(0);P_WcfConfigure(0,0);R_WcfWeaponSound=nullptr;
     R_ConfirmedImpact=nullptr;resetWeaponKick();resetKineticImpacts();
     R_BeforeLevelReset=nullptr;R_AcceleratedView=nullptr;R_BeforeTic=nullptr;R_MuzzleFlash=nullptr;R_WallImpact=nullptr;R_HellfireWallImpact=nullptr;R_HellfireBodyImpact=nullptr;R_RocketImpact=nullptr;R_DoorRocketImpact=nullptr;R_BFGHit=nullptr;R_DoorMotion=nullptr;R_DoorDamage=nullptr;R_CraterCrumble=nullptr;R_SurfaceChip=nullptr;R_SolidBulletImpact=nullptr;R_RubbleImpact=nullptr;R_DamageHit=nullptr;R_BloodHit=nullptr;R_GoreHit=nullptr;R_GoreShotEnd=nullptr;R_ArcWireGib=nullptr;R_GoreForget=nullptr;R_PlaneImpact=nullptr;R_ShotPassed=nullptr;r_uncapped=0;v_overlayactive=0;
     lightBlockers.clear();flashes={};oldThings.clear();oldHeights.clear();

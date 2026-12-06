@@ -4,6 +4,7 @@
 #include "p_wcf_energy.h"
 #include "p_solid.h"
 #include "p_abyssal.h"
+#include "p_hazard.h"
 #include "s_sound.h"
 #include "sounds.h"
 #include <math.h>

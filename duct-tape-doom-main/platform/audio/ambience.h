@@ -41,4 +41,5 @@ void Ambience_ShowGlass(int shown);
    tapping on the whole panes of windows looking out under it. */
 void Ambience_Rain(float amount);
 void Ambience_DynamicWind(int enabled);
+void Ambience_Living(unsigned mask,float volume);
 #endif

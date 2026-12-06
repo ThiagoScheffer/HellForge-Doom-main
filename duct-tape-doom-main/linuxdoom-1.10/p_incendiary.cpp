@@ -299,6 +299,14 @@ extern "C" int P_IncendiaryDamage(mobj_t *actor,mobj_t *inflictor,mobj_t *source
     }
     return 1;
 }
+extern "C" int P_IncendiaryBurning(const mobj_t *actor) {
+    if(!actor||!P_IncendiaryEnabled()||exposures.empty())return 0;
+    const auto it=exposures.find(const_cast<mobj_t*>(actor));
+    return it!=exposures.end()&&leveltime<=it->second.until;
+}
+extern "C" void P_IncendiaryClearExposure(mobj_t *actor) {
+    exposures.erase(actor);
+}
 extern "C" void P_IncendiaryTick(mobj_t *actor) {
     if(!P_IncendiaryEnabled())return;
     if(actor->type==MT_MISC77&&actor->state==&states[S_BEXP5]&&actor->health==0&&

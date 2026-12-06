@@ -98,6 +98,10 @@ int P_CombatDamageKind(mobj_t *inflictor,mobj_t *source);
 void P_CombatConfirmed(mobj_t*,mobj_t*,int kind,int actual,int previousBurn);
 void P_CombatFireBegin(mobj_t*,mobj_t*);
 void P_CombatFireEnd(void);
+/* Read-only fatal damage provenance; explicitFire is supplied by the native
+ * lava, oil, Hellfire, Abyssal burn and confirmed ArcWire damage paths. */
+int P_ThermalFatalDamage(const mobj_t *target,const mobj_t *inflictor,const mobj_t *source,
+                         int kind,int previousBurn,int acid,int explicitFire);
 int P_CombatVisualKind(mobj_t*);
 int P_CombatCharred(mobj_t*);
 int P_CombatRage(mobj_t*);

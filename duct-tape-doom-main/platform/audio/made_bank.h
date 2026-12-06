@@ -15,6 +15,7 @@ typedef struct { const unsigned char *data; int length, rate; } made_sample_t;
 
 /* Renders everything; once, before the mixer runs. */
 void MadeBank_Build(void);
+int MadeBank_ReplaceLivingLoop(int kind,int layer,unsigned char *data,int length);
 /* How many variations an impact kind has. */
 int MadeBank_Variants(int kind);
 /* A variation of an impact kind (audio/impact_synth.h); NULL before the build. */

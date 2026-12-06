@@ -146,10 +146,27 @@ void P_CombatConfigure(int elemental,int reactions) {
     if(!elemental&&!p_wp_dot)P_CombatFireEnd();
 }
 void P_CombatFireBegin(mobj_t *source,mobj_t *fire) {
-    if((!p_wp_elemental&&!p_wp_dot)||!P_WeakpointActive())return;
+    /* Keep attribution even with optional elemental reactions disabled. */
     fireSource=source;fireInflictor=fire;fireVictims.clear();
 }
 void P_CombatFireEnd(void){fireSource=fireInflictor=nullptr;fireVictims.clear();}
+static bool thermalElement(int kind) {
+    return kind==1||kind==3||kind==4||kind==5||kind==COMBAT_THERMAL;
+}
+int P_ThermalFatalDamage(const mobj_t *target,const mobj_t *inflictor,const mobj_t *source,
+                         int kind,int previousBurn,int acid,int explicitFire) {
+    if(explicitFire)return 1;
+    if(acid)return 0; // Acid retains its independent dissolution policy.
+    if(thermalElement(kind)||thermalElement(previousBurn)||
+       P_HellfireBurning(target)||P_IncendiaryBurning(target)||
+       P_AbyssalBurning(target)||P_AbyssalCorrupted(target))return 1;
+    // Native fire projectiles and Vile attack scope remain fire with optional
+    // elemental settings off. Ordinary rockets, barrels and Ion are not fire.
+    if(fireSource&&source==fireSource&&inflictor&&
+       (inflictor==fireSource||inflictor==fireInflictor))return 1;
+    return inflictor&&(inflictor->flags&MF_MISSILE)&&
+        (inflictor->type==MT_TROOPSHOT||inflictor->type==MT_FATSHOT);
+}
 int P_CombatDamageKind(mobj_t *inflictor,mobj_t *source) {
     if(p_wp_dot_damage)return p_wp_dot_damage;
     if (source && source->player && inflictor && inflictor->type==MT_PLASMA && !p_wp_bleed_damage) {

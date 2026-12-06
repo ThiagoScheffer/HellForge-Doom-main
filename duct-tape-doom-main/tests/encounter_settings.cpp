@@ -1,4 +1,9 @@
 #include "../platform/settings_panel.h"
+extern "C" {
+#include "../platform/audio/made_bank.h"
+}
+extern "C" const made_sample_t *MadeBank_Loop(int, int) { return nullptr; }
+extern "C" int Game_WadKind() { return 0; }
 #include "../platform/game_profile.h"
 #include <cstdlib>
 #include <set>

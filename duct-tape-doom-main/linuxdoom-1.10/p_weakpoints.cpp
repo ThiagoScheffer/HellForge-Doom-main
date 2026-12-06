@@ -17,6 +17,8 @@ extern "C" {
 #include "p_arena.h"
 #include "p_weakpoints.h"
 #include "p_fluid_plasma.h"
+#include "p_ammunition.h"
+#include "p_incendiary.h"
 #include "p_hazard.h"
 #include "doomstat.h"
 #include "m_random.h"
@@ -627,7 +629,7 @@ int P_HazardBoundaryDue(mobj_t *actor) {
     return 1;
 }
 static int hazardCorpse(const mobj_t *actor,hazard_kind_t kind) {
-    if(!actor||actor->health>0||!P_HazardSupportedType(actor->type))return 0;
+    if(!actor||actor->health>0||!P_HazardSupportedActor(actor))return 0;
     const auto it=runtime.find(const_cast<mobj_t*>(actor));
     return it!=runtime.end()&&it->second.hazardDeath==kind;
 }
@@ -986,7 +988,7 @@ size_t P_WeakpointLoad(const unsigned char *data,size_t length) {
             const auto remaining=get(p+256);
             if(remaining&&remaining<=feedRageDuration)r.feedRageUntil=leveltime+static_cast<int>(remaining);
         }
-        if(version>=8&&actor->health<=0&&!actor->player&&P_HazardSupportedType(actor->type)) {
+        if(version>=8&&actor->health<=0&&!actor->player&&P_HazardSupportedActor(actor)) {
             const auto kind=get(p+236);
             if(kind==HAZARD_ACID||kind==HAZARD_LAVA) {
                 r.hazardDeath=(hazard_kind_t)kind;

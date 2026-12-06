@@ -48,6 +48,9 @@ extern int SV_Active(void);
 #include "p_local.h"
 #include "p_boom.h"
 #include "p_hazard.h"
+#include "p_special_items.h"
+#include "p_abyssal.h"
+#include "p_solid.h"
 #include "p_acid.h"
 #include "i_lan.h"
 #include "m_arcade.h"
@@ -1026,6 +1029,7 @@ P_ShootSpecialLine
 /* Shared read-only classification for monster hazards.  Player handling below
    remains independent, preserving its suit RNG, secrets and exit behavior. */
 static int hazardDamage, hazardAvoidance, hazardDissolution;
+static int arcWireFlightDisruption;
 
 void P_HazardConfigure(int damage,int avoidance,int dissolution)
 {
@@ -1039,13 +1043,43 @@ static int hazardSession(void)
     return !netgame&&!lan_session&&!deathmatch&&!demoplayback&&!demorecording&&!arcade_active;
 }
 
+void P_ArcWireFlightConfigure(int enabled) { arcWireFlightDisruption=enabled!=0; }
+
+int P_ArcWireTryGround(mobj_t *actor)
+{
+    const int flight=MF_FLOAT|MF_NOGRAVITY;
+    const sector_t *sector;
+    fixed_t floor,ceiling;
+    int64_t tolerance;
+    if(!arcWireFlightDisruption||!hazardDamage||!hazardSession()||
+       !actor||actor->player||actor->health<=0||
+       (actor->type!=MT_HEAD&&actor->type!=MT_PAIN)||P_ArcWireGrounded(actor)||
+       (actor->flags&(flight|MF_SHOOTABLE))!=(flight|MF_SHOOTABLE)||
+       (actor->flags&(MF_NOCLIP|MF_SKULLFLY|MF_CORPSE))||
+       !actor->info||(actor->info->flags&flight)!=flight||
+       !actor->subsector||P_AbyssalId(actor)||P_AbyssalSummoned(actor)||
+       P_AbyssalHolding(actor)||P_ProtonHeld(actor))return 0;
+    sector=actor->subsector->sector;
+    if(!sector||P_HazardSectorInfo(sector).kind==HAZARD_NONE)return 0;
+    floor=actor->floorz;
+    tolerance=SV_Active()?FRACUNIT/64:0;
+    /* Confirm support in SOLID even when this actor has not thought yet.
+       Raised geometry is not exposed liquid; reject ambiguous support. */
+    if(tolerance&&SV_Position(actor,actor->x,actor->y,&floor,&ceiling)!=1)return 0;
+    if(llabs((int64_t)floor-sector->floorheight)>tolerance||
+       (int64_t)actor->z-floor<=tolerance)return 0;
+    actor->flags=(actor->flags&~(flight|MF_INFLOAT))|MF_ARCGROUNDED;
+    if(actor->momz>0)actor->momz=0;
+    return 1;
+}
+
 int P_HazardAvoidanceEnabled(void) { return hazardDamage&&hazardAvoidance&&hazardSession(); }
 int P_HazardDissolutionEnabled(void) { return hazardDissolution&&hazardSession(); }
 
 int P_HazardFloorTickDue(const mobj_t *actor)
 {
     return hazardDamage&&!(leveltime&31)&&hazardSession()&&actor->health>0&&
-        !actor->player&&(actor->flags&MF_SHOOTABLE)&&P_HazardSupportedType(actor->type);
+        !actor->player&&(actor->flags&MF_SHOOTABLE)&&P_HazardSupportedActor(actor);
 }
 
 void P_HazardTick(mobj_t *actor)
@@ -1065,7 +1099,7 @@ void P_HazardTick(mobj_t *actor)
 int P_HazardAvoidanceChance(const mobj_t *actor)
 {
     int64_t health, spawn;
-    if(!actor||!actor->info||!P_HazardSupportedType(actor->type)||
+    if(!actor||!actor->info||!P_HazardSupportedActor(actor)||
        actor->health<=0||actor->info->spawnhealth<=0)return 0;
     health=(int64_t)actor->health*100;
     spawn=actor->info->spawnhealth;

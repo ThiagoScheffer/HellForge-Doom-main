@@ -23,6 +23,8 @@ enum {
     AMBIENT_RAIN,        /* under the sky while it rains: a hiss of drops, a patter, drips */
     AMBIENT_GLASS_RAIN,  /* window panes while it rains: drops tapping the glass, a trickle */
     AMBIENT_ROOM,        /* the room tone: faint dark air, when nothing else is heard */
+    AMBIENT_CAVERN, AMBIENT_ORGANIC, AMBIENT_INFERNAL,
+    AMBIENT_RADIOACTIVE, AMBIENT_ELECTRICAL,
     AMBIENT_KINDS
 };
 

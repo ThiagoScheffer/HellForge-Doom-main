@@ -983,8 +983,13 @@ static void DEH_Thing (patch_t* patch, const char* key, const char* value)
 	DEH_Warn (patch, "unsupported thing field \"%s\"", key);
 	return;
     }
-    if (thing_fields[i].kind == FIELD_FLAGS)
-	DEH_Flags (patch, value, &number);
+    if (thing_fields[i].kind == FIELD_FLAGS) {
+        DEH_Flags (patch, value, &number);
+        if (number & MF_THERMAL_RUNTIME) {
+            DEH_Warn (patch, "ignoring reserved HELLFORGE thermal runtime flags");
+            number &= ~MF_THERMAL_RUNTIME;
+        }
+    }
     else if (!DEH_Number (value, &number))
     {
 	DEH_Warn (patch, "%s needs a number", key);

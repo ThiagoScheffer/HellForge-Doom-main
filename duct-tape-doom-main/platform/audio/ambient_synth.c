@@ -1,16 +1,19 @@
 /* Names of the ambient kinds, which synth plays each, and how loud. */
 #include <stdlib.h>
 #include "ambient_synth.h"
+#include "living_acoustics.h"
 
 static const char *const names[AMBIENT_KINDS] = {
     "lamp", "crt", "computer", "teleporter", "nukage", "slimefall", "blood", "water",
     "lava", "fire", "magma", "wind", "rain", "glass-rain", "room",
+    "cavern", "organic", "infernal", "radioactive", "electrical",
 };
 /* Brings each kind to about -18 to -24 dB, so all fill the 8 bits alike and
    none hisses; magma stays the faintest, and water's drops peak where the
    rest do over its silence. */
 static const float gains[AMBIENT_KINDS] = {
     0.56f, 0.75f, 1.0f, 0.86f, 1.93f, 3.16f, 1.6f, 1.6f, 1.64f, 2.0f, 4.7f, 1.2f, 1.6f, 1.4f, 2.0f,
+    2.0f, 1.5f, 1.7f, 1.5f, 1.7f,
 };
 
 /* How loud each plays next to the rest. A steady lamp buzz everywhere grates,
@@ -22,6 +25,7 @@ static const float gains[AMBIENT_KINDS] = {
    windows it taps under it again, heard up close by the glass. */
 static const float levels[AMBIENT_KINDS] = {
     0.35f, 1, 0.14f, 1, 0.8f, 1, 1, 1.8f, 1, 1, 1, 1.0f, 0.9f, 0.8f, 0.25f,
+    0.75f, 0.65f, 0.50f, 0.40f, 0.32f,
 };
 
 float Ambient_Level(int kind) { return kind >= 0 && kind < AMBIENT_KINDS ? levels[kind] : 0; }
@@ -29,7 +33,8 @@ const char *Ambient_Name(int kind) { return kind >= 0 && kind < AMBIENT_KINDS ? 
 
 static void render(int kind, unsigned seed, int rate, float *out, int frames, const float *light, int tics)
 {
-    if (kind <= AMBIENT_TELEPORTER) Machine_Render(kind, seed, rate, out, frames, light, tics);
+    if (HF_LivingKind(kind)) HF_LivingRender(kind, seed, rate, out, frames);
+    else if (kind <= AMBIENT_TELEPORTER) Machine_Render(kind, seed, rate, out, frames, light, tics);
     else if (kind <= AMBIENT_WATER) Liquid_Render(kind, seed, rate, out, frames);
     else Fire_Render(kind, seed, rate, out, frames);
 }

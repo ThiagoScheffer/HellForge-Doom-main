@@ -138,6 +138,12 @@ void roundedWormSegment(const Uniforms &camera,float x,float y,float z,
 
 // Explicit vanilla biological types from info.c. Nonorganic, unknown and
 // PWAD-defined decorations are deliberately not inferred from sprite pixels.
+bool thermalCorpseExcluded(const mobj_t &thing) {
+    // Legacy saves can still contain visual charred records without the new
+    // native flag. Do not infer thermal death from a nonfatal ArcWire scar.
+    return P_CorpseThermallyDestroyed(&thing)||
+        P_CombatCharred(const_cast<mobj_t*>(&thing))||P_HellfireCharred(&thing);
+}
 BodyKind bodyKind(const mobj_t &thing) {
     switch(thing.type) {
     // Original placed dead bodies, gibs and flattened remains.
@@ -157,8 +163,9 @@ BodyKind bodyKind(const mobj_t &thing) {
         return BodyKind::Hanging;
     default:break;
     }
-    if(corpseReaction(&thing)||P_HazardAcidCorpse(&thing)||thing.player||!thing.info||thing.health>0||!(thing.flags&MF_CORPSE)
-       ||!(thing.info->flags&MF_COUNTKILL))return BodyKind::None;
+    if(thing.player||!thing.info||thing.health>0||!(thing.flags&MF_CORPSE)||
+       !(thing.info->flags&MF_COUNTKILL)||thermalCorpseExcluded(thing)||
+       corpseReaction(&thing)||P_HazardAcidCorpse(&thing))return BodyKind::None;
     return BodyKind::Corpse;
 }
 // Map the existing DOOM mobj types, not sprite names: the actor may be using
@@ -421,8 +428,9 @@ bool decayTestAll() {return M_CheckParm((char*)"-decaytest")!=0;}
 // Only normal, terminal death frames of common small monsters. Excludes
 // x-deaths, transient death animations, decorations, and boss-sized actors.
 bool normalDecayCorpse(const mobj_t &thing) {
-    if(corpseReaction(&thing)||P_HazardAcidCorpse(&thing)||thing.player||thing.health>0||!thing.info||!thing.state||
-       !(thing.flags&MF_CORPSE)||!(thing.info->flags&MF_COUNTKILL))return false;
+    if(thing.player||thing.health>0||!thing.info||!thing.state||
+       !(thing.flags&MF_CORPSE)||!(thing.info->flags&MF_COUNTKILL)||
+       thermalCorpseExcluded(thing)||corpseReaction(&thing)||P_HazardAcidCorpse(&thing))return false;
     switch(thing.type) {
     case MT_POSSESSED:return thing.state==&states[S_POSS_DIE5];
     case MT_SHOTGUY:return thing.state==&states[S_SPOS_DIE5];
@@ -438,9 +446,7 @@ bool normalDecayCorpse(const mobj_t &thing) {
     }
 }
 bool readyForCorpseDecay(const mobj_t &thing) {
-    // The native charred query also detects lava deaths and only reads status.
-    if(!normalDecayCorpse(thing)||P_CombatCharred(const_cast<mobj_t *>(&thing))||
-       hasGoreCorpseAppearance(thing))return false;
+    if(!normalDecayCorpse(thing)||hasGoreCorpseAppearance(thing))return false;
     CorpseRestLocation rest;
     const auto state=ragdollRestLocation(&thing,rest);
     return state==CorpseRestState::NoRagdoll||state==CorpseRestState::Resting;
@@ -972,7 +978,8 @@ void decorationAmbienceThing(const mobj_t *thing,const Uniforms &camera) {
        (e.lifetime!=corpseLifetime(thing)||(!pos.ragdoll&&!settled(*thing))))return;
     // Stage 2 is already dry enough to stop sustaining flies, worms and the
     // exotic corpse critters. No gameplay entities or GPU resources are spawned.
-    if(e.kind==BodyKind::Corpse && (corpseReaction(thing)||P_HazardAcidCorpse(thing)||corpseDecayStage(thing)>=2))return;
+    // bodyKind above also rechecks thermal and environmental eligibility.
+    if(e.kind==BodyKind::Corpse && corpseDecayStage(thing)>=2)return;
     bool fly=fliesReady(e,settings.decorationDelay);
     bool worm=settings.decorationInsects>=2&&crittersReady(e,settings.decorationDelay);
     if(!fly&&!worm)return;

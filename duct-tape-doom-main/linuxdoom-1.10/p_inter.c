@@ -1034,6 +1034,7 @@ void P_ProtonKill(mobj_t *a,mobj_t *source)
 // and other environmental stuff.
 //
 static int abyssalPeriodic;
+
 static void
 damageMobj
 ( mobj_t*	target,
@@ -1207,10 +1208,24 @@ damageMobj
     {
 	wp_fatal_headshot_t fatalHeadshot;
 	const int confirmed=P_WeakpointCaptureFatalHeadshot(anatomicalHit,target,healthBefore,target->health,&fatalHeadshot);
+        if(healthBefore>0&&damage>0&&!target->player&&!netgame&&!lan_session&&!deathmatch&&
+           !demoplayback&&!demorecording) {
+            /* Both P_DamageMobjAbyssal callers are periodic supernatural burns. */
+            const int explicitFire=lava||oilFire||hellfire||abyssalPeriodic||
+                P_WcfArcThermalContact(source,target);
+            if(P_ThermalFatalDamage(target,inflictor,source,
+                                    elementKind,previousBurn,acid,explicitFire))
+                P_MarkThermalDeath(target);
+            else
+                /* An extinguished Hellfire status must not become charred
+                   solely because an unrelated later hit killed the actor. */
+                P_HellfireForget(target);
+            P_IncendiaryClearExposure(target);
+        }
 	P_NoticeKill(source,target,inflictor);
 	P_KillMobj (source, target, confirmed?&fatalHeadshot:NULL);
         if(acid && target->thinker.function.acv!=(actionf_v)(-1) &&
-           !target->player && P_HazardSupportedType(target->type)) {
+           !target->player && P_HazardSupportedActor(target)) {
             if(lava)P_HazardRecordDeath(target,HAZARD_LAVA);
             else if(P_HazardDissolutionEnabled())P_HazardRecordDeath(target,HAZARD_ACID);
         }

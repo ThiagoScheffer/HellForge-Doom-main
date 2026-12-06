@@ -536,8 +536,11 @@ boolean P_Move (mobj_t*	actor)
     }
 	
 	
-    if (! (actor->flags & MF_FLOAT) )	
-	actor->z = actor->floorz;
+    /* Grounded ArcWire victims may walk during descent; only step up to
+       support here. P_ZMovement owns the actual fall and landing. */
+    if (!(actor->flags & MF_FLOAT) &&
+        (!P_ArcWireGrounded(actor) || actor->z <= actor->floorz))
+        actor->z = actor->floorz;
     return true; 
 }
 
@@ -574,7 +577,7 @@ boolean P_TryWalk (mobj_t* actor)
 static int hazardMover(mobj_t *actor)
 {
     return P_HazardAvoidanceEnabled() && actor->health>0 && !actor->player &&
-        P_HazardSupportedType(actor->type) && !(actor->flags&(MF_FLOAT|MF_NOCLIP)) &&
+        P_HazardSupportedActor(actor) && !(actor->flags&(MF_FLOAT|MF_NOCLIP)) &&
         actor->subsector && P_HazardFloorContact(actor,actor->subsector->sector) &&
         !P_WeakpointImmobilized(actor);
 }

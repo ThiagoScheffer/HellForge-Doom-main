@@ -24,6 +24,8 @@ void P_IncendiaryRestoreActors(void);
 void P_IncendiarySpawn(mobj_t *actor);
 int P_IncendiaryDamage(mobj_t *actor,mobj_t *inflictor,mobj_t *source,int damage);
 void P_IncendiaryTick(mobj_t *actor);
+int P_IncendiaryBurning(const mobj_t *actor);
+void P_IncendiaryClearExposure(mobj_t *actor);
 void P_IncendiaryEndTic(void);
 void P_IncendiaryForget(mobj_t *actor);
 void P_IncendiaryClear(void);

@@ -173,7 +173,7 @@ void P_TacticsTick(mobj_t* actor) { if(!mp_enabled){P_TacticsTick_mp_body(actor)
 void MP_BODY(P_TacticsTick)(mobj_t *actor){
     if(!P_TacticValid(actor))return;tactic_t *t=P_TacticData(actor);
     if(actor->type==MT_KNIGHT&&leveltime<t->press&&leveltime%4==0)P_TacticStep(actor,P_TacticDirection(actor,actor->target->x,actor->target->y));
-    if(actor->type==MT_HEAD&&leveltime%2==0){
+    if(actor->type==MT_HEAD&&!P_ArcWireGrounded(actor)&&leveltime%2==0){
         if(P_CheckPosition(actor,actor->x,actor->y)){
             extern fixed_t tmceilingz,tmfloorz;fixed_t lo=tmfloorz+8*FRACUNIT,hi=tmceilingz-actor->height-8*FRACUNIT;
             if(hi>lo){fixed_t wanted=actor->target->z+(((leveltime/35+(int)((uintptr_t)actor>>5))&1)?48:8)*FRACUNIT;
