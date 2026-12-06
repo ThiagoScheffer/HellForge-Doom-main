@@ -638,12 +638,13 @@ static int hazardCorpse(const mobj_t *actor,hazard_kind_t kind) {
     return it!=runtime.end()&&it->second.hazardDeath==kind;
 }
 int P_HazardAcidCorpse(const mobj_t *actor) {
-    return hazardCorpse(actor,HAZARD_ACID);
+    return P_AbyssalGhostMeltAge(actor)>=0||hazardCorpse(actor,HAZARD_ACID);
 }
 int P_HazardLavaCorpse(const mobj_t *actor) {
     return hazardCorpse(actor,HAZARD_LAVA);
 }
 int P_HazardDeathAge(const mobj_t *actor) {
+    const int ghostAge=P_AbyssalGhostMeltAge(actor);if(ghostAge>=0)return ghostAge;
     const auto it=runtime.find(const_cast<mobj_t*>(actor));
     return it==runtime.end()?0:std::clamp(leveltime-it->second.hazardDeathTic,0,ACID_DISSOLVE_TICS);
 }

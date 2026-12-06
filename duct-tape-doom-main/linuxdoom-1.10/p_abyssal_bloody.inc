@@ -32,14 +32,14 @@ static void blReset(void){
     blNight=blSerial=blDepositNext=blReservations=0;blClockMillis=blClockMode=blRestoreClock=0;memset(blPlayerImpact,0,sizeof blPlayerImpact);blLaunching=NULL;
     blRandom=abRandom^0x8ac39f47u;if(!blRandom)blRandom=1;
 }
-void P_AbyssalNight(int night){blNight=(blEnabled()||hxNightRequired())&&!!night;}
-int P_AbyssalNightRequired(void){return blEnabled()||hxNightRequired();}
+void P_AbyssalNight(int night){blNight=P_AbyssalNightRequired()&&!!night;}
+int P_AbyssalNightRequired(void){return blEnabled()||hxNightRequired()||P_AbyssalAzazelNightRequired()||P_AbyssalModuleAvailable(ABYSSAL_BLOT)||P_AbyssalModuleAvailable(ABYSSAL_FLESHWIZARD)||P_AbyssalModuleAvailable(ABYSSAL_SMALLRAT);}
 void P_AbyssalEnvironment(int night,unsigned millis,int mode){P_AbyssalNight(night);blClockMillis=millis<86400000u?millis:0;blClockMode=mode==1?1u:0u;}
 int P_AbyssalRestoredClock(unsigned *millis){if(!blRestoreClock||!millis)return 0;blRestoreClock=0;*millis=blClockMillis;return 1;}
 static bl_release_t *blFind(const mobj_t *a){unsigned i;if(!a||!blPolicy.enabled)return NULL;for(i=0;i<BL_RELEASES;++i)if(blRelease[i].actor==a)return &blRelease[i];return NULL;}
 static int blId(const mobj_t *a){return blFind(a)?ABYSSAL_BLOODY_LOST_SOUL:0;}
 static int blAbilities(const mobj_t *a){return blFind(a)?(int)blPolicy.abilities:0;}
-int P_AbyssalMovePercent(const mobj_t *a){return amId(a)?amMovePercent(a):blEnabled()&&blFind(a)?(int)blPolicy.speed:hxMove(a);}
+int P_AbyssalMovePercent(const mobj_t *a){return (amId(a)?amMovePercent(a):blEnabled()&&blFind(a)?(int)blPolicy.speed:hxMove(a))*P_AbyssalSupportSpeed(a);}
 static unsigned blActive(void){unsigned n=0,i;for(i=0;i<BL_RELEASES;++i)if(blRelease[i].pending||abLive(blRelease[i].actor))++n;return n;}
 static void blCancel(bl_release_t *r){if(r->used){memset(r,0,sizeof *r);--blReservations;}}
 static bl_shot_t *blShot(const mobj_t *a){unsigned i;if(!a||!blPolicy.enabled)return NULL;for(i=0;i<BL_SHOTS;++i)if(blShots[i].actor==a)return &blShots[i];return NULL;}

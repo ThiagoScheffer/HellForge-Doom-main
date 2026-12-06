@@ -14,11 +14,23 @@ enum { ABYSSAL_PREDATION=1, ABYSSAL_CONTACT_FIRE=2, ABYSSAL_EXPLOSIVE_IMMUNITY=4
 typedef struct { int id, rarity, baseType, health, chance, activeLimit, mapLimit, abilities; const char *name; } abyssal_definition_t;
 const abyssal_definition_t *P_AbyssalDefinition(int id);
 /* External modules are admitted only after renderer-side resource validation. */
+void P_AbyssalAzazelConfigure(int nightOnly,int explosive);
+int P_AbyssalAzazelNightRequired(void);
+int P_AbyssalAzazelExplosiveResistance(void);
 void P_AbyssalModulesConfigure(unsigned available,int abaddonChance,int azazelChance);
 int P_AbyssalModuleAvailable(int id);
 int P_AbyssalModuleImplemented(int id);
 void P_AbyssalModuleChance(int id,int chance);
 void P_AbyssalModuleCleanup(void);
+/* Negative for non-ghost/living actors; age in simulation tics otherwise. */
+int P_AbyssalGhostMeltAge(const struct mobj_s *actor);
+/* Simulation-tic lighting probe: >0 dark, 0 lit, <0 unavailable. */
+extern int (*P_AbyssalDarkSite)(int32_t x,int32_t y,int32_t z,int night);
+int P_AbyssalSupportSpeed(const struct mobj_s *actor);
+int P_AbyssalSupportDamage(const struct mobj_s *actor,int damage);
+int P_AbyssalModuleChase(struct mobj_s *actor);
+int P_AbyssalModuleAcidHit(struct mobj_s *shot,struct mobj_s *victim,int damage);
+int P_AbyssalModuleEmergence(const struct mobj_s *actor);
 void P_AbyssalDeathOutcome(struct mobj_s *actor,struct mobj_s *killer,int gibbed);
 int P_AbyssalModuleAssetPath(int id,char *out,size_t capacity);
 int P_AbyssalModuleOriginal(const struct mobj_s *actor);

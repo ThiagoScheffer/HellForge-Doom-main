@@ -207,7 +207,12 @@ struct Settings {
     float hellRevenantChance=3.f,hellRevenantHealth=4.f,hellRevenantRadius=384.f,hellRevenantFurySpeed=1.25f;
     int demonMarineEnabled=1,demonMarineLimit=2,demonMarineLighting=1;
     int abaddonEnabled=1,azazelEnabled=1;
+    int azazelNightOnly=0,azazelExplosiveResistance=0;
     float abaddonChance=8.f,azazelChance=2.f;
+    int blotEnabled=1; float blotChance=6.f;
+    int fleshWizardEnabled=1; float fleshWizardChance=5.f;
+    int slimeWormEnabled=1; float slimeWormChance=8.f;
+    int smallRatEnabled=1; float smallRatChance=15.f;
     int bloodGhostEnabled=1; float bloodGhostChance=10.f;
     int carrionnetteEnabled=1; float carrionnetteChance=8.f;
     int impTriteEnabled=1; float impTriteChance=12.f;

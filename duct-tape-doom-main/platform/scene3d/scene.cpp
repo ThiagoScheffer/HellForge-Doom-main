@@ -591,6 +591,24 @@ static int flashlightIlluminates(const mobj_t *monster) {
     return 0;
 }
 
+// Fail closed while lighting is unavailable, being rebuilt, or disabled.
+// This uses the last complete renderer light snapshot, not camera exposure.
+static int abyssalDarkSite(int32_t x,int32_t y,int32_t z,int night) {
+    if(!settings.accelerated||!settings.sun||!settings.bakedLights||!bakedLightsActive||
+       levelSerial!=r_levelserial||!sunBaked||mapWidth<=0||mapHeight<=0||
+       bakeMap.sectors.size()!=(size_t)numsectors||bakesPending())return -1;
+    const auto *sub=R_PointInSubsector(x,y);if(!sub||!sub->sector)return -1;
+    const auto *sector=sub->sector;
+    if(sector->lightlevel>80)return 0;
+    const float xx=units(x),yy=units(y),zz=units(z)+16.f;
+    if(!night){if(activeCelestial!=CelestialSource::Sun||sunLevel<=0.f)return -1;
+        if(sunVisibilityAt(xx,yy,zz,sector)>.01f)return 0;}
+    const auto light=bakedLightAt(xx,yy,zz,sector);
+    if(*std::max_element(light.begin(),light.end())>.08f)return 0;
+    for(unsigned i=0;i<std::min(flashes.count,maxLights);++i)
+        if(flashAt(xx,yy,zz,flashes.lights[i])>.025f)return 0;
+    return 1;
+}
 void applySettings() {
     resetWeaponKick();resetKineticImpacts();
     const bool wcfOn=settings.accelerated&&settings.wcfEnabled&&Game_WadKind()==DOOM_WAD_DOOM;
@@ -627,12 +645,18 @@ void applySettings() {
         M_CheckParm((char*)"-forcedemonmarine")?100:int(std::lround(settings.demonMarineChance)),settings.demonMarineLimit,
         int(std::lround(settings.demonMarineHealth)),int(std::lround(settings.demonMarineRain)));
     const bool moduleRenderer=settings.accelerated&&Game_WadKind()==DOOM_WAD_DOOM;
+    P_AbyssalDarkSite=moduleRenderer?abyssalDarkSite:nullptr;
+    P_AbyssalAzazelConfigure(settings.azazelNightOnly,settings.azazelExplosiveResistance);
     P_AbyssalModulesConfigure(moduleRenderer?monsterModuleAssetMask():0,
         settings.abaddonEnabled?(M_CheckParm((char*)"-forceabaddon")?100:int(std::lround(settings.abaddonChance))):0,
         settings.azazelEnabled?(M_CheckParm((char*)"-forceazazel")?100:int(std::lround(settings.azazelChance))):0);
     P_AbyssalModuleChance(ABYSSAL_BLOOD_GHOST,settings.bloodGhostEnabled?(M_CheckParm((char*)"-forcebloodghost")?100:int(std::lround(settings.bloodGhostChance))):0);
     P_AbyssalModuleChance(ABYSSAL_CARRIONNETTE,settings.carrionnetteEnabled?(M_CheckParm((char*)"-forcecarrionnette")?100:int(std::lround(settings.carrionnetteChance))):0);
     P_AbyssalModuleChance(ABYSSAL_IMPTRITE,settings.impTriteEnabled?(M_CheckParm((char*)"-forceimptrite")?100:int(std::lround(settings.impTriteChance))):0);
+    P_AbyssalModuleChance(ABYSSAL_BLOT,settings.blotEnabled?(M_CheckParm((char*)"-forceblot")?100:int(std::lround(settings.blotChance))):0);
+    P_AbyssalModuleChance(ABYSSAL_FLESHWIZARD,settings.fleshWizardEnabled?(M_CheckParm((char*)"-forcefleshwizard")?100:int(std::lround(settings.fleshWizardChance))):0);
+    P_AbyssalModuleChance(ABYSSAL_SLIMEWORM,settings.slimeWormEnabled?(M_CheckParm((char*)"-forceslimeworm")?100:int(std::lround(settings.slimeWormChance))):0);
+    P_AbyssalModuleChance(ABYSSAL_SMALLRAT,settings.smallRatEnabled?(M_CheckParm((char*)"-forcesmallrat")?100:int(std::lround(settings.smallRatChance))):0);
     if(!settings.accelerated){P_AbyssalNight(0);P_AbyssalRain(0);}
     refreshBloodArtwork();
     R_ConfirmedImpact=settings.accelerated&&settings.kineticFeedback?kineticContact:nullptr;
@@ -953,7 +977,7 @@ void sceneShutdown() {
     R_VisorImpact=nullptr;visorFilm={};P_InventoryConfigure(0,0,0);
     P_ArcWireFlightConfigure(0);P_WcfConfigure(0,0);R_WcfWeaponSound=nullptr;
     R_ConfirmedImpact=nullptr;resetWeaponKick();resetKineticImpacts();
-    R_BeforeLevelReset=nullptr;R_AcceleratedView=nullptr;R_BeforeTic=nullptr;R_MuzzleFlash=nullptr;R_WallImpact=nullptr;R_HellfireWallImpact=nullptr;R_HellfireBodyImpact=nullptr;R_RocketImpact=nullptr;R_DoorRocketImpact=nullptr;R_BFGHit=nullptr;R_DoorMotion=nullptr;R_DoorDamage=nullptr;R_CraterCrumble=nullptr;R_SurfaceChip=nullptr;R_SolidBulletImpact=nullptr;R_RubbleImpact=nullptr;R_DamageHit=nullptr;R_BloodHit=nullptr;R_GoreHit=nullptr;R_GoreShotEnd=nullptr;R_ArcWireGib=nullptr;R_GoreForget=nullptr;R_PlaneImpact=nullptr;R_ShotPassed=nullptr;r_uncapped=0;v_overlayactive=0;
+    R_BeforeLevelReset=nullptr;R_AcceleratedView=nullptr;R_BeforeTic=nullptr;P_AbyssalDarkSite=nullptr;R_MuzzleFlash=nullptr;R_WallImpact=nullptr;R_HellfireWallImpact=nullptr;R_HellfireBodyImpact=nullptr;R_RocketImpact=nullptr;R_DoorRocketImpact=nullptr;R_BFGHit=nullptr;R_DoorMotion=nullptr;R_DoorDamage=nullptr;R_CraterCrumble=nullptr;R_SurfaceChip=nullptr;R_SolidBulletImpact=nullptr;R_RubbleImpact=nullptr;R_DamageHit=nullptr;R_BloodHit=nullptr;R_GoreHit=nullptr;R_GoreShotEnd=nullptr;R_ArcWireGib=nullptr;R_GoreForget=nullptr;R_PlaneImpact=nullptr;R_ShotPassed=nullptr;r_uncapped=0;v_overlayactive=0;
     lightBlockers.clear();flashes={};oldThings.clear();oldHeights.clear();
     clearLevelGeometry();
     P_GoreBlast=nullptr;

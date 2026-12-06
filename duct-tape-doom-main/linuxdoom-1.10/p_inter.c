@@ -1066,6 +1066,8 @@ damageMobj
     if (target->health <= 0)
 	return;
 
+    if(!acid&&!oilFire&&!lava&&!hellfire&&!p_wp_bleed_damage&&!p_wp_dot_damage&&!abyssalPeriodic&&inflictor&&source&&source!=target)
+        damage=P_AbyssalSupportDamage(source,damage);
     if(!acid)damage=P_WeakpointAdjustDamage(target,inflictor,source,damage);
 
     if(!acid&&!p_wp_dot_damage)P_AggressiveContact(target,inflictor,source);

@@ -1,5 +1,7 @@
 /* HELLFORGE native external monster modules. No external script execution.
  * Records are deliberately bounded and do not alter mobj_t or native states. */
+
+#include <math.h>
 extern boolean P_CheckMeleeRange(mobj_t *actor);
 enum { AM_COUNT=2, AM_SHOTS=32, AM_PORTAL=3*TICRATE, AM_REGEN=8*TICRATE };
 typedef struct { mobj_t *actor,*corpse,*portal; unsigned decided,spent,pending,attack,regen,active; fixed_t x,y,z; } am_record_t;
@@ -8,6 +10,11 @@ static am_record_t amRecords[AM_COUNT];
 static am_shot_t amShots[AM_SHOTS];
 static unsigned amAvailable,amRequested[AM_COUNT],amChance[AM_COUNT];
 static uint32_t amRng;
+static int amAzazelNightOnly,amAzazelExplosive;
+void P_AbyssalAzazelConfigure(int nightOnly,int explosive){amAzazelNightOnly=!!nightOnly;amAzazelExplosive=!!explosive;}
+int P_AbyssalAzazelNightRequired(void){return amAzazelNightOnly&&P_AbyssalModuleAvailable(ABYSSAL_AZAZEL);}
+int P_AbyssalAzazelExplosiveResistance(void){return amAzazelExplosive;}
+
 static void ldReset(void),ldMapReady(void),ldTick(void),ldForget(mobj_t *a);
 static int ldId(const mobj_t *a),ldAttack(mobj_t *a),ldFrame(const mobj_t *a,int *frame);
 static const char *ldSound(const mobj_t *a,int sound);
@@ -53,18 +60,35 @@ static void amMapReady(void){thinker_t *t;mobj_t *pick=NULL;unsigned count=0;am_
     if(pick){r->actor=pick;r->active=r->spent=1;pick->health=amMaxHealth(pick);}
 }
 static void amDied(mobj_t *a){am_record_t *r=&amRecords[1];
-    if(!amAllowed(1)||r->decided||!amOriginal(a,MT_BRUISER)||(a->flags&MF_CORPSE))return;
+    if(!amAllowed(1)||(amAzazelNightOnly&&!blNight)||r->decided||!amOriginal(a,MT_BRUISER)||(a->flags&MF_CORPSE))return;
     /* Episode finales and commercial MAP07 are conservatively excluded. */
     if((gamemode!=commercial&&(gamemap==8||gamemap==9))||(gamemode==commercial&&gamemap==7))return;
     r->decided=1;if(amRoll()%100>=amChance[1])return;r->corpse=a;r->pending=AM_PORTAL;
 }
 static void amForget(mobj_t *a){int i;if(!a)return;ldForget(a);for(i=0;i<AM_COUNT;++i){am_record_t *r=&amRecords[i];
     if(r->actor==a){r->actor=NULL;r->active=0;}if(r->corpse==a){r->corpse=NULL;r->pending=0;}if(r->portal==a)r->portal=NULL;}
-    for(i=0;i<AM_SHOTS;++i)if(amShots[i].actor==a)memset(&amShots[i],0,sizeof amShots[i]);}
+    for(i=0;i<AM_SHOTS;++i){if(amShots[i].actor==a)memset(&amShots[i],0,sizeof amShots[i]);
+        else if(amShots[i].actor){if(amShots[i].actor->target==a)amShots[i].actor->target=NULL;if(amShots[i].actor->tracer==a)amShots[i].actor->tracer=NULL;}}}
+/* Bounded steering on the existing white-missile actor, with no new thinkers.
+ * Its native momentum, angle and target/tracer are saved by the base engine. */
+static void amSteer(mobj_t *shot){mobj_t *dest;uint32_t delta;const uint32_t step=ANG45/15;
+    double speed,rad,dx,dy,dist,want;
+    if(!shot||!(shot->flags&MF_MISSILE)||!abLive(shot->tracer))return;dest=shot->tracer;
+    delta=R_PointToAngle2(shot->x,shot->y,dest->x,dest->y)-shot->angle;
+    if(delta>0x80000000u)shot->angle-=((uint32_t)(0u-delta)<step?(uint32_t)(0u-delta):step);
+    else shot->angle+=delta<step?delta:step;
+    speed=hypot((double)shot->momx,shot->momy);if(speed<1.||speed>128.*FRACUNIT)return;
+    rad=shot->angle*(6.283185307179586/4294967296.0);shot->momx=(fixed_t)(speed*cos(rad));shot->momy=(fixed_t)(speed*sin(rad));
+    dx=(double)dest->x-shot->x;dy=(double)dest->y-shot->y;dist=hypot(dx,dy);if(dist<speed)dist=speed;
+    want=((double)dest->z+dest->height*.5-shot->z)*speed/dist;
+    if(want>speed)want=speed;if(want<-speed)want=-speed;
+    if(want>shot->momz+FRACUNIT*.125)shot->momz+=FRACUNIT/8;
+    else if(want<shot->momz-FRACUNIT*.125)shot->momz-=FRACUNIT/8;else shot->momz=(fixed_t)want;
+}
 static void amTick(void){am_record_t *r=&amRecords[1];int i;
-    ldTick();for(i=0;i<AM_COUNT;++i)if(amRecords[i].regen)--amRecords[i].regen;
+    ldTick();for(i=0;i<AM_SHOTS;++i)if(amShots[i].id==ABYSSAL_AZAZEL&&amShots[i].actor&&amShots[i].actor->type==MT_HEADSHOT)amSteer(amShots[i].actor);for(i=0;i<AM_COUNT;++i)if(amRecords[i].regen)--amRecords[i].regen;
     if(!r->pending)return;
-    if(!amAllowed(1)||!ghPresent(r->corpse)||r->corpse->health>0||!(r->corpse->flags&MF_CORPSE)){r->pending=0;r->corpse=NULL;return;}
+    if(!amAllowed(1)||(amAzazelNightOnly&&!blNight)||!ghPresent(r->corpse)||r->corpse->health>0||!(r->corpse->flags&MF_CORPSE)){r->pending=0;r->corpse=NULL;return;}
     if(r->pending==AM_PORTAL){if(!ghChoosePosition(MT_BRUISER,r->corpse,NULL,&r->x,&r->y,&r->z)){r->pending=0;r->corpse=NULL;return;}
         r->portal=P_SpawnMobj(r->x,r->y,r->z,MT_TFOG);if(r->portal)S_StartSound(r->portal,sfx_telept);}
     if(!--r->pending){mobj_t *a=ghSpawnAt(MT_BRUISER,r->x,r->y,r->z,r->corpse,NULL);r->spent=1;r->corpse=NULL;
@@ -73,7 +97,7 @@ static void amTick(void){am_record_t *r=&amRecords[1];int i;
 static int amFreeShot(void){int i;for(i=0;i<AM_SHOTS;++i)if(!amShots[i].actor)return i;return -1;}
 static void amRegisterShot(mobj_t *source,mobj_t *shot){int id=amId(source),i;if(!shot||!id)return;
     if(shot->type!=MT_HEADSHOT&&shot->type!=MT_TROOPSHOT&&shot->type!=MT_BRUISERSHOT)return;
-    i=amFreeShot();if(i<0)return;amShots[i]=(am_shot_t){shot,(unsigned)id,shot->type==MT_TROOPSHOT?1u:0u};}
+    i=amFreeShot();if(i<0)return;if(id==ABYSSAL_AZAZEL&&shot->type==MT_HEADSHOT)shot->tracer=source->target;amShots[i]=(am_shot_t){shot,(unsigned)id,shot->type==MT_TROOPSHOT?1u:0u};}
 static void amFire(mobj_t *a,mobjtype_t type,int spread){
     if(amFreeShot()<0||!abLive(a)||!abLive(a->target))return;
     if(!spread){P_SpawnMissile(a,a->target,type);return;}

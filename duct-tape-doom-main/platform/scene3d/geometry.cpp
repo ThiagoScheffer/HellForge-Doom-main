@@ -1029,12 +1029,19 @@ static float floorOverhang(const mobj_t*,int,const Image&);
             float x,y,z;interpolatedPosition(*thing,fraction,x,y,z);
             const bool shot=moduleFrame>=32;
             const bool bright=shot||(thing->frame&FF_FULLBRIGHT);
-            const float ambient=bright?1.f:spriteAmbientAt(x,y,z+units(thing->height)*.5f,&sectors[i],lighting(&sectors[i]));
+            float ambient=bright?1.f:spriteAmbientAt(x,y,z+units(thing->height)*.5f,&sectors[i],lighting(&sectors[i]));
             auto pulse=lit.pulse;if(!bright)addSpriteLight(pulse,lit.baked,lit.beam,ambient);else pulse={};
-            const float consumed=reaction?std::clamp(reaction->progress,0.f,1.f):0.f;
+            const float emerging=std::clamp(float(P_AbyssalModuleEmergence(thing))/TICRATE,0.f,1.f);
+            if(!shot&&moduleId==ABYSSAL_FLESHWIZARD&&thing->health>0){ambient=std::max(ambient,.65f);for(float &v:pulse)v+=.12f;}
+            if(!shot&&moduleId==ABYSSAL_BLOT&&emerging>0.f){const auto yaw=thing->angle>>ANGLETOFINESHIFT;x-=units(finecosine[yaw])*24.f*emerging;y-=units(finesine[yaw])*24.f*emerging;}
+            const int ghostAge=P_AbyssalGhostMeltAge(thing);
+            const float ghostMelt=ghostAge>=0?std::clamp(float(ghostAge)/ACID_DISSOLVE_TICS,0.f,1.f):0.f;
+            const float consumed=std::max(reaction?std::clamp(reaction->progress,0.f,1.f):0.f,ghostMelt*.78f);
             auto moduleCard=[&](std::map<int,std::vector<Vertex>>&out,const float*eye,const float*right){
                 const unsigned rot=spriteRotation(x-eye[0],y-eye[1],thing->angle);
                 bool flip=false;int key=0;Image *art=monsterModuleImage(moduleId,moduleFrame,rot,flip,key);
+                const bool ghostResidue=ghostAge>=ACID_DISSOLVE_TICS;
+                if(ghostResidue){art=dissolvedCorpseImage(key);flip=false;if(!art)return true;}
                 if(!art)return false;
                 // Original art uses native pixel coordinates. Fit living collision vertically
                 // where possible, while preserving the supplied offsets and proportions.
@@ -1046,7 +1053,8 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 const float offset=flip?float(art->width-art->left):float(art->left);
                 float l=-offset*scale,r=l+art->width*scale,t=z+art->top*scale,b=t-art->height*scale;
                 if(!shot){const float shift=std::max(0.f,floorZ(&sectors[i])-b);t+=shift;b+=shift;
-                    t=b+(t-b)*(1.f-consumed);}
+                    if(ghostAge>=0){b=units(thing->floorz)+.5f;t=b+art->height*scale;}
+                    if(!ghostResidue)t=b+(t-b)*(1.f-consumed)*(1.f-.9f*emerging);}
                 unsigned mode=MODE_SPRITE;
                 if(!shot&&thing->health>0)mode|=MODE_SPECTRAL_MONSTER;
                 const unsigned tint=bright?0xffffffffu:packedLampTint(lit.statics,ambient);

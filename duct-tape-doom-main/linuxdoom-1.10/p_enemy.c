@@ -917,7 +917,7 @@ void A_Look(mobj_t *actor) {
 }
 static void A_LookTraceBody(mobj_t* actor)
 {
-    if(P_AbyssalHolding(actor))return;
+    if(P_AbyssalModuleChase(actor)||P_AbyssalHolding(actor))return;
     hazardEscape(actor);
     WA_LookBegin(actor);
 #ifdef DOOM_MONSTER_PROFILING
@@ -1133,7 +1133,7 @@ void MP_BODY(A_Chase) (mobj_t*	actor)
 }
 static void A_ChaseTraceBody(mobj_t* actor)
 {
-    if(P_AbyssalHolding(actor))return;
+    if(P_AbyssalModuleChase(actor)||P_AbyssalHolding(actor))return;
     if(P_HellfireBlind(actor)){
         if(actor->target&&actor->target->health>0&&actor->info->meleestate&&P_CheckMeleeRange(actor)){P_SetMobjState(actor,actor->info->meleestate);return;}
         if(actor->movedir!=DI_NODIR)P_Move(actor);

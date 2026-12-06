@@ -89,8 +89,8 @@ void P_AbyssalConfigure(int enabled,int chance,int activeLimit,int abilities){ab
 void P_AbyssalReset(void){memset(abRelease,0,sizeof(abRelease));memset(abBurn,0,sizeof(abBurn));abReservations=abBurnCount=0;abPolicy=abRequested;abPolicy.enabled=abPolicy.enabled&&abCompatible();abRandom=0x9e3779b9u^((uint32_t)gameepisode*0x85ebca6bu)^((uint32_t)gamemap*0xc2b2ae35u);if(!abRandom)abRandom=1;ghReset();blReset();hxReset();amReset();}
 int P_AbyssalId(const mobj_t *a){ab_release_t *r=abFind(a);return r?(int)r->id:ghId(a)?ABYSSAL_GHOUL:blId(a)?ABYSSAL_BLOODY_LOST_SOUL:hxId(a)?hxId(a):amId(a);}
 int P_AbyssalAbilities(const mobj_t *a){return abFind(a)?(int)abPolicy.abilities:ghId(a)?ghAbilities(a):blId(a)?blAbilities(a):hxId(a)?hxAbilities(a):amId(a)?P_AbyssalDefinition(amId(a))->abilities:0;}
-int P_AbyssalImmune(const mobj_t *a,int explosive){return explosive&&abEnabled()&&(P_AbyssalAbilities(a)&ABYSSAL_EXPLOSIVE_IMMUNITY);}
-int P_AbyssalDeflect(mobj_t *a,int explosive){if(!P_AbyssalImmune(a,explosive))return 0;abFind(a)->deflect=8;return 1;}
+int P_AbyssalImmune(const mobj_t *a,int explosive){return explosive&&abEnabled()&&((P_AbyssalAbilities(a)&ABYSSAL_EXPLOSIVE_IMMUNITY)||(P_AbyssalId(a)==ABYSSAL_AZAZEL&&P_AbyssalAzazelExplosiveResistance()));}
+int P_AbyssalDeflect(mobj_t *a,int explosive){if(!P_AbyssalImmune(a,explosive))return 0;{ab_release_t *r=abFind(a);if(r)r->deflect=8;}return 1;}
 int P_AbyssalHasVisuals(void){return abEnabled()&&(abReservations||abBurnCount||ghVisuals()||blVisuals()||hxVisuals());}
 void P_AbyssalVisitVisuals(abyssal_visual_visit_t visit,void *data){unsigned i;if(!visit||!P_AbyssalHasVisuals())return;
     for(i=0;i<AB_RELEASES;++i){const ab_release_t *r=&abRelease[i];if(r->pending&&r->corpse)visit(r->corpse,AB_VIS_EMERGENCE,r->pending,data);

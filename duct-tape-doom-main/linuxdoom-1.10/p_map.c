@@ -509,7 +509,7 @@ boolean PIT_CheckThing(mobj_t *thing)
         // damage / explode
         if(!P_AbyssalBloodHit(tmthing,thing)) {
             damage = ((P_Random() % 8) + 1) * tmthing->info->damage;
-            P_WeakpointProjectileHit(tmthing, thing, damage);
+            if(!P_AbyssalModuleAcidHit(tmthing,thing,damage))P_WeakpointProjectileHit(tmthing, thing, damage);
         }
 
         // don't traverse any more
