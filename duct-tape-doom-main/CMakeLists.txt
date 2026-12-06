@@ -565,16 +565,15 @@ if(DOOM_BUILD_SDL)
     if(MSVC)
         enable_language(RC)
         target_sources(doom PRIVATE platform/engine_version.rc)
-        # Standalone Windows launcher: embed the three original thunder WAVs
-        # directly in doom.exe; no run-time asset path or extra decoder required.
-        set(HELLFORGE_STORM_ASSET_DIR "${CMAKE_CURRENT_SOURCE_DIR}/platform/storm_audio")
+        # Embed thunder recordings so the launcher needs no loose audio files.
+        set(HELLFORGE_STORM_ASSET_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets/storm_audio")
         set(HELLFORGE_STORM_RC "${CMAKE_CURRENT_BINARY_DIR}/hellforge_storm.rc")
         file(WRITE "${HELLFORGE_STORM_RC}"
-            "22001 RCDATA \"${HELLFORGE_STORM_ASSET_DIR}/stronger-thunder.wav\"\n"
-            "22002 RCDATA \"${HELLFORGE_STORM_ASSET_DIR}/medium-thunder.wav\"\n"
-            "22003 RCDATA \"${HELLFORGE_STORM_ASSET_DIR}/distant-thunder.wav\"\n")
+            "22001 RCDATA \"${HELLFORGE_STORM_ASSET_DIR}/stronger-thunder_01.ogg\"\n"
+            "22002 RCDATA \"${HELLFORGE_STORM_ASSET_DIR}/medium-thunder_01.ogg\"\n"
+            "22003 RCDATA \"${HELLFORGE_STORM_ASSET_DIR}/distant-thunder_01.ogg\"\n")
         set_source_files_properties("${HELLFORGE_STORM_RC}" PROPERTIES OBJECT_DEPENDS
-            "${HELLFORGE_STORM_ASSET_DIR}/stronger-thunder.wav;${HELLFORGE_STORM_ASSET_DIR}/medium-thunder.wav;${HELLFORGE_STORM_ASSET_DIR}/distant-thunder.wav")
+            "${HELLFORGE_STORM_ASSET_DIR}/stronger-thunder_01.ogg;${HELLFORGE_STORM_ASSET_DIR}/medium-thunder_01.ogg;${HELLFORGE_STORM_ASSET_DIR}/distant-thunder_01.ogg")
         target_sources(doom PRIVATE "${HELLFORGE_STORM_RC}")
         target_compile_options(doom PRIVATE /Zi)
         target_link_options(doom PRIVATE /DEBUG:FULL /OPT:REF /OPT:ICF /INCREMENTAL:NO)
@@ -832,6 +831,12 @@ if(BUILD_TESTING)
         target_compile_features(doom-storm-shutdown-tests PRIVATE cxx_std_17)
         target_link_libraries(doom-storm-shutdown-tests PRIVATE SDL3::SDL3)
         add_test(NAME storm-shutdown COMMAND doom-storm-shutdown-tests)
+        if(MSVC AND DOOM_BUILD_SDL)
+            add_executable(doom-storm-resource-tests tests/storm_resources.cpp platform/scene3d/storm_resources.cpp "${HELLFORGE_STORM_RC}")
+            target_compile_features(doom-storm-resource-tests PRIVATE cxx_std_17)
+            target_link_libraries(doom-storm-resource-tests PRIVATE SDL3::SDL3 doom_mod_archive)
+            add_test(NAME storm-resources COMMAND doom-storm-resource-tests)
+        endif()
     endif()
     add_executable(doom-weapon-transform-tests tests/weapon_transform.cpp)
     target_compile_features(doom-weapon-transform-tests PRIVATE cxx_std_17)

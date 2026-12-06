@@ -1,5 +1,5 @@
 /* HELLFORGE thunder sound playback for the Windows launcher build.
-   WAVs are embedded as Win32 RCDATA by CMake, so the launcher can extract a
+   OGGs are embedded as Win32 RCDATA by CMake, so the launcher can extract a
    standalone executable without looking for loose sound files. This is a
    separate SDL3 logical playback stream. The initial milestone does not pass
    through HELLFORGE's positional/reverb mixer; SFX volume is applied here.
