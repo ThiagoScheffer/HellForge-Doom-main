@@ -1,23 +1,39 @@
-# Optional HELLFORGE monster modules
+# Optional HELLFORGE monster modules — Living Darkness foundation
 
-This directory is the native module asset root, parallel to `weapons/`. These two local-development asset archives were prepared from the user-supplied packs. Source-code originality does not confer redistribution rights to third-party art or sound. Do not publish, distribute or ship these exact asset archives until their rights and required notices have been cleared. The game does not execute their original scripts.
+This directory is the native module asset root, parallel to `weapons/`. All nine local-development archives were prepared from the user-supplied packs. Source-code originality does not confer redistribution rights to third-party art or sound. Do not publicly ship the archives until rights and required notices have been cleared. The game does not execute their original scripts.
+
+## Current module status
+
+| Module | Stable ID | Runtime controller |
+|---|---:|---|
+| Abaddon | 6 | Existing |
+| Azazel | 7 | Existing foundation |
+| Blood Ghost | 8 | Corpse manifestation |
+| Blot | 9 | Disabled; resources/catalogue prepared |
+| Carrionnette | 10 | Revenant death |
+| FleshWizard | 11 | Disabled; resources/catalogue prepared |
+| ImpTrite | 12 | Confirmed Imp extreme death |
+| SlimeWorm | 13 | Disabled; resources/catalogue prepared |
+| SmallRat | 14 | Disabled; resources/catalogue prepared |
+
+The `implemented` field in `registry.h` is a safety gate, not an end-user switch. Do not change it to 1 for staged modules until the corresponding native controller and tests are implemented. The resource loader skips staged modules even if their packages exist.
 
 ## Local development deployment
 
-Copy `monsters/abaddon/assets.pk3` and/or `monsters/azazel/assets.pk3` into the same resource root that contains `weapons/`. The runtime searches `-monsters-root <parent>` first, then the existing `-wcf-root <parent>`, then its working directory. If using a separate directory, the parent must contain the `monsters` folder, not the monster folder itself. For example:
+Copy the module directories into the resource root containing `weapons/`. The runtime searches `-monsters-root <parent>` first, then the existing `-wcf-root <parent>`, then its working directory. The parent must contain the `monsters` folder. Example:
 
 ```
 -monsters-root "C:\Hellforge\resources"
 ```
 
-Keep each PK3 in its own subdirectory. A missing/invalid required sprite prevents that creature from being admitted to a new map. Missing or undecodable optional audio uses stock sound. The resource decision is cached for a process; restart after replacing assets. No `-file` or `-modsounds` argument is needed for these archives. Their sprites must not be added to the shared WAD namespace.
+Keep each PK3 in its own subdirectory. Missing/invalid required sprites prevent encounters; missing optional audio uses stock sound. Restart after replacing resources. No `-file` or `-modsounds` argument is needed. Do not add these sprites to the shared WAD namespace.
 
 ## Future launcher packaging
 
-The launcher/build tree was not included in the working source upload. Once rights are cleared, add optional recursive copies of the two module directories into the existing resource root next to `weapons/`. Preserve the same paths and credit files. A package omission must not prevent startup. For nondefault extraction roots, use the existing `-wcf-root` parent or pass `-monsters-root` explicitly. Do not add the files as mandatory load-order entries. Regenerate the launcher settings catalog for the four new native F4 keys using the repository's existing workflow.
+The launcher/build tree was not included in the working source. Once rights are cleared, add optional recursive copies into the existing resource root beside `weapons/`, preserving paths and credits. Omission must not prevent startup. Do not add mandatory load-order entries. Regenerate the launcher settings catalogue for the new native F4 keys using the existing repository workflow.
 
-## Future modules
+## Adding and maintaining modules
 
-`definition.h` provides the native registry row; `behavior.inc` provides the attack profile. `registry.h` describes resource paths, while `presentation.h` maps logical animation frames and 8 rotations to archive sprites. Add a new stable ID (never renumber existing IDs), its native behavior and save/spawn records, then update presentation mapping and validation. The current controller explicitly supports two external modules; adding a new folder alone is not enough.
+`definition.h` supplies a stable native catalogue row; `registry.h` supplies resource and spawn metadata; `presentation.h` maps logical animation frames and eight rotations. The new instance pool and AB06 save extension support explicit module IDs. New controllers still require native spawn, attack, presentation and lifecycle integration. Existing Abaddon/Azazel retain their AB05 controller for compatibility.
 
-Each `assets.pk3` contains `sprites/` (PNG with grAb or Doom patch `.lmp`), optional namespaced `sounds/`, a small `sndinfo.txt`, `manifest.json` (documentation/test mapping, not runtime code), and credits. Preserve exact offsets, names and directional mappings for replacements. `ASSET_SHA256.txt` records the specific local archive. Run `python3 tests/abyssal_assets_test.py` after changes; regenerate the checksum deliberately after reviewing any new artwork.
+Each archive contains `sprites/` (PNG with grAb or Doom patch `.lmp`), optional namespaced sounds, a small SNDINFO, manifest and credits. `ASSET_SHA256.txt` records the local archive. `tools/prepare_living_darkness_assets.py` prepares the seven new archives from the original inputs. Run `sh tests/run_abyssal_modules_test.sh` after changes. Preserve exact sprite offsets and mirrored directional mappings. Six authored transparent one-pixel Blot frames received neutral grAb offsets; their pixel data is unchanged. No original gameplay scripts are imported.

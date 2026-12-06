@@ -1,4 +1,5 @@
 #include "mod_soundbank.h"
+#include "../monsters/registry.h"
 #include "mod_archive.h"
 #include "mod_sounddefs.h"
 #include "mod_audio.h"
@@ -32,7 +33,7 @@ extern "C" int ModSounds_AddArchive(const char *path,char *error,int size) {
 }
 extern "C" int ModSounds_AddMonsterArchive(const char *path,char *error,int size){
     try {
-        if(monsterArchives.size()>=2||!cache.empty())throw std::runtime_error("Invalid monster sound bank lifecycle");
+        if(monsterArchives.size()>=sizeof(hfMonsterPackages)/sizeof(hfMonsterPackages[0])||!cache.empty())throw std::runtime_error("Invalid monster sound bank lifecycle");
         auto archive=std::make_unique<doommod::Archive>(path);
         if(!archive->contains("sndinfo.txt"))throw std::runtime_error("Monster package has no SNDINFO");
         auto candidate=monsterDefinitions;candidate.parse(archive->text("sndinfo.txt"));

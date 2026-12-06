@@ -16,6 +16,13 @@ static const abyssal_definition_t abyssalDefs[] = {
     {ABYSSAL_DEMON_MARINE,ABYSSAL_RARE,MT_SHOTGUY,240,8,2,2,ABYSSAL_MARINE_PLASMA,"DEMON MARINE"},
 #include "../monsters/abaddon/definition.h"
 #include "../monsters/azazel/definition.h"
+#include "../monsters/blood_ghost/definition.h"
+#include "../monsters/blot/definition.h"
+#include "../monsters/carrionnette/definition.h"
+#include "../monsters/fleshwizard/definition.h"
+#include "../monsters/imptrite/definition.h"
+#include "../monsters/slimeworm/definition.h"
+#include "../monsters/smallrat/definition.h"
 };
 const abyssal_definition_t *P_AbyssalDefinition(int id) {
     size_t i;for(i=0;i<sizeof(abyssalDefs)/sizeof(abyssalDefs[0]);++i)if(abyssalDefs[i].id==id)return &abyssalDefs[i];return NULL;
@@ -38,6 +45,7 @@ static void amDied(mobj_t *a);
 static int amId(const mobj_t *a);
 static int amMaxHealth(const mobj_t *a);
 static void amRegisterShot(mobj_t *source,mobj_t *shot);
+static int amMovePercent(const mobj_t *a);
 static void hxReset(void);
 static void hxTick(void);
 static void hxMapReady(void);
@@ -197,4 +205,10 @@ static size_t abLoadLegacy(const unsigned char *data,size_t length){const unsign
 #include "p_abyssal_bloody.inc"
 
 #include "p_abyssal_harbingers.inc"
+/* Existing supernatural reservations retain precedence over new corpse events. */
+static int ldLegacyReserved(const mobj_t *a){unsigned i;
+    for(i=0;i<AB_RELEASES;++i)if(abRelease[i].corpse==a)return 1;
+    for(i=0;i<BL_RELEASES;++i)if(blRelease[i].corpse==a)return 1;
+    return gh.decoration==a||(hx.corpse==a&&hx.decision==1&&!hx.spent);
+}
 #include "p_abyssal_modules.inc"

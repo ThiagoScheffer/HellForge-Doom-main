@@ -445,7 +445,8 @@ void I_InitSound(void)
         file=fopen(path,"rb");if(!file)continue;fclose(file);
         if(!ModSounds_AddArchive(path,error,sizeof(error)))fprintf(stderr,"WCF sound pack: %s\n",error);
     }
-    for(int id=ABYSSAL_ABADDON;id<=ABYSSAL_AZAZEL;++id){
+    for(int id=ABYSSAL_MODULE_FIRST;id<=ABYSSAL_MODULE_LAST;++id){
+        if(!P_AbyssalModuleImplemented(id))continue;
         char path[1024],error[512];FILE *file;
         if(!P_AbyssalModuleAssetPath(id,path,sizeof path))continue;
         file=fopen(path,"rb");if(!file)continue;fclose(file);

@@ -630,6 +630,9 @@ void applySettings() {
     P_AbyssalModulesConfigure(moduleRenderer?monsterModuleAssetMask():0,
         settings.abaddonEnabled?(M_CheckParm((char*)"-forceabaddon")?100:int(std::lround(settings.abaddonChance))):0,
         settings.azazelEnabled?(M_CheckParm((char*)"-forceazazel")?100:int(std::lround(settings.azazelChance))):0);
+    P_AbyssalModuleChance(ABYSSAL_BLOOD_GHOST,settings.bloodGhostEnabled?(M_CheckParm((char*)"-forcebloodghost")?100:int(std::lround(settings.bloodGhostChance))):0);
+    P_AbyssalModuleChance(ABYSSAL_CARRIONNETTE,settings.carrionnetteEnabled?(M_CheckParm((char*)"-forcecarrionnette")?100:int(std::lround(settings.carrionnetteChance))):0);
+    P_AbyssalModuleChance(ABYSSAL_IMPTRITE,settings.impTriteEnabled?(M_CheckParm((char*)"-forceimptrite")?100:int(std::lround(settings.impTriteChance))):0);
     if(!settings.accelerated){P_AbyssalNight(0);P_AbyssalRain(0);}
     refreshBloodArtwork();
     R_ConfirmedImpact=settings.accelerated&&settings.kineticFeedback?kineticContact:nullptr;

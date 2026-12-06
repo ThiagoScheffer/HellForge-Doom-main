@@ -2,7 +2,7 @@
    state; native hooks below preserve this fork's collision/animation helpers. */
 namespace {
 int feedBudgetTic=-1,feedBudget=0;
-bool predator(mobj_t *actor){return actor&&(actor->type==MT_HEAD||actor->type==MT_SERGEANT||actor->type==MT_VILE||(actor->type==MT_PAIN&&P_WeakpointBlind(actor)));}
+bool predator(mobj_t *actor){return actor&&P_AbyssalId(actor)<ABYSSAL_BLOOD_GHOST&&(actor->type==MT_HEAD||actor->type==MT_SERGEANT||actor->type==MT_VILE||(actor->type==MT_PAIN&&P_WeakpointBlind(actor)));}
 double foodDistance(mobj_t *a,mobj_t *b){double x=(double)a->x-b->x,y=(double)a->y-b->y;return std::hypot(x,y)/FRACUNIT;}
 mobj_t* foodDanger(mobj_t* actor,double radius=-1){
     if(P_WeakpointBlind(actor)||!p_wp_balance.feedThreat)return nullptr;

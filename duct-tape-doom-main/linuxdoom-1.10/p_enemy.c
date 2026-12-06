@@ -1456,6 +1456,7 @@ void A_BspiAttack (mobj_t *actor)
 //
 void A_TroopAttack (mobj_t* actor)
 {
+    if(P_AbyssalModuleAttack(actor))return;
     int		damage;
 	
     if (!actor->target)
@@ -1479,6 +1480,7 @@ void A_TroopAttack (mobj_t* actor)
 
 void A_SargAttack (mobj_t* actor)
 {
+    if(P_AbyssalModuleAttack(actor))return;
     if(P_WeakpointFeedingAttack(actor))return;
     int		damage;
 

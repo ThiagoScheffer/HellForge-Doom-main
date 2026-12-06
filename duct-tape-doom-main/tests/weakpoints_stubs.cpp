@@ -6,6 +6,8 @@ extern "C" {
 #include "doomstat.h"
 #include "p_local.h"
 #include "p_abyssal.h"
+#include "p_ammunition.h"
+#include "p_incendiary.h"
 boolean netgame=false,demoplayback=false,demorecording=false;
 GameMode_t gamemode=commercial;
 int gameepisode=1,gamemap=1;
@@ -14,6 +16,11 @@ int P_FluidPlasmaEnabled(void){return p_fluid_plasma;}
 int P_AbyssalDeflect(mobj_t*,int){return 0;}
 int P_AbyssalBloodHit(mobj_t*,mobj_t*){return 0;}
 int P_AbyssalId(const mobj_t*){return ABYSSAL_NONE;}
+const abyssal_definition_t *P_AbyssalDefinition(int){return nullptr;}
+int P_AbyssalCorrupted(const mobj_t*){return 0;}
+int P_AbyssalBurning(const mobj_t*){return 0;}
+int P_HellfireBurning(const mobj_t*){return 0;}
+int P_IncendiaryBurning(const mobj_t*){return 0;}
 thinker_t thinkercap={};
 int bmapwidth=0,bmapheight=0;
 fixed_t bmaporgx=0,bmaporgy=0;

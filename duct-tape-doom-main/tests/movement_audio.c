@@ -41,11 +41,19 @@ game_liquid Game_LiquidFlat(const char *name) { (void)name; return GAME_LIQUID_W
 int M_CheckParm(char *argument) { (void)argument; return 0; }
 int P_FluidWeaponsEnabled(void) { return 0; }
 int (*S_WeaponSound)(int,int,int,int,int,int);
+int (*S_AbyssalModuleSound)(void*,int,int,int,int,int);
+int P_AbyssalModuleImplemented(int id) { (void)id; return 0; }
+int P_AbyssalModuleAssetPath(int id,char *out,size_t capacity)
+{ (void)id; (void)out; (void)capacity; return 0; }
+const char *P_AbyssalModuleSound(const mobj_t *actor,int sound)
+{ (void)actor; (void)sound; return NULL; }
 int W_CheckNumForName(char *name) { (void)name; return -1; }
 int P_WcfAssetPath(unsigned id,char *out,size_t capacity)
 { (void)id; (void)out; (void)capacity; return 0; }
 int ModSounds_AddArchive(const char *path,char *error,int size)
 { (void)path; if (size > 0) snprintf(error, size, "No sound archive in fixture"); return 0; }
+int ModSounds_AddMonsterArchive(const char *path,char *error,int size)
+{ return ModSounds_AddArchive(path,error,size); }
 int ModSounds_Get(const char *name,unsigned choice,mod_sound_view *out,char *error,int size)
 { (void)name;(void)choice;(void)out;(void)error;(void)size;return 0; }
 int ModSounds_Has(const char *name) { (void)name;return 0; }
@@ -55,6 +63,10 @@ int I_GetSfxLumpNum(sfxinfo_t *sfx) { (void)sfx; return 0; }
 int W_LumpLength(int lump) { (void)lump; return 0; }
 void *W_CacheLumpNum(int lump, int tag) { (void)lump; (void)tag; return NULL; }
 void MadeBank_Build(void) {}
+int MadeBank_ReplaceLivingLoop(int kind,int layer,unsigned char *data,int length)
+{ (void)kind; (void)layer; (void)data; (void)length; return 0; }
+unsigned char *LivingAcoustics_ReadOgg(const char *path,int *length)
+{ (void)path; if (length) *length=0; return NULL; }
 int MadeBank_Variants(int kind) { (void)kind; return MADE_STEP_VARIANTS; }
 const made_sample_t *MadeBank_Impact(int kind, int variant) { (void)variant; return &bank[kind]; }
 const made_sample_t *MadeBank_Strike(int variant) { (void)variant; return &bank[0]; }
@@ -72,6 +84,7 @@ void Ambience_Silence(float x, float y, float z, float radius) { (void)x; (void)
 void Ambience_Glaze(int line, int whole) { (void)line; (void)whole; }
 void Ambience_ShowGlass(int shown) { (void)shown; }
 void Ambience_Rain(float amount) { (void)amount; }
+void Ambience_Living(unsigned mask,float volume) { (void)mask; (void)volume; }
 void Ambience_DynamicWind(int enabled) { (void)enabled; }
 int Hidden_Tic(hidden_event_t *event) { (void)event; return 0; }
 float Occlusion_Cutoff(fixed_t x, fixed_t y, fixed_t z, int walls, int distance)

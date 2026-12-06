@@ -208,6 +208,9 @@ struct Settings {
     int demonMarineEnabled=1,demonMarineLimit=2,demonMarineLighting=1;
     int abaddonEnabled=1,azazelEnabled=1;
     float abaddonChance=8.f,azazelChance=2.f;
+    int bloodGhostEnabled=1; float bloodGhostChance=10.f;
+    int carrionnetteEnabled=1; float carrionnetteChance=8.f;
+    int impTriteEnabled=1; float impTriteChance=12.f;
     float demonMarineChance=8.f,demonMarineHealth=240.f,demonMarineRain=15.f;
     int kineticFeedback=1, kineticCamera=1;
     int kineticShotgun=1, kineticSuperShotgun=1, kineticRocket=1, kineticBFG=1;

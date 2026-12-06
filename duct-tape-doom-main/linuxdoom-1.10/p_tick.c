@@ -218,6 +218,7 @@ static void P_TickerTraceBody(void)
 		
     if(!r_photoactive)P_SessionTick(players[consoleplayer].mo&&players[consoleplayer].mo->health>0);
     P_IncendiarySync();
+    P_AbyssalModuleCleanup();
     ED_Tick();
     if (R_BeforeTic) HF_PERF_CALL(Environment,R_BeforeTic());
     if(leveltime<3)MP_STAGE("initial_tic_begin");

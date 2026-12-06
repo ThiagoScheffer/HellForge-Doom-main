@@ -23,7 +23,7 @@ static doommod::TextureBank *monsterModuleBank(int id){
         std::fprintf(stderr,"Abyssal module %d: %zu sprites, %zu bytes loaded\n",id,unique.size(),bytes);return result;
     }catch(const std::exception &e){monsterModuleFailed.insert(id);std::fprintf(stderr,"Abyssal module %d disabled: %s\n",id,e.what());return nullptr;}
 }
-uint32_t monsterModuleAssetMask(){uint32_t mask=0;for(int id:{ABYSSAL_ABADDON,ABYSSAL_AZAZEL})if(monsterModuleBank(id))mask|=UINT32_C(1)<<id;return mask;}
+uint32_t monsterModuleAssetMask(){uint32_t mask=0;for(int id=ABYSSAL_MODULE_FIRST;id<=ABYSSAL_MODULE_LAST;++id)if(P_AbyssalModuleImplemented(id)&&monsterModuleBank(id))mask|=UINT32_C(1)<<id;return mask;}
 static Image *monsterModuleImage(int id,int frame,unsigned rot,bool &flip,int &key){
     const auto *f=hf_monsters::find(id,frame,rot);auto *bank=monsterModuleBank(id);if(!f||!bank)return nullptr;
     // Reserve a distinct negative key range. Do not allocate GPU resources at load validation.

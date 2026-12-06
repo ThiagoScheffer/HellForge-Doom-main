@@ -981,14 +981,15 @@ P_KillMobj
     }
 
     P_PhotoEvent(4,target);
-    if ((target->health < -target->info->spawnhealth || P_WcfArcGibDeath(source,target))
-	&& target->info->xdeathstate)
+    const int gibbed=(target->health < -target->info->spawnhealth || P_WcfArcGibDeath(source,target)) && target->info->xdeathstate;
+    if (gibbed)
     {
 	P_PhotoEvent(16,target);
 	P_SetMobjState (target, target->info->xdeathstate);
     }
     else
 	P_SetMobjState (target, target->info->deathstate);
+    P_AbyssalDeathOutcome(target,source,gibbed);
     target->tics -= P_Random()&3;
 
     if (target->tics < 1)

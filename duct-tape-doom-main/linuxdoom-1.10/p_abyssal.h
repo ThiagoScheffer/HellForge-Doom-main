@@ -7,7 +7,8 @@ extern "C" {
 #endif
 struct mobj_s;
 /* Stable serialized IDs: never renumber. Rarity is encounter policy, not a stat multiplier. */
-enum { ABYSSAL_NONE=0, ABYSSAL_DARK_LOST_SOUL=1, ABYSSAL_GHOUL=2, ABYSSAL_BLOODY_LOST_SOUL=3, ABYSSAL_HELL_REVENANT=4, ABYSSAL_DEMON_MARINE=5, ABYSSAL_ABADDON=6, ABYSSAL_AZAZEL=7 };
+enum { ABYSSAL_NONE=0, ABYSSAL_DARK_LOST_SOUL=1, ABYSSAL_GHOUL=2, ABYSSAL_BLOODY_LOST_SOUL=3, ABYSSAL_HELL_REVENANT=4, ABYSSAL_DEMON_MARINE=5, ABYSSAL_ABADDON=6, ABYSSAL_AZAZEL=7, ABYSSAL_BLOOD_GHOST=8, ABYSSAL_BLOT=9, ABYSSAL_CARRIONNETTE=10, ABYSSAL_FLESHWIZARD=11, ABYSSAL_IMPTRITE=12, ABYSSAL_SLIMEWORM=13, ABYSSAL_SMALLRAT=14 };
+enum { ABYSSAL_MODULE_FIRST=ABYSSAL_ABADDON, ABYSSAL_MODULE_LAST=ABYSSAL_SMALLRAT };
 enum { ABYSSAL_COMMON=0, ABYSSAL_RARE, ABYSSAL_UNIQUE, ABYSSAL_LEGENDARY };
 enum { ABYSSAL_PREDATION=1, ABYSSAL_CONTACT_FIRE=2, ABYSSAL_EXPLOSIVE_IMMUNITY=4, ABYSSAL_MASS_RESURRECTION=8, ABYSSAL_PORTAL_SUMMONING=16, ABYSSAL_PITCH_TRAIL=32, ABYSSAL_CORRUPTED_SHOT=64, ABYSSAL_CORRUPTED_BURN=128, ABYSSAL_FURY=256, ABYSSAL_INFERNAL_SHOT=512, ABYSSAL_MARINE_PLASMA=1024, ABYSSAL_MODULE_BARRAGE=2048, ABYSSAL_MODULE_REGEN=4096 };
 typedef struct { int id, rarity, baseType, health, chance, activeLimit, mapLimit, abilities; const char *name; } abyssal_definition_t;
@@ -15,6 +16,10 @@ const abyssal_definition_t *P_AbyssalDefinition(int id);
 /* External modules are admitted only after renderer-side resource validation. */
 void P_AbyssalModulesConfigure(unsigned available,int abaddonChance,int azazelChance);
 int P_AbyssalModuleAvailable(int id);
+int P_AbyssalModuleImplemented(int id);
+void P_AbyssalModuleChance(int id,int chance);
+void P_AbyssalModuleCleanup(void);
+void P_AbyssalDeathOutcome(struct mobj_s *actor,struct mobj_s *killer,int gibbed);
 int P_AbyssalModuleAssetPath(int id,char *out,size_t capacity);
 int P_AbyssalModuleOriginal(const struct mobj_s *actor);
 int P_AbyssalModuleAdditional(const struct mobj_s *actor);

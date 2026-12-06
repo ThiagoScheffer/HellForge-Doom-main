@@ -1039,7 +1039,10 @@ static float floorOverhang(const mobj_t*,int,const Image&);
                 // Original art uses native pixel coordinates. Fit living collision vertically
                 // where possible, while preserving the supplied offsets and proportions.
                 float scale=shot?(moduleId==ABYSSAL_AZAZEL?.65f:1.f):1.f;
-                if(!shot&&thing->health>0&&art->height>0)scale=std::min(scale,std::max(0.1f,(ceilZ(&sectors[i])-floorZ(&sectors[i]))/float(art->height)));
+                if(!shot&&thing->health>0&&art->height>0){
+                    if(moduleId>=ABYSSAL_BLOOD_GHOST)scale=std::min(scale,units(thing->height)/float(art->height));
+                    scale=std::min(scale,std::max(0.1f,(ceilZ(&sectors[i])-floorZ(&sectors[i]))/float(art->height)));
+                }
                 const float offset=flip?float(art->width-art->left):float(art->left);
                 float l=-offset*scale,r=l+art->width*scale,t=z+art->top*scale,b=t-art->height*scale;
                 if(!shot){const float shift=std::max(0.f,floorZ(&sectors[i])-b);t+=shift;b+=shift;

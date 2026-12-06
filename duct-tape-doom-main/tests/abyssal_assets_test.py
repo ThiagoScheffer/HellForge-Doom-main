@@ -5,7 +5,7 @@ root = Path(__file__).resolve().parents[1] / 'monsters'
 rows = {(int(i),int(f),int(r)):(name,flip=='true') for i,f,r,name,flip in re.findall(r'\{(\d+),(\d+),(\d+),"([^"]+)",(true|false)\}', (root/'presentation.h').read_text())}
 assert list(rows) == sorted(rows)
 expected = set()
-for slug, id_ in [('abaddon',6),('azazel',7)]:
+for slug, id_ in [('abaddon',6),('azazel',7),('blood_ghost',8),('blot',9),('carrionnette',10),('fleshwizard',11),('imptrite',12),('slimeworm',13),('smallrat',14)]:
     path = root/slug/'assets.pk3'
     assert hashlib.sha256(path.read_bytes()).hexdigest() == (path.parent/'ASSET_SHA256.txt').read_text().split()[0]
     with zipfile.ZipFile(path) as z:

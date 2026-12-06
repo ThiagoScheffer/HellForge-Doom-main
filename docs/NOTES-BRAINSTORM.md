@@ -720,6 +720,16 @@ DemonMarine: Rare type : using the already existing PLAYA1 sprites - with combin
 
 
 
+New Abyssal:
+Blood Ghost Rare - can spawn from dead marines corpses on the map. 
+Blot unique - dark umbral monster - it may appear only from dark places with no sunlight - it will spawn from walls BODY_1 BODY_2 W102_2 WALL50_1 WALL50_2
+it will appear from the wall and going to next valid path for monsters - that it will follow normal path to attack and kill, it can boost all monsters speed double.
+Carrionnette rare - can appear from dead revenants corpes as a revenge.
+FleshWizard unique - a ghouls like - with a Gray glowing light on its body - only appears at night, emmerge from water places with no light. can boost monsters doubledamage up to 4 monsters at same time.
+ImpTrite rare - may appear after a Imp is gibbed. toxic acid damage.
+SlimeWorm - only emmerge from mud or slime pools,very agressive to any monster or player, can suck and eat dead bodies around it.
+
+
 
 --------------------------
 
@@ -997,6 +1007,9 @@ Monsters that dye burned by anyfire type : will not trigger decomposition,worms 
 
 
 add glow/emissive light to teleports
+
+
+
 
 
 
