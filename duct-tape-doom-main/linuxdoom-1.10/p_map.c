@@ -1321,6 +1321,8 @@ int p_critical_trace = 0;
 int (*P_CriticalBegin)(mobj_t *, fixed_t, fixed_t, fixed_t, fixed_t, fixed_t, fixed_t, fixed_t) = NULL;
 int (*P_CriticalThing)(mobj_t *, critical_hit_t *) = NULL;
 static int criticalBullet = 0;
+static int ucasHitCount = 0;
+static const mobj_t *ucasHitActors[6];
 /* Only the synchronous damaging native bullet contact can select cut art. */
 int P_IsBoloLineAttack(void) {
     return criticalBullet && la_damage>0 && P_WeakpointBoloTraceActive(shootthing);
@@ -1334,7 +1336,7 @@ void P_SawLineAttack(mobj_t *actor, angle_t angle, fixed_t range, fixed_t slope,
     P_LineAttack(actor, angle, range, slope, damage);
     sawLineAttack = previous;
 }
-boolean PTR_ShootTraverse(intercept_t *in)
+static boolean PTR_ShootTraverseBody(intercept_t *in)
 {
     fixed_t x;
     fixed_t y;
@@ -1352,6 +1354,7 @@ boolean PTR_ShootTraverse(intercept_t *in)
     critical_hit_t critical = {-1, 1};
     int spriteHit = 0, hitDamage = la_damage;
     wp_damage_event_t event = {0};
+    const uint64_t entrySerial=P_PathTraversalSerial();
 
     if (SV_Active() && in->frac >= solidFraction && solidFraction < FRACUNIT)
     {
@@ -1488,8 +1491,9 @@ boolean PTR_ShootTraverse(intercept_t *in)
     if (th == shootthing)
         return true; // can't shoot self
 
-    if (!(th->flags & MF_SHOOTABLE))
-        return true; // corpse or something
+    if (!(th->flags & MF_SHOOTABLE)||th->thinker.function.acv==(actionf_v)(-1))
+        return true; // corpse or removed actor
+    if(criticalBullet&&ucasHitCount>0){int k;for(k=0;k<ucasHitCount;++k)if(ucasHitActors[k]==th)return true;}
 
     spriteHit = p_critical_trace && P_CriticalThing && P_CriticalThing(th, &critical);
     if (spriteHit && critical.fraction < 0)
@@ -1530,15 +1534,21 @@ boolean PTR_ShootTraverse(intercept_t *in)
     // hit thing
     // position a bit closer
     frac = in->frac - FixedDiv(10 * FRACUNIT, attackrange);
-    const int nullAdjustedDamage=P_WcfNullTraceDamage(shootthing,th,la_damage);
+    int retained=la_damage;
+    if(criticalBullet&&ucasHitCount>0){
+        const int percent=P_UcasPenetrationPercent(shootthing,ucasHitCount);
+        if(percent)retained=(int)(((int64_t)la_damage*percent+50)/100);
+    }
+    const int nullAdjustedDamage=P_WcfNullTraceDamage(shootthing,th,retained);
     if (spriteHit)
     {
         frac = in->frac;
         event.target = th;
         event.source = event.inflictor = shootthing;
-        event.kind = sawLineAttack ? WP_CHAINSAW : criticalBullet ? P_WeakpointBulletKind() : WP_OTHER;
+        event.kind = sawLineAttack ? WP_CHAINSAW : criticalBullet ? P_WeakpointBulletKind() : P_UcasEnabled()&&P_WcfNullTraceActive(shootthing) ? WP_NULLPOINT_DIRECT : shootthing==R_PunchPresentationSource ? WP_FIST : WP_OTHER;
         event.impact = critical.impact;
         event.baseDamage = nullAdjustedDamage;
+        event.affinityDistance = FixedMul(attackrange,in->frac)/FRACUNIT;
         event.regionPercent = critical.percent;
         P_WeakpointResolve(&event);
         hitDamage = event.finalDamage;
@@ -1547,8 +1557,9 @@ boolean PTR_ShootTraverse(intercept_t *in)
     {
         event.target = th;
         event.source = event.inflictor = shootthing;
-        event.kind = sawLineAttack ? WP_CHAINSAW : criticalBullet ? P_WeakpointBulletKind() : WP_OTHER;
+        event.kind = sawLineAttack ? WP_CHAINSAW : criticalBullet ? P_WeakpointBulletKind() : P_UcasEnabled()&&P_WcfNullTraceActive(shootthing) ? WP_NULLPOINT_DIRECT : shootthing==R_PunchPresentationSource ? WP_FIST : WP_OTHER;
         event.baseDamage = nullAdjustedDamage;
+        event.affinityDistance = FixedMul(attackrange,in->frac)/FRACUNIT;
         if (criticalBullet && P_WeakpointBulletLocate && shootthing->player)
             P_WeakpointBulletLocate(th, shootthing, trace.x, trace.y, shootz, trace.dx, trace.dy, aimslope, &event.impact);
         P_WeakpointResolve(&event);
@@ -1606,8 +1617,25 @@ boolean PTR_ShootTraverse(intercept_t *in)
                   healthAfter < -th->info->spawnhealth && th->info->xdeathstate != S_NULL,
                   healthAfter < healthBefore ? healthBefore - healthAfter : 0);
 
+    /* Only confirmed living combat actor impacts can continue the fictional
+       penetration sequence. Native walls/planes/solid trace remain authoritative. */
+    if(entrySerial==P_PathTraversalSerial() && criticalBullet && la_damage>0 && healthAfter<healthBefore && !th->player &&
+       ((th->info->flags&MF_COUNTKILL)||th->type==MT_SKULL||P_AbyssalId(th)!=ABYSSAL_NONE) &&
+       P_UcasPenetrationPercent(shootthing,ucasHitCount+1)){
+        ucasHitActors[ucasHitCount++]=th;la_hit=NULL;return true;
+    }
     // don't go any farther
     return false;
+}
+
+/* The native intercept array, trace and shot state are shared. A nested
+   trace from a damage/line callback invalidates the remaining sequence. */
+boolean PTR_ShootTraverse(intercept_t *in){
+    const uint64_t serial=P_PathTraversalSerial();
+    const int penetrating=criticalBullet&&P_UcasPenetrationPercent(shootthing,0);
+    const boolean result=PTR_ShootTraverseBody(in);
+    if(penetrating&&serial!=P_PathTraversalSerial())return false;
+    return result;
 }
 
 //
@@ -1764,9 +1792,9 @@ void P_LineAttack(mobj_t *t1,
 
 void P_BulletAttack(mobj_t *actor, angle_t angle, fixed_t range, fixed_t slope, int damage)
 {
-    criticalBullet = 1;
+    criticalBullet = 1;ucasHitCount=0;
     P_LineAttack(actor, angle, range, slope, damage);
-    criticalBullet = 0;
+    criticalBullet = 0;ucasHitCount=0;
 }
 
 //

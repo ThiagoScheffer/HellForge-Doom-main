@@ -826,8 +826,8 @@ void applySettings() {
     if(!R_RevenantDeath)resetRevenantSouls();
     R_VileImpact=vileEffectsEnabled()?vileImpact:nullptr;
     if(!vileEffectsEnabled())resetVileEffects();
-    P_WeakpointConfigure(settings.accelerated&&settings.enhancedWeakPoints,settings.accelerated&&settings.weaponVulnerabilities,settings.accelerated&&settings.localizedInjuries);
-    P_WeakpointConfigureExtras(settings.accelerated&&settings.monsterBleeding,settings.accelerated&&settings.headshotFrenzy);
+    P_WeakpointConfigure(settings.accelerated&&settings.enhancedWeakPoints,settings.weaponVulnerabilities,settings.accelerated&&settings.localizedInjuries);
+    P_WeakpointConfigureExtras(settings.monsterBleeding&&(settings.accelerated||settings.weaponVulnerabilities),settings.accelerated&&settings.headshotFrenzy);
     P_WeakpointConfigureEyes(settings.accelerated&&settings.eyeInjuries);
     P_CombatConfigureDot(settings.accelerated&&settings.elementalDot);
     P_HudConfigure(settings.accelerated&&settings.combatMessages&&!speedrunOnlyHud(settings));

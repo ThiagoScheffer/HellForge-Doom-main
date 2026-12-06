@@ -1192,7 +1192,7 @@ damageMobj
         const int region = anatomicalHit->impact.confidence >= 100
             ? anatomicalHit->impact.region : WP_UNKNOWN;
         const int punch = source == R_PunchPresentationSource && inflictor == source &&
-            anatomicalHit->kind == WP_OTHER;
+            (anatomicalHit->kind == WP_OTHER || anatomicalHit->kind == WP_FIST);
         R_ConfirmedImpact(target, source, lost, region, punch);
     }
     if (R_VisorImpact && anatomicalHit && !acid && !oilFire && !p_wp_bleed_damage && !p_wp_dot_damage &&

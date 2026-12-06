@@ -237,6 +237,8 @@ boolean P_BlockThingsIterator (int x, int y, boolean(*func)(mobj_t*) );
 #define PT_CRITICAL		8 // Explicit sprite-aware player bullet traversal only.
 
 extern divline_t	trace;
+/* Monotonic token: native intercept storage is shared and not reentrant. */
+uint64_t P_PathTraversalSerial(void);
 
 boolean
 P_PathTraverse

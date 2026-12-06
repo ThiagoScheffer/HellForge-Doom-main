@@ -368,8 +368,8 @@ namespace doom3d
                                            { return d.accelerated != 0; }),
                                      check("enhanced_weak_points", "Enhanced Monster Weak Points", &s.enhancedWeakPoints, "Anatomical bullet weak points on other Doom monsters. Single-player sprites only; human headshots keep their separate switch.", [](const Settings &d)
                                            { return d.accelerated != 0; }),
-                                     check("monster_weapon_vulnerabilities", "Monster Weapon Vulnerabilities", &s.weaponVulnerabilities, "Monster-specific plasma, rocket and BFG weaknesses. Single-player sprites only; direct hits and splash remain separate.", [](const Settings &d)
-                                           { return d.accelerated != 0; }),
+                                     check("monster_weapon_vulnerabilities", "Monster Weapon Vulnerabilities", &s.weaponVulnerabilities, "Weapon and ammunition affinities for stock and WCF attacks, including voxel monsters. Anatomical effects require verified hit regions. Single-player only.", [](const Settings &)
+                                           { return !netgame && !demoplayback && !demorecording; }),
                                      check("localized_injury_effects", "Localized Injury Effects", &s.localizedInjuries, "Temporary heavy head-hit aim disruption and mechanical rocket-leg immobilization. Requires the corresponding weak-point or weapon rule.", [](const Settings &d)
                                            { return d.accelerated != 0; }),
                                      check("elemental_damage_over_time", "Elemental Damage Over Time", &s.elementalDot, "Actual burns: Imp fire 15% / 6x3 HP; Mancubus fire 10% / 4x5 HP; player plasma 12% / 5x4 HP. One stream per sprite monster; separate from cosmetic FX. Single-player only.", [](const Settings &d)

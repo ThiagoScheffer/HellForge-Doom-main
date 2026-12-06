@@ -865,11 +865,11 @@ static void P_FireSrsg(player_t *player)
     P_BulletSlope(player->mo);
     if(bolo){
         const angle_t aim=player->mo->angle;
-        fluidShotDamage=BOLO_BASE_DAMAGE;
+        fluidShotDamage=P_UcasEnabled()?60:BOLO_BASE_DAMAGE;
         la_freeaim=bulletfree;
-        P_BulletAttack(player->mo,aim-BOLO_GAME_PAIR_OFFSET,MISSILERANGE,bulletslope,BOLO_TRACE_DAMAGE_0);
+        P_BulletAttack(player->mo,aim-BOLO_GAME_PAIR_OFFSET,MISSILERANGE,bulletslope,P_UcasEnabled()?30:BOLO_TRACE_DAMAGE_0);
         la_freeaim=bulletfree;
-        P_BulletAttack(player->mo,aim+BOLO_GAME_PAIR_OFFSET,MISSILERANGE,bulletslope,BOLO_TRACE_DAMAGE_1);
+        P_BulletAttack(player->mo,aim+BOLO_GAME_PAIR_OFFSET,MISSILERANGE,bulletslope,P_UcasEnabled()?30:BOLO_TRACE_DAMAGE_1);
     }else for(i=0;i<10;++i){
         int damage=5+P_Random()%6;
         angle_t angle=player->mo->angle;

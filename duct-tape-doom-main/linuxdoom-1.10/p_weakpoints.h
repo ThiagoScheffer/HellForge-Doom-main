@@ -11,7 +11,7 @@ extern "C" {
 #endif
 typedef enum { WP_OTHER,WP_BULLET,WP_SHOTGUN_PELLET,WP_ROCKET_DIRECT,WP_ROCKET_SPLASH,
     WP_PLASMA_DIRECT,WP_BFG_DIRECT,WP_BFG_TRACER,WP_CHAINSAW,WP_SHOTGUN_SLUG,
-    WP_PLASMA_ION,WP_PLASMA_THERMAL } wp_damage_kind_t;
+    WP_PLASMA_ION,WP_PLASMA_THERMAL,WP_FIST,WP_ARCWIRE_CONTACT,WP_NULLPOINT_DIRECT,WP_NULLPOINT_RADIAL } wp_damage_kind_t;
 typedef enum { WP_UNKNOWN,WP_BODY,WP_HEAD,WP_FACE,WP_EYE,WP_BRAIN,WP_LEGS,WP_CHASSIS } wp_region_t;
 typedef struct {
     wp_region_t region;
@@ -32,6 +32,8 @@ typedef struct {
     /* Cosmetic trace contact in map units; never used in damage resolution. */
     float presentationX,presentationY,presentationDistance;
     int hasPresentationContact;
+    unsigned moduleId; /* WCF identity captured at discharge; zero = stock. */
+    int affinityDistance; /* Native trace distance in MU, not an anatomical claim. */
 } wp_damage_event_t;
 typedef struct {
     wp_impact_t impact;
@@ -173,6 +175,10 @@ void P_WeakpointResolve(wp_damage_event_t*);
 void P_WeakpointAfterDamage(const wp_damage_event_t*);
 void P_WeakpointApply(wp_damage_event_t*);
 void P_WeakpointBeginShot(mobj_t*,weapontype_t);
+unsigned P_UcasShotModule(const mobj_t *source);
+int P_UcasPenetrationPercent(const mobj_t *source,int hit);
+void P_UcasDealSpecial(mobj_t *source,mobj_t *target,wp_damage_kind_t kind,int damage);
+int P_UcasEnabled(void);
 void P_WeakpointBeginSrsgShot(mobj_t*,int bolo,int enhancedBleeding);
 /* Read-only presentation query; independent of the enhanced bleeding switch. */
 int P_WeakpointBoloTraceActive(const mobj_t *source);

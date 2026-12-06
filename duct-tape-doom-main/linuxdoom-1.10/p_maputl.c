@@ -38,6 +38,7 @@ rcsid[] = "$Id: p_maputl.c,v 1.5 1997/02/03 22:45:11 b1 Exp $";
 
 #include "doomdef.h"
 #include "p_local.h"
+#include "p_wcf_energy.h"
 
 
 // State.
@@ -450,6 +451,7 @@ P_SetThingPosition (mobj_t* thing)
 	    thing->bnext = thing->bprev = NULL;
 	}
     }
+    if(p_wcf_spatial_tracking)P_WcfSpatialMoved(thing);
 }
 
 
@@ -777,6 +779,8 @@ P_TraverseIntercepts
 // Returns true if the traverser function returns true
 // for all lines.
 //
+static uint64_t pathTraversalSerial;
+uint64_t P_PathTraversalSerial(void){return pathTraversalSerial;}
 boolean
 P_PathTraverse
 ( fixed_t		x1,
@@ -807,6 +811,7 @@ P_PathTraverse
 
     int		count;
 		
+    ++pathTraversalSerial;
     earlyout = flags & PT_EARLYOUT;
 		
     validcount++;

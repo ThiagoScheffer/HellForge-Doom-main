@@ -1,6 +1,6 @@
 /* ArcWire-specific native thermal contact records. Included in the WCF
    controller after its fixed-point helpers. No gameplay damage over time. */
-#define WE_BODIES 64
+#define WE_BODIES 256
 #define WE_WALLS 128
 #define WE_BODY_LIFE (12*TICRATE)
 #define WE_WALL_AGE (7*TICRATE)
@@ -33,13 +33,13 @@ static void weArcDamage(mobj_t*m,mobj_t*owner,we_point contact,int damage){
     fixed_t x=m->x,y=m->y,z=m->z;double rad=fmax(1.,weU(m->radius)),height=fmax(1.,weU(m->height));
     double dx=((double)contact.x-x)/FRACUNIT/rad,dy=((double)contact.y-y)/FRACUNIT/rad;
     double cs=weU(finecosine[fine]),sn=weU(finesine[fine]);
-    weArcVictim=m;weArcSource=owner;weArcGibEligible=gib;P_DamageMobj(m,owner,owner,damage);weArcVictim=weArcSource=NULL;weArcGibEligible=0;
+    weArcVictim=m;weArcSource=owner;weArcGibEligible=gib;if(P_UcasEnabled())P_UcasDealSpecial(owner,m,WP_ARCWIRE_CONTACT,damage);else P_DamageMobj(m,owner,owner,damage);weArcVictim=weArcSource=NULL;weArcGibEligible=0;
     if(!weLive(m)||m->health>=before)return;
     if(m->health>0&&P_WcfModuleAvailable(7))P_ArcWireTryGround(m);
-    {we_body*r=weBodySlot(m);r->actor=m;r->age=0;r->gib=gib&&m->health<=0;
+    {we_body*r=weBodySlot(m);r->actor=m;r->age=0;r->gib=m->health<=0&&(gib||P_UcasEnabled());
         r->x=weFixed(weClamp(dx*cs+dy*sn,-1,1)*FRACUNIT);r->y=weFixed(weClamp(-dx*sn+dy*cs,-1,1)*FRACUNIT);
         r->z=weFixed(weClamp(((double)contact.z-z)/FRACUNIT/height,.12,.88)*FRACUNIT);
-        if(r->gib&&R_ArcWireGib)R_ArcWireGib(m,x,y,weFixed(z+height*.45*FRACUNIT));}
+        if(gib&&r->gib&&R_ArcWireGib)R_ArcWireGib(m,x,y,weFixed(z+height*.45*FRACUNIT));}
 }
 static void weArcWallMark(we_block block,we_block a,we_block b,double fa,double fb){
     int k,i,slot=-1,oldest=weWallCursor,side,section;sector_t *back,*front;line_t*l=block.line;

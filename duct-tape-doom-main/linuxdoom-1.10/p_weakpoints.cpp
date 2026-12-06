@@ -1,4 +1,5 @@
 #include "p_abyssal.h"
+#include "p_ucas_rules.h"
 #include "../platform/monster_profile.h"
 #include "../platform/fluid_charge_rules.h"
 #include "../platform/monster_bench_state.h"
@@ -18,6 +19,9 @@ extern "C" {
 #include "p_weakpoints.h"
 #include "p_fluid_plasma.h"
 #include "p_ammunition.h"
+#include "p_weapon_categories.h"
+#include "i_lan.h"
+#include "m_arcade.h"
 #include "p_incendiary.h"
 #include "p_hazard.h"
 #include "doomstat.h"
@@ -143,8 +147,12 @@ std::unordered_map<mobj_t*,Runtime> runtime;
 mobj_t *deathCleanup=nullptr;
 struct Pellets {int total=0,face=0;bool frenzyHead=false,eye=false;};
 std::unordered_map<mobj_t*,Pellets> pellets;
+std::vector<mobj_t*> pelletOrder;
+std::unordered_map<mobj_t*,Pellets>* completedPellets=nullptr;
+Pellets &pelletHit(mobj_t *actor){auto pair=pellets.try_emplace(actor);if(pair.second)pelletOrder.push_back(actor);return pair.first->second;}
 mobj_t *shotSource=nullptr;
 weapontype_t shotWeapon=wp_pistol;
+unsigned shotModule=0;
 bool slugShot=false,srsgShot=false,boloShot=false,boloBleed=false;
 uint64_t serial=0,shotId=0;
 bool allowed(const mobj_t *target) {
@@ -355,6 +363,55 @@ void P_WeakpointConfigure(int enhanced,int vulnerabilities,int injuries) {
 }
 wp_damage_kind_t P_WeakpointBulletKind(void){if(slugShot&&shotSource)return WP_SHOTGUN_SLUG;return shotSource&&(shotWeapon==wp_shotgun||shotWeapon==wp_supershotgun)?WP_SHOTGUN_PELLET:WP_BULLET;}
 uint64_t P_WeakpointDischarge(const mobj_t *source){return source==shotSource?shotId:0;}
+int P_UcasEnabled(void){return p_wp_vulnerabilities&&P_WeakpointActive()&&!lan_session&&!deathmatch&&!arcade_active;}
+unsigned P_UcasShotModule(const mobj_t *source){return source&&source==shotSource?shotModule:0;}
+int P_UcasPenetrationPercent(const mobj_t *source,int hit){return P_UcasEnabled()?ucas::penetration(P_UcasShotModule(source),hit):0;}
+namespace {
+bool affinityTarget(const mobj_t *target) {
+    return target&&target->info&&!target->player&&target->health>0&&(target->flags&MF_SHOOTABLE)&&
+        !(target->flags&(MF_CORPSE|MF_MISSILE))&&(ucas::combat(target->type)||P_AbyssalId(target)!=ABYSSAL_NONE);
+}
+ucas::Attack attackFor(const wp_damage_event_t &e) {
+    if(e.moduleId)return ucas::module(e.moduleId);
+    switch(e.kind){
+    case WP_FIST:return ucas::Fist;case WP_CHAINSAW:return ucas::Saw;
+    case WP_BULLET:return e.weapon==wp_chaingun?ucas::Chaingun:e.weapon==wp_pistol?ucas::Pistol:ucas::Unknown;
+    case WP_SHOTGUN_PELLET:return e.weapon==wp_supershotgun?ucas::SuperShotgun:ucas::Shotgun;
+    case WP_ROCKET_DIRECT:return ucas::Rocket;
+    case WP_PLASMA_DIRECT:case WP_PLASMA_ION:case WP_PLASMA_THERMAL:return ucas::Plasma;
+    case WP_BFG_DIRECT:case WP_BFG_TRACER:return ucas::Bfg;
+    default:return ucas::Unknown;}
+}
+int affinityFor(const mobj_t *target,ucas::Attack a) {
+    // An Abyssal carrier type is not a reliable anatomical/species identity.
+    if(const auto *def=P_AbyssalDefinition(P_AbyssalId(target)))return ucas::rarity(a,def->rarity);
+    const int t=target->type;
+    if(a==ucas::Plasma){if(t==MT_FATSO)return p_wp_balance.heavyPlasma;
+        if(t==MT_CYBORG)return p_wp_balance.cyberPlasma;
+        if(floating(t))return p_wp_balance.floatingPlasma;
+        if(mechanical(t))return p_wp_balance.mechanicalPlasma;}
+    if(a==ucas::Rocket&&heavy(t))return p_wp_balance.heavyRocket;
+    return ucas::affinity(t,a);
+}
+bool severeOrganic(const mobj_t *target) {
+    if(!affinityTarget(target)||!P_BiologicalEffectsAllowed(target)||mechanical(target->type)||target->type==MT_CYBORG)return false;
+    // Explicit biological variants, not inference from carrier type. Ghost,
+    // skeletal, cursed souls and supernatural forms retain existing exclusions.
+    switch(P_AbyssalId(target)){
+    case ABYSSAL_NONE:break;
+    case ABYSSAL_DEMON_MARINE:case ABYSSAL_ABADDON:case ABYSSAL_AZAZEL:
+    case ABYSSAL_FLESHWIZARD:case ABYSSAL_IMPTRITE:case ABYSSAL_SMALLRAT:
+        return true;
+    default:return false;
+    }
+    return P_BoloInitialTier(target->type)!=0;
+}
+}
+void P_UcasDealSpecial(mobj_t *source,mobj_t *target,wp_damage_kind_t kind,int damage){
+    wp_damage_event_t e{};e.source=e.inflictor=source;e.target=target;e.kind=kind;e.baseDamage=damage;
+    // Native damage handles protection, confirmed reactions and death attribution.
+    P_WeakpointResolve(&e);P_WeakpointNotify(&e);P_WeakpointDealDamage(&e);
+}
 void P_WeakpointResolve(wp_damage_event_t *e) {
     if(e->resolved)return;e->resolved=1;e->eventId=++serial;if(!e->dischargeId)e->dischargeId=shotId;e->finalDamage=e->baseDamage;
     e->weapon=wp_nochange;e->projectileType=-1;
@@ -364,6 +421,10 @@ void P_WeakpointResolve(wp_damage_event_t *e) {
     else if(e->kind==WP_ROCKET_DIRECT||e->kind==WP_ROCKET_SPLASH){e->weapon=wp_missile;e->projectileType=MT_ROCKET;}
     else if(e->kind==WP_BFG_DIRECT||e->kind==WP_BFG_TRACER){e->weapon=wp_bfg;e->projectileType=MT_BFG;}
     else if(e->kind==WP_CHAINSAW)e->weapon=wp_chainsaw;
+    else if(e->kind==WP_FIST)e->weapon=wp_fist;
+    else if(e->kind==WP_ARCWIRE_CONTACT){e->weapon=wp_plasma;e->moduleId=7;}
+    else if(e->kind==WP_NULLPOINT_DIRECT||e->kind==WP_NULLPOINT_RADIAL){e->weapon=wp_plasma;e->moduleId=8;}
+    if(e->source==shotSource&&(e->kind==WP_BULLET||e->kind==WP_SHOTGUN_PELLET||e->kind==WP_SHOTGUN_SLUG))e->moduleId=shotModule;
     e->eligible=e->source&&e->source->player&&allowed(e->target);
     // The original human multiplier remains independent of the new switches.
     int region=std::max(100,e->regionPercent),weapon=100;bool fatal=false;
@@ -374,7 +435,7 @@ void P_WeakpointResolve(wp_damage_event_t *e) {
            !(e->target->flags&(MF_JUSTHIT|MF_JUSTATTACKED))&&
            e->target->state==&states[e->target->info->spawnstate])
             region=std::max(region,p_wp_balance.humanoidHead);
-        if(p_wp_vulnerabilities) {
+        if(p_wp_vulnerabilities&&!P_UcasEnabled()) {
             int type=e->target->type;
             if(e->kind==WP_CHAINSAW&&(type==MT_SERGEANT||type==MT_SHADOWS))weapon=200;
             if(e->kind==WP_SHOTGUN_SLUG&&type==MT_SKULL)fatal=true;
@@ -397,14 +458,41 @@ void P_WeakpointResolve(wp_damage_event_t *e) {
         if(!srsgShot&&p_wp_enhanced&&p_wp_frenzy&&e->kind==WP_SHOTGUN_PELLET&&shotWeapon==wp_supershotgun&&shotSource==e->source&&
             (e->target->type==MT_FATSO||e->target->type==MT_KNIGHT||e->target->type==MT_BRUISER)&&
             e->impact.region==WP_HEAD&&e->impact.confidence==100&&e->impact.distance<=p_wp_balance.frenzyRange)
-            pellets[e->target].frenzyHead=true;
+            pelletHit(e->target).frenzyHead=true;
         if(p_wp_enhanced&&e->kind==WP_SHOTGUN_PELLET&&shotSource==e->source&&
             (e->target->type==MT_SERGEANT||e->target->type==MT_SHADOWS)) {
-            auto &p=pellets[e->target];++p.total;
+            auto &p=pelletHit(e->target);++p.total;
             int range=shotWeapon==wp_supershotgun?p_wp_balance.ssgRange:p_wp_balance.shotgunRange;
             if(e->impact.region==WP_FACE&&e->impact.confidence==100&&e->impact.distance<=range)++p.face;
         }
     } else region=100;
+    if(P_UcasEnabled()&&e->source&&e->source->player&&affinityTarget(e->target)&&e->baseDamage>0){
+        const int type=e->target->type;
+        const bool ordinary=P_AbyssalId(e->target)==ABYSSAL_NONE;
+        const auto attack=attackFor(*e);
+        weapon=affinityFor(e->target,attack);
+        if(ordinary&&type==MT_SKULL&&(attack==ucas::Plasma||attack==ucas::Bfg||e->kind==WP_SHOTGUN_SLUG||e->kind==WP_ARCWIRE_CONTACT||e->kind==WP_NULLPOINT_DIRECT))fatal=true;
+        if(ordinary&&e->kind==WP_NULLPOINT_RADIAL){switch(type){case MT_SKULL:weapon=150;break;case MT_HEAD:case MT_PAIN:weapon=125;break;default:weapon=100;}}
+        if(attack==ucas::Srsg){
+            if(boloShot&&e->source==shotSource)weapon=severeOrganic(e->target)?150:100;
+            else if(ordinary)weapon=ucas::birdshot(weapon,std::max(0,e->affinityDistance));
+            if(const auto *def=P_AbyssalDefinition(P_AbyssalId(e->target)))weapon=std::max(weapon,ucas::rarity(attack,def->rarity));
+        }
+        const bool verified=e->eligible&&e->impact.confidence==100;
+        if(verified&&attack==ucas::Sniper){
+            bool head=e->impact.region==WP_HEAD||
+                ((type==MT_SERGEANT||type==MT_SHADOWS)&&e->impact.region==WP_FACE)||
+                (floating(type)&&e->impact.region==WP_EYE)||(mechanical(type)&&e->impact.region==WP_BRAIN);
+            if(head){if(ordinary&&ucas::sniperExecution(type))fatal=true;
+                else region=std::max(region,ucas::sniperCritical(type));}
+        }
+        if(verified&&attack==ucas::Bolt&&e->impact.region==WP_HEAD)region=std::max(region,300);
+        if(ordinary&&attack==ucas::Rocket&&verified){
+            if(mechanical(type)&&e->impact.region==WP_BRAIN)weapon=p_wp_balance.brainRocket;
+            else if(mechanical(type)&&e->impact.region==WP_LEGS)weapon=p_wp_balance.legRocket;
+            else if(floating(type)&&e->impact.region==WP_EYE)fatal=roll(p_wp_balance.eyeExecutionChance);
+        }
+    }
     if (chargedPlasma(e->kind)) {
         fp_projectile_t plasma;
         if (P_FluidPlasmaProjectile(e->inflictor, &plasma))
@@ -420,10 +508,10 @@ void P_WeakpointAfterDamage(const wp_damage_event_t *e) {
         (e->weapon==wp_pistol||e->weapon==wp_chaingun||e->weapon==wp_shotgun||e->weapon==wp_supershotgun)&&
         (e->kind==WP_BULLET||e->kind==WP_SHOTGUN_PELLET)&&e->impact.confidence==100&&
         (floating(e->target->type)||e->target->type==MT_SPIDER)&&
-        e->impact.eyeContact)pellets[e->target].eye=true;
+        e->impact.eyeContact)pelletHit(e->target).eye=true;
     const bool slug=e->kind==WP_SHOTGUN_SLUG;
     const bool arachnotron=slug&&p_wp_enhanced&&p_wp_vulnerabilities&&e->target->type==MT_BABY;
-    if(!boloShot&&p_wp_bleeding&&e->weapon!=wp_nochange&&(slug||e->kind==WP_BULLET||e->kind==WP_SHOTGUN_PELLET)&&
+    if(!boloShot&&!(P_UcasEnabled()&&e->moduleId==2&&severeOrganic(e->target))&&p_wp_bleeding&&e->weapon!=wp_nochange&&(slug||e->kind==WP_BULLET||e->kind==WP_SHOTGUN_PELLET)&&
         (arachnotron||e->target->type==MT_TROOP||e->target->type==MT_KNIGHT||e->target->type==MT_FATSO||e->target->type==MT_SERGEANT||e->target->type==MT_BRUISER||e->target->type==MT_VILE)) {
         bool critical=p_wp_enhanced&&e->impact.confidence==100&&
             P_WeakpointRegionPercent(e->target->type,e->kind,e->impact.region,100)>100;
@@ -465,7 +553,7 @@ void P_WeakpointApply(wp_damage_event_t *e) {
     e->resolved=2;
 }
 void P_WeakpointBeginShot(mobj_t *source,weapontype_t weapon) {
-    severeCount=0;pellets.clear();shotSource=source;shotWeapon=weapon;shotId=++serial;slugShot=srsgShot=boloShot=boloBleed=false;
+    severeCount=0;pellets.clear();pelletOrder.clear();shotSource=source;shotWeapon=weapon;shotModule=source&&source->player?P_WcfActive(source->player):0;shotId=++serial;slugShot=srsgShot=boloShot=boloBleed=false;
 }
 void P_WeakpointBeginSrsgShot(mobj_t *source,int bolo,int enhancedBleeding) {
     P_WeakpointBeginShot(source,wp_shotgun);srsgShot=true;boloShot=bolo!=0;boloBleed=boloShot&&enhancedBleeding;
@@ -474,12 +562,12 @@ int P_WeakpointBoloTraceActive(const mobj_t *source) {
     return source&&source==shotSource&&boloShot;
 }
 void P_WeakpointBoloHit(const wp_damage_event_t *e,int before,int after){
-    if(!boloBleed||!p_wp_bleeding||!e||!e->eligible||!shotSource||e->source!=shotSource||e->dischargeId!=shotId||after>=before||after<=0||!allowed(e->target)||!P_BiologicalEffectsAllowed(e->target))return;
-    if(P_AbyssalId(e->target)!=ABYSSAL_NONE)return; // conservatively exclude custom species in V1
-    const int initial=P_BoloInitialTier(e->target->type);if(!initial)return;
+    if(!p_wp_bleeding||!e||!shotSource||e->source!=shotSource||e->dischargeId!=shotId||after>=before||after<=0||!P_BiologicalEffectsAllowed(e->target))return;
+    const bool upgraded=P_UcasEnabled()&&(boloBleed||e->moduleId==2)&&severeOrganic(e->target);
+    if(!upgraded&&(!boloBleed||!e->eligible||!allowed(e->target)||P_AbyssalId(e->target)!=ABYSSAL_NONE||!P_BoloInitialTier(e->target->type)))return;
     auto &r=runtime[e->target];const int old=r.bleedUntil>=leveltime?r.bleedTier:0;
     if(old&&r.bleedDischarge==shotId)return;
-    r.bleedTier=P_BoloNextTier(e->target->type,old);
+    r.bleedTier=upgraded?3:P_BoloNextTier(e->target->type,old);
     if(!old){r.bleedNext=leveltime+TICRATE;r.attackCredit=0;r.bleedVoiceNext=leveltime+p_wp_balance.bleedVoice2;}
     const int duration=r.bleedTier==3?p_wp_balance.bleedDuration3:p_wp_balance.bleedDuration2;
     r.bleedUntil=leveltime+duration;r.bleedDischarge=shotId;r.bleedSource=e->source;r.bleedPlayer=-1;
@@ -492,13 +580,17 @@ void P_WeakpointBeginSlugShot(mobj_t *source) {
     slugShot=true;
 }
 void P_WeakpointEndShot(void) {
-    if(!slugShot&&p_wp_enhanced&&P_WeakpointActive()) {
+    if(!pellets.empty()&&!slugShot&&p_wp_enhanced&&P_WeakpointActive()) {
         // Move aside: death cleanup can erase the live bookkeeping map.
         auto completed=std::move(pellets);pellets.clear();
+        auto order=std::move(pelletOrder);pelletOrder.clear();
+        struct Restore {std::unordered_map<mobj_t*,Pellets>* previous;~Restore(){completedPellets=previous;}} restore{completedPellets};
+        completedPellets=&completed;
         int quota=shotWeapon==wp_supershotgun?p_wp_balance.ssgQuota:p_wp_balance.shotgunQuota;
-        for(auto *t=thinkercap.next;t!=&thinkercap;t=t->next) {
-            auto entryIt=completed.find((mobj_t*)t);if(entryIt==completed.end())continue;
-            const auto &entry=*entryIt;
+        auto process=[&](mobj_t *target){
+            auto entryIt=completed.find(target);if(entryIt==completed.end())return;
+            // Copy before callbacks; removal can invalidate completed's entry.
+            const auto entry=*entryIt;completed.erase(entryIt);
             if(allowed(entry.first)&&p_wp_eyes&&entry.second.eye&&!P_WeakpointBlind(entry.first)&&roll(p_wp_balance.eyeChance)){
                 auto *actor=entry.first;bool priorEye=P_WeakpointEyeRage(actor)!=0;auto &r=runtime[actor];
                 if(floating(actor->type)){P_WeakpointStopFeeding(actor);r.blind=true;r.blindFire=leveltime+p_wp_balance.blindFireInterval;}
@@ -507,24 +599,26 @@ void P_WeakpointEndShot(void) {
                 actor->target=nullptr;actor->threshold=0;
                 if(P_WeakpointFoodWake)P_WeakpointFoodWake(actor);
             }
-            if(allowed(entry.first)&&p_wp_frenzy&&entry.second.frenzyHead&&roll(p_wp_balance.frenzyChance)) {
+            if(entry.first->thinker.function.acp1==(actionf_p1)P_MobjThinker&&allowed(entry.first)&&p_wp_frenzy&&entry.second.frenzyHead&&roll(p_wp_balance.frenzyChance)) {
                 bool wasFrenzy=P_WeakpointFrenzied(entry.first)!=0;
                 runtime[entry.first].frenzyUntil=leveltime+p_wp_balance.frenzyDuration;
                 P_WeakpointFrenzyTarget(entry.first);
                 if(!wasFrenzy&&P_WeakpointFrenzied(entry.first))P_CombatMessage(HUD_FRENZY,entry.first,shotId);
             }
-            if(!srsgShot&&allowed(entry.first)&&entry.second.face>=quota&&
+            if(entry.first->thinker.function.acp1==(actionf_p1)P_MobjThinker&&!srsgShot&&allowed(entry.first)&&entry.second.face>=quota&&
             entry.second.face*100>=entry.second.total*p_wp_balance.faceMajorityPercent) {
             wp_damage_event_t e{};e.target=entry.first;e.source=e.inflictor=shotSource;e.kind=WP_OTHER;
             e.baseDamage=e.finalDamage=e.target->health;e.resolved=1;
             e.weapon=shotWeapon;e.projectileType=-1;e.eventId=++serial;e.dischargeId=shotId;
             P_WeakpointApply(&e);
             }
-        }
+        };
+        if(P_UcasEnabled())for(auto *actor:order)process(actor);
+        else for(auto *t=thinkercap.next;t!=&thinkercap;t=t->next)process((mobj_t*)t);
     }
     if(totalkills<200)for(size_t i=0;i<severeCount;++i)
         if(severeHits[i].remaining>0)emitSevereHit(severeHits[i],severeHits[i].targetId!=0);
-    severeCount=0;pellets.clear();shotSource=nullptr;shotId=0;slugShot=srsgShot=boloShot=boloBleed=false;
+    severeCount=0;pellets.clear();pelletOrder.clear();shotSource=nullptr;shotModule=0;shotId=0;slugShot=srsgShot=boloShot=boloBleed=false;
 }
 void P_WeakpointProjectileSpawn(mobj_t *projectile,mobj_t *source,wp_damage_kind_t kind) {
     if(!P_WeakpointActive()||!source||!source->player||kind==WP_OTHER)return;
@@ -601,6 +695,8 @@ angle_t P_WeakpointAttackOffset(mobj_t *actor){if(!p_wp_injuries||!P_WeakpointAc
 void P_WeakpointAttackEnd(mobj_t *actor){auto it=runtime.find(actor);if(it!=runtime.end())it->second.offset=0;}
 void P_WeakpointForget(mobj_t *actor){
     runtime.erase(actor);pellets.erase(actor);
+    if(completedPellets)completedPellets->erase(actor);
+    if(!pelletOrder.empty())pelletOrder.erase(std::remove(pelletOrder.begin(),pelletOrder.end(),actor),pelletOrder.end());
     if(deathCleanup!=actor) {
         const auto id=reinterpret_cast<uintptr_t>(actor);
         for(size_t i=0;i<severeCount;++i)if(severeHits[i].targetId==id)severeHits[i].targetId=0;
@@ -651,7 +747,7 @@ int P_HazardDeathAge(const mobj_t *actor) {
 int P_HazardDissolved(const mobj_t *actor) {
     return P_HazardAcidCorpse(actor)&&actor->tics==-1&&P_HazardDeathAge(actor)>=ACID_DISSOLVE_TICS;
 }
-void P_WeakpointClear(void){combatExpansionReset();P_WeakpointFeedingReset();runtime.clear();severeCount=0;pellets.clear();shotSource=nullptr;shotId=0;slugShot=srsgShot=boloShot=boloBleed=false;}
+void P_WeakpointClear(void){combatExpansionReset();P_WeakpointFeedingReset();runtime.clear();severeCount=0;pellets.clear();pelletOrder.clear();shotSource=nullptr;shotModule=0;shotId=0;slugShot=srsgShot=boloShot=boloBleed=false;}
 size_t P_WeakpointRuntimeCount(void){return runtime.size();}
 
 void P_WeakpointNotify(wp_damage_event_t *e) {
@@ -672,7 +768,7 @@ void P_WeakpointConfigureExtras(int bleeding,int frenzy) {
     }
 }
 int P_WeakpointBleeding(mobj_t *actor) {
-    auto it=runtime.find(actor);return p_wp_bleeding&&allowed(actor)&&it!=runtime.end()&&leveltime<=it->second.bleedUntil&&it->second.bleedUntil>0;
+    auto it=runtime.find(actor);return p_wp_bleeding&&(allowed(actor)||(P_UcasEnabled()&&severeOrganic(actor)))&&it!=runtime.end()&&leveltime<=it->second.bleedUntil&&it->second.bleedUntil>0;
 }
 fixed_t P_WeakpointWalkSpeed(mobj_t *actor,fixed_t speed) {
     if(P_WeakpointBleeding(actor))speed=(fixed_t)((int64_t)speed*(100-p_wp_balance.bleedSlow)/100);
@@ -759,12 +855,14 @@ void P_WeakpointTick(mobj_t *actor) {
     if((p_wp_feeding||P_WeakpointBlind(actor))&&!P_FluidIonStunned(actor))P_WeakpointFeedingTick(actor);
     auto it=runtime.find(actor);if(it==runtime.end())return;
     if (it->second.ionCooldownUntil && !P_FluidPlasmaEnabled()) it->second.ionUntil=it->second.ionCooldownUntil=0;
-    if(!allowed(actor)) {
+    const bool anatomyAllowed=allowed(actor);
+    const bool affinityBleed=P_UcasEnabled()&&p_wp_bleeding&&it->second.bleedTier>0&&severeOrganic(actor);
+    if(!anatomyAllowed&&!affinityBleed) {
         it->second.feedRageUntil=0;
         if(!keepExpansion(it->second)&&!keepSurvival(it->second)&&it->second.kind==WP_OTHER&&!it->second.eyeMissile&&!it->second.friendlyMissile&&!it->second.noEat)P_WeakpointForget(actor);
         return;
     }
-    if (!P_FluidIonStunned(actor)) P_WeakpointFrenzyTarget(actor);
+    if (anatomyAllowed&&!P_FluidIonStunned(actor)) P_WeakpointFrenzyTarget(actor);
     it=runtime.find(actor);if(it==runtime.end())return;
     if(!p_wp_bleeding||it->second.bleedUntil<leveltime){it->second.bleedUntil=it->second.bleedNext=it->second.bleedTier=it->second.attackCredit=0;it->second.bleedSource=nullptr;it->second.bleedPlayer=-1;}
     if(P_WeakpointBleeding(actor)) {
