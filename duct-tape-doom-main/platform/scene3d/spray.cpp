@@ -190,7 +190,7 @@ static bool throwDrop(float x,float y,float z,float vx,float vy,float vz,float s
             TraceHit contact;
             const bool collided=traceBloodDrop(a,b,contact);
             const float fraction=collided?contact.fraction:1.f;
-            if(SV_Active()&&SV_Trace(a.x,a.y,a.z,b.x-a.x,b.y-a.y,b.z-a.z,nullptr,nullptr)+.02f<fraction)return false;
+            if(SV_Active()&&SV_TraceTagged(SVRay_Spray,a.x,a.y,a.z,b.x-a.x,b.y-a.y,b.z-a.z,nullptr,nullptr)+.02f<fraction)return false;
             if(!collided)continue;
             if(contact.surface.type==Surface::Void)return false;
             t=std::max(.01f,from+fraction*step);
@@ -259,7 +259,7 @@ static bool throwDrop(float x,float y,float z,float vx,float vy,float vz,float s
                     std::hypot(span.b.x-span.a.x,span.b.y-span.a.y);
                 valid=goreWallSupport(hit,span,along,lz);
             }
-            if(valid&&!fatal&&wallBudget&&SV_Active()&&SV_Trace(x,y,z,lx-x,ly-y,lz-z,nullptr,nullptr)<.98f)valid=false;
+            if(valid&&!fatal&&wallBudget&&SV_Active()&&SV_TraceTagged(SVRay_Spray,x,y,z,lx-x,ly-y,lz-z,nullptr,nullptr)<.98f)valid=false;
             if(valid&&bloodWallSplat(hit,lx,ly,lz,splat,std::clamp(1/std::max(facing,0.35f),1.0f,2.4f),now+t,
                                     kind,kind==BLOOD_SPLAT&&splat>=18,!wallBudget,material,nullptr,fatal!=nullptr)&&wallBudget) {
                 --*wallBudget;if(material==LiquidMaterial::Blood)++combatFeedbackStats.wallSplats;
@@ -939,7 +939,7 @@ void combatHeadBlood(const wp_damage_event_t &event) {
         float a=std::atan2(dy,dx)+angle,ux=std::cos(a),uy=std::sin(a);WallHit hit;
         if(!firstSolidWall(x,y,z,ux,uy,0,(float)p_wp_balance.headWallReach,hit))continue;
         WallSpan span;if(!wallSpan(lines[hit.line],hit.side,hit.section,span)||span.texture<=0||span.texture==skytexture||z<span.bottom||z>span.top)continue;
-        if(SV_Active()&&SV_Trace(x,y,z,ux*hit.t,uy*hit.t,0,nullptr,nullptr)<.98f)continue;
+        if(SV_Active()&&SV_TraceTagged(SVRay_Spray,x,y,z,ux*hit.t,uy*hit.t,0,nullptr,nullptr)<.98f)continue;
         bloodWallSplat(hit,x+ux*hit.t,y+uy*hit.t,z,randomRange(12,19)*scale*headBloodCoverageScale,1,gameSeconds(),BLOOD_SPLAT,true);
         --wallBudget;++combatFeedbackStats.wallSplats;
     }
@@ -999,7 +999,7 @@ void combatBleed(mobj_t *actor,int justApplied) {
     float reach=std::hypot(x-ox,y-oy);
     WallHit wall;
     if(reach>0.01f&&((firstSolidWall(ox,oy,z,(x-ox)/reach,(y-oy)/reach,0,reach,wall))||
-                    (SV_Active()&&SV_Trace(ox,oy,z,x-ox,y-oy,0,nullptr,nullptr)<0.98f))) {x=ox;y=oy;}
+                    (SV_Active()&&SV_TraceTagged(SVRay_Spray,ox,oy,z,x-ox,y-oy,0,nullptr,nullptr)<0.98f))) {x=ox;y=oy;}
 
     bool gush=justApplied||randomRange(0,1)<tier*0.19f;
     float carryX=std::clamp(units(actor->momx)*TICRATE*0.28f,-22.0f,22.0f);

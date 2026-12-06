@@ -38,12 +38,16 @@ static void unit(){
         auto ai=r.begin(HFPerf_AI,(28+i*10)*M);r.count(HFCount_AISearch);r.end(ai,(31+i*10)*M);
         r.end(world,(33+i*10)*M);r.end(tic,(34+i*10)*M);
     }
+    HFRaySample ray{};ray.totalNs=3*M;ray.volumeNs=M;ray.buildNs=M;ray.traversalNs=M;ray.meshBuilds=1;ray.meshMisses=1;ray.volumeMisses=1;
+    r.ray(HFRay_Wear,ray);ray={};ray.totalNs=M;ray.resultHit=1;r.ray(HFRay_Wear,ray);
     auto f=r.snapshot(50*M);accounting(f,40);
     near(f.exclusive[HFPerf_Trace],3);near(f.exclusive[HFPerf_Renderer],1);
     near(f.exclusive[HFPerf_Display],1);near(f.exclusive[HFPerf_AudioLock],8);near(f.exclusive[HFPerf_Audio],2);
     near(f.exclusive[HFPerf_AI],6);near(f.exclusive[HFPerf_World],6);near(f.exclusive[HFPerf_Tic],4);
     near(f.totalTic,16);near(f.maxTic,8);assert(f.executedTics==2&&f.requestedTics==2&&f.counters[HFCount_AISearch]==2);
-    f=r.snapshot(51*M);accounting(f,1);near(f.unattributed,1);assert(f.executedTics==0&&f.requestedTics==-1);
+    near(f.ray.callerMs[HFRay_Wear],4);near(f.ray.coldMs,3);near(f.ray.warmMs,1);near(f.ray.maxMs,3);
+    assert(f.ray.callerCalls[HFRay_Wear]==2&&f.ray.meshBuilds==1&&f.ray.resultHits==1);
+    f=r.snapshot(51*M);accounting(f,1);near(f.unattributed,1);assert(f.executedTics==0&&f.requestedTics==-1&&f.ray.callerCalls[HFRay_Wear]==0);
     // Reset while scopes are open; stale tokens must not corrupt new scopes.
     auto stale=r.begin(HFPerf_Display,51*M);r.reset(52*M,false);
     auto live=r.begin(HFPerf_Renderer,53*M);r.end(stale,54*M);r.end(live,55*M);
@@ -79,6 +83,9 @@ static void integration(){
     HFPerf_Schedule(2,2,2);
     for(int i=0;i<2;i++){HFPerfScope tic(HFPerf_Tic);HFPerfScope env(HFPerf_Environment);test_advance(45);}
     {HFPerfScope render(HFPerf_Renderer);test_advance(10);}
+    HFRaySample sample{};sample.totalNs=3*M;sample.volumeNs=M;sample.buildNs=M;sample.traversalNs=M;
+    sample.volumeMisses=1;sample.meshMisses=1;sample.meshBuilds=1;sample.resultMiss=1;
+    hf_perf_hooks->ray(HFRay_Wear,&sample);HFPerf_CountMany(HFCount_MeshInvalidations,17);
     f=emit(100);accounting(f.engine,100);assert(f.engine.executedTics==2);near(f.engine.totalTic,90);
     // Change to basic; missing detailed stages are blank, not fabricated zeros.
     cfg.detailed=false;configure(true,cfg,2,"performance_trace_detail 0\n");

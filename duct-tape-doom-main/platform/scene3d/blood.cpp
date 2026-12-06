@@ -298,7 +298,7 @@ struct Footprint {
     float lifetime;
     bool flip;
     fixed_t supportHeight;
-    unsigned supportRevision;
+    uint64_t supportRevision;
     float rainExposure=0;
 };
 static footprint::Tracker footsteps;
@@ -371,7 +371,7 @@ void planSevereFall(SevereFragment &drop,float lifetime) {
         float wallStop=1.f;
         if(reach>.01f&&firstSolidWall(a[0],a[1],a[2],dx/reach,dy/reach,dz/reach,reach,hit))
             wallStop=std::clamp(hit.t/reach,0.f,1.f);
-        const float solidStop=SV_Active()?SV_Trace(a[0],a[1],a[2],dx,dy,dz,nullptr,nullptr):1.f;
+        const float solidStop=SV_Active()?SV_TraceTagged(SVRay_Blood,a[0],a[1],a[2],dx,dy,dz,nullptr,nullptr):1.f;
         const float stop=std::min(wallStop,solidStop);
         const auto *sector=severeSectorAt(b[0],b[1]);
         const float floor=floorZ(sector);
@@ -833,11 +833,10 @@ static const subsector_t *footprintSubsector(float x,float y) {
 }
 static bool editedSupport(float x,float y,float z) {
     return SV_Active()&&(SV_Edited(x,y,z)||SV_Edited(x,y,z-2.f)||
-                        SV_Trace(x,y,z+2.f,0,0,-4.f,nullptr,nullptr)>=1.f);
+                        SV_TraceTagged(SVRay_Blood,x,y,z+2.f,0,0,-4.f,nullptr,nullptr)>=1.f);
 }
-static unsigned footprintSupportRevision() {
-    const auto *world=SV_MapWorld();
-    return world?world->revision():0;
+static uint64_t footprintSupportRevision() {
+    return SV_GeometryRevision();
 }
 static bool printSupported(const Footprint &p) {
     const sector_t *sector=&sectors[p.sector];
@@ -875,7 +874,7 @@ static Contact corpsePoolContact(float x,float y,float z,float now) {
         if(distance>pool.size*grow*spread*.4f*std::sqrt(coverage)+4.f||distance>=nearest)continue;
         WallHit wall;
         if(distance>.01f&&firstSolidWall(x,y,z+2,px/distance,py/distance,0,distance,wall))continue;
-        if(SV_Active()&&distance>.01f&&SV_Trace(x,y,z+2,px,py,0,nullptr,nullptr)<1.f)continue;
+        if(SV_Active()&&distance>.01f&&SV_TraceTagged(SVRay_Blood,x,y,z+2,px,py,0,nullptr,nullptr)<1.f)continue;
         contact=&pool;nearest=distance;
     }
     return contact?Contact{Material::Blood,Origin::Pool,contact->tint}:Contact{};
@@ -966,7 +965,7 @@ void tickBloodFootsteps() {
     WallHit wall;
     if(firstSolidWall(x,y,z+2,-std::sin(direction)*(side<0?-1.f:1.f),
                       std::cos(direction)*(side<0?-1.f:1.f),0,std::abs(side),wall))return;
-    if(SV_Active()&&SV_Trace(x,y,z+2,fx-x,fy-y,0,nullptr,nullptr)<1.f)return;
+    if(SV_Active()&&SV_TraceTagged(SVRay_Blood,x,y,z+2,fx-x,fy-y,0,nullptr,nullptr)<1.f)return;
     const bool pool=footprint::legacy(trail.carry);
     const Footprint print{fx,fy,pool?now:leveltime/float(TICRATE),direction-float(doomPi)*.5f,
                           sector,flat,trail.stage(leveltime,TICRATE),trail.carry,
@@ -1169,7 +1168,7 @@ static const Image *footprintImage(int key,Material material,int stage) {
 static void buildFootprints(const Uniforms &camera,float now,bool showBlood) {
     if(!settings.accelerated||levelSerial!=r_levelserial)return;
     const bool environmental=environmentalEnabled();
-    const unsigned revision=environmental&&!footprints.empty()?footprintSupportRevision():0;
+    const uint64_t revision=environmental&&!footprints.empty()?footprintSupportRevision():0;
     footprints.erase(std::remove_if(footprints.begin(),footprints.end(),[&](Footprint &p){
         if(footprint::legacy(p.source)&&!showBlood)return false;
         if(footprint::expired(p.source,now-p.born,p.lifetime))return true;

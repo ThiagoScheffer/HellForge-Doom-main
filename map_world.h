@@ -22,8 +22,18 @@ public:
  std::vector<Vec> crumble(int maximum=4,size_t anchorIndex=size_t(-1),int totalLimit=32);
  float sample(Vec p)const;
  const WorldTile& tile(TileKey key);
+ // The bool overload retains the original public policy and source compatibility.
+ enum class RayPolicy { Legacy, ReuseResident, Adaptive, Cached };
+ struct RayWork {
+  uint64_t volumeMisses=0,volumeEvictions=0,meshHits=0,meshMisses=0,meshBuilds=0,meshEvictions=0;
+  uint64_t volumeNs=0,buildNs=0,traversalNs=0;
+ };
  bool ray(Vec start,Vec direction,float range,Hit& hit,bool reuseMesh=false);
- struct RayMeshStats {uint64_t hits=0,misses=0,evictions=0;size_t bytes=0,tiles=0;};
+ bool ray(Vec start,Vec direction,float range,Hit& hit,RayPolicy policy,RayWork* work=nullptr);
+ // Call once per simulation tic; this bounds new adaptive builds, not exact queries.
+ void beginRayBatch(){adaptiveRemaining=4;}
+ uint64_t geometryRevision()const{return geometryGeneration;}
+ struct RayMeshStats {uint64_t hits=0,misses=0,evictions=0;size_t bytes=0,tiles=0;uint64_t invalidations=0;};
  RayMeshStats rayMeshStats()const;
  void setRayMeshBudget(size_t bytes);
  size_t rayMeshBudget()const{return rayByteLimit;}
@@ -83,8 +93,9 @@ private:
  void updateTile(TileKey,WorldTile&,bool incremental,size_t firstCut);
  std::map<std::array<int,2>,unsigned> columns;
  unsigned nextRevision=0;
+ uint64_t geometryGeneration=0;
  uint64_t clock=0;
- // Sight needs triangles, not full density/base volumes. Keep its working set
+ // Rays need triangles, not full density/base volumes. Keep their working set
  // independently of the smaller collision-volume cache. Never cache LOS answers.
  struct RayTile {RayMesh mesh;size_t bytes=0;uint64_t used=0;};
  struct RayKeyHash {size_t operator()(const TileKey& key)const{size_t h=2166136261u;for(auto v:key)h=(h^uint32_t(v))*16777619u;return h;}};
@@ -110,9 +121,15 @@ private:
  void appendCutIndex(size_t first);
  std::unordered_map<TileKey,RayTile,RayKeyHash> rayTiles;
  std::map<uint64_t,TileKey> rayUse;
- uint64_t rayClock=0,rayHits=0,rayMisses=0,rayEvictions=0;
+ uint64_t rayClock=0,rayHits=0,rayMisses=0,rayEvictions=0,rayInvalidations=0;
  size_t rayBytes=0,rayByteLimit=64*1024*1024;
- const RayMesh* rayMesh(TileKey);
+ struct Demand {TileKey key{};bool seen=false;};
+ std::vector<Demand> rayDemand=std::vector<Demand>(8192);
+ unsigned adaptiveRemaining=4;
+ const WorldTile& rayVolume(TileKey,RayWork*);
+ const RayMesh* rayMesh(TileKey,RayWork*,RayPolicy);
+ bool promoteRay(TileKey);
+ void geometryChanged(){++geometryGeneration;}
  void eraseRayMesh(TileKey);
  void clearRayMeshes();
  Vec center(const MapCut&)const;

@@ -27,13 +27,15 @@ EngineRecorder engineRecorder;
 bool engineSuspended=false;
 uint64_t engineBegin(unsigned phase){return engineRecorder.begin(phase,SDL_GetTicksNS());}
 void engineEnd(uint64_t token){engineRecorder.end(token,SDL_GetTicksNS());}
-void engineCount(unsigned counter){engineRecorder.count(counter);}
+void engineCount(unsigned counter,uint64_t amount){engineRecorder.count(counter,amount);}
 void engineSchedule(int real,int available,int requested){engineRecorder.schedule(real,available,requested);}
-const HFPerfHooks basicHooks{engineBegin,engineEnd,engineCount,engineSchedule,0};
-const HFPerfHooks detailedHooks{engineBegin,engineEnd,engineCount,engineSchedule,1};
+void engineRay(unsigned caller,const HFRaySample* sample){if(sample)engineRecorder.ray(caller,*sample);}
+const HFPerfHooks basicHooks{engineBegin,engineEnd,engineCount,engineSchedule,0,nullptr};
+const HFPerfHooks detailedHooks{engineBegin,engineEnd,engineCount,engineSchedule,1,engineRay};
 #define HF_NAME(a,b) #b,
 constexpr const char *enginePhaseNames[]={HF_PERF_PHASES(HF_NAME)};
 constexpr const char *engineCounterNames[]={HF_PERF_COUNTERS(HF_NAME)};
+constexpr const char *rayCallerNames[]={HF_RAY_CALLERS(HF_NAME)};
 #undef HF_NAME
 template<class T, size_t N> struct Ring {
     std::array<T,N> values{};
@@ -155,7 +157,7 @@ constexpr size_t retainedAndExportBytes=2*((incidentLimit+1)*sizeof(Incident)+si
     48*settingsLimit+historyLimit*sizeof(Frame))+8*sizeof(Snapshot)+maxMaskJobs*sizeof(MaskWork);
 // V3 appends bounded attribution to every retained frame and export copy.
 // Preserve V2 history/incident limits instead of dropping diagnostic evidence.
-static_assert(retainedAndExportBytes<24*1024*1024,"Performance tracing memory budget (V3)");
+static_assert(retainedAndExportBytes<32*1024*1024,"Performance tracing memory budget (V3)");
 
 std::string json(const std::string &value) {
     std::string out="\"";
@@ -275,6 +277,13 @@ void writeFrame(std::ostream &out,const Frame &f,uint64_t incident,const char *p
         time(f.engine.valid&&(!detailOnly||f.engine.detailed)?f.engine.exclusive[p]:-1);
     }
     for(auto value:f.engine.counters)integer(value);
+    const auto& ray=f.engine.ray;
+    const bool rayValid=f.engine.valid&&f.engine.detailed;
+    auto rayTime=[&](float v){time(rayValid?v:-1);};
+    auto rayCount=[&](uint32_t v){integer(rayValid?int64_t(v):-1);};
+    for(unsigned c=0;c<HFRay_Count;++c){rayCount(ray.callerCalls[c]);rayTime(ray.callerMs[c]);}
+    for(float v:{ray.volumeMs,ray.buildMs,ray.traversalMs,ray.coldMs,ray.warmMs,ray.maxMs})rayTime(v);
+    for(uint32_t v:{ray.volumeMisses,ray.volumeEvictions,ray.meshHits,ray.meshMisses,ray.meshBuilds,ray.meshEvictions,ray.resultHits,ray.resultMisses})rayCount(v);
     out<<'\n';
 }
 std::string changes(const std::string &before,const std::string &after) {
@@ -313,7 +322,7 @@ void writeReport(const Report &r,const fs::path &folder) {
     auto session=file("session.json"), summary=file("summary.txt"), cfg=file("settings.cfg"),
          frames=file("frames.csv"), events=file("events.jsonl"), hotspots=file("hotspots.json"),
          lights=file("lights.csv");
-    session<<"{\n\"schema_version\":3,\"session_start_unix_ns\":"<<r.startUtc<<",\"export\":"<<r.number
+    session<<"{\n\"schema_version\":3,\"srq_version\":1,\"session_start_unix_ns\":"<<r.startUtc<<",\"export\":"<<r.number
            <<",\"engine\":"<<json(DOOM_ENGINE_VERSION)<<",\"platform\":"<<json(r.platform)
            <<",\"backend\":"<<json(r.backend)<<",\"gpu\":"<<(r.gpu.empty()?"null":json(r.gpu))
            <<",\"presentation\":"<<json(r.presentation)<<",\"vsync\":"<<(r.vsync<0?"null":r.vsync?"true":"false")
@@ -432,6 +441,9 @@ void writeReport(const Report &r,const fs::path &folder) {
     frames<<",engine_valid,engine_detailed,real_tics,available_tics,requested_tics,executed_tics,total_tic_ms,max_tic_ms,unattributed_ms";
     for(const auto *name:enginePhaseNames)frames<<",engine_"<<name<<"_exclusive_ms";
     for(const auto *name:engineCounterNames)frames<<",engine_"<<name;
+    for(const auto *name:rayCallerNames)frames<<",srq_"<<name<<"_calls,srq_"<<name<<"_ms";
+    frames<<",srq_volume_reconstruction_ms,srq_mesh_build_ms,srq_traversal_ms,srq_cold_ms,srq_warm_ms,srq_max_ray_ms"
+        ",srq_volume_misses,srq_volume_evictions,srq_mesh_hits,srq_mesh_misses,srq_mesh_builds,srq_mesh_evictions,srq_result_hits,srq_result_misses";
     frames<<'\n';
     for(const Frame &f:r.recent)writeFrame(frames,f,0,"history");
     summary<<"Hellforge performance trace, schema 3\nIncidents: "<<r.incidents.size()

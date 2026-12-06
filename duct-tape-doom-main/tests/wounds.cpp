@@ -32,6 +32,7 @@ spritedef_t *sprites=nullptr;
 unsigned r_levelserial=1;
 lumpinfo_t *lumpinfo=testLumps;
 int M_CheckParm(char*) {return 0;}
+int P_IsBoloLineAttack(void) {return 0;}
 void (*R_GoreShotEnd)(mobj_t*,uint64_t)=nullptr;
 void I_MadeSound(int kind,float,float,float) {madeSounds.push_back(kind);}
 }

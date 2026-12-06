@@ -551,7 +551,7 @@ static void updateFlashlightAwareness() {
     // Solid-map geometry can lie between the eye and the shoulder light.
     if(SV_Active()) {
         float dx=awarenessBeam.origin[0]-camera.eye[0],dy=awarenessBeam.origin[1]-camera.eye[1],dz=awarenessBeam.origin[2]-camera.eye[2];
-        float fraction=SV_Trace(camera.eye[0],camera.eye[1],camera.eye[2],dx,dy,dz,nullptr,nullptr);
+        float fraction=SV_TraceTagged(SVRay_Flashlight,camera.eye[0],camera.eye[1],camera.eye[2],dx,dy,dz,nullptr,nullptr);
         if(fraction<1.f) {
             awarenessBeam={};return; // Conservative when the rendered shoulder is obstructed.
         }
@@ -579,7 +579,7 @@ static int flashlightIlluminates(const mobj_t *monster) {
         float cosine=(dx*awarenessBeam.direction[0]+dy*awarenessBeam.direction[1]+dz*awarenessBeam.direction[2])/distance;
         float t=std::clamp((cosine-awarenessBeam.cone)/(.985f-awarenessBeam.cone),0.f,1.f);
         if((1.f-distance/awarenessBeam.radius)*t*t*(3.f-2.f*t)<.10f)continue;
-        if(SV_Active()&&SV_Trace(awarenessBeam.origin[0],awarenessBeam.origin[1],awarenessBeam.origin[2],dx,dy,dz,nullptr,nullptr)<.999f)continue;
+        if(SV_Active()&&SV_TraceTagged(SVRay_Flashlight,awarenessBeam.origin[0],awarenessBeam.origin[1],awarenessBeam.origin[2],dx,dy,dz,nullptr,nullptr)<.999f)continue;
         // Reuse the engine BSP sight traversal for a one-unit target slice.
         mobj_t from{},to{};
         from.x=fixed_t(awarenessBeam.origin[0]*FRACUNIT);from.y=fixed_t(awarenessBeam.origin[1]*FRACUNIT);

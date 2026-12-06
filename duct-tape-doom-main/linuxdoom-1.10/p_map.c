@@ -1694,7 +1694,7 @@ void P_LineAttack(mobj_t *t1,
 
     solidFraction = FRACUNIT;
     if (SV_Active())
-        solidFraction = (fixed_t)(FRACUNIT * SV_Trace(x1 / (float)FRACUNIT, y1 / (float)FRACUNIT, shootz / (float)FRACUNIT,
+        solidFraction = (fixed_t)(FRACUNIT * SV_TraceTagged(SVRay_Gameplay,x1 / (float)FRACUNIT, y1 / (float)FRACUNIT, shootz / (float)FRACUNIT,
                                                       (x2 - x1) / (float)FRACUNIT, (y2 - y1) / (float)FRACUNIT, FixedMul(slope, distance) / (float)FRACUNIT, solidPoint, &solidOwner));
     la_hit = NULL;
     la_endfrac = FRACUNIT;

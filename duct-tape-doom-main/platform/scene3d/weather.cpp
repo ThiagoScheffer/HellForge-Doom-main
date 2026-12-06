@@ -1435,7 +1435,7 @@ void drawFlowLanding(int sector,float x,float y,float floor,float phase,float st
         if(std::abs(px)>=32767.f||std::abs(py)>=32767.f)continue;
         const auto *sub=R_PointInSubsector(fixed_t(px*FRACUNIT),fixed_t(py*FRACUNIT));
         if(!sub||sub->sector!=&sectors[sector])continue;
-        if(SV_Active()&&SV_Trace(x,y,floor+.3f,px-x,py-y,0,nullptr,nullptr)<1.f)continue;
+        if(SV_Active()&&SV_TraceTagged(SVRay_Weather,x,y,floor+.3f,px-x,py-y,0,nullptr,nullptr)<1.f)continue;
         if(!reserveRainBlocks(&frame.blocks,1))break;
         floorWaterBlock(px,py,floor+.16f,-ny,nx,.7f+age*.5f,.25f,tint,alpha);
     }

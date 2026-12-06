@@ -95,7 +95,7 @@ static void tickFaults(){
     faults.erase(std::remove_if(faults.begin(),faults.end(),[&](const auto &f){return now<f.born||now-f.born>5;}),faults.end());
     for(auto &f:faults){
         if(now<f.next||flashes>=2)continue;f.next=now+randomRange(.25f,.8f);
-        if(SV_Active()&&SV_Trace(f.x+f.n[0]*3,f.y+f.n[1]*3,f.z+f.n[2]*3,-f.n[0]*6,-f.n[1]*6,-f.n[2]*6,nullptr,nullptr)>=1)continue;
+        if(SV_Active()&&SV_TraceTagged(SVRay_Light,f.x+f.n[0]*3,f.y+f.n[1]*3,f.z+f.n[2]*3,-f.n[0]*6,-f.n[1]*6,-f.n[2]*6,nullptr,nullptr)>=1)continue;
         sparks(f.x,f.y,f.z,f.n,3,false);f.lastFlash=now;++flashes;
         sparkFlash(f.x+f.n[0]*4,f.y+f.n[1]*4,f.z+f.n[2]*4,64,.6f,{.3f,.6f,1.f});
     }
@@ -454,7 +454,7 @@ static bool bfgVisible(const BfgPoint &a,const BfgPoint &b) {
            z>=std::min(ceilZ(l.frontsector),ceilZ(l.backsector))-1)return false;
     }
     int sector=int(R_PointInSubsector((fixed_t)(a[0]*FRACUNIT),(fixed_t)(a[1]*FRACUNIT))->sector-sectors);
-    if(SV_Active()&&length>4&&SV_Trace(a[0],a[1],a[2],d[0]*(length-4)/length,d[1]*(length-4)/length,d[2]*(length-4)/length,nullptr,nullptr)<1)return false;
+    if(SV_Active()&&length>4&&SV_TraceTagged(SVRay_Light,a[0],a[1],a[2],d[0]*(length-4)/length,d[1]*(length-4)/length,d[2]*(length-4)/length,nullptr,nullptr)<1)return false;
     for(float &v:d)v/=length;
     return length<=4||traceRay(bakeMap,sector,a[0],a[1],a[2],d,length-4,SkyCeiling::open);
 }

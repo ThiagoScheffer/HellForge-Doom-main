@@ -118,7 +118,7 @@ constexpr size_t greenFireLimit=16;
 enum class GreenSurface { Floor, Wall };
 struct GreenFire {
     GreenSurface surface; float x,y,z,nx,ny,born,along,relativeZ;
-    int sector,line,side,section; uint32_t seed; unsigned revision;
+    int sector,line,side,section; uint32_t seed; uint64_t revision;
 };
 static std::vector<GreenFire> greenFires;
 static unsigned greenFireLevel=~0u,greenFireSerial=0;
@@ -134,7 +134,7 @@ static float greenFireFade(float age) {
 }
 static bool greenFireSupport(GreenFire &f) {
     if(f.sector<0||f.sector>=numsectors)return false;
-    const auto *world=SV_MapWorld();unsigned revision=world?world->revision():0;
+    const uint64_t revision=SV_GeometryRevision();
     if(f.surface==GreenSurface::Floor) {
         const sector_t *sector=&sectors[f.sector];
         if(sector->floorpic==skyflatnum||sectorMist.size()!=size_t(numsectors)||sectorMist[f.sector].liquid||
@@ -175,7 +175,7 @@ static void tryGreenImpactFire(const mobj_t *mo) {
     if(f.sector<0||f.sector>=numsectors||sectorMist.size()!=size_t(numsectors))return;
     // Ambiguous contacts are skipped, even near a floor or wall.
     if(p_missile_hit_actor)return;
-    const auto *world=SV_MapWorld();f.revision=world?world->revision():0;
+    f.revision=SV_GeometryRevision();
     if(mo->z==mo->floorz&&mo->momz==0&&oldZ>units(mo->floorz)+.5f) {
         const sector_t *sector=&sectors[f.sector];float floor=floorZ(sector);
         if(sector->floorpic==skyflatnum||sectorMist[f.sector].liquid||std::abs(z-floor)>2||

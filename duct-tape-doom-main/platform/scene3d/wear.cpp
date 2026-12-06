@@ -56,10 +56,10 @@ std::vector<int> wearCounts,newCounts;
 std::vector<size_t> writeOffsets;
 std::vector<std::array<float,4>> packedWear;
 int wearTic=-1,packedTic=-1,packedOptions=-1;
-unsigned supportRevision=0;
+uint64_t supportRevision=0;
 
 struct Support {
-    unsigned revision=~0u;
+    uint64_t revision=~uint64_t(0);
     fixed_t floor=0,ceiling=0,otherFloor=0,otherCeiling=0;
     bool valid=false;
 };
@@ -75,9 +75,8 @@ bool wearReady() {
     return gamestate==GS_LEVEL&&levelSerial==r_levelserial&&wearLevelSerial==r_levelserial&&
         wearPaneSerial==windowPaneSerial()&&built;
 }
-unsigned geometryRevision() {
-    const auto *world=SV_MapWorld();
-    return world?world->revision():0;
+uint64_t geometryRevision() {
+    return SV_GeometryRevision();
 }
 
 template<class Validate>
@@ -125,7 +124,7 @@ bool solidFloorPoint(int sector,float x,float y) {
     if(!ownsFloor(sector,x,y))return false;
     const float z=units(sectors[sector].floorheight);
     return !SV_Active()||(!SV_Edited(x,y,z)&&!SV_Edited(x,y,z-2.f)&&
-        SV_Trace(x,y,z+2.f,0,0,-4.f,nullptr,nullptr)<1.f);
+        SV_TraceTagged(SVRay_Wear,x,y,z+2.f,0,0,-4.f,nullptr,nullptr)<1.f);
 }
 
 bool supportedDisk(int sector,float x,float y,float radius) {
@@ -291,9 +290,9 @@ bool runoffWall(int index,int sector,int part,float x,float y,float nx,float ny,
     if(!SV_Active())return true;
     for(float u:{.2f,.5f,.8f}) {
         const float z=bottom+(top-bottom)*u;
-        if(SV_Edited(x,y,z)||SV_Trace(x+nx,y+ny,z,-nx*2.f,-ny*2.f,0,nullptr,nullptr)>=1.f)return false;
+        if(SV_Edited(x,y,z)||SV_TraceTagged(SVRay_Wear,x+nx,y+ny,z,-nx*2.f,-ny*2.f,0,nullptr,nullptr)>=1.f)return false;
     }
-    return SV_Trace(x+nx*rainfx::surfaceOffset,y+ny*rainfx::surfaceOffset,top-.25f,0,0,
+    return SV_TraceTagged(SVRay_Wear,x+nx*rainfx::surfaceOffset,y+ny*rainfx::surfaceOffset,top-.25f,0,0,
                     bottom+.25f-top+.25f,nullptr,nullptr)>=1.f;
 }
 
@@ -351,8 +350,8 @@ void advanceRoofRunoff() {
             if(!solidFloorPoint(e.sky,x,y))return false;
             if(SV_Active()) {
                 const float rx=e.x-nx,ry=e.y-ny;
-                if(SV_Edited(rx,ry,top)||SV_Trace(rx,ry,top-1.f,0,0,2.f,nullptr,nullptr)>=1.f||
-                   SV_Trace(x,y,top-.25f,0,0,floor+.5f-top+.25f,nullptr,nullptr)<1.f)return false;
+                if(SV_Edited(rx,ry,top)||SV_TraceTagged(SVRay_Wear,rx,ry,top-1.f,0,0,2.f,nullptr,nullptr)>=1.f||
+                   SV_TraceTagged(SVRay_Wear,x,y,top-.25f,0,0,floor+.5f-top+.25f,nullptr,nullptr)<1.f)return false;
             }
             const float wallTop=std::min(units(sky.ceilingheight),top+18.f);
             e.wallSupported=runoffWall(e.line,e.sky,1,e.x,e.y,nx,ny,top,wallTop);
@@ -402,10 +401,10 @@ bool runoffPath(const RainRunoffEdge &e) {
     const float floor=units(sectors[e.lower].floorheight);
     const float drift=e.landingDepth-1.f;
     const float column=e.landingDepth-1.4f;
-    return SV_Trace(e.upperX,e.upperY,top+1.f,dx,dy,0,nullptr,nullptr)>=1.f&&
-        SV_Trace(e.lowerX+column*e.ty,e.lowerY-column*e.tx,top,0,0,floor+.5f-top,
+    return SV_TraceTagged(SVRay_Wear,e.upperX,e.upperY,top+1.f,dx,dy,0,nullptr,nullptr)>=1.f&&
+        SV_TraceTagged(SVRay_Wear,e.lowerX+column*e.ty,e.lowerY-column*e.tx,top,0,0,floor+.5f-top,
                  nullptr,nullptr)>=1.f&&
-        SV_Trace(e.lowerX+drift*e.ty,e.lowerY-drift*e.tx,top,-drift*e.ty,drift*e.tx,
+        SV_TraceTagged(SVRay_Wear,e.lowerX+drift*e.ty,e.lowerY-drift*e.tx,top,-drift*e.ty,drift*e.tx,
                  floor+.5f-top,nullptr,nullptr)>=1.f;
 }
 
@@ -572,7 +571,7 @@ void advancePortals() {
             const auto &up=portals[p.upstream];
             const float z=std::max(up.bottom,p.bottom)+1.f;
             if(z>=std::min(up.top,p.top)||
-               (SV_Active()&&SV_Trace(up.x+up.ty,up.y-up.tx,z,p.x-up.x-up.ty,p.y-up.y+up.tx,0,
+               (SV_Active()&&SV_TraceTagged(SVRay_Wear,up.x+up.ty,up.y-up.tx,z,p.x-up.x-up.ty,p.y-up.y+up.tx,0,
                                       nullptr,nullptr)<1.f))p.open=false;
         }
         if(p.open&&settings.weather&&rainNow>.02f) {
@@ -810,8 +809,8 @@ void advanceSources() {
                 const float top=units(frame.floorheight);
                 if(!SV_Active())return true;
                 const float floor=units(room.floorheight);
-                return !SV_Edited(x,y,top)&&SV_Trace(x,y,top,0,0,floor+.5f-top,nullptr,nullptr)>=1.f&&
-                    SV_Trace(x,y,top,d.dx,d.dy,floor+.5f-top,nullptr,nullptr)>=1.f;
+                return !SV_Edited(x,y,top)&&SV_TraceTagged(SVRay_Wear,x,y,top,0,0,floor+.5f-top,nullptr,nullptr)>=1.f&&
+                    SV_TraceTagged(SVRay_Wear,x,y,top,d.dx,d.dy,floor+.5f-top,nullptr,nullptr)>=1.f;
             });
     }
     for(size_t i=0;i<runoff.size();++i) {
@@ -855,7 +854,7 @@ void advanceSources() {
                     const auto &stored=previous[link.index];
                     if(*std::max_element(stored.begin(),stored.end())<=rainfx::rainThreshold)continue;
                     const float z=units(sectors[e.upper].floorheight)+.5f;
-                    if(SV_Active()&&SV_Trace(up.lowerX,up.lowerY,z,e.upperX-up.lowerX,e.upperY-up.lowerY,0,
+                    if(SV_Active()&&SV_TraceTagged(SVRay_Wear,up.lowerX,up.lowerY,z,e.upperX-up.lowerX,e.upperY-up.lowerY,0,
                                             nullptr,nullptr)<1.f)continue;
                     for(size_t hop=1;hop<input.size();++hop)
                         input[hop]=std::max(input[hop],stored[hop-1]*rainfx::runoffTransfer*link.proximity);
@@ -876,7 +875,7 @@ void advanceSources() {
                     const auto &stored=previousBlood[link.index];
                     if(*std::max_element(stored.begin(),stored.end())<=rainfx::rainThreshold)continue;
                     const float z=units(sectors[e.upper].floorheight)+.5f;
-                    if(SV_Active()&&SV_Trace(up.lowerX,up.lowerY,z,e.upperX-up.lowerX,e.upperY-up.lowerY,0,nullptr,nullptr)<1.f)continue;
+                    if(SV_Active()&&SV_TraceTagged(SVRay_Wear,up.lowerX,up.lowerY,z,e.upperX-up.lowerX,e.upperY-up.lowerY,0,nullptr,nullptr)<1.f)continue;
                     for(size_t hop=1;hop<bloodInput.size();++hop)
                         bloodInput[hop]=std::max(bloodInput[hop],stored[hop-1]*rainfx::runoffTransfer*link.proximity);
                 }
@@ -1077,8 +1076,8 @@ bool rainPortalPath(const RainPortal &p,float along,float reach,float z0,float z
     if(z1<floorZ(&room)||z1>=ceilZ(&room)||!ownsFloor(p.sector,x+p.ty*reach,y-p.tx*reach))return false;
     if(!SV_Active())return true;
     const float back=p.sourceDepth;
-    return SV_Trace(x-p.ty*back,y+p.tx*back,z0,p.ty*back,-p.tx*back,0,nullptr,nullptr)>=1.f&&
-        SV_Trace(x,y,z0,p.ty*reach,-p.tx*reach,z1-z0,nullptr,nullptr)>=1.f;
+    return SV_TraceTagged(SVRay_Wear,x-p.ty*back,y+p.tx*back,z0,p.ty*back,-p.tx*back,0,nullptr,nullptr)>=1.f&&
+        SV_TraceTagged(SVRay_Wear,x,y,z0,p.ty*reach,-p.tx*reach,z1-z0,nullptr,nullptr)>=1.f;
 }
 
 bool rainPuddleContains(int sector,float x,float y,int *site) {

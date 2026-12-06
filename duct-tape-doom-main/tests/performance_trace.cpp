@@ -1,4 +1,5 @@
 #include "../platform/performance_trace.h"
+#include "../platform/performance_engine.h"
 #include "../platform/surface_lighting.h"
 #include <SDL3/SDL.h>
 #include <cstring>
@@ -8,6 +9,7 @@
 #include <stdexcept>
 
 using namespace doom3d::performance;
+extern "C" { const HFPerfHooks *hf_perf_hooks = nullptr; }
 namespace fs=std::filesystem;
 
 static void require(bool pass,const char *message) {

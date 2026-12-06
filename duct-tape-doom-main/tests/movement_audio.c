@@ -3,11 +3,13 @@
    routing, channel allocation, gains, filtering and stereo mixer. */
 #include "../platform/audio/steps.c"
 #include "../platform/i_sdl_sound.c"
+#include "../platform/performance_engine.h"
 
 #define CHECK(condition) do { if (!(condition)) { \
     fprintf(stderr, "Check failed at line %d: %s\n", __LINE__, #condition); \
     exit(1); } } while (0)
 enum { FRAMES = 128, SAMPLE_FRAMES = 512 };
+const HFPerfHooks *hf_perf_hooks = NULL;
 int gametic = 100, consoleplayer = 1, gamemap = 1, snd_SfxVolume = 15;
 int numflats = 2, firstflat, numlumps;
 unsigned r_levelserial = 1;

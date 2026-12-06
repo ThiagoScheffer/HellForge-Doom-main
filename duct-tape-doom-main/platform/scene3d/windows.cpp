@@ -321,9 +321,10 @@ static bool lostGlassSill(const GlassPane &p,const lab::MapWorld &world) {
 }
 static void checkGlassSupports() {
     const auto *world=SV_MapWorld();if(!world)return;
-    static unsigned serial=~0u,revision=~0u;
-    if(serial==r_levelserial&&revision==world->revision())return;
-    serial=r_levelserial;revision=world->revision();
+    static unsigned serial=~0u,paneRevision=~0u;static uint64_t revision=~uint64_t(0);
+    const uint64_t current=SV_GeometryRevision();
+    if(serial==r_levelserial&&paneRevision==windowGeometryRevision&&revision==current)return;
+    serial=r_levelserial;paneRevision=windowGeometryRevision;revision=current;
     for(const auto &p:panes)if(!p.detached&&lostGlassSill(p,*world)) {
         float bottom,top;paneHeights(p,bottom,top);
         shatter(p.frame,(p.ax+p.bx)*0.5f,(p.ay+p.by)*0.5f,bottom,0,0,false,true);
@@ -862,7 +863,7 @@ bool weatherPaneOpen(const PaneView &p,bool transmitGlass) {
     const float x=(units(line.v1->x)+units(line.v2->x))*.5f;
     const float y=(units(line.v1->y)+units(line.v2->y))*.5f;
     const float travel=2.f+std::hypot((p.ax+p.bx)*.5f-x,(p.ay+p.by)*.5f-y);
-    return SV_Trace(x-p.inX,y-p.inY,(lo+hi)*.5f,p.inX*travel,p.inY*travel,0,nullptr,nullptr)>=1.f;
+    return SV_TraceTagged(SVRay_Window,x-p.inX,y-p.inY,(lo+hi)*.5f,p.inX*travel,p.inY*travel,0,nullptr,nullptr)>=1.f;
 }
 
 void suspendWindowGlass() {

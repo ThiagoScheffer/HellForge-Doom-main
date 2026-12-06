@@ -25,7 +25,7 @@ static float peekClearance(const float *eye,float dx,float dy,float distance,flo
         float x=eye[0]-dy*across,y=eye[1]+dx*across;
         float limit=distance+3;
         if(SV_Active()){
-            limit*=SV_Trace(x,y,z,dx*limit,dy*limit,slope*limit,nullptr,nullptr);
+            limit*=SV_TraceTagged(SVRay_Camera,x,y,z,dx*limit,dy*limit,slope*limit,nullptr,nullptr);
         }else{
             WallHit hit;
             if(firstSolidWall(x,y,z,dx,dy,slope,limit,hit))limit=hit.t;

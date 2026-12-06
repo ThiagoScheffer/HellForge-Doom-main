@@ -21,17 +21,28 @@ typedef enum { HF_PERF_PHASES(HF_PERF_ENUM) HFPerf_Phases } HFPerfPhase;
  X(AISearch,ai_idle_checks) X(AIReuse,ai_idle_reuses) X(SightCalls,sight_calls) X(CollisionCalls,collision_calls) \
  X(SupportCalls,solid_support_calls) X(SupportHit,solid_support_hits) X(SupportMiss,solid_support_misses) \
  X(SolidSightCalls,solid_sight_calls) X(SolidSightHit,solid_sight_hits) X(SolidSightMiss,solid_sight_misses) \
- X(AudioLocks,audio_locks)
+ X(AudioLocks,audio_locks) X(GeometryMutations,geometry_mutations) X(MeshInvalidations,ray_mesh_invalidations)
 #define HF_PERF_ENUM(a,b) HFCount_##a,
 typedef enum { HF_PERF_COUNTERS(HF_PERF_ENUM) HFCount_Count } HFPerfCounter;
 #undef HF_PERF_ENUM
+/* Supplemental ray metrics overlap exclusive phases; never sum into frame time. */
+#define HF_RAY_CALLERS(X) X(Other,other) X(Gameplay,gameplay) X(Projectile,projectile) X(Wear,wear) X(Weather,weather) X(Window,window) X(Blood,blood) X(Spray,spray) X(Flashlight,flashlight) X(Light,light) X(Camera,camera) X(Sight,sight)
+#define HF_RAY_ENUM(a,b) HFRay_##a,
+typedef enum { HF_RAY_CALLERS(HF_RAY_ENUM) HFRay_Count } HFRayCaller;
+#undef HF_RAY_ENUM
+typedef struct {
+ uint64_t totalNs,volumeNs,buildNs,traversalNs;
+ uint64_t volumeMisses,volumeEvictions,meshHits,meshMisses,meshBuilds,meshEvictions;
+ unsigned resultHit,resultMiss;
+} HFRaySample;
 /* Main-thread only. Audio callback and renderer workers must not call these. */
 typedef struct {
  uint64_t (*begin)(unsigned);
  void (*end)(uint64_t);
- void (*count)(unsigned);
+ void (*count)(unsigned,uint64_t);
  void (*schedule)(int,int,int);
  int detailed;
+ void (*ray)(unsigned,const HFRaySample*);
 } HFPerfHooks;
 extern const HFPerfHooks *hf_perf_hooks;
 static inline uint64_t HFPerf_Begin(unsigned phase) {
@@ -41,7 +52,8 @@ static inline uint64_t HFPerf_BeginDetail(unsigned phase) {
  return hf_perf_hooks && hf_perf_hooks->detailed ? hf_perf_hooks->begin(phase) : 0;
 }
 static inline void HFPerf_End(uint64_t token) { if(token && hf_perf_hooks) hf_perf_hooks->end(token); }
-static inline void HFPerf_Count(unsigned counter) { if(hf_perf_hooks) hf_perf_hooks->count(counter); }
+static inline void HFPerf_Count(unsigned counter) { if(hf_perf_hooks) hf_perf_hooks->count(counter,1); }
+static inline void HFPerf_CountMany(unsigned counter,uint64_t amount) { if(hf_perf_hooks) hf_perf_hooks->count(counter,amount); }
 static inline void HFPerf_Schedule(int real,int available,int requested) {
  if(hf_perf_hooks) hf_perf_hooks->schedule(real,available,requested);
 }

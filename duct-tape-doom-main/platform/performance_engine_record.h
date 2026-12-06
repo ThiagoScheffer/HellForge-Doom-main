@@ -6,7 +6,14 @@
 #include <algorithm>
 #include <limits>
 namespace doom3d::performance {
+struct RayFrame {
+ std::array<float,HFRay_Count> callerMs{};
+ std::array<uint32_t,HFRay_Count> callerCalls{};
+ float volumeMs=0,buildMs=0,traversalMs=0,coldMs=0,warmMs=0,maxMs=0;
+ uint32_t volumeMisses=0,volumeEvictions=0,meshHits=0,meshMisses=0,meshBuilds=0,meshEvictions=0,resultHits=0,resultMisses=0;
+};
 struct EngineFrame {
+    RayFrame ray{};
     std::array<float,HFPerf_Phases> exclusive{};
     std::array<uint32_t,HFCount_Count> counters{};
     int realTics=-1,availableTics=-1,requestedTics=-1;
@@ -55,7 +62,19 @@ public:
             if(now>=s.start){totalTicNs+=now-s.start;maxTicNs=std::max(maxTicNs,now-s.start);}
         }
     }
-    void count(unsigned counter){if(counter<HFCount_Count)increment(pending.counters[counter]);}
+    void count(unsigned counter,uint64_t amount=1){if(counter<HFCount_Count){auto& n=pending.counters[counter];n+=uint32_t(std::min(amount,uint64_t(std::numeric_limits<uint32_t>::max()-n)));}}
+    void ray(unsigned caller,const HFRaySample& sample){
+        if(!detail||caller>=HFRay_Count)return;
+        auto& r=pending.ray;
+        auto add=[](uint32_t& n,uint64_t v){n+=uint32_t(std::min(v,uint64_t(std::numeric_limits<uint32_t>::max()-n)));};
+        add(r.callerCalls[caller],1);r.callerMs[caller]+=ms(sample.totalNs);
+        r.volumeMs+=ms(sample.volumeNs);r.buildMs+=ms(sample.buildNs);r.traversalMs+=ms(sample.traversalNs);
+        if(sample.volumeMisses||sample.meshMisses)r.coldMs+=ms(sample.totalNs);else r.warmMs+=ms(sample.totalNs);
+        r.maxMs=std::max(r.maxMs,ms(sample.totalNs));
+        add(r.volumeMisses,sample.volumeMisses);add(r.volumeEvictions,sample.volumeEvictions);
+        add(r.meshHits,sample.meshHits);add(r.meshMisses,sample.meshMisses);add(r.meshBuilds,sample.meshBuilds);add(r.meshEvictions,sample.meshEvictions);
+        add(r.resultHits,sample.resultHit);add(r.resultMisses,sample.resultMiss);
+    }
     void schedule(int real,int available,int requested){pending.realTics=real;pending.availableTics=available;pending.requestedTics=requested;}
     EngineFrame snapshot(uint64_t now){
         charge(now);EngineFrame f=pending;f.detailed=detail;

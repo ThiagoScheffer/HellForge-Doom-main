@@ -1,4 +1,5 @@
 #include "performance_engine.h"
+#include "solid_environment_ray_cache.h"
 #include "monster_profile.h"
 #include "solid_sight_result_cache.h"
 #include "large_platform_shield.h"
@@ -31,6 +32,17 @@ extern "C" {int sv_chain_collapses=1,sv_hanging_fragments=1,sv_collapse_size=12;
 extern "C" int SV_Edited(float x,float y,float z);
 static lab::Scene scene;
 static lab::MapWorld mapWorld;
+// Scope only the authoritative mutator itself (no nested gameplay callbacks).
+struct WorldMutationTrace {
+ bool active=hf_perf_hooks!=nullptr;
+ uint64_t generation=active?mapWorld.geometryRevision():0;
+ uint64_t invalidations=active?mapWorld.rayMeshStats().invalidations:0;
+ ~WorldMutationTrace(){if(active){
+  if(mapWorld.geometryRevision()!=generation)HFPerf_Count(HFCount_GeometryMutations);
+  HFPerf_CountMany(HFCount_MeshInvalidations,mapWorld.rayMeshStats().invalidations-invalidations);
+ }}
+};
+template<class Mutate> static auto observeWorldMutation(Mutate fn){WorldMutationTrace scope;return fn();}
 static bool solidMasterOff(){
  static const bool disabled=M_CheckParm((char*)"-nosmartoptimizations")!=0;return disabled;
 }
@@ -38,6 +50,13 @@ static bool solidDefaultOn(const char* disableFlag){
  return !solidMasterOff()&&!M_CheckParm((char*)disableFlag);
 }
 // Shared startup and runtime policy: legacy positive flags are now redundant.
+static bool solidAdaptiveRays(){
+ static const bool enabled=solidDefaultOn("-nosolidadaptiverays")&&!M_CheckParm((char*)"-nosolidsightcache");return enabled;
+}
+static bool solidEnvironmentResults(){
+ static const bool enabled=solidDefaultOn("-nosolidenvironmentraycache");return enabled;
+}
+static doom_solid_ray::EnvironmentCache<8192> environmentalRays;
 static bool solidSightResultsRequested(){
  static const bool enabled=solidDefaultOn("-nosolidsightresultcache")&&!M_CheckParm((char*)"-nosolidsightcache");
  return enabled;
@@ -75,6 +94,7 @@ static void configureSolidReconstruction(){
  static bool reported=false;
  if(!reported){
   reported=true;
+  fprintf(stderr,"[SOLID RAY SRQ1] adaptive=%d environment_results=%d semantic_revision=%d mesh_builds_per_batch=4\n",int(solidAdaptiveRays()),int(solidEnvironmentResults()),int(solidDefaultOn("-nosolidsemanticrevision")));
   const bool sight=solidSightResultsRequested();
   const bool support=solidDefaultOn("-nosolidsupportspatial")&&!M_CheckParm((char*)"-nosolidsupportfast");
   const bool partition=solidDefaultOn("-nosolidpartitionfast");
@@ -240,7 +260,7 @@ int SV_Active(){
   if(!numsectors||!sectors)return 0;
   if(serial!=r_levelserial){
    resetSolidSightResults();
-   mapWorld.reset(readMapSource());configureSolidReconstruction();mapHeights.clear();directImpact=nullptr;actorMissile=nullptr;
+   observeWorldMutation([&]{return mapWorld.reset(readMapSource());});configureSolidReconstruction();mapHeights.clear();directImpact=nullptr;actorMissile=nullptr;
    for(int i=0;i<numsectors;++i)mapHeights.push_back({sectors[i].floorheight,sectors[i].ceilingheight});
    serial=r_levelserial;
    P_SwarmSetSolidReady(solidSightResultsRequested()&&!solidSightResultFailed&&
@@ -256,6 +276,11 @@ int SV_Active(){
 float SV_DoorRenderZ(float fraction){return paused?scene.doorZ:previousDoorZ+(scene.doorZ-previousDoorZ)*std::clamp(fraction,0.f,1.f);}
 const lab::Scene *SV_Scene(){return !SV_MapMode()&&SV_Active()?&scene:nullptr;}
 const lab::MapWorld *SV_MapWorld(){return SV_MapMode()&&SV_Active()?&mapWorld:nullptr;}
+uint64_t SV_GeometryRevision(){
+ const auto* world=SV_MapWorld();if(!world)return 0;
+ static const bool semantic=solidDefaultOn("-nosolidsemanticrevision");
+ return semantic?world->geometryRevision():world->revision();
+}
 int SV_MapPosition(mobj_t *m,fixed_t x,fixed_t y){
  return SV_MapMode()&&SV_Active()&&mapWorld.affected({unit(x),unit(y),unit(m->z)},unit(m->radius),unit(m->height));
 }
@@ -269,7 +294,7 @@ void SV_SectorChanged(sector_t *s){
  const auto before=reconstructionProfile?mapWorld.reconstructionStats():lab::MapWorld::ReconstructionStats{};
  static const bool profile=M_CheckParm((char*)"-profilesolid")!=0;
  auto begin=profile?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
- if(mapWorld.heights(i,unit(s->floorheight),unit(s->ceilingheight))){
+ if(observeWorldMutation([&]{return mapWorld.heights(i,unit(s->floorheight),unit(s->ceilingheight));})){
   ++sightSectorChanges;invalidateSolidSightResults();
  }else ++sightSectorNoops;
  if(reconstructionProfile){
@@ -429,7 +454,7 @@ static void tickCollapses(){
  for(auto it=pendingCollapses.begin();it!=pendingCollapses.end();++it)if(it->due<=leveltime){
   auto item=*it;pendingCollapses.erase(it);
   auto begin=std::chrono::steady_clock::now();
-  auto removed=mapWorld.crumble(std::clamp(sv_collapse_size,4,24),item.cut,24);
+  auto removed=observeWorldMutation([&]{return mapWorld.crumble(std::clamp(sv_collapse_size,4,24),item.cut,24);});
   if(!removed.empty()){P_SwarmSetSolidReady(0);++sightCollapseChanges;invalidateSolidSightResults();}
   else ++sightCollapseNoops;
   if(M_CheckParm((char*)"-profilesolid"))printf("SOLID collapse tic %d cut %zu removed %zu %.3f ms\n",leveltime,item.cut,removed.size(),std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count());
@@ -476,6 +501,7 @@ void SV_Tick(){
  HFPerfScope hf_scope(HFPerf_SolidTick,false);
  if(!SV_Active()||!players[consoleplayer].mo)return;
  if(SV_MapMode()){
+  mapWorld.beginRayBatch();
   tickCollapses();
   for(int i=0;i<numsectors;++i)if(mapHeights[i][0]!=sectors[i].floorheight||mapHeights[i][1]!=sectors[i].ceilingheight){
    SV_SectorChanged(&sectors[i]);
@@ -509,7 +535,19 @@ void SV_Player(player_t *p){
  p->message="SOLID GEOMETRY TEST - USE OPENS DOOR";
  SV_Refresh(p->mo);
 }
-static float solidTraceActive(float x,float y,float z,float dx,float dy,float dz,float *point,int *owner,bool reuseMesh,bool mapped,bool sight){
+#define HF_CHECK_RAY_CALLER(a,b) static_assert(int(SVRay_##a)==int(HFRay_##a),"ray caller enumeration mismatch");
+HF_RAY_CALLERS(HF_CHECK_RAY_CALLER)
+#undef HF_CHECK_RAY_CALLER
+static_assert(int(SVRay_Count)==int(HFRay_Count),"ray caller enumeration mismatch");
+using RayClock=std::chrono::steady_clock;
+static uint64_t rayElapsed(RayClock::time_point start){return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(RayClock::now()-start).count());}
+static bool rayDetailed(){return hf_perf_hooks&&hf_perf_hooks->ray;}
+static void reportRay(SVRayCaller caller,RayClock::time_point start,const lab::MapWorld::RayWork& w,bool hit=false,bool miss=false){
+ if(!rayDetailed())return;
+ HFRaySample sample{rayElapsed(start),w.volumeNs,w.buildNs,w.traversalNs,w.volumeMisses,w.volumeEvictions,w.meshHits,w.meshMisses,w.meshBuilds,w.meshEvictions,unsigned(hit),unsigned(miss)};
+ hf_perf_hooks->ray(unsigned(caller),&sample);
+}
+static float solidTraceActive(float x,float y,float z,float dx,float dy,float dz,float *point,int *owner,bool reuseMesh,bool mapped,bool sight,lab::MapWorld::RayWork* work=nullptr){
  lab::Vec delta{dx,dy,dz};float distance=lab::length(delta);if(distance<.001f)return 1;
  lab::Hit hit;int selected;
  if(mapped){
@@ -518,7 +556,9 @@ static float solidTraceActive(float x,float y,float z,float dx,float dy,float dz
   uint64_t missesBefore=0,evictionsBefore=0;
   if(rayProfile){const auto before=mapWorld.rayMeshStats();missesBefore=before.misses;evictionsBefore=before.evictions;}
   auto traceStart=(stepProfile||rayProfile)?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
-  bool traced=mapWorld.ray({x,y,z},delta*(1/distance),distance,hit,reuseMesh);
+  using Policy=lab::MapWorld::RayPolicy;
+  const auto policy=sight?(reuseMesh?Policy::Cached:Policy::Legacy):(solidAdaptiveRays()?Policy::Adaptive:Policy::Legacy);
+  bool traced=mapWorld.ray({x,y,z},delta*(1/distance),distance,hit,policy,work);
   if(rayProfile){
    auto ns=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-traceStart).count();
    auto after=mapWorld.rayMeshStats();
@@ -536,13 +576,22 @@ static float solidTraceActive(float x,float y,float z,float dx,float dy,float dz
  if(owner)*owner=selected;
  return hit.distance/distance;
 }
-static float solidTrace(float x,float y,float z,float dx,float dy,float dz,float *point,int *owner,bool reuseMesh){
+float SV_TraceTagged(SVRayCaller caller,float x,float y,float z,float dx,float dy,float dz,float *point,int *owner){
+ HFPerfScope hf_scope(HFPerf_SolidTrace,true);
  if(!SV_Active())return 1;
- return solidTraceActive(x,y,z,dx,dy,dz,point,owner,reuseMesh,SV_MapMode(),false);
+ const bool mapped=SV_MapMode(),profile=rayDetailed();
+ const auto start=profile?RayClock::now():RayClock::time_point{};
+ lab::MapWorld::RayWork work{};
+ auto trace=[&]{return solidTraceActive(x,y,z,dx,dy,dz,point,owner,false,mapped,false,profile?&work:nullptr);};
+ // Cache only explicit wear obstruction requests with no hit data outputs.
+ const bool eligible=mapped&&caller==SVRay_Wear&&!point&&!owner&&solidEnvironmentResults();
+ bool hit=false;
+ const float result=eligible?environmentalRays.query(mapWorld.geometryRevision(),{x,y,z,dx,dy,dz},trace,hit):trace();
+ if(profile)reportRay(caller,start,work,hit,eligible&&!hit);
+ return result;
 }
 float SV_Trace(float x,float y,float z,float dx,float dy,float dz,float *point,int *owner){
- HFPerfScope hf_scope(HFPerf_SolidTrace,true);
- return solidTrace(x,y,z,dx,dy,dz,point,owner,false);
+ return SV_TraceTagged(SVRay_Other,x,y,z,dx,dy,dz,point,owner);
 }
 static void impact(float *point,int owner,float radius,float depth=0){
  HFPerfScope hf_scope(HFPerf_SolidEdit,false);
@@ -577,7 +626,7 @@ static void impact(float *point,int owner,float radius,float depth=0){
    }
   }
   auto blastStart=std::chrono::steady_clock::now();
-  bool applied=mapWorld.blast(center,radius,sector,plane,anchor,origin,inward,cap,float(P_GlobalDigMaxDepth()),stretch);
+  bool applied=observeWorldMutation([&]{return mapWorld.blast(center,radius,sector,plane,anchor,origin,inward,cap,float(P_GlobalDigMaxDepth()),stretch);});
   if(applied){P_SwarmSetSolidReady(0);++sightBlastChanges;invalidateSolidSightResults();}
   else ++sightBlastNoops;
   if(M_CheckParm((char*)"-profilesolid"))printf("SOLID map blast tic %d radius %.2f depth %.2f: %.3f ms\n",gametic,radius,depth,std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-blastStart).count());
@@ -594,7 +643,7 @@ static void impact(float *point,int owner,float radius,float depth=0){
     if(nearby!=pendingCollapses.end()){nearby->cut=mapWorld.cutCount()-1;nearby->generation=std::min(nearby->generation,collapseGeneration);}
     else if(pendingCollapses.size()<16)pendingCollapses.push_back({mapWorld.cutCount()-1,leveltime+(sv_hanging_fragments?18:1),collapseGeneration});
    }else {
-    auto removed=mapWorld.crumble();
+    auto removed=observeWorldMutation([&]{return mapWorld.crumble();});
     if(!removed.empty()){P_SwarmSetSolidReady(0);++sightCollapseChanges;invalidateSolidSightResults();}
     else ++sightCollapseNoops;
     for(auto p:removed)if(R_CraterCrumble)R_CraterCrumble(p.x,p.y,p.z);
@@ -613,7 +662,7 @@ void SV_Impact(float *point,int owner,float radius){
 void SV_Missile(mobj_t *m){
  if(!SV_Active()||!(m->flags&MF_MISSILE))return;
  float hit[6];int owner;
- float f=SV_Trace(unit(m->x),unit(m->y),unit(m->z),unit(m->momx),unit(m->momy),unit(m->momz),hit,&owner);
+ float f=SV_TraceTagged(SVRay_Projectile,unit(m->x),unit(m->y),unit(m->z),unit(m->momx),unit(m->momy),unit(m->momz),hit,&owner);
  if(f>=1)return;
  P_UnsetThingPosition(m);
  m->x=(fixed_t)((hit[0]+hit[3]*.2f)*FRACUNIT);m->y=(fixed_t)((hit[1]+hit[4]*.2f)*FRACUNIT);m->z=(fixed_t)((hit[2]+hit[5]*.2f)*FRACUNIT);
@@ -629,7 +678,7 @@ int SV_ActorGroundImpact(mobj_t *m,mobj_t *victim){
  if(!m||!victim||!SV_MapMode()||!SV_Active()||!p_breakablewalls)return 0;
  if(!(m->target&&m->target->player?p_player_surface_damage:p_monster_surface_damage))return 0;
  float hit[6];int owner;
- if(SV_Trace(unit(victim->x),unit(victim->y),unit(victim->z)+2,0,0,-6,hit,&owner)>=1||hit[5]<.5f)return 0;
+ if(SV_TraceTagged(SVRay_Projectile,unit(victim->x),unit(victim->y),unit(victim->z)+2,0,0,-6,hit,&owner)>=1||hit[5]<.5f)return 0;
  float radius=m->type==MT_PLASMA?8.f:24.f;
  float depth=m->type==MT_ROCKET?4.f:m->type==MT_BFG?8.f:m->type==MT_PLASMA?.35f:.5f;
  impact(hit,owner,radius,depth);
@@ -657,7 +706,7 @@ int SV_Explode(mobj_t *m){
  else {
   lab::Vec direction=lab::normalized({unit(m->momx),unit(m->momy),unit(m->momz)});
   float range=lab::length({unit(m->momx),unit(m->momy),unit(m->momz)})+unit(m->radius)+2;
-  if(SV_Trace(unit(m->x),unit(m->y),unit(m->z),direction.x*range,direction.y*range,direction.z*range,hit,&owner)>=1)return 0;
+  if(SV_TraceTagged(SVRay_Projectile,unit(m->x),unit(m->y),unit(m->z),direction.x*range,direction.y*range,direction.z*range,hit,&owner)>=1)return 0;
  }
  if(SV_MapMode()){
   float radius=m->type==MT_PLASMA?8.f:24.f;
@@ -676,7 +725,7 @@ void SV_Blast(mobj_t *m,int radius){
  for(int z=-1;z<=1;++z)for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x){
   if(!x&&!y&&!z)continue;
   lab::Vec d=lab::normalized({float(x),float(y),float(z)});float point[6];int owner;
-  float fraction=SV_Trace(start.x,start.y,start.z,d.x*nearest,d.y*nearest,d.z*nearest,point,&owner);
+  float fraction=SV_TraceTagged(SVRay_Projectile,start.x,start.y,start.z,d.x*nearest,d.y*nearest,d.z*nearest,point,&owner);
   if(fraction<1){nearest*=fraction;std::copy(point,point+6,best);found=true;}
  }
  if(found){
@@ -689,9 +738,14 @@ static int solidSightUncached(mobj_t *a,mobj_t *b,bool reuseMesh){
  // SV_Sight already initialized the world; no map reload or geometry
  // mutation can occur between these three synchronous samples.
  const bool mapped=SV_MapMode();
- for(float factor:{.25f,.5f,.75f})
-  if(solidTraceActive(unit(a->x),unit(a->y),unit(a->z)+unit(a->height)*.75f,
-     unit(b->x-a->x),unit(b->y-a->y),unit(b->z)+unit(b->height)*factor-unit(a->z)-unit(a->height)*.75f,nullptr,nullptr,reuseMesh,mapped,true)>=1)return 1;
+ for(float factor:{.25f,.5f,.75f}){
+  const bool profile=rayDetailed();const auto start=profile?RayClock::now():RayClock::time_point{};
+  lab::MapWorld::RayWork work{};
+  const float fraction=solidTraceActive(unit(a->x),unit(a->y),unit(a->z)+unit(a->height)*.75f,
+     unit(b->x-a->x),unit(b->y-a->y),unit(b->z)+unit(b->height)*factor-unit(a->z)-unit(a->height)*.75f,nullptr,nullptr,reuseMesh,mapped,true,profile?&work:nullptr);
+  if(profile)reportRay(SVRay_Sight,start,work);
+  if(fraction>=1)return 1;
+ }
  return 0;
 }
 int SV_Sight(mobj_t *a,mobj_t *b){
@@ -800,9 +854,9 @@ void SV_Load(const unsigned char *data,int length){
  if(SV_MapMode()){
   // The native save has already restored the sector heights. Rebuild the
   // source from those heights before applying anchored damage records.
-  mapWorld.reset(readMapSource());configureSolidReconstruction();mapHeights.clear();
+  observeWorldMutation([&]{return mapWorld.reset(readMapSource());});configureSolidReconstruction();mapHeights.clear();
   for(int i=0;i<numsectors;++i)mapHeights.push_back({sectors[i].floorheight,sectors[i].ceilingheight});
-  if(!mapWorld.load(stream))printf("Solid map damage record was rejected; no geometry edits restored.\n");
+  if(!observeWorldMutation([&]{return mapWorld.load(stream);}))printf("Solid map damage record was rejected; no geometry edits restored.\n");
   else if(sv_chain_collapses){
    size_t first=mapWorld.cutCount()>16?mapWorld.cutCount()-16:0;
    for(size_t i=first;i<mapWorld.cutCount();++i)if(mapWorld.staticCut(i))pendingCollapses.push_back({i,leveltime+18,0});
