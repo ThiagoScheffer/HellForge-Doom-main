@@ -13,7 +13,8 @@ namespace doom_material_light {
 
 enum class Kind : uint8_t { None, Indicator, Display, Fixture, Diffuser, Glass, Fire, Liquid, Custom,
                             Signal, ArtworkIndicator, ArtworkDiffuser, ArtworkLowerDiffuser, ArtworkStep, ArtworkAccent,
-                            ConsoleDot, ConsolePulse, GreenPixel, ExitDoor, Bookshelf, SecurityStrip, MiniIndicator, ScreenText };
+                            ConsoleDot, ConsolePulse, GreenPixel, ExitDoor, Bookshelf, SecurityStrip, MiniIndicator, ScreenText,
+                            Teleport };
 
 enum class EmitterShape : uint8_t { Point, Strip, Panel };
 enum class EmitterAnimation : uint8_t { Steady, SignalPulse, SectorFlicker, TextureState };
@@ -44,6 +45,7 @@ inline constexpr EmitterProfile artworkProfile(Kind kind) {
     case Kind::SecurityStrip: return {56.f, 1.2f, .35f, .30f, EmitterShape::Strip, EmitterAnimation::Steady};
     case Kind::MiniIndicator: return {32.f, 1.15f, .45f, .18f, EmitterShape::Point, EmitterAnimation::Steady, true};
     case Kind::ScreenText: return {64.f, 1.2f, .35f, .25f, EmitterShape::Panel, EmitterAnimation::Steady};
+    case Kind::Teleport: return {96.f, .17f, .55f};
     default: return {0.f, 1.f, 0.f};
     }
 }
@@ -78,6 +80,7 @@ inline Kind classify(int rule, bool flat, bool indicator, bool explicitMask,
     case DOOM_EMISSIVE_LAMP: return Kind::Fixture;
     case DOOM_EMISSIVE_PANEL: return Kind::Display;
     case DOOM_EMISSIVE_DIFFUSE: return Kind::Diffuser;
+    case DOOM_EMISSIVE_TELEPORT: return Kind::Teleport;
     case DOOM_EMISSIVE_GLASS: return Kind::Glass;
     case DOOM_EMISSIVE_LAVA:
     case DOOM_EMISSIVE_MAGMA: return flat ? Kind::Liquid : Kind::Fire;

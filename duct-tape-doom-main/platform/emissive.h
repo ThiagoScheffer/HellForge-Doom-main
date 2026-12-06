@@ -19,7 +19,8 @@ static inline unsigned char doom_switch_pixel(const unsigned char *rgb,
 enum doom_emissive_kind { DOOM_EMISSIVE_NONE, DOOM_EMISSIVE_LAMP,
     DOOM_EMISSIVE_PANEL, DOOM_EMISSIVE_LAVA, DOOM_EMISSIVE_SLIME, DOOM_EMISSIVE_MAGMA,
     DOOM_EMISSIVE_GLASS, /* backlit stained glass: every coloured pane, softly */ 
-    DOOM_EMISSIVE_DIFFUSE /* pale ceiling panels lit from behind: a dim, broad glow */ 
+    DOOM_EMISSIVE_DIFFUSE, /* pale ceiling panels lit from behind: a dim, broad glow */
+    DOOM_EMISSIVE_TELEPORT
 };
 
 
@@ -52,6 +53,7 @@ static inline int doom_emissive_kind(const char *name, int flat)
 
 
     static const char *const diffuseFlats[]={"CEIL3_4",0};
+    static const char *const teleportFlats[]={"GATE1","GATE2","GATE3","GATE4",0};
 
     static const char *const panelFlats[]={"CONS1_*",0};
     static const char *const panelWalls[]={"COMP*","AQCOMP*","TEKWALL*","PLANET*","SILVER3",
@@ -66,6 +68,7 @@ static inline int doom_emissive_kind(const char *name, int flat)
     if (doom_emissive_match(name,flat?lampFlats:lampWalls)) return DOOM_EMISSIVE_LAMP;
     if (doom_emissive_match(name,flat?panelFlats:panelWalls)) return DOOM_EMISSIVE_PANEL;
     if (flat && doom_emissive_match(name,diffuseFlats)) return DOOM_EMISSIVE_DIFFUSE;
+    if (flat && doom_emissive_match(name,teleportFlats)) return DOOM_EMISSIVE_TELEPORT;
     return DOOM_EMISSIVE_NONE;
 }
 /* Optional fallback only: complete semantic suffixes, not arbitrary substrings.
@@ -142,6 +145,14 @@ static inline unsigned char doom_emissive_pixel(int kind, const unsigned char *r
         if (hi<=165) return 0;
         int value=(hi-165)*128/26;
         return (unsigned char)(value>128?128:value);
+    } else if (kind==DOOM_EMISSIVE_TELEPORT) {
+        /* Red energy on GATE1-3 and silver highlights on GATE4. */
+        if (r>=g+48 && r>=b+48) threshold=88;
+        else if (hi-lo<=12) threshold=108;
+        else return 0;
+        if (hi<=threshold) return 0;
+        int value=(hi-threshold)*3;
+        return (unsigned char)(value>160?160:value);
     } else if (kind==DOOM_EMISSIVE_PANEL) {
         if (hi-lo<40) return 0;
         if (!(g>r*1.4 && g>b*1.2) && !(b>r*1.4 && b>g*1.2) &&

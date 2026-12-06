@@ -57,6 +57,7 @@ static bool poolSurface(int sector,bool ceiling) {
     int lump=firstflat+flattranslation[pic];
     const Image &image=lumpImage(lump,true);
     if(ceiling&&image.recessedDownlight)return false;
+    if(image.lightMaterial==doom_material_light::Kind::Teleport)return false;
     if(image.emissionWeight<=0||image.adaptiveEmission!=DOOM_ADAPTIVE_NONE)return false;
     char name[9];memcpy(name,lumpinfo[lump].name,8);name[8]=0;
     int kind=Game_GlowKind(name,1);
