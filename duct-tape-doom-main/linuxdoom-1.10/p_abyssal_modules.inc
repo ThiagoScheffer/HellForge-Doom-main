@@ -100,11 +100,12 @@ static void amRegisterShot(mobj_t *source,mobj_t *shot){int id=amId(source),i;if
     i=amFreeShot();if(i<0)return;if(id==ABYSSAL_AZAZEL&&shot->type==MT_HEADSHOT)shot->tracer=source->target;amShots[i]=(am_shot_t){shot,(unsigned)id,shot->type==MT_TROOPSHOT?1u:0u};}
 static void amFire(mobj_t *a,mobjtype_t type,int spread){
     if(amFreeShot()<0||!abLive(a)||!abLive(a->target))return;
-    if(!spread){P_SpawnMissile(a,a->target,type);return;}
+    if(!spread){if(P_MonsterFireLaunchAllowed(a,type,0,0,0,0,0,0))P_SpawnMissile(a,a->target,type);return;}
     {int64_t dx=(int64_t)a->target->x-a->x,dy=(int64_t)a->target->y-a->y,dz=(int64_t)a->target->z-a->z;
      uint64_t ax=(uint64_t)llabs(dx),ay=(uint64_t)llabs(dy),dist=(ax>ay?ax+ay/2:ay+ax/2);int64_t slope;
      if(dist<FRACUNIT)dist=FRACUNIT;slope=dz*FRACUNIT/(int64_t)dist;if(slope>FRACUNIT)slope=FRACUNIT;if(slope<-FRACUNIT)slope=-FRACUNIT;
-     P_SpawnMissileDirectional(a,type,a->angle+(angle_t)((int64_t)spread*ANG45/45),(fixed_t)slope);}
+     angle_t yaw=a->angle+(angle_t)((int64_t)spread*ANG45/45);
+     if(P_MonsterFireLaunchAllowed(a,type,0,0,1,yaw,(fixed_t)slope,0))P_SpawnMissileDirectional(a,type,yaw,(fixed_t)slope);}
 }
 #include "../monsters/abaddon/behavior.inc"
 #include "../monsters/azazel/behavior.inc"

@@ -8,6 +8,7 @@
 #include "p_swarm.h"
 #include "p_arena.h"
 #include "p_incendiary.h"
+#include "p_imp_avoidance.h"
 // Emacs style mode select   -*- C++ -*- 
 //-----------------------------------------------------------------------------
 //
@@ -88,6 +89,7 @@ thinker_t	thinkercap;
 //
 void P_InitThinkers (void)
 {
+    P_MonsterFireReset();
     thinkercap.prev = thinkercap.next  = &thinkercap;
 }
 

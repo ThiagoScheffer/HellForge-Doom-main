@@ -8,6 +8,7 @@
 #include "p_swarm.h"
 #include "i_lan.h"
 #include "p_arena.h"
+#include "p_imp_avoidance.h"
 // Emacs style mode select   -*- C++ -*- 
 //-----------------------------------------------------------------------------
 //
@@ -747,6 +748,7 @@ static void P_RemoveMobjWithGoreEvent(mobj_t *mobj, int event)
     ED_Forget(mobj);
     WA_Remove(mobj);
     P_SmartAIForget(mobj);
+    P_MonsterFireForget(mobj);
     P_SwarmForget(mobj);
 #ifdef DOOM_MONSTER_PROFILING
     if(mp_enabled)MP_ForgetActor(mobj);

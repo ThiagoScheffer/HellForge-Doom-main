@@ -1,0 +1,42 @@
+# PRD — Monster Firing Coordination (MFC)
+
+Status: implementation and focused tests complete; native gameplay acceptance pending.
+
+## Objective
+Reduce wasted monster ranged attacks against living same-species allies and spread local groups' ranged attack work over simulation tics. Mixed species can still attack and infight. This is an opt-in gameplay/performance policy, not a change to the collision engine, SRQ3 or Universal Monster Sight Range. Preserve the existing `imp_fireball_avoidance` configuration key, default off, and single-player compatibility guard (disabled in network/LAN/deathmatch, demo playback/recording and arcade mode).
+
+## Source basis
+Updated user-uploaded `duct-tape-doom-main.zip` and `platform.zip`. Native firing actions, missile spawn and XY movement, blockmap iterator, Abyssal species matching, special attack call sites, configuration and performance recording were inspected. The authoritative main GitHub README was not verified; no external source is included. The archive omits the existing `weapons/` dependency; compile-only checks used that dependency from a previous user-uploaded source base, unchanged and excluded from this patch.
+
+## Requirements and implementation
+- Cover the 13 stock ranged combat types: Zombieman, Shotgun Guy, Chaingunner, Wolfenstein SS, Imp, Cacodemon, Baron, Hell Knight, Revenant, Mancubus, Arachnotron, Cyberdemon and Spider Mastermind. Include the known Bloody Lost Soul, Hell Revenant, Demon Marine, Abaddon, Azazel, Blood Ghost, Carrionnette, Fleshwizard and Slimeworm ranged actions. Melee, charge, summons, Arch-vile direct damage and progression controllers are not ordinary projectile/hitscan firing and are excluded. Ordinary intentional infighting, frenzy/fury and non-player-directed attacks bypass the coordination policy.
+- Use existing species equivalence (`P_AbyssalModuleSpeciesMatch` and native species rules, including Baron/Knight equivalence). Reject predicted interception by a living same-species ally before player contact; preserve useful rocket splash near player, mixed-species interception and ambiguous ties. Hitscan suppression uses the native aim result before firing, without another aim trace. Random pellet scatter is not forecast.
+- Separate group attack-start and actual-discharge admissions; each permits two distinct shooters in a 256 x 256 MU XY cell and 128 MU vertical band per four simulation tics. Group keys deliberately exclude species. Preserve a permitted shooter's native multi-shot/burst behavior. Give newcomers priority in the first half of the next window after contention. This is bounded local spatial scheduling, not global clustering or strict round-robin fairness. Adjacent groups are independent and a burst can emit multiple projectiles; it is not a global projectile cap. Hash-table saturation fails open.
+- Predict native projectile spawn half-step, horizontal substeps, vertical movement and collision overlap using current actor occupancy. Support fast projectiles up to MAXMOVE (30 MU/tic); include native Mancubus post-spawn spread and near-launch homing/special paths. Revenant and Azazel prediction is limited to near launch. Preserve actual spawn API contracts and recheck before launch. Unsupported/ambiguous aiming (e.g. shadow, tactical target override, injury offsets, unusual projectile physics), altered species infighting and exhausted budgets fail open for obstruction. Patched actor/state definitions bypass the native precheck; explicitly hooked launches remain guarded where supported. World obstacles and future actor movement are not predicted.
+- Radius-expanded blockmap corridor search with earliest-hit clipping; no full thinker traversal, extra LOS/solid rays, heap allocation or new save fields. Per-query caps: 256 cells, 1,024 candidate visits, 1,024 estimated flight tics. Aggregate per-tic caps: 8,192 cells, 16,384 actor visits, 2,048 forecast attempts. Do not return a false blocked verdict from incomplete scans.
+- Two-tic retry delay after a confirmed blocked start/launch, not a stale geometry-result cache. Actual launch revalidates. At most 16 lateral reposition attempts per tic, using native movement after confirmed preattack obstruction; excludes special/tactical/aggressive/persistent, hazard, float/no-clip and immobilized cases. No new RNG calls in policy; altered attack/movement behavior can change downstream RNG sequence when enabled.
+- Fixed 8,192-slot four-probe group tables for each phase and bounded retry table; reset on level/thinker initialization and toggle, forget retry identity on actor removal. No actor pointers dereferenced after expiry. Existing feature off bypasses added policy. Quota constants are implementation defaults, not separate settings.
+
+## Files
+- `linuxdoom-1.10/p_monster_fire.inc`: new policy, prediction, corridor traversal, scheduling and counters.
+- `linuxdoom-1.10/p_enemy.c`: native action and chase integration, same-species hitscan aim check, bounded reposition.
+- `linuxdoom-1.10/p_imp_avoidance.h`: shared compatibility API and coordination declarations.
+- `linuxdoom-1.10/p_tick.c`, `p_mobj.c`: lifecycle reset/forget.
+- `linuxdoom-1.10/p_abyssal_modules.inc`, `p_abyssal_harbingers.inc`, `p_abyssal_bloody.inc`: supported special ranged launch hooks.
+- `platform/settings_panel.cpp`: renamed Monster Firing Coordination, legacy setting key retained.
+- `platform/performance_engine.h`, `platform/performance_trace.cpp`: exclusive time phase and counters.
+- `tests/monster_firing_coordination_test.c`, `tests/monster_firing_coordination_test.py`: actual policy and native action-body regression harness.
+
+## Validation performed
+`python tests/monster_firing_coordination_test.py` and `python tests/monster_firing_coordination_test.py --sanitize` passed using GCC-compatible tools. The tests compile actual policy code, extracted native attack action bodies and engine tables with mock blockmap and side effects. 120,000 discrete collision-sample comparisons and 2,500 full corridor searches agree with reference scans. The corridor visited 7,595 cells vs 96,529 for the bounding rectangles in the same synthetic workload (92.1% fewer visits). A 64-shooter mixed group admitted two starts and two distinct discharging shooters per window; tested burst reuse, rotation bias, locality and reset. Native hitscan side effects, melee, rocket, tracer and Mancubus volley checks passed. ASan/UBSan passed. Three engine TUs (p_enemy, p_tick, p_mobj) compiled in normal and DOOM_MONSTER_PROFILING modes (six object compilations), using the unchanged previously uploaded weapons dependency noted above. Full Windows engine linking, SDL UI compilation, actual gameplay and FPS are not verified. Synthetic scan work is not a gameplay speedup measurement. No strict fairness, absolute suppression or exact world-impact prediction is claimed.
+
+## Acceptance and profiling
+Merge patch paths into the existing local repository and build normally. Enable `imp_fireball_avoidance 1` (Monster Firing Coordination). Compare off/on on identical map, skill, spawn position and settings; disable Large-map Attack Groups for isolated measurement. Test dense same-species and mixed groups, Fast Monsters/Nightmare, solid maps on/off, multi-shot attacks, boss encounters and infighting. Verify player-directed ranged attacks are spread while native bursts/melee/progression and explicit infighting remain available. Check blocked launches, budget and overflow counts, projectile/actor population, simulation timings and frame pacing in Detailed Performance Tracer. New CSV fields: `engine_monster_fire_exclusive_ms` and `engine_monster_fire_` counters (`queries`, `cells`, `candidates`, `blocked_starts`, `blocked_launches`, `start_deferred`, `launch_deferred`, `budget_exhaustions`, `unsupported`, `group_reuses`, `retry_deferrals`, `group_overflows`, `repositions`, `blocked_hitscan`). Forecast timing is available in basic and detailed modes; scheduling timing is detail-only. Net CPU/FPS benefit requires native A/B measurement. Quota may make combat less intense; fail-open cases or cell boundaries can permit more attacks than expected.
+
+Rollback: turn the setting off (`imp_fireball_avoidance 0`), or revert these source changes and remove the new files. No configuration or save migration needed.
+
+Git title: Monster Firing Coordination — Same-Species Avoidance and Local Attack Scheduling
+
+Commit: `Coordinate monster ranged attacks and avoid wasted friendly fire`
+
+Patch timestamp: 2026-12-07T04:53:36+13:00 (Pacific/Auckland).

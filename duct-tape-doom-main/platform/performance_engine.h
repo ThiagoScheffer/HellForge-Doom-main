@@ -12,7 +12,7 @@ extern "C" {
  X(SolidTick,solid_tick) X(SolidSupport,solid_support) X(SolidSight,solid_sight) X(SolidTrace,solid_trace) X(SolidEdit,solid_edit) \
  X(Environment,environment) X(EnvActors,env_actors) X(EnvFluid,env_fluid) X(EnvBodies,env_bodies) X(EnvWeather,env_weather) X(EnvWear,env_wear) X(EnvBlood,env_blood) \
  X(PositionalAudio,positional_audio) X(Audio,audio) X(Ambience,ambience) X(Acoustics,acoustics) X(AudioLock,audio_lock) \
- X(Display,display) X(Renderer,renderer) X(GpuWait,gpu_wait) X(Trace,trace)
+ X(Display,display) X(Renderer,renderer) X(GpuWait,gpu_wait) X(Trace,trace) X(MonsterFire,monster_fire)
 #define HF_PERF_ENUM(a,b) HFPerf_##a,
 typedef enum { HF_PERF_PHASES(HF_PERF_ENUM) HFPerf_Phases } HFPerfPhase;
 #undef HF_PERF_ENUM
@@ -27,7 +27,14 @@ typedef enum { HF_PERF_PHASES(HF_PERF_ENUM) HFPerf_Phases } HFPerfPhase;
  X(WearValidate,srq_wear_support_validations) X(WearReuse,srq_wear_support_reuses) \
  X(WearPortal,srq_wear_portal_calls) X(WearRunoff,srq_wear_runoff_calls) X(WearPuddle,srq_wear_puddle_calls) \
  X(WearRoof,srq_wear_roof_calls) X(WearLeak,srq_wear_leak_calls) X(WearWindow,srq_wear_window_calls) \
- X(SightBuilds,srq_sight_mesh_builds) X(AdaptiveBuilds,srq_adaptive_mesh_builds) X(MeshFallbacks,srq_mesh_budget_fallbacks)
+ X(SightBuilds,srq_sight_mesh_builds) X(AdaptiveBuilds,srq_adaptive_mesh_builds) X(MeshFallbacks,srq_mesh_budget_fallbacks) \
+ X(MonsterFireQueries,monster_fire_queries) X(MonsterFireCells,monster_fire_cells) X(MonsterFireCandidates,monster_fire_candidates) \
+ X(MonsterFireBlockedStart,monster_fire_blocked_starts) X(MonsterFireBlockedLaunch,monster_fire_blocked_launches) \
+ X(MonsterFireStartDeferred,monster_fire_start_deferred) X(MonsterFireLaunchDeferred,monster_fire_launch_deferred) \
+ X(MonsterFireBudget,monster_fire_budget_exhaustions) X(MonsterFireUnsupported,monster_fire_unsupported) \
+ X(MonsterFireReuse,monster_fire_group_reuses) X(MonsterFireRetry,monster_fire_retry_deferrals) \
+ X(MonsterFireGroupOverflow,monster_fire_group_overflows) X(MonsterFireReposition,monster_fire_repositions) \
+ X(MonsterFireBlockedHitscan,monster_fire_blocked_hitscan)
 #define HF_PERF_ENUM(a,b) HFCount_##a,
 typedef enum { HF_PERF_COUNTERS(HF_PERF_ENUM) HFCount_Count } HFPerfCounter;
 #undef HF_PERF_ENUM

@@ -110,13 +110,13 @@ void P_AbyssalMarineArt(mobj_t *a,int state){int frame=-1;if(!P_AbyssalReplaceme
 }
 int P_AbyssalMarineAttack(mobj_t *a){hx_marine_t *m=hxMarineFor(a);if(!m)return 0;if(m->cooldown||!abLive(a->target)||P_Unseen(a->target)||!P_CheckSight(a,a->target))return 1;
     a->threshold=BASETHRESHOLD*2;a->reactiontime=0;
-    m->burst=2;m->next=HX_BURST_GAP;m->cooldown=HX_RECOVERY;P_SpawnMissile(a,a->target,MT_ARACHPLAZ);return 1;}
-int P_AbyssalHellAttack(mobj_t *a){if(hxId(a)!=ABYSSAL_HELL_REVENANT)return 0;if(abLive(a->target)&&!P_Unseen(a->target)&&P_CheckSight(a,a->target))P_SpawnMissile(a,a->target,MT_FATSHOT);return 1;}
+    m->burst=2;m->next=HX_BURST_GAP;m->cooldown=HX_RECOVERY;if(P_MonsterFireLaunchAllowed(a,MT_ARACHPLAZ,0,0,0,0,0,0))P_SpawnMissile(a,a->target,MT_ARACHPLAZ);return 1;}
+int P_AbyssalHellAttack(mobj_t *a){if(hxId(a)!=ABYSSAL_HELL_REVENANT)return 0;if(abLive(a->target)&&!P_Unseen(a->target)&&P_CheckSight(a,a->target)&&P_MonsterFireLaunchAllowed(a,MT_FATSHOT,0,0,0,0,0,0))P_SpawnMissile(a,a->target,MT_FATSHOT);return 1;}
 void P_AbyssalRegisterVariantShot(mobj_t *source,mobj_t *shot){unsigned i;int id=hxId(source);amRegisterShot(source,shot);if(!shot||!((id==ABYSSAL_HELL_REVENANT&&shot->type==MT_FATSHOT)||(id==ABYSSAL_DEMON_MARINE&&shot->type==MT_ARACHPLAZ)))return;
     for(i=0;i<HX_SHOTS;++i)if(!hxShots[i].actor){hxShots[i]=(hx_shot_t){shot,source,id==ABYSSAL_HELL_REVENANT?8:9};return;}}
 static void hxMarineTick(void){unsigned i;if(!hxMarine.enabled)return;
     for(i=0;i<HX_MARINES;++i){hx_marine_t *m=&hxMarines[i];mobj_t *a=m->actor;if(!abLive(a))continue;if(m->cooldown)--m->cooldown;
-        if(m->burst){if(a->state!=&states[S_SPOS_ATK2]||!abLive(a->target)||P_Unseen(a->target)||!P_CheckSight(a,a->target)){m->burst=m->next=0;continue;}if(m->next&&!--m->next){--m->burst;if(m->burst)m->next=HX_BURST_GAP;P_SpawnMissile(a,a->target,MT_ARACHPLAZ);}}}
+        if(m->burst){if(a->state!=&states[S_SPOS_ATK2]||!abLive(a->target)||P_Unseen(a->target)||!P_CheckSight(a,a->target)){m->burst=m->next=0;continue;}if(m->next&&!--m->next){--m->burst;if(m->burst)m->next=HX_BURST_GAP;if(P_MonsterFireLaunchAllowed(a,MT_ARACHPLAZ,0,0,0,0,0,0))P_SpawnMissile(a,a->target,MT_ARACHPLAZ);}}}
     if(hxRain<hxMarine.rain){hxRainTics=0;return;}if(hxRainTics<3*TICRATE)++hxRainTics;if(hxRainTics<3*TICRATE||hxMarineUsed>=hxMarine.limit||hxMarineDecision==2)return;
     if(!hxMarineDecision){hxMarineDecision=hxRoll()%100u<hxMarine.chance?1:2;if(hxMarineDecision==2)return;}
     if(hxMarineScan){--hxMarineScan;return;}hxMarineScan=TICRATE-1;hxReplaceMarine();

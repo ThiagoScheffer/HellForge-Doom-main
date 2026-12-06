@@ -85,7 +85,7 @@ int P_AbyssalBloodAttack(mobj_t *a){unsigned i;bl_release_t *r=blFind(a);mobj_t 
     v=a->target;if(!abLive(v)||!ghDistance(a,v,640)||ghDistance(a,v,64)||!P_CheckSight(a,v))return 0;
     if((info->flags&(MF_MISSILE|MF_NOGRAVITY))!=(MF_MISSILE|MF_NOGRAVITY)||(info->flags&(MF_SOLID|MF_SHOOTABLE|MF_NOCLIP|MF_NOSECTOR))||info->height<=0||info->radius<=0||info->spawnstate<=S_NULL||info->spawnstate>=NUMSTATES||info->deathstate<=S_NULL||info->deathstate>=NUMSTATES)return 0;
     for(i=0;i<BL_SHOTS;++i)if(!blShots[i].actor)break;if(i==BL_SHOTS)return 0;
-    r->cooldown=BL_COOLDOWN;blLaunching=a;P_SpawnMissile(a,v,MT_HEADSHOT);blLaunching=NULL;return 1;
+    r->cooldown=BL_COOLDOWN;if(P_MonsterFireLaunchAllowed(a,MT_HEADSHOT,0,0,0,0,0,18*FRACUNIT)){blLaunching=a;P_SpawnMissile(a,v,MT_HEADSHOT);blLaunching=NULL;}return 1;
 }
 int P_AbyssalRegisterBloodShot(mobj_t *a,mobj_t *shot){unsigned i;if(!blEnabled()||!a||a!=blLaunching||!shot||shot->type!=MT_HEADSHOT)return 0;
     for(i=0;i<BL_SHOTS;++i)if(!blShots[i].actor){blShots[i]=(bl_shot_t){shot,a,0,0,0};return 1;}return 0;

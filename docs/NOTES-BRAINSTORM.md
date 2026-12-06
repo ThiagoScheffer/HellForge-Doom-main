@@ -1009,10 +1009,17 @@ Monsters that dye burned by anyfire type : will not trigger decomposition,worms 
 add soft glow/emissive light to teleports  GATE1 GATE2 GATE3 GATE4
 
 
+add a new pointer debugger on diagnostics tab: when enable will display itens and textures names on top of the screen - so it make easy to debug what item or texture is that.
 
 
 
+In game Saving: add option to auto save on new map - so if player dies on that level it will back with progress last saved correctly
 
+HUD FIX: UNIFIED hud need to rework
+
+vISOR update rework on death: bleeding on screen and broken visor glass - to increase immersion if player dies.
+
+Glass rework: visual and hit way. diffent weapons reaction, better glass sounds 
 
 #-----
 Update launcher with all settings and groups same as ingame so it will be easier for player to find and change it outside the game.

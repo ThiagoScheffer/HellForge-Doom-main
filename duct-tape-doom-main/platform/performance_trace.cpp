@@ -182,6 +182,7 @@ EngineCauses engineCauses(const Frame &f) {
     const auto &t=f.engine.exclusive;EngineCauses c;
     c.scheduler=t[HFPerf_Scheduler]+t[HFPerf_Network];
     for(unsigned p=HFPerf_Tic;p<=HFPerf_Collision;++p)c.simulation+=t[p];
+    c.simulation+=t[HFPerf_MonsterFire];
     for(unsigned p=HFPerf_SolidTick;p<=HFPerf_SolidEdit;++p)c.solid+=t[p];
     for(unsigned p=HFPerf_Environment;p<=HFPerf_EnvBlood;++p)c.environment+=t[p];
     for(unsigned p=HFPerf_PositionalAudio;p<=HFPerf_Acoustics;++p)c.audio+=t[p];
@@ -193,7 +194,7 @@ std::array<Cause,11> engineCandidates(const Frame &f) {
     const auto c=engineCauses(f);
     // Exclusive groups do not overlap. Sight and all mobj work are not
     // necessarily monster AI. Classify AI only when AI actions dominate.
-    const float ai=f.engine.exclusive[HFPerf_AI];
+    const float ai=f.engine.exclusive[HFPerf_AI]+f.engine.exclusive[HFPerf_MonsterFire];
     const char *renderCause=f.prepare>=c.renderer*.5f&&f.prepare>0?"RENDER_PREP_BOUND":"RENDERER_CPU_BOUND";
     return {{{"SCHEDULER_OR_NETWORK_BOUND",c.scheduler},
         {ai>=c.simulation*.5f&&ai>0?"MONSTER_AI_BOUND":"SIMULATION_BOUND",c.simulation},
@@ -277,7 +278,7 @@ void writeFrame(std::ostream &out,const Frame &f,uint64_t incident,const char *p
         time(f.engine.valid&&(!detailOnly||f.engine.detailed)?f.engine.exclusive[p]:-1);
     }
     for(unsigned c=0;c<HFCount_Count;++c)
-        integer(c>=HFCount_LocalRayHit&&!f.engine.detailed?-1:int64_t(f.engine.counters[c]));
+        integer(c>=HFCount_LocalRayHit&&c<HFCount_MonsterFireQueries&&!f.engine.detailed?-1:int64_t(f.engine.counters[c]));
     const auto& ray=f.engine.ray;
     const bool rayValid=f.engine.valid&&f.engine.detailed;
     auto rayTime=[&](float v){time(rayValid?v:-1);};
