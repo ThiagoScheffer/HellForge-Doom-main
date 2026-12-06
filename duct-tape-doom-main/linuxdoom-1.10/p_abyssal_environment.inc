@@ -140,7 +140,7 @@ static mobj_t *ldNearestFood(mobj_t *a,int range,int rat){unsigned i,n=ldLocal(a
 }
 static void ldWormTarget(mobj_t *a){unsigned i,n=ldLocal(a,512);mobj_t *best=NULL;int64_t near=512LL*512+1;
     for(i=0;i<n;++i){mobj_t *b=ldQueryActors[i];int64_t d;if(b==a||(!ldMonster(b)&&!(abLive(b)&&b->player))||ldId(b)==ABYSSAL_SLIMEWORM||P_Unseen(b))continue;
-        d=ldDistance2(a,b);if(d>=near||!P_CheckSight(a,b))continue;best=b;near=d;}
+        d=ldDistance2(a,b);if(d>=near||(b!=a->target&&!P_SmartAIVisualRange(a,b))||!P_CheckSight(a,b))continue;best=b;near=d;}
     if(best){a->target=best;a->threshold=BASETHRESHOLD;}
 }
 /* Corpse movement uses the no-special patrol collision path. No teleports,

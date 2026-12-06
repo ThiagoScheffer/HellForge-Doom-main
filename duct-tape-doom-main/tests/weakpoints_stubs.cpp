@@ -16,6 +16,7 @@ int P_FluidPlasmaEnabled(void){return p_fluid_plasma;}
 int P_AbyssalDeflect(mobj_t*,int){return 0;}
 int P_AbyssalBloodHit(mobj_t*,mobj_t*){return 0;}
 int P_AbyssalId(const mobj_t*){return ABYSSAL_NONE;}
+int P_AbyssalGhostMeltAge(const mobj_t*){return -1;}
 const abyssal_definition_t *P_AbyssalDefinition(int){return nullptr;}
 int P_AbyssalCorrupted(const mobj_t*){return 0;}
 int P_AbyssalBurning(const mobj_t*){return 0;}

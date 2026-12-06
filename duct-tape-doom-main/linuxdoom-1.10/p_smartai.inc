@@ -32,9 +32,9 @@ static int smartCompatible(void)
     return !arcade_active && !P_SwarmDefinitionsPatched() &&
         P_GameplayEffectsCompatible(netgame,lan_session,deathmatch,demoplayback,demorecording);
 }
-/* Leave stock boss/progression types, resurrection and unusual attack chains
- * outside the policies. Patched definitions disable the options entirely. */
-static int smartSightType(int type)
+/* Adaptive scheduling and attack groups retain their original species
+ * eligibility. The independent visual range policy below does not use it. */
+static int smartAdaptiveSightType(int type)
 {
     switch(type) {
     case MT_POSSESSED: case MT_SHOTGUY: case MT_CHAINGUY: case MT_WOLFSS:
@@ -72,6 +72,21 @@ static int smartWithin(const mobj_t *a,const mobj_t *b,int units)
     int64_t radius=(int64_t)units*FRACUNIT;
     if(dx>radius||dx< -radius||dy>radius||dy< -radius)return 0;
     return dx*dx+dy*dy<=radius*radius;
+}
+/* Only call at player visual-acquisition sites, never general LOS or chase.
+ * Capability-based eligibility includes bosses, Lost Souls and variants that
+ * do not count toward the kill total; progression objects remain exempt. */
+int P_SmartAIVisualRange(const mobj_t *a,const mobj_t *target)
+{
+    static const int ranges[]={0,512,1024,2048,4096};
+    if(!smartRange||!target||!target->player||!a||a->player||a->health<=0||
+       !a->info||!a->info->seestate||!(a->flags&MF_SHOOTABLE)||
+       (a->flags&(MF_CORPSE|MF_MISSILE))||
+       a->type==MT_BOSSSPIT||a->type==MT_BOSSBRAIN||a->type==MT_BOSSTARGET||a->type==MT_KEEN||
+       !smartCompatible())return 1;
+    if(smartWithin(a,target,ranges[smartRange]))return 1;
+    ++smartStats.rangeRejected;
+    return 0;
 }
 static unsigned smartInterval(const mobj_t *a,const mobj_t *b)
 {
@@ -217,11 +232,11 @@ static int smartGroupStart(mobj_t *a)
  * must never be inserted into the existing negative-visibility cache. */
 static int smartVisual(mobj_t *a,mobj_t *target,int *deferred)
 {
-    static const int ranges[]={0,512,1024,2048,4096};
     unsigned interval;
     uint32_t now=(uint32_t)leveltime;
     smart_sight_t *s;
-    if((!smartRange&&!smartAdaptive&&!smartLimiter)||!smartCompatible()||!smartSightType(a->type)||
+    if(!P_SmartAIVisualRange(a,target))return 0;
+    if((!smartAdaptive&&!smartLimiter)||!smartCompatible()||!smartAdaptiveSightType(a->type)||
         !target||!target->player)return 1;
     /* Once a local group is full, defer additional ordinary visual wakes.
        Sound, ambush sound LOS and damage still bypass this policy. A slot
@@ -233,9 +248,6 @@ static int smartVisual(mobj_t *a,mobj_t *target,int *deferred)
             if(deferred)*deferred=1;
             ++smartStats.groupWaits;return 0;
         }
-    }
-    if(smartRange&&!smartWithin(a,target,ranges[smartRange])){
-        ++smartStats.rangeRejected;return 0;
     }
     if(!smartAdaptive)return 1;
     interval=smartInterval(a,target);

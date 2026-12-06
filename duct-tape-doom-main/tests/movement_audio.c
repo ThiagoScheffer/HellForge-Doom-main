@@ -63,6 +63,7 @@ int I_GetSfxLumpNum(sfxinfo_t *sfx) { (void)sfx; return 0; }
 int W_LumpLength(int lump) { (void)lump; return 0; }
 void *W_CacheLumpNum(int lump, int tag) { (void)lump; (void)tag; return NULL; }
 void MadeBank_Build(void) {}
+const char *Ambient_Name(int kind) { (void)kind; return "fixture"; }
 int MadeBank_ReplaceLivingLoop(int kind,int layer,unsigned char *data,int length)
 { (void)kind; (void)layer; (void)data; (void)length; return 0; }
 unsigned char *LivingAcoustics_ReadOgg(const char *path,int *length)

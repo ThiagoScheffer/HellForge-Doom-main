@@ -1,4 +1,5 @@
 /build/
+/build-errors.txt
 /dist/
 /Screenshots/
 /test-references/

@@ -4,6 +4,10 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Build-Common.ps1')
 $root = Split-Path $PSScriptRoot -Parent
 $transcribing = $false
+$log = $null
+$errorLog = Join-Path $root 'build-errors.txt'
+$buildFailed = $false
+$failureMessage = $null
 try {
     if ($LauncherOnly -and $ForceRebuild) { throw 'A full native rebuild cannot use -LauncherOnly. Use Build-Hellforge.bat -LauncherOnly to repackage an existing engine.' }
     if ($LauncherOnly -and $RecompileShaders) { throw 'Use -RecompileShaders without -LauncherOnly so the regenerated shaders are compiled into the engine.' }
@@ -52,9 +56,49 @@ try {
     }
     Write-Host "Log: $log"
 } catch {
-    Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
+    $buildFailed = $true
+    $failureMessage = $_.Exception.Message
+    Write-Host "ERROR: $failureMessage" -ForegroundColor Red
     if ($log) { Write-Host "Log: $log" }
-    exit 1
 } finally {
     if ($transcribing) { Stop-Transcript | Out-Null }
 }
+
+# Summarize the completed transcript after it has been flushed and closed.
+# Preserve diagnostic continuation lines, but suppress duplicate error lines.
+try {
+    $errors = New-Object 'System.Collections.Generic.List[string]'
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+    $inDiagnostic = $false
+    if ($buildFailed -and $log -and (Test-Path -LiteralPath $log)) {
+        foreach ($line in [System.IO.File]::ReadLines($log)) {
+            if ($line -match '^\s*(?:\d+>\s*)?0\s+error\(s\)\s*$') {
+                $inDiagnostic = $false
+            } elseif ($line -match '(?i)\b(?:fatal\s+)?error\b|\bCMake Error\b|\bFAILED:') {
+                $key = $line.Trim()
+                $inDiagnostic = $seen.Add($key)
+                if ($inDiagnostic) { $errors.Add($line) }
+            } elseif ($inDiagnostic -and $line -match '^\s+\S' -and
+                      $line -notmatch '^\s*(?:\d+>\s*)?(?:warning\b|\*{3,})') {
+                $errors.Add($line)
+            } else {
+                $inDiagnostic = $false
+            }
+        }
+    }
+    if ($buildFailed -and $failureMessage -and $seen.Add("ERROR: $failureMessage")) {
+        $errors.Add("ERROR: $failureMessage")
+    }
+    if ($errors.Count -eq 0) {
+        if ($buildFailed) { $errors.Add('Build failed without a captured diagnostic. See the full log.') }
+        elseif ($CheckOnly) { $errors.Add('Prerequisite check completed; no build was run.') }
+        else { $errors.Add('No errors. Build completed successfully.') }
+    }
+    if ($log) { $errors.Add(''); $errors.Add("Full log: $log") }
+    [System.IO.File]::WriteAllLines($errorLog, $errors, [System.Text.UTF8Encoding]::new($false))
+    Write-Host "Error summary: $errorLog"
+} catch {
+    Write-Host "ERROR: Could not write error summary: $($_.Exception.Message)" -ForegroundColor Red
+    $buildFailed = $true
+}
+if ($buildFailed) { exit 1 }

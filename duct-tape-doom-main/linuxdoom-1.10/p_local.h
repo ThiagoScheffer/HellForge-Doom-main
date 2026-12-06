@@ -278,6 +278,8 @@ typedef struct {
     unsigned long long rangeRejected, adaptiveDeferred, groupWaits, groupAdmissions, groupOverflow;
 } smart_ai_stats_t;
 void P_SmartAIConfigure(int range,int adaptive,int limiter);
+/* Range-only gate for new visual player acquisition; not a geometric LOS test. */
+int P_SmartAIVisualRange(const mobj_t *actor,const mobj_t *target);
 void P_SmartAIReset(void);
 void P_SmartAICountOriginal(const mapthing_t *point,int type);
 void P_SmartAIForget(mobj_t *actor);

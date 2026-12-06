@@ -23,7 +23,10 @@ Close the game and launcher, then double-click a batch file in the repository ro
 | `Recompile-Shaders.bat` | Regenerates `platform/gpu_shaders.h` with all Vulkan SPIR-V and Metal MSL variants. Run the build batch afterward to embed them. |
 
 The windows remain open to show success/errors. Logs are saved under
-`build/one-click/`. These batches do not run game tests or change the release version.
+`build/one-click/`. The latest diagnostic summary is written to
+`build-errors.txt` in the repository root, replacing the previous summary on
+each run. Direct Visual Studio and CMake builds do not use this summary.
+These batches do not run game tests or change the release version.
 Normal builds use the checked-in shader header and do not require shader tools.
 
 V2 always uses CMake `--clean-first`; it does not rely on detecting modified file

@@ -836,7 +836,10 @@ static boolean P_LookForPlayersImpl
 	if (P_Unseen (player->mo) || P_StealthBlocks(player->mo))
 	    continue;
 
-        if(deferred&&!smartVisual(actor,player->mo,deferred))continue;
+        // Range always applies to new visual targets, including reacquisition.
+        // The optional scheduler still runs only on the original idle paths.
+        if(deferred ? !smartVisual(actor,player->mo,deferred) :
+                      !P_SmartAIVisualRange(actor,player->mo))continue;
         if(earlyFacing&&P_LookBehind(actor,player->mo,true))continue;
 	if (!P_AISight (actor, player->mo,WA_PLAYERS,previous))
 	    continue;		// out of sight
@@ -980,16 +983,18 @@ static void P_LookAction (mobj_t* actor)
 	&& (targ->flags & MF_SHOOTABLE)
 	&& !P_Unseen (targ) && !P_StealthBlocks(targ) )
     {
-	actor->target = targ;
-
-	if ( actor->flags & MF_AMBUSH )
-	{
-	    if (P_AISight (actor, actor->target,WA_AMBUSH,NULL))
-            {soundWake=1;P_SwarmSoundWake();goto seeyou;}
-            if(P_AmbushSightReuseActive()){P_RememberFalse(&failed,actor,actor->target);previous=&failed;}
-	}
-	else
-            {soundWake=1;P_SwarmSoundWake();goto seeyou;}
+        // Ordinary hearing is not visual acquisition. Ambush actors need
+        // actual LOS, so reject distant players before assigning or tracing.
+        if (!(actor->flags & MF_AMBUSH)){
+            actor->target=targ;
+            soundWake=1;P_SwarmSoundWake();goto seeyou;
+        }
+        if(P_SmartAIVisualRange(actor,targ)){
+            actor->target=targ;
+            if(P_AISight(actor,targ,WA_AMBUSH,NULL))
+                {soundWake=1;P_SwarmSoundWake();goto seeyou;}
+            if(P_AmbushSightReuseActive()){P_RememberFalse(&failed,actor,targ);previous=&failed;}
+        }
     }
 	
 	
@@ -1096,7 +1101,8 @@ static void P_RevealStealthAttack(mobj_t *target)
                 // Idle states can retain a stale target pointer. Do not
                 // dereference it here; respect an active target lock.
                 (!actor->target || actor->target == target || !actor->threshold) &&
-                !P_WeakpointBlind(actor) && !P_WeakpointEyeRage(actor)) {
+                !P_WeakpointBlind(actor) && !P_WeakpointEyeRage(actor) &&
+                P_SmartAIVisualRange(actor,target)) {
                 WA_LookBegin(actor);
                 if (P_AISight(actor,target,WA_PLAYERS,NULL)) {
                     actor->target = target;
