@@ -1073,6 +1073,11 @@ strong deep space and isolation
 Deimos is small and have few Doom bases.
 
 
+
+
+Blood Ghost  - change melting dying effect to : it burn and desintegrate.
+
+
 #-----
 Update launcher with all settings and groups same as ingame so it will be easier for player to find and change it outside the game.
 Align CLEAR CACHE button on same row of other buttons - but move it to right, also move  CLEAR ALL so both buttons stays on the right side separated from the other buttons, also add a glow red on the button border as they are dangerous buttons actions. 
