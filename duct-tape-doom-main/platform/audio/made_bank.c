@@ -13,7 +13,10 @@
 
 #define LOOP_FADE_SECONDS 0.5f
 
-static made_sample_t impacts[IMPACT_KINDS][MADE_STEP_VARIANTS];
+static made_sample_t impacts[IMPACT_KINDS][MADE_MAX_IMPACT_VARIANTS];
+/* Sparse recorded slots are exposed as a dense playback palette. */
+static unsigned recorded[IMPACT_KINDS];
+static int synth_variants(int kind);
 static made_sample_t loops[AMBIENT_KINDS][AMBIENCE_LAYERS];
 static made_sample_t strikes[MADE_VARIANTS];
 static made_sample_t hidden[HIDDEN_KINDS][MADE_VARIANTS];
@@ -87,9 +90,12 @@ static made_sample_t computer_activity_loop(int layer)
 
 void MadeBank_Build(void)
 {
-    for (int kind = 0; kind < IMPACT_KINDS; ++kind)
-        for (int v = 0; v < MadeBank_Variants(kind); ++v)
+    for (int kind = 0; kind < IMPACT_KINDS; ++kind) {
+        recorded[kind] = 0;
+        for (int v = 0; v < synth_variants(kind); ++v)
         {
+            free((void*)impacts[kind][v].data);
+            impacts[kind][v] = (made_sample_t){0};
             int rate = Impact_Rate(kind), length = Impact_Length(kind, rate);
             float *buffer = calloc((size_t)length, sizeof(float));
             if (!buffer) continue;
@@ -108,6 +114,7 @@ void MadeBank_Build(void)
             }
             impacts[kind][v] = keep(buffer, length, rate);
         }
+    }
     for (int kind = 0; kind < AMBIENT_KINDS; ++kind)
         for (int layer = 0; layer < AMBIENCE_LAYERS; ++layer)
             if (!HF_LivingKind(kind)) loops[kind][layer] = loop(kind, layer);
@@ -126,10 +133,27 @@ void MadeBank_Build(void)
         computer_activity[layer] = computer_activity_loop(layer);
 }
 
-int MadeBank_Variants(int kind)
+static int synth_variants(int kind)
 {
+    if (Impact_IsGlass(kind)) return MADE_MAX_IMPACT_VARIANTS;
     return (kind >= IMPACT_STEP_STONE && kind <= IMPACT_SPLASH_THICK) || (kind >= IMPACT_RUN_STONE && kind <= IMPACT_GEAR_ARMOR_RUN)
         ? MADE_STEP_VARIANTS : MADE_VARIANTS;
+}
+
+int MadeBank_RecordedVariants(int kind)
+{
+    if (kind < 0 || kind >= IMPACT_KINDS) return 0;
+    unsigned mask = recorded[kind];
+    int count = 0;
+    for (; mask; mask >>= 1) count += (int)(mask & 1u);
+    return count;
+}
+
+int MadeBank_Variants(int kind)
+{
+    if (kind < 0 || kind >= IMPACT_KINDS) return 0;
+    int count = MadeBank_RecordedVariants(kind);
+    return count ? count : synth_variants(kind);
 }
 
 static const made_sample_t *ready(const made_sample_t *sample) { return sample->data ? sample : NULL; }
@@ -137,7 +161,16 @@ static const made_sample_t *ready(const made_sample_t *sample) { return sample->
 const made_sample_t *MadeBank_Impact(int kind, int variant)
 {
     if (kind < 0 || kind >= IMPACT_KINDS) return NULL;
-    return ready(&impacts[kind][(unsigned)variant % (unsigned)MadeBank_Variants(kind)]);
+    unsigned index = (unsigned)variant % (unsigned)MadeBank_Variants(kind);
+    if (recorded[kind]) {
+        for (int slot = 0; slot < synth_variants(kind); ++slot) {
+            if (!(recorded[kind] & (1u << slot))) continue;
+            if (!index) return ready(&impacts[kind][slot]);
+            --index;
+        }
+        return NULL;
+    }
+    return ready(&impacts[kind][index]);
 }
 const made_sample_t *MadeBank_Loop(int kind, int layer)
 {
@@ -156,8 +189,11 @@ const made_sample_t *MadeBank_ComputerActivity(int layer)
 
 /* Startup only: ownership transfers on success. Existing voices are not running. */
 int MadeBank_ReplaceImpact(int kind,int variant,unsigned char *data,int length,int rate){
-    if(!Impact_IsGlass(kind)||variant<0||variant>=MadeBank_Variants(kind)||!data||rate!=22050||length<220||length>10*rate)return 0;
-    free((void*)impacts[kind][variant].data);impacts[kind][variant]=(made_sample_t){data,length,rate};return 1;
+    if(kind<0||kind>=IMPACT_KINDS||!Impact_IsGlass(kind)||variant<0||variant>=synth_variants(kind)||!data||rate!=22050||length<220||length>10*rate)return 0;
+    free((void*)impacts[kind][variant].data);
+    impacts[kind][variant]=(made_sample_t){data,length,rate};
+    recorded[kind] |= 1u << variant;
+    return 1;
 }
 /* Startup only: take ownership of validated, mixer-rate loop data. */
 int MadeBank_ReplaceLivingLoop(int kind,int layer,unsigned char *data,int length)

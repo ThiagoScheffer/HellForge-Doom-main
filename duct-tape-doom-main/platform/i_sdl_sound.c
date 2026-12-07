@@ -24,6 +24,8 @@
 #include "audio/hidden.h"
 #include "audio/impact_synth.h"
 #include "audio/made_bank.h"
+#include "audio/impact_variation.h"
+#include "glass/audio_palette.h"
 #include "kinetic_impact_pcm.h"
 #include "audio/occlusion.h"
 #include "audio/steps.h"
@@ -469,6 +471,7 @@ void I_InitSound(void)
     { fprintf(stderr, "Audio unavailable: %s\n", SDL_GetError()); return; }
     SDL_AudioSpec spec = { SDL_AUDIO_F32, 2, OUTPUT_RATE };
     MadeBank_Build();
+    GlassSounds_LoadEmbedded(MadeBank_ReplaceImpact);
     /* Working directory is the game's preference directory (sdl_main.c).
        Optional explicit directory, loaded only before the audio stream opens. */
     {const char *dir=living_dir;
@@ -816,16 +819,17 @@ static void play_at(const made_sample_t *sample, float x, float y, float z, floa
     play_through(sample, x, y, z, level, reach, OCCLUSION_OPEN_HZ, 0);
 }
 
-/* A variation of the kind, never one of the last two of it. */
+/* Avoid recent takes when the available palette is large enough. */
 static void play_kind(int kind, float x, float y, float z, float level, float reach, int personal)
 {
     static int last[IMPACT_KINDS][2], started;
     static unsigned turn = 0x1234567u;
     if (kind < 0 || kind >= IMPACT_KINDS) return;
     if (!started) { started = 1; for (int k = 0; k < IMPACT_KINDS; ++k) last[k][0] = last[k][1] = -1; }
-    int count = MadeBank_Variants(kind), variant;
-    do { turn = turn * 1103515245u + 12345u; variant = (int)((turn >> 16) % (unsigned)count); }
-    while (variant == last[kind][0] || variant == last[kind][1]);
+    int count = MadeBank_Variants(kind);
+    turn = turn * 1103515245u + 12345u;
+    int variant = HF_ImpactVariation(count, last[kind][0], last[kind][1], turn >> 16);
+    if (variant < 0) return;
     last[kind][1] = last[kind][0];
     last[kind][0] = variant;
     play_through(MadeBank_Impact(kind, variant), x, y, z, level, reach, OCCLUSION_OPEN_HZ, personal);

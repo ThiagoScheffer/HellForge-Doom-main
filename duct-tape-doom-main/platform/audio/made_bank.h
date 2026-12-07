@@ -9,15 +9,19 @@
 #define MADE_RATE 11025
 #define MADE_VARIANTS 6
 #define MADE_STEP_VARIANTS 16  /* steps and kit play all the time; more takes, fewer repeats */
+#define MADE_MAX_IMPACT_VARIANTS 32 /* glass recordings may contain more takes */
 #define MADE_LOOP_SECONDS 8   /* the wind's are longer */
 
 typedef struct { const unsigned char *data; int length, rate; } made_sample_t;
 
 /* Renders everything; once, before the mixer runs. */
 void MadeBank_Build(void);
+/* On success takes ownership; variant is the original filename slot (0..5). */
 int MadeBank_ReplaceImpact(int kind,int variant,unsigned char *data,int length,int rate);
 int MadeBank_ReplaceLivingLoop(int kind,int layer,unsigned char *data,int length);
-/* How many variations an impact kind has. */
+/* Number of valid recorded variations; zero means synthesized fallback. */
+int MadeBank_RecordedVariants(int kind);
+/* How many playable variations an impact kind has (dense indices). */
 int MadeBank_Variants(int kind);
 /* A variation of an impact kind (audio/impact_synth.h); NULL before the build. */
 const made_sample_t *MadeBank_Impact(int kind, int variant);

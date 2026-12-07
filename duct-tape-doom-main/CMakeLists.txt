@@ -540,6 +540,18 @@ if(DOOM_BUILD_SDL)
             "${HELLFORGE_SOUND_ASSETS}/itens/ProtonTrap-armed-waiting.ogg"
             "${HELLFORGE_SOUND_ASSETS}/itens/ProtonTrap-finished.ogg"
         VERBATIM)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    file(GLOB HELLFORGE_GLASS_SOUND_ASSETS CONFIGURE_DEPENDS
+        "${HELLFORGE_SOUND_ASSETS}/glass/*.ogg")
+    set(HELLFORGE_GLASS_SOUND_DATA "${CMAKE_CURRENT_BINARY_DIR}/generated/glass_sounds_data.inc")
+    add_custom_command(OUTPUT "${HELLFORGE_GLASS_SOUND_DATA}"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/pack_glass_sounds.py"
+            --source "${HELLFORGE_SOUND_ASSETS}/glass" --output "${HELLFORGE_GLASS_SOUND_DATA}"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../tools/pack_glass_sounds.py"
+            ${HELLFORGE_GLASS_SOUND_ASSETS}
+        VERBATIM)
+    target_sources(doom_mod_archive PRIVATE "${HELLFORGE_GLASS_SOUND_DATA}")
+    target_include_directories(doom_mod_archive PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
     add_library(doom_native_sounds STATIC platform/native_sounds.cpp "${HELLFORGE_SOUND_DATA}")
     target_include_directories(doom_native_sounds PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
     target_compile_features(doom_native_sounds PRIVATE cxx_std_17)

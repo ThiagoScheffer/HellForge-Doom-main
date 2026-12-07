@@ -74,17 +74,43 @@ if ($python) {
     & $pythonLauncher.Source -3 @schemaArgs
 }
 if ($LASTEXITCODE) { throw 'Launcher settings export failed. Rebuild the engine and retry.' }
+$moduleArchive = Join-Path $nativeBuild "WeaponMonsterAssets-$buildId.zip"
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$moduleFiles = @()
+foreach ($category in @('weapons','monsters')) {
+    $moduleRoot = Join-Path "$root\duct-tape-doom-main" $category
+    foreach ($moduleDirectory in Get-ChildItem -LiteralPath $moduleRoot -Directory | Sort-Object Name) {
+        $asset = Join-Path $moduleDirectory.FullName 'assets.pk3'
+        if (!(Test-Path -LiteralPath $asset -PathType Leaf)) { throw "Missing $category asset pack: $asset" }
+        $moduleFiles += [pscustomobject]@{ Source = $asset; Entry = "$category/$($moduleDirectory.Name)/assets.pk3" }
+    }
+}
+if ($moduleFiles.Count -eq 0) { throw 'No weapon or monster asset packs were found to bundle.' }
+if (Test-Path -LiteralPath $moduleArchive) { Remove-Item -LiteralPath $moduleArchive -Force }
+$zip = [IO.Compression.ZipFile]::Open($moduleArchive, [IO.Compression.ZipArchiveMode]::Create)
+try {
+    foreach ($moduleFile in $moduleFiles) {
+        $entry = $zip.CreateEntry($moduleFile.Entry, [IO.Compression.CompressionLevel]::Optimal)
+        $input = [IO.File]::OpenRead($moduleFile.Source)
+        try {
+            $output = $entry.Open()
+            try { $input.CopyTo($output) } finally { $output.Dispose() }
+        } finally { $input.Dispose() }
+    }
+} finally { $zip.Dispose() }
 $compilerArgs = @("/win32icon:$PSScriptRoot\hellforge.ico", "/resource:$PSScriptRoot\hellforge.ico,hellforge.ico", "/resource:$schemaPath,settings-schema.xml", '/nologo','/codepage:65001','/target:winexe','/platform:x64','/optimize+',"/out:$OutputPath",
     "/resource:$EnginePath,doom.exe", "/resource:$PSScriptRoot\hero.png,hero.png", "/resource:$graphicsResource,graphics.cfg",
     "/resource:$PSScriptRoot\DiggingMaterials.wad,DiggingMaterials.wad", "/resource:$PSScriptRoot\mods\FluidWeapons.pk3,FluidWeapons.pk3",
     "/resource:$PSScriptRoot\mods\FluidWeapons-SFX.pk3,FluidWeapons-SFX.pk3", "/resource:$PSScriptRoot\mods\FluidMonsters.pk3,FluidMonsters.pk3",
-    "/resource:$root\duct-tape-doom-main\weapons\m16\assets.pk3,VanillaM16.pk3",
+    "/resource:$moduleArchive,WeaponMonsterAssets.zip",
     '/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Xml.Linq.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
     "$PSScriptRoot\Launcher.cs", "$PSScriptRoot\LanMenu.cs", $versionSource)
 if ($Experimental) { $compilerArgs += '/define:HELLFORGE_EXPERIMENTAL' }
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" @compilerArgs
 if ($LASTEXITCODE) { throw 'Launcher build failed' }
 Remove-Item -LiteralPath $schemaPath -Force
+Remove-Item -LiteralPath $moduleArchive -Force
 if (!$Experimental) { Remove-Item -LiteralPath $versionSource -Force }
 $hdDestination = Join-Path (Split-Path $OutputPath -Parent) 'assets\hellforge_hd'
 New-Item -ItemType Directory -Force -Path $hdDestination | Out-Null

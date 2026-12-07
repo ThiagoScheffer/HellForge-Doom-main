@@ -63,6 +63,9 @@ int I_GetSfxLumpNum(sfxinfo_t *sfx) { (void)sfx; return 0; }
 int W_LumpLength(int lump) { (void)lump; return 0; }
 void *W_CacheLumpNum(int lump, int tag) { (void)lump; (void)tag; return NULL; }
 void MadeBank_Build(void) {}
+int MadeBank_ReplaceImpact(int kind,int variant,unsigned char *data,int length,int rate)
+{ (void)kind; (void)variant; (void)data; (void)length; (void)rate; return 0; }
+void GlassSounds_LoadEmbedded(hf_glass_install_fn install) { (void)install; }
 const char *Ambient_Name(int kind) { (void)kind; return "fixture"; }
 int MadeBank_ReplaceLivingLoop(int kind,int layer,unsigned char *data,int length)
 { (void)kind; (void)layer; (void)data; (void)length; return 0; }

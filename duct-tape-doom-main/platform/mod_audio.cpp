@@ -83,3 +83,5 @@ extern "C" unsigned char *LivingAcoustics_ReadOgg(const char *path,int *length) 
         return HF_LivingConvert(doommod::decodeAudio(raw),length);
     }catch(const std::exception &e){std::fprintf(stderr,"Living Acoustics: %s: %s; layer disabled\n",path,e.what());return nullptr;}
 }
+
+#include "glass/audio_palette.inc"

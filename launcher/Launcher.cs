@@ -197,6 +197,41 @@ internal static class Data {
         }
     }
     internal static string BundledResource(string name) {return ExtractResource(name,"bundled");}
+    static string StreamHash(Stream stream) {
+        using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","");
+    }
+    static bool SafeModuleName(string name) {
+        if(String.IsNullOrEmpty(name))return false;
+        foreach(char c in name)if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'))return false;
+        return true;
+    }
+    internal static void InstallBundledModuleAssets() {
+        var assembly=Assembly.GetExecutingAssembly();
+        using(var input=assembly.GetManifestResourceStream("WeaponMonsterAssets.zip")) {
+            if(input==null)throw new IOException("Missing bundled weapon and monster asset archive.");
+            using(var archive=new ZipArchive(input,ZipArchiveMode.Read,false)) {
+                int packs=0;
+                foreach(var entry in archive.Entries) {
+                    string[] parts=entry.FullName.Replace('\\','/').Split('/');
+                    if(parts.Length!=3||(parts[0]!="weapons"&&parts[0]!="monsters")||!SafeModuleName(parts[1])||parts[2]!="assets.pk3"||entry.Length<=0)
+                        throw new InvalidDataException("Unexpected path in bundled module assets: "+entry.FullName);
+                    string target=Path.Combine(Home,parts[0],parts[1],parts[2]);
+                    string expected;
+                    using(var content=entry.Open())expected=StreamHash(content);
+                    if(HashMatches(target,expected)){packs++;continue;}
+                    string directory=Path.GetDirectoryName(target);Directory.CreateDirectory(directory);
+                    string temporary=target+"."+Guid.NewGuid().ToString("N")+".tmp";
+                    try {
+                        using(var content=entry.Open())using(var output=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None,81920))content.CopyTo(output,81920);
+                        if(!HashMatches(temporary,expected))throw new InvalidDataException("Bundled module asset failed verification: "+entry.FullName);
+                        if(File.Exists(target))File.Delete(target);
+                        File.Move(temporary,target);packs++;
+                    } finally {try{if(File.Exists(temporary))File.Delete(temporary);}catch(IOException){}}
+                }
+                if(packs==0)throw new InvalidDataException("The bundled weapon and monster archive contains no asset packs.");
+            }
+        }
+    }
     internal static string BundledArguments(string game,string[] files) {
         var bundled=new List<string>{BundledResource("FluidWeapons.pk3"),BundledResource("FluidWeapons-SFX.pk3"),BundledResource("FluidMonsters.pk3")};
         bundled.AddRange(files.Where(f=>FluidPack(f)==0));
@@ -224,13 +259,6 @@ internal static class Data {
         string target=Path.Combine(directory,"DiggingMaterials.wad");
         // This small gameplay WAD is refreshed just as in the original launcher.
         File.Copy(materials,target,true);
-        string m16Pack=BundledResource("VanillaM16.pk3");
-        string m16Directory=Path.Combine(Home,"weapons","m16");
-        string m16Target=Path.Combine(m16Directory,"assets.pk3");
-        if(!HashMatches(m16Target,FileHash(m16Pack))) {
-            Directory.CreateDirectory(m16Directory);
-            File.Copy(m16Pack,m16Target,true);
-        }
         return engine;
     }
     static string FileHash(string path) {
@@ -708,6 +736,8 @@ internal sealed class Launcher : Form {
     [STAThread] static void Main(string[] args) {
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         Application.ThreadException+=(s,e)=>MessageBox.Show(e.Exception.Message,Data.ProductName,MessageBoxButtons.OK,MessageBoxIcon.Error);
+        try {Data.InstallBundledModuleAssets();}
+        catch(Exception e) {MessageBox.Show("Could not install the bundled weapon and monster assets:\r\n\r\n"+e.Message,Data.ProductName,MessageBoxButtons.OK,MessageBoxIcon.Error);return;}
         var launcher=new Launcher();
         launcher.launchArguments.Text=Data.StartupEngineArguments(args);
         Application.Run(launcher);
